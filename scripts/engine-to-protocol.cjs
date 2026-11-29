@@ -70,7 +70,7 @@ for (let i = 0; i < args.length; i++) {
 }
 
 // --- exceptions ---
-const SKIP = [], MASK = {};
+const SKIP = [], MASK = [];
 const excFile = path.join(protoDir, 'scripts', 'engine-to-protocol.exceptions');
 if (fs.existsSync(excFile)) {
   for (const raw of fs.readFileSync(excFile, 'utf8').split(/\r?\n/)) {
@@ -79,9 +79,12 @@ if (fs.existsSync(excFile)) {
     const m = line.match(/^(skip|mask)\s+(\S+)(?:\s+(.+))?$/);
     if (!m) { console.error(msg('e2p.bad_exception_line', { raw })); process.exit(2); }
     if (m[1] === 'skip') SKIP.push(new RegExp(m[2]));
-    else (MASK[m[2]] = MASK[m[2]] || []).push(new RegExp(m[3]));
+    // The mask path is a regex like a skip path (an exact path is its own regex): one entry can
+    // cover a whole folder - the mirrors' frontmatter, whose model values are project state.
+    else MASK.push({ path: new RegExp(m[2]), lines: [new RegExp(m[3])] });
   }
 }
+const masksFor = (rel) => MASK.filter((x) => x.path.test(rel)).flatMap((x) => x.lines);
 // Layer 4 (.claude/project-layer.txt) and zones that can never physically be in the protocol template -
 // not "new": not carried by --apply, --add, nor caught by the MAP (lib/forbidden-transfer.cjs).
 const OWN_LAYER = readOwnLayer(root);
@@ -99,8 +102,8 @@ const isExtCopy = (rel) => !ENGINE_TOOLING.test(rel) && (EXT_DST.has(rel) || [..
 const skipped = (rel) => forbidden(rel) || isExtCopy(rel) || SKIP.some((r) => r.test(rel));
 const MASKED = '\u0000masked\u0000';
 const norm = (s) => s.replace(/\r\n/g, '\n');
-const mask = (rel, s) => { if (s == null) return null; const rs = MASK[rel]; s = norm(s);
-  return rs ? s.split('\n').map((l) => (rs.some((r) => r.test(l)) ? MASKED : l)).join('\n') : s; };
+const mask = (rel, s) => { if (s == null) return null; const rs = masksFor(rel); s = norm(s);
+  return rs.length ? s.split('\n').map((l) => (rs.some((r) => r.test(l)) ? MASKED : l)).join('\n') : s; };
 
 // project -> template. living/ and project/ excluded deliberately: they are a concrete project's history
 // and content. Template paths - from protocol/skills/forma/. Only files already present in the template
@@ -351,8 +354,8 @@ if (!apply) { console.log(msg('e2p.nothing_written', { add: R.fresh.length ? msg
 
 // the carry: the engine's content, but masked lines are taken from the template (the de-identification does not leak)
 function merge(x) {
-  const rs = MASK[x.rel];
-  if (!rs) return norm(x.eRaw);
+  const rs = masksFor(x.rel);
+  if (!rs.length) return norm(x.eRaw);
   const tl = norm(x.hRaw).split('\n').filter((l) => rs.some((r) => r.test(l)));
   const el = norm(x.eRaw).split('\n');
   if (el.filter((l) => rs.some((r) => r.test(l))).length !== tl.length) return null;
