@@ -1,0 +1,843 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * dispatch-node.cjs - unified node dispatcher across layers 1-3 and transports (harness/cli/bridge).
+ *
+ * Resolution order:
+ *   Layer 3: card `## Kit` -> `Model:` unit (explicit address/effort/profile/channel)
+ *   Layer 2: `project/config/models.json` (`task_profiles` when profile given, else `role_bindings`)
+ *   Layer 1: zone adapter `nodeModels` default (`.agents/forma-adapter.cjs`, `.zcode/forma-adapter.cjs`, `.claude/forma-adapter.cjs`)
+ *
+ * Automatic fallback:
+ *   When Layer 3 or Layer 2 fails or is unavailable (malformed address, missing from snapshot,
+ *   unreadable/missing models.json, missing role binding, or cli/bridge transport failure/timeout),
+ *   the dispatcher automatically falls back to Layer 1 (zone default, harness transport) and emits
+ *   an explicit structured notification: { fallback: true, reason, from, to }.
+ *
+ * Usage:
+ *   node .claude/scripts/dispatch-node.cjs --node <Intent|Spec|Kit|Run|Core> --card <path>
+ *        --marker <holding course|counting cost|assembling|preserving>
+ *        [--engine <agents|gemini|zcode|claude>] [--snapshot <path>] [--profile <id>]
+ *        [--transport <harness|cli|bridge>] [--note "..."] [--with-task] [--probe]
+ *        [--exec] [--timeout-ms <ms>] [--root <dir>]
+ *   node .claude/scripts/dispatch-node.cjs --self-test
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('child_process');
+
+const { MARKERS, NODES, build } = require('./dispatch-prompt.cjs');
+const { modelUnit, unitAddress, exactAddress, readSnapshot, spec } = require('./dispatch-address.cjs');
+const { loadEnvKeyOptional, callChatCompletions, scrubOutgoing } = require('./external-model-bridge.cjs');
+
+const REGISTRY_REL = path.join('project', 'config', 'models.json');
+const TRANSPORTS = ['harness', 'cli', 'bridge'];
+const EFFORT_LEVELS = ['low', 'medium', 'high', 'max', 'xhigh'];
+const HARNESS_LEVELS = ['low', 'high', 'max'];
+
+const ENGINE_ZONES = {
+  agents: { dir: '.agents', registryKeys: ['agents', 'antigravity', 'gemini'] },
+  gemini: { dir: '.agents', registryKeys: ['antigravity', 'agents', 'gemini'] },
+  antigravity: { dir: '.agents', registryKeys: ['antigravity', 'agents', 'gemini'] },
+  zcode: { dir: '.zcode', registryKeys: ['zcode'] },
+  claude: { dir: '.claude', registryKeys: ['claude'] },
+};
+
+function normalizeEngine(engine) {
+  const key = String(engine || '').trim().toLowerCase();
+  if (!key) return null;
+  if (ENGINE_ZONES[key]) return key;
+  return null;
+}
+
+function loadZoneAdapter(root, engine) {
+  const norm = normalizeEngine(engine);
+  if (!norm) {
+    return { error: 'unknown --engine "' + engine + '"; expected one of: ' + Object.keys(ENGINE_ZONES).join(', ') };
+  }
+  const zoneDir = ENGINE_ZONES[norm].dir;
+  const adapterPath = path.join(root, zoneDir, 'forma-adapter.cjs');
+  if (!fs.existsSync(adapterPath)) {
+    return { error: 'zone adapter not found: ' + adapterPath };
+  }
+  try {
+    delete require.cache[require.resolve(adapterPath)];
+    const adapter = require(adapterPath);
+    return { adapter, adapterPath, zoneDir, engine: norm, registryKeys: ENGINE_ZONES[norm].registryKeys };
+  } catch (e) {
+    return { error: 'failed to load zone adapter ' + adapterPath + ': ' + e.message };
+  }
+}
+
+function resolveLayer1(adapterInfo, node) {
+  const table = adapterInfo.adapter && adapterInfo.adapter.nodeModels;
+  if (!table || typeof table !== 'object') {
+    return { error: 'zone adapter ' + adapterInfo.adapterPath + ' has no nodeModels' };
+  }
+  const entry = table[node];
+  if (!entry || !entry.model) {
+    return { error: 'zone adapter ' + adapterInfo.adapterPath + ' has no nodeModels.' + node };
+  }
+  const effort = entry.effort || null;
+  const hasLevel = /\$(low|high|max|medium|xhigh)$/i.test(entry.model);
+  const address = hasLevel || !effort || !HARNESS_LEVELS.includes(effort)
+    ? entry.model
+    : entry.model + '$' + effort;
+  return {
+    layer: 1,
+    source: adapterInfo.zoneDir + '/forma-adapter.cjs nodeModels.' + node,
+    model: entry.model,
+    effort,
+    address,
+    transport: 'harness',
+  };
+}
+
+function inferTransportFromChannel(channel, model) {
+  const ch = String(channel || '').trim().toLowerCase();
+  if (ch === 'cli') return 'cli';
+  if (ch === 'bridge' || ch === 'external') return 'bridge';
+  if (ch === 'harness' || ch === 'internal') return 'harness';
+  const m = String(model || '').toLowerCase();
+  if (m.startsWith('qwen-subscription/') || m.startsWith('qwen/')) return 'cli';
+  if (m.startsWith('openrouter:') || m.startsWith('openrouter/') || m.startsWith('deepseek/')) return 'bridge';
+  return 'harness';
+}
+
+function parseLayer3FromCard(cardText) {
+  const unit = modelUnit(cardText);
+  if (unit == null) return { absent: true };
+
+  const profileMatch = /\bprofile\s*:\s*([A-Za-z0-9_-]+)/i.exec(unit);
+  const channelMatch = /(?:channel|transport|\u043a\u0430\u043d\u0430\u043b)\s*:\s*([A-Za-z0-9_-]+)/i.exec(unit);
+  const effortMatch = /\beffort\s*:\s*([A-Za-z]+)/i.exec(unit);
+
+  const addr = unitAddress(unit);
+  if (addr && addr.malformed) {
+    return { error: 'malformed Model address in card ## Kit: ' + addr.malformed, raw: unit };
+  }
+
+  let effort = addr ? addr.level : null;
+  if (!effort && effortMatch) {
+    const e = effortMatch[1].toLowerCase();
+    if (!EFFORT_LEVELS.includes(e)) {
+      return { error: 'unknown effort level "' + effortMatch[1] + '" in card ## Kit Model', raw: unit };
+    }
+    effort = e;
+  }
+
+  const profile = profileMatch ? profileMatch[1].toLowerCase() : null;
+  const channel = channelMatch ? channelMatch[1].toLowerCase() : null;
+
+  if (!addr && !profile) {
+    return { absent: true, channel, effort };
+  }
+
+  return {
+    absent: false,
+    address: addr ? addr.address : null,
+    provider: addr ? addr.provider : null,
+    model: addr ? addr.model : null,
+    effort,
+    profile,
+    channel,
+    transport: inferTransportFromChannel(channel, addr ? addr.address : null),
+  };
+}
+
+function validateAgainstSnapshot(address, snapshotFile) {
+  if (!snapshotFile) return { ok: true };
+  const abs = path.resolve(snapshotFile);
+  const rows = readSnapshot(abs);
+  if (rows == null) {
+    return { error: 'snapshot is absent or unreadable: ' + abs };
+  }
+  if (!rows.length) {
+    return { error: 'snapshot holds no model addresses: ' + abs };
+  }
+  const parsed = exactAddress(address);
+  if (!parsed || parsed.malformed) {
+    return { error: 'invalid model address for snapshot check: ' + address };
+  }
+  if (!parsed.provider) {
+    const hitBare = rows.find((r) => String(r.model).toLowerCase() === String(parsed.model).toLowerCase());
+    if (!hitBare) {
+      return { error: 'bare model "' + parsed.model + '" is absent from snapshot ' + abs };
+    }
+    return { ok: true, resolvedAddress: hitBare.provider + '/' + parsed.model + (parsed.level ? '$' + parsed.level : '') };
+  }
+  const hit = rows.find((r) => String(r.provider).toLowerCase() === String(parsed.provider).toLowerCase()
+    && String(r.model).toLowerCase() === String(parsed.model).toLowerCase());
+  if (!hit) {
+    return { error: 'address "' + parsed.provider + '/' + parsed.model + '" is absent from snapshot ' + abs };
+  }
+  return { ok: true, resolvedAddress: address };
+}
+
+function readRegistry(root) {
+  const file = path.join(root, REGISTRY_REL);
+  if (!fs.existsSync(file)) {
+    return { error: 'model registry is absent: ' + file };
+  }
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return { data, file };
+  } catch (e) {
+    return { error: 'model registry is unreadable JSON (' + file + '): ' + e.message };
+  }
+}
+
+function pickKeyFromMap(map, keys) {
+  if (!map || typeof map !== 'object') return null;
+  for (const k of keys) {
+    if (map[k] != null) return { key: k, value: map[k] };
+  }
+  return null;
+}
+
+function resolveLayer2({ root, adapterInfo, node, profile }) {
+  const reg = readRegistry(root);
+  if (reg.error) return { error: reg.error };
+  const data = reg.data;
+
+  if (profile) {
+    const profiles = Array.isArray(data.task_profiles) ? data.task_profiles : [];
+    const prof = profiles.find((p) => p && String(p.id).toLowerCase() === String(profile).toLowerCase());
+    if (!prof) {
+      return { error: 'task_profile "' + profile + '" not found in ' + reg.file };
+    }
+    const cand = pickKeyFromMap(prof.candidates, adapterInfo.registryKeys);
+    if (!cand || !cand.value) {
+      return { error: 'task_profile "' + profile + '" has no candidate for engine ' + adapterInfo.engine };
+    }
+    const effort = prof.effort || null;
+    const addr = effort && HARNESS_LEVELS.includes(effort) && !/\$/.test(cand.value)
+      ? cand.value + '$' + effort
+      : cand.value;
+    return {
+      layer: 2,
+      source: REGISTRY_REL + ' task_profiles.' + prof.id + '.' + cand.key,
+      model: cand.value,
+      effort,
+      tier: prof.tier || null,
+      address: addr,
+      transport: inferTransportFromChannel(null, cand.value),
+    };
+  }
+
+  const enginesMap = data.role_bindings && data.role_bindings.engines;
+  if (!enginesMap || typeof enginesMap !== 'object') {
+    return { error: 'role_bindings.engines missing in ' + reg.file };
+  }
+  const engineEntry = pickKeyFromMap(enginesMap, adapterInfo.registryKeys);
+  if (!engineEntry || !engineEntry.value) {
+    return { error: 'role_bindings.engines has no entry for engine ' + adapterInfo.engine };
+  }
+  const nodeLower = node.toLowerCase();
+  const roleEntry = engineEntry.value[nodeLower];
+  if (!roleEntry || !roleEntry.default || !roleEntry.default.model) {
+    if (nodeLower === 'intent') {
+      return { absent: true };
+    }
+    return { error: 'role_bindings.engines.' + engineEntry.key + ' has no default for node ' + nodeLower };
+  }
+  const def = roleEntry.default;
+  const effort = def.effort || null;
+  const addr = effort && HARNESS_LEVELS.includes(effort) && !/\$/.test(def.model)
+    ? def.model + '$' + effort
+    : def.model;
+  return {
+    layer: 2,
+    source: REGISTRY_REL + ' role_bindings.' + engineEntry.key + '.' + nodeLower + '.default',
+    model: def.model,
+    effort,
+    tier: def.tier || null,
+    address: addr,
+    transport: inferTransportFromChannel(null, def.model),
+  };
+}
+
+function buildCliCommand({ model, prompt, cliBin }) {
+  const m = String(model || '').replace(/\$[a-z]+$/i, '');
+  const bare = m.includes('/') ? m.split('/').pop() : m;
+  if (m.startsWith('qwen-subscription/') || m.startsWith('qwen/') || bare.startsWith('qwen')) {
+    const args = ['-p', prompt, '-m', bare];
+    if (m.startsWith('qwen-subscription/')) {
+      args.push('--auth-type', 'qwen-subscription');
+    }
+    args.push('--approval-mode', 'yolo');
+    return {
+      command: cliBin || 'qwen',
+      args,
+    };
+  }
+  if (m.startsWith('opencode/') || m.startsWith('opencode-go')) {
+    return {
+      command: cliBin || 'opencode',
+      args: ['run', '-m', m, '--dangerously-skip-permissions', prompt],
+    };
+  }
+  return {
+    command: cliBin || 'node',
+    args: ['-e', 'process.stderr.write("unsupported cli model")', '--', m],
+  };
+}
+
+function parseBridgeTarget(model) {
+  const m = String(model || '');
+  if (m.startsWith('openrouter:')) {
+    return { provider: 'openrouter', model: m.slice('openrouter:'.length), envKey: 'OPENROUTER_API_KEY' };
+  }
+  if (m.startsWith('openrouter/')) {
+    return { provider: 'openrouter', model: m.slice('openrouter/'.length), envKey: 'OPENROUTER_API_KEY' };
+  }
+  if (m.startsWith('deepseek/')) {
+    return { provider: 'deepseek', model: m.slice('deepseek/'.length), envKey: 'DEEPSEEK_API_KEY' };
+  }
+  return { provider: 'openrouter', model: m, envKey: 'OPENROUTER_API_KEY' };
+}
+
+function makeFallbackNotification({ reason, from, to }) {
+  return {
+    fallback: true,
+    reason,
+    from,
+    to,
+  };
+}
+
+async function dispatchNode(opts) {
+  const root = path.resolve(opts.root || process.cwd());
+  const node = opts.node;
+  const card = opts.card;
+  const marker = opts.marker;
+  const engine = opts.engine || 'agents';
+  const snapshot = opts.snapshot || null;
+  const explicitProfile = opts.profile || null;
+  const explicitTransport = opts.transport || null;
+  const timeoutMs = Number.isFinite(Number(opts.timeoutMs)) ? Number(opts.timeoutMs) : 240000;
+  const execMode = Boolean(opts.exec);
+
+  const problems = [];
+  if (!NODES.includes(node)) problems.push('node "' + node + '" is not one of ' + NODES.join('|'));
+  if (!card) problems.push('--card is required');
+  if (!MARKERS.includes(marker)) problems.push('marker "' + marker + '" is not one of ' + MARKERS.join('|'));
+  if (explicitTransport && !TRANSPORTS.includes(explicitTransport)) {
+    problems.push('transport "' + explicitTransport + '" is not one of ' + TRANSPORTS.join('|'));
+  }
+  if (problems.length) return { exitCode: 1, problems };
+
+  const adapterInfo = loadZoneAdapter(root, engine);
+  if (adapterInfo.error) return { exitCode: 2, refused: adapterInfo.error };
+
+  const layer1 = resolveLayer1(adapterInfo, node);
+  if (layer1.error) return { exitCode: 2, refused: layer1.error };
+
+  const cardAbs = path.resolve(root, card);
+  let cardText;
+  try {
+    cardText = fs.readFileSync(cardAbs, 'utf8');
+  } catch (e) {
+    return { exitCode: 2, refused: 'card is unreadable: ' + cardAbs };
+  }
+
+  // Build prompt first (Prohibition 17 scrub applies regardless of layer/transport).
+  let prompt;
+  if (opts.probe) {
+    prompt = 'Return exactly the marker "' + marker + '" and do nothing else.';
+  } else {
+    const built = build({ node, card: cardAbs, marker, note: opts.note, withTask: Boolean(opts.withTask), root });
+    if (built.problems) return { exitCode: 1, problems: built.problems };
+    if (built.refused) {
+      return { exitCode: 2, refused: 'dispatch note/task refused by scrub: ' + built.refused.join('; ') };
+    }
+    prompt = built.prompt;
+  }
+
+  let selected = null;
+  let fallbackInfo = null;
+
+  // Layer 3: card ## Kit -> Model
+  const l3 = parseLayer3FromCard(cardText);
+  if (l3.error) {
+    fallbackInfo = makeFallbackNotification({
+      reason: l3.error,
+      from: { layer: 3, model: l3.raw || '(invalid)', transport: explicitTransport || 'harness' },
+      to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
+    });
+    selected = layer1;
+  } else if (!l3.absent && l3.address) {
+    const snapCheck = validateAgainstSnapshot(l3.address, snapshot);
+    if (!snapCheck.ok) {
+      fallbackInfo = makeFallbackNotification({
+        reason: 'layer 3 snapshot validation failed: ' + snapCheck.error,
+        from: { layer: 3, model: l3.address, transport: explicitTransport || l3.transport },
+        to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
+      });
+      selected = layer1;
+    } else {
+      const addr = snapCheck.resolvedAddress || l3.address;
+      selected = {
+        layer: 3,
+        source: 'card ## Kit Model',
+        model: addr,
+        effort: l3.effort,
+        address: addr,
+        transport: explicitTransport || l3.transport || 'harness',
+      };
+    }
+  }
+
+  // Layer 2: models.json (task_profiles or role_bindings) if Layer 3 was absent
+  if (!selected) {
+    const profileToUse = explicitProfile || (l3 && !l3.absent ? l3.profile : null);
+    const l2 = resolveLayer2({ root, adapterInfo, node, profile: profileToUse });
+    if (l2.error) {
+      fallbackInfo = makeFallbackNotification({
+        reason: 'layer 2 unavailable: ' + l2.error,
+        from: { layer: 2, model: profileToUse ? 'profile:' + profileToUse : node.toLowerCase(), transport: explicitTransport || 'harness' },
+        to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
+      });
+      selected = layer1;
+    } else if (l2.absent) {
+      selected = layer1;
+    } else {
+      const snapCheck = validateAgainstSnapshot(l2.address, snapshot);
+      if (!snapCheck.ok) {
+        fallbackInfo = makeFallbackNotification({
+          reason: 'layer 2 snapshot validation failed: ' + snapCheck.error,
+          from: { layer: 2, model: l2.address, transport: explicitTransport || l2.transport },
+          to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
+        });
+        selected = layer1;
+      } else {
+        selected = {
+          layer: 2,
+          source: l2.source,
+          model: snapCheck.resolvedAddress || l2.address,
+          effort: l2.effort,
+          tier: l2.tier,
+          address: snapCheck.resolvedAddress || l2.address,
+          transport: explicitTransport || (l3 && l3.channel ? inferTransportFromChannel(l3.channel, l2.address) : l2.transport) || 'harness',
+        };
+      }
+    }
+  }
+
+  if (explicitTransport && !fallbackInfo) {
+    selected.transport = explicitTransport;
+  }
+
+  // Transport execution / preparation
+  let transportResult = null;
+  if (selected.transport === 'cli') {
+    const cliSpec = buildCliCommand({ model: selected.model, prompt, cliBin: opts.cliBin });
+    if (execMode) {
+      const runFn = opts._spawnSync || spawnSync;
+      const res = runFn(cliSpec.command, cliSpec.args, {
+        encoding: 'utf8',
+        timeout: timeoutMs,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+      const errCode = res.error && res.error.code;
+      const outText = String(res.stdout || '').trim();
+      const cliErrorMatch = /^(?:ProviderModelNotFoundError|Error:\s*(?:Model not found|Insufficient balance)[^\n]*)/m.exec(outText);
+      const failed = Boolean(res.error) || res.status !== 0 || !outText || Boolean(cliErrorMatch);
+      if (failed) {
+        const why = res.error
+          ? 'cli error (' + (errCode || res.error.message) + ')'
+          : cliErrorMatch
+            ? 'cli error: ' + cliErrorMatch[0].slice(0, 200)
+            : 'cli exit ' + res.status + (res.stderr ? ': ' + String(res.stderr).trim().slice(0, 200) : ' (empty output)');
+        fallbackInfo = makeFallbackNotification({
+          reason: why,
+          from: { layer: selected.layer, model: selected.address, transport: 'cli' },
+          to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
+        });
+        selected = layer1;
+      } else {
+        transportResult = { executed: true, output: String(res.stdout).trim(), command: cliSpec.command };
+      }
+    } else {
+      transportResult = { executed: false, command: cliSpec.command, args: cliSpec.args, timeoutMs };
+    }
+  } else if (selected.transport === 'bridge') {
+    const target = parseBridgeTarget(selected.model);
+    let scrubbedPrompt;
+    try {
+      scrubbedPrompt = scrubOutgoing(prompt);
+    } catch (e) {
+      return { exitCode: 2, refused: 'bridge scrub failed: ' + e.message };
+    }
+    const apiKey = loadEnvKeyOptional(target.envKey, root);
+    if (execMode) {
+      if (!apiKey) {
+        fallbackInfo = makeFallbackNotification({
+          reason: 'bridge key missing in .env: ' + target.envKey,
+          from: { layer: selected.layer, model: selected.address, transport: 'bridge' },
+          to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
+        });
+        selected = layer1;
+      } else {
+        try {
+          const callFn = opts._callBridge || callChatCompletions;
+          const resp = await callFn({
+            provider: target.provider,
+            apiKey,
+            model: target.model,
+            prompt: scrubbedPrompt,
+            maxTokens: 4096,
+          });
+          const text = resp && resp.choices && resp.choices[0] && resp.choices[0].message ? resp.choices[0].message.content : '';
+          if (!String(text || '').trim()) {
+            throw new Error('empty bridge response');
+          }
+          transportResult = { executed: true, provider: target.provider, model: target.model, output: text };
+        } catch (e) {
+          fallbackInfo = makeFallbackNotification({
+            reason: 'bridge call failed: ' + e.message,
+            from: { layer: selected.layer, model: selected.address, transport: 'bridge' },
+            to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
+          });
+          selected = layer1;
+        }
+      }
+    } else {
+      transportResult = {
+        executed: false,
+        provider: target.provider,
+        model: target.model,
+        envKey: target.envKey,
+        keyPresent: Boolean(apiKey),
+      };
+    }
+  }
+
+  if (selected.transport === 'harness') {
+    transportResult = {
+      executed: false,
+      spec: spec({ node, card: cardAbs, prompt, address: selected.address }),
+    };
+  }
+
+  const output = {
+    engine: adapterInfo.engine,
+    zoneDir: adapterInfo.zoneDir,
+    node,
+    layer: selected.layer,
+    source: selected.source,
+    model: selected.model,
+    effort: selected.effort || null,
+    address: selected.address,
+    transport: selected.transport,
+    fallback: Boolean(fallbackInfo),
+    notification: fallbackInfo,
+    result: transportResult,
+  };
+  if (fallbackInfo) {
+    output.reason = fallbackInfo.reason;
+    output.from = fallbackInfo.from;
+    output.to = fallbackInfo.to;
+  }
+
+  return { exitCode: 0, output };
+}
+
+// ---- self-test ----
+
+async function selfTest() {
+  let passed = 0;
+  let failed = 0;
+  const ok = (name, fn) => {
+    try {
+      const r = fn();
+      if (r && typeof r.then === 'function') {
+        return r.then(() => { passed += 1; console.log('ok  ' + name); })
+          .catch((e) => { failed += 1; console.log('FAIL ' + name + ' -- ' + e.message); });
+      }
+      passed += 1;
+      console.log('ok  ' + name);
+    } catch (e) {
+      failed += 1;
+      console.log('FAIL ' + name + ' -- ' + e.message);
+    }
+    return Promise.resolve();
+  };
+
+  const base = process.env.FORMA_TEST_TMP && fs.existsSync(process.env.FORMA_TEST_TMP)
+    ? process.env.FORMA_TEST_TMP
+    : os.tmpdir();
+  const dir = fs.mkdtempSync(path.join(base, 'dispatch-node-'));
+  const write = (rel, content) => {
+    const abs = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, content, 'utf8');
+    return abs;
+  };
+
+  try {
+    // Fixture adapters for .agents and .zcode
+    write('.agents/forma-adapter.cjs', 'module.exports = { id: "gemini", nodeModels: { Intent: { model: "gemini-4-hydrogen", effort: "medium" }, Run: { model: "gemini-4-hydrogen", effort: "low" } } };\n');
+    write('.zcode/forma-adapter.cjs', 'module.exports = { id: "zcode", nodeModels: { Intent: { model: "account:zai-start-plan/GLM-5.3-Flash", effort: "high" }, Run: { model: "opencode-go-chat/deepseek-v4.1-flash", effort: "high" } } };\n');
+
+    // Fixture models.json with Layer 2 role_bindings and task_profiles
+    const modelsFixture = {
+      role_bindings: {
+        engines: {
+          agents: { run: { default: { model: 'agents/gemini-3.8-flash', effort: 'low', tier: 'light' } } },
+          zcode: { run: { default: { model: 'opencode-go-chat/deepseek-v4.1-flash', effort: 'high', tier: 'standard' } } },
+        },
+      },
+      task_profiles: [
+        {
+          id: 'code',
+          effort: 'high',
+          tier: 'standard',
+          candidates: { agents: 'agents/gemini-3.8-flash', zcode: 'opencode-go-chat/deepseek-v4.1-flash' },
+        },
+      ],
+    };
+    write('project/config/models.json', JSON.stringify(modelsFixture, null, 2));
+
+    const l3Card = write('cards/l3.md', '---\nid: "c1"\n---\n# c1\n\n## Task\nTest\n\n## Kit\n- Model: `qwen-subscription/qwen3.8-flash` (channel: cli, effort: high)\n');
+    const l2Card = write('cards/l2.md', '---\nid: "c2"\n---\n# c2\n\n## Task\nTest\n\n## Kit\n- Role: fixture\n');
+    const l2ProfileCard = write('cards/l2p.md', '---\nid: "c3"\n---\n# c3\n\n## Task\nTest\n\n## Kit\n- Model: profile: code; kind: code; tier: standard\n');
+    const badL3Card = write('cards/bad-l3.md', '---\nid: "c4"\n---\n# c4\n\n## Task\nTest\n\n## Kit\n- Model: `provider/model$bogus`\n');
+    const bridgeCard = write('cards/bridge.md', '---\nid: "c5"\n---\n# c5\n\n## Task\nTest\n\n## Kit\n- Model: `openrouter:deepseek/deepseek-v4-flash` (channel: bridge)\n');
+
+    // 1. Layer 3 resolution
+    await ok('layer 3 resolves card Model address and cli transport', async () => {
+      const r = await dispatchNode({ root: dir, node: 'Run', card: l3Card, marker: 'assembling', engine: 'zcode' });
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.output.layer, 3);
+      assert.equal(r.output.model, 'qwen-subscription/qwen3.8-flash');
+      assert.equal(r.output.transport, 'cli');
+      assert.equal(r.output.fallback, false);
+    });
+
+    // 2. Layer 2 resolution (role_bindings and task_profiles)
+    await ok('layer 2 resolves role_bindings when card Model is absent', async () => {
+      const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'agents' });
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.output.layer, 2);
+      assert.equal(r.output.address, 'agents/gemini-3.8-flash$low');
+      assert.equal(r.output.fallback, false);
+    });
+
+    await ok('layer 2 resolves task_profiles when profile is declared in Kit Model', async () => {
+      const r = await dispatchNode({ root: dir, node: 'Run', card: l2ProfileCard, marker: 'assembling', engine: 'zcode' });
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.output.layer, 2);
+      assert.equal(r.output.address, 'opencode-go-chat/deepseek-v4.1-flash$high');
+      assert.equal(r.output.fallback, false);
+    });
+
+    // 3. Layer 1 resolution (Intent has no role_bindings entry -> zone default)
+    await ok('layer 1 resolves zone default for Intent without fallback error', async () => {
+      const r = await dispatchNode({ root: dir, node: 'Intent', card: l2Card, marker: 'holding course', engine: 'agents' });
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.output.layer, 1);
+      assert.equal(r.output.address, 'gemini-4-hydrogen');
+      assert.equal(r.output.effort, 'medium');
+      assert.equal(r.output.transport, 'harness');
+      assert.equal(r.output.fallback, false);
+    });
+
+    // 4. Fallback from Layer 3 malformed address -> Layer 1 with explicit structured notification
+    await ok('layer 3 malformed address falls back to layer 1 with structured notification', async () => {
+      const r = await dispatchNode({ root: dir, node: 'Run', card: badL3Card, marker: 'assembling', engine: 'agents' });
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.output.layer, 1);
+      assert.equal(r.output.fallback, true);
+      assert.equal(r.output.notification.fallback, true);
+      assert.equal(r.output.from.layer, 3);
+      assert.equal(r.output.to.layer, 1);
+      assert.equal(r.output.to.model, 'gemini-4-hydrogen');
+      assert.match(r.output.reason, /malformed/i);
+    });
+
+    // 5. Fallback from CLI stall/failure -> Layer 1 with explicit notification
+    await ok('cli transport failure/stall falls back to layer 1 harness with structured notification', async () => {
+      const r = await dispatchNode({
+        root: dir,
+        node: 'Run',
+        card: l3Card,
+        marker: 'holding course',
+        engine: 'zcode',
+        exec: true,
+        _spawnSync: () => ({ error: Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' }), status: null, stdout: '', stderr: '' }),
+      });
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.output.layer, 1);
+      assert.equal(r.output.transport, 'harness');
+      assert.equal(r.output.fallback, true);
+      assert.equal(r.output.from.layer, 3);
+      assert.equal(r.output.from.transport, 'cli');
+      assert.equal(r.output.to.layer, 1);
+      assert.equal(r.output.to.model, 'opencode-go-chat/deepseek-v4.1-flash');
+      assert.match(r.output.reason, /ETIMEDOUT/);
+    });
+
+    // 6. Fallback from Bridge missing key -> Layer 1 with explicit notification
+    await ok('bridge transport missing key falls back to layer 1 harness with structured notification', async () => {
+      const r = await dispatchNode({
+        root: dir,
+        node: 'Run',
+        card: bridgeCard,
+        marker: 'assembling',
+        engine: 'agents',
+        exec: true,
+      });
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.output.layer, 1);
+      assert.equal(r.output.transport, 'harness');
+      assert.equal(r.output.fallback, true);
+      assert.equal(r.output.from.transport, 'bridge');
+      assert.match(r.output.reason, /OPENROUTER_API_KEY/);
+    });
+
+    // 7. Fallback when models.json is corrupt -> Layer 1
+    await ok('broken models.json falls back from layer 2 to layer 1 with notification', async () => {
+      const regPath = path.join(dir, 'project', 'config', 'models.json');
+      const saved = fs.readFileSync(regPath, 'utf8');
+      fs.writeFileSync(regPath, '{not json', 'utf8');
+      try {
+        const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'zcode' });
+        assert.equal(r.exitCode, 0);
+        assert.equal(r.output.layer, 1);
+        assert.equal(r.output.fallback, true);
+        assert.equal(r.output.from.layer, 2);
+        assert.equal(r.output.to.layer, 1);
+        assert.match(r.output.reason, /models\.json/);
+      } finally {
+        fs.writeFileSync(regPath, saved, 'utf8');
+      }
+    });
+
+    // 8. Parity between .agents and .zcode
+    await ok('parity: .agents and .zcode produce identical structure and fallback behavior', async () => {
+      const rAgents = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'agents' });
+      const rZcode = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'zcode' });
+      assert.deepEqual(Object.keys(rAgents.output).sort(), Object.keys(rZcode.output).sort());
+      assert.equal(rAgents.output.layer, rZcode.output.layer);
+      assert.equal(rAgents.output.transport, rZcode.output.transport);
+      assert.equal(rAgents.output.fallback, rZcode.output.fallback);
+      assert.equal(rAgents.output.result.spec.name, rZcode.output.result.spec.name);
+    });
+
+    // 9. Zone wrapper parity (if wrappers exist in real repo)
+    await ok('parity: live .agents and .zcode wrappers invoke the same dispatcher', async () => {
+      const realRoot = path.resolve(__dirname, '../..');
+      const agentsWrapper = path.join(realRoot, '.agents', 'scripts', 'dispatch-node.cjs');
+      const zcodeWrapper = path.join(realRoot, '.zcode', 'scripts', 'dispatch-node.cjs');
+      if (fs.existsSync(agentsWrapper) && fs.existsSync(zcodeWrapper)) {
+        const ra = spawnSync(process.execPath, [agentsWrapper, '--root', dir, '--node', 'Run', '--card', l2Card, '--marker', 'holding course', '--probe'], { encoding: 'utf8' });
+        const rz = spawnSync(process.execPath, [zcodeWrapper, '--root', dir, '--node', 'Run', '--card', l2Card, '--marker', 'holding course', '--probe'], { encoding: 'utf8' });
+        assert.equal(ra.status, 0, ra.stderr);
+        assert.equal(rz.status, 0, rz.stderr);
+        const ja = JSON.parse(ra.stdout);
+        const jz = JSON.parse(rz.stdout);
+        assert.deepEqual(Object.keys(ja).sort(), Object.keys(jz).sort());
+        assert.equal(ja.engine, 'agents');
+        assert.equal(jz.engine, 'zcode');
+      }
+    });
+    // 10. CLI command builder for Qwen & OpenCode + stdio ignore + stdout error detection
+    await ok('buildCliCommand builds valid Qwen and OpenCode args and detects stdout errors', async () => {
+      const qCmd = buildCliCommand({ model: 'qwen-subscription/qwen3.8-flash', prompt: 'hi' });
+      assert.equal(qCmd.command, 'qwen');
+      assert.ok(qCmd.args.includes('qwen3.8-flash') && !qCmd.args.includes('qwen-subscription/qwen3.8-flash'));
+      assert.ok(qCmd.args.includes('--auth-type') && qCmd.args.includes('qwen-subscription'));
+      assert.ok(qCmd.args.includes('--approval-mode') && qCmd.args.includes('yolo'));
+      assert.ok(!qCmd.args.includes('--permission-mode'));
+
+      const oCmd = buildCliCommand({ model: 'opencode/deepseek-v4.1-flash', prompt: 'hi' });
+      assert.equal(oCmd.command, 'opencode');
+      assert.deepEqual(oCmd.args.slice(0, 4), ['run', '-m', 'opencode/deepseek-v4.1-flash', '--dangerously-skip-permissions']);
+
+      let seenOpts = null;
+      const r = await dispatchNode({
+        root: dir,
+        node: 'Run',
+        card: l3Card,
+        marker: 'holding course',
+        engine: 'agents',
+        exec: true,
+        _spawnSync: (_cmd, _args, spawnOpts) => {
+          seenOpts = spawnOpts;
+          return { status: 0, stdout: 'Error: Insufficient balance.', stderr: '' };
+        },
+      });
+      assert.deepEqual(seenOpts.stdio, ['ignore', 'pipe', 'pipe']);
+      assert.equal(r.output.fallback, true);
+      assert.match(r.output.reason, /Insufficient balance/);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  if (failed) console.log('\nfailed: ' + failed);
+  console.log('passed: ' + passed);
+  process.exit(failed ? 1 : 0);
+}
+
+function parseCli(argv) {
+  const opts = {
+    node: null, card: null, marker: null, engine: null, snapshot: null,
+    profile: null, transport: null, note: null, withTask: false, probe: false,
+    exec: false, timeoutMs: 240000, root: process.cwd(),
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const v = argv[i];
+    if (v === '--node') opts.node = argv[++i];
+    else if (v === '--card') opts.card = argv[++i];
+    else if (v === '--marker') opts.marker = argv[++i];
+    else if (v === '--engine') opts.engine = argv[++i];
+    else if (v === '--snapshot') opts.snapshot = argv[++i];
+    else if (v === '--profile') opts.profile = argv[++i];
+    else if (v === '--transport') opts.transport = argv[++i];
+    else if (v === '--note') opts.note = argv[++i];
+    else if (v === '--with-task') opts.withTask = true;
+    else if (v === '--probe') opts.probe = true;
+    else if (v === '--exec') opts.exec = true;
+    else if (v === '--dry-run') opts.exec = false;
+    else if (v === '--timeout-ms') opts.timeoutMs = Number(argv[++i]);
+    else if (v === '--root') opts.root = path.resolve(argv[++i]);
+    else if (v === '--self-test') opts.selfTest = true;
+    else { return { error: 'unknown argument: ' + v }; }
+  }
+  return opts;
+}
+
+async function main() {
+  const opts = parseCli(process.argv.slice(2));
+  if (opts.error) { console.error(opts.error); process.exit(1); }
+  if (opts.selfTest) { await selfTest(); return; }
+  const r = await dispatchNode(opts);
+  if (r.problems) { for (const p of r.problems) console.error(p); process.exit(1); }
+  if (r.refused) { console.error('refused: ' + r.refused); process.exit(2); }
+  if (r.output && r.output.fallback) {
+    console.error('[fallback] ' + r.output.reason + ' (' + r.output.from.layer + ':' + r.output.from.model + ' -> 1:' + r.output.to.model + ')');
+  }
+  console.log(JSON.stringify(r.output, null, 2));
+}
+
+if (require.main === module) {
+  main().catch((err) => { console.error(err.message); process.exit(1); });
+}
+
+module.exports = {
+  dispatchNode,
+  buildCliCommand,
+  loadZoneAdapter,
+  resolveLayer1,
+  resolveLayer2,
+  parseLayer3FromCard,
+  validateAgainstSnapshot,
+  makeFallbackNotification,
+};

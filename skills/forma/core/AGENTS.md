@@ -161,6 +161,10 @@ Phrased affirmatively — what must hold, not what's forbidden. Numbering is fix
 
 **Narrow exception to prohibition 1 — a short mechanical task:** `Intent` may execute a change of literally named values across an explicitly listed set of files within epics "3. Project protocol" or "8. Competence segments", without `Kit` and without a separate confirming node; a card is still opened and names the exception — `intent-housekeeping.md`.
 
+**Project rules (`project/config/RULES.md`):** if `project/config/RULES.md` exists, every node must read it before starting work and follow its project-level rules and restrictions; if the file is absent, skip without error.
+
+**Transport rules vs project layer:** universal CLI and external-bridge invocation mechanics (flags, closed `stdin`, scrubbing, error detection, and fallback in `dispatch-node.cjs` / `external-model-bridge.cjs`) live in the protocol; concrete model/profile selection and credentials live in the project layer (`project/config/models.json`, `.env`, `VARS/credentials.md`).
+
 ---
 
 ## 6. Card and form check
