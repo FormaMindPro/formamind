@@ -2,8 +2,8 @@
 name: run-image
 description: Run — generates or edits a single image or visual asset from an issued prompt
 model: glm-5.3-flash
-tier: light
-effort: low
+tier: standard
+effort: high
 tools: Read, Write, imagegen, Bash(node .claude/scripts/resources.cjs register *), Bash(node .claude/scripts/graph-query.cjs *)
 ---
 

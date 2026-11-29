@@ -5,7 +5,6 @@ model: gemini-3.8-flash
 tier: standard
 effort: low
 tools: Read, Write, mcp__claude_ai_Magnific, run_command(node .claude/scripts/resources.cjs register *), run_command(node .claude/scripts/graph-query.cjs *)
-skills: magnific-generate, magnific-spaces
 ---
 
 # `run-image-series` (Gemini Engine)

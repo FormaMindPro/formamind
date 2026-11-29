@@ -3,7 +3,7 @@ name: run-protocol-script
 description: Run — edits a protocol Node script under .claude/scripts/ (graph builders, no model), keeps the protocol template in step, verifies by the script's own run and the engine check (`sync-engines --check`; a dormant engine is skipped)
 model: glm-5.3-flash
 tier: standard
-effort: low
+effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/build-kit-graphs.cjs *), Bash(node .claude/scripts/build-kit-graphs.cjs), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *)
 ---
 

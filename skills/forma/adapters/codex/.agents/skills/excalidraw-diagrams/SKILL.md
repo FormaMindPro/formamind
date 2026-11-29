@@ -1,6 +1,6 @@
 ---
 name: excalidraw-diagrams
-description: "Project's Excalidraw diagrams: font, palette, two ways to draw (a local file or the cloud connector), typical mistakes."
+description: "Excalidraw diagrams: Excalifont, the two ways to draw (a local .excalidraw JSON file or the cloud connector), manual text wrapping in a generated file, palette, typical mistakes."
 ---
 
 # excalidraw-diagrams - drawing rules for Excalidraw
@@ -26,7 +26,7 @@ On every text element (`type: "text"`) and in the `label` of a shape's caption -
 
 | Way | When | Notes |
 |---|---|---|
-| **A local `.excalidraw` JSON file** (a Node script generates the whole file) | A large structural diagram for `.forma/manual/diagrams/`, kept in the project and refined over time | No live engine - text wrapping and block height are computed by hand (see below); in exchange, one pass, no round-trips; opens in the user's local app |
+| **A local `.excalidraw` JSON file** (a Node script generates the whole file) | A large structural diagram kept in the repository and refined over time | No live engine - text wrapping and block height are computed by hand (see below); in exchange, one pass, no round-trips; opens in the user's local app |
 | **The `claude.ai Excalidraw` cloud connector** (`create_view`, `export_to_excalidraw`) | A diagram to show right in the chat, or a shareable excalidraw.com link is needed | `create_view` - draws with animation, requires `cameraUpdate` as the first element (4:3, see the `read_me` hint); `export_to_excalidraw` - uploads ready JSON, returns `https://excalidraw.com/#json=...`. **`read_me` is called once per conversation** - a second call shows nothing new |
 
 Both ways accept the same element schema (`rectangle`/`ellipse`/`diamond`/`arrow`/`text`), but `create_view` additionally understands the shortened `label` syntax on a shape (a caption without a separate text element) - for hand-generated JSON `label` does not fit; there you need a separate `text` element or `boundElements`/`containerId`.
@@ -40,23 +40,16 @@ Excalidraw does not recompute a container's height itself when the JSON is writt
 3. wrap the text by hand (`\n` inside `text`), do not rely on `width` - it only affects wrapping for `type: "text"` without ready `\n`, and even then not always predictably;
 4. block height - from the accumulated height of all lines plus padding, not "by eye".
 
-An example of a finished generator - `.forma/manual/en/assets/` (the older `project-structure.excalidraw` was removed by the human) (the script lived in a session scratchpad, not in the project - on reuse, write it anew after this pattern, do not hunt for the old file).
+Write the generator anew for each diagram after this pattern, next to the diagram it produces (a session scratchpad, a `scripts/` folder): a previous one rarely survives, and hunting for it costs more than rewriting it.
 
 ## Palette
 
-For diagrams of **this project's** structure (the five nodes Intent/Spec/Kit/Run/Core) - not a generic Excalidraw palette but the accepted project one (matches `.forma/manual/diagrams/five-nodes-console.html` and `.forma/manual/diagrams/five-nodes.excalidraw`):
+Two sources, in this order:
 
-| Node | Hex |
-|---|---|
-| Intent | `#b98cff` |
-| Spec | `#6fd3ff` |
-| Kit | `#7199ff` |
-| Run | `#7be0a8` |
-| Core | `#ff6b57` |
+1. **The project's own palette**, when the project has settled one - `project/reference/excalidraw-palette.md` (an optional source: the colors of the parts, the background, the live diagram of the structure). The file may be absent - then the project has settled no palette yet, and the server's below stands.
+2. **The server's `read_me` palette** (the `Color Palette` / `Excalidraw Fills` / `Background Zones` sections) - for diagrams not about the project's own structure (`create_view`, one-off explanatory sketches); it is tuned for a white background and readability in chat.
 
-The background is dark `#0f2a4a` (`appState.viewBackgroundColor`), not the default white: the project keeps a single dark blueprint style across all diagrams and artifacts.
-
-For diagrams **not about the project structure** (generated via `create_view`, one-off explanatory sketches) - stick to the palette of that server's `read_me` (the `Color Palette`/`Excalidraw Fills`/`Background Zones` sections); it is tuned for a white background and readability in chat.
+A project palette usually fixes the background too (`appState.viewBackgroundColor`); follow it there as well, rather than the default white.
 
 ## An expensive mistake - never re-read a large generated file in full
 

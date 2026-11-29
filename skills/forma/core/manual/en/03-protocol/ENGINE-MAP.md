@@ -101,15 +101,14 @@ Found while unfolding the engine — verify each, then fix or record:
 
 1. **Automatic recording may be off.** `claude-8.md` says `SubagentStop` and `SessionEnd` hooks write the call ledger and the session spend line; `.claude/settings.json` registers neither, and `.claude/.ledger/` does not exist. Either the installed plugin supplies these hooks, or spend lines are written by hand only. Confirm and register.
 2. **`check-clean-zone.sh` is not registered** in `.claude/settings.json` (prohibition 16 says a write hook reports a project trace). Confirm whether it must run.
-3. **A stray comma in a file name** in the credentials folder (`credentials.md,`): the reference `VARS/credentials.md` resolves to nothing. Rename after checking what points to it.
-4. **Dangling «§6» references** for the Plumb line remain in `spec.md` and `core.md` (§6 of the law holds the card form, not that rule); point them at `card-and-board.md`.
+3. **Dangling «§6» references** for the Plumb line remain in `spec.md` and `core.md` (§6 of the law holds the card form, not that rule); point them at `card-and-board.md`.
 
 Further places to improve:
 
-5. **Weight of a node.** `Kit` is the heaviest (~60 KB before any on-demand); the largest role (`kit.md`) and the largest on-demand file (`intent-goal-opening.md`) are the first candidates to split by event.
-6. **§8 is read by everyone.** Parts of it apply to the main session or to one node only; cut them to the role or to on-demand with a pointer, as was done with the law.
-7. **One source per rule.** A rule restated in two files drifts. Where a role needs a rule, keep a pointer, not a copy.
-8. **Role references.** The law-pointers check covers the law only; extend it to every «§N» and file name in the roles.
-9. **Engine vs product tools.** Move product-work scripts out of `.claude/scripts/` so the engine folder holds only the engine.
-10. **Run profiles.** Keep the template catalog small and distinct; a profile that the Plumb cannot tell from a neighbour is a defect of the catalog.
-11. **Counting.** The numbers of §3 of the law (spend, time, share of cards needing `Kit`) are read by `Core` as a trend; keep each source of a number single and documented in `ECONOMY.md`.
+4. **Weight of a node.** `Kit` is the heaviest (~60 KB before any on-demand); the largest role (`kit.md`) and the largest on-demand file (`intent-goal-opening.md`) are the first candidates to split by event.
+5. **§8 is read by everyone.** Parts of it apply to the main session or to one node only; cut them to the role or to on-demand with a pointer, as was done with the law.
+6. **One source per rule.** A rule restated in two files drifts. Where a role needs a rule, keep a pointer, not a copy.
+7. **Role references.** The law-pointers check covers the law only; extend it to every «§N» and file name in the roles.
+8. **Engine vs product tools.** Move product-work scripts out of `.claude/scripts/` so the engine folder holds only the engine.
+9. **Run profiles.** Keep the template catalog small and distinct; a profile that the Plumb cannot tell from a neighbour is a defect of the catalog.
+10. **Counting.** The numbers of §3 of the law (spend, time, share of cards needing `Kit`) are read by `Core` as a trend; keep each source of a number single and documented in `ECONOMY.md`.

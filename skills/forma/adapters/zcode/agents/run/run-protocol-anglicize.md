@@ -3,7 +3,7 @@ name: run-protocol-anglicize
 description: Run — translates one named zone of the protocol template's executable code to English by a census manifest, moves canonical Russian UI strings into the i18n dictionary, verifies by the english-code zone gate, the clone test suite and an English commit in the clone
 model: glm-5.3-flash
 tier: standard
-effort: low
+effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs *), Bash(npm test --prefix .forma/protocol), Bash(npm --prefix .forma/protocol *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol push *), Bash(gh run list *), Bash(node .forma/protocol/scripts/check-release.cjs*)
 ---
 

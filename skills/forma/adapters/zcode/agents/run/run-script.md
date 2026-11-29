@@ -2,8 +2,8 @@
 name: run-script
 description: Run — executes a card's own pre-written script (project/cards/card-NNN/scripts/), no site write
 model: glm-5.3-flash
-tier: light
-effort: low
+tier: standard
+effort: high
 tools: Read, Write, Edit, Bash(node project/cards/*), Bash(node .claude/scripts/*), Bash(node .forma/board/run-in-card.cjs *)
 ---
 

@@ -2,8 +2,8 @@
 name: run-text
 description: Run — pure text production with no live access to the environment, draft/wording/analysis
 model: glm-5.3-flash
-tier: light
-effort: low
+tier: standard
+effort: high
 tools: Read, Write, Edit, Bash(node .claude/scripts/external-model-bridge.cjs *)
 ---
 

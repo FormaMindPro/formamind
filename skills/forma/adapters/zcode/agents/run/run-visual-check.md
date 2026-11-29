@@ -2,8 +2,8 @@
 name: run-visual-check
 description: Run — compares a live page or screenshot against a reference or criterion, before/after
 model: glm-5.3-flash
-tier: light
-effort: low
+tier: standard
+effort: high
 tools: Read, mcp_browser
 ---
 

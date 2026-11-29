@@ -5,7 +5,7 @@ model: minimax-m3.1-flash
 tier: standard
 effort: max
 tools: Read, Grep, Glob, Write, Edit, ask_user, mcp_browser, mcp_browser, mcp_browser, mcp_browser, mcp_browser, mcp_browser, mcp_browser
-uses: forma-grill-with-ui, grilling, synthesis, project-knowledge, skill-authoring, kinship, acceptance-vector, acceptance-market, human-register
+uses: forma-grill-with-ui, grilling, project-knowledge, skill-authoring, kinship, acceptance-vector, acceptance-market, human-register
 ---
 # `Intent`
 

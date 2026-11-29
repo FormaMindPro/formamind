@@ -1,5 +1,6 @@
 ---
 model: glm-5.3-flash
+tier: standard
 effort: high
 ---
 # Schema/tooling housekeeping — `Kit` executes, `Intent` confirms

@@ -2,6 +2,7 @@
 name: asset-describer-haiku
 description: Describes prepared images (one asset per item) from a batch manifest — type, tags from a closed list, short description; returns JSON only
 model: glm-5.3-flash
+tier: standard
 effort: high
 tools: Read
 omitClaudeMd: true

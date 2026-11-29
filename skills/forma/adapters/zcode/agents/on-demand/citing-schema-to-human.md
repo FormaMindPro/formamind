@@ -1,5 +1,6 @@
 ---
 model: glm-5.3-flash
+tier: standard
 effort: high
 ---
 # Citing the schema to the human — translate on the spot

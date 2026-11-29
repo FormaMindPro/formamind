@@ -1,5 +1,6 @@
 ---
 model: glm-5.3-flash
+tier: standard
 effort: high
 ---
 # Core — balance over time: the eight numbers, the Plumb, routes, audit

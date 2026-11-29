@@ -1,6 +1,6 @@
 # Чертёж пяти узлов
 
-Диаграмма маршрута: `.forma/manual/ru/assets/five-nodes.excalidraw` (плюс статичный `five-nodes-console.html`).
+Диаграмма маршрута: `.forma/manual/ru/assets/five-nodes.svg`.
 
 Полная таблица «куда при отклонении» не дублируется здесь — она в `AGENTS.md`, разд. 1. Ниже — то, чего в `AGENTS.md`/`SCHEME.md`/`PROTOCOL.md` ещё не было в виде готовой сводки.
 

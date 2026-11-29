@@ -3,7 +3,7 @@ name: run-protocol-dashboard
 description: Run — changes the dashboard and spend accounting of the protocol (.forma/dashboard/ lib, data, web UI js, spend-line.cjs, tally.cjs, economy/floor, the spend contract ECONOMY.md), so every engine is read alike through its adapter; the «Speed and efficiency» section; template copy in the protocol clone (dev), commit without push
 model: glm-5.3-flash
 tier: standard
-effort: low
+effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/dashboard/generate.js*), Bash(node .forma/dashboard/tally.cjs*), Bash(node .forma/dashboard/lib/engines.cjs*), Bash(node .forma/dashboard/*.test.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/board/check-board.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(node --test *), Bash(cmp *), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol branch*)
 ---
 

@@ -5,7 +5,7 @@ model: gemini-3.8-flash
 tier: light
 effort: low
 tools: Read, Write, Edit, run_command(node project/cards/*), run_command(node .claude/scripts/*), run_command(node .forma/board/run-in-card.cjs *)
-skills: run-scripts
+skills: none
 ---
 
 # `run-script` (Gemini Engine)

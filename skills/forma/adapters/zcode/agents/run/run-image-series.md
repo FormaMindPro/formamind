@@ -2,8 +2,8 @@
 name: run-image-series
 description: Run — generates a series or package of images in one consistent style via Magnific
 model: glm-5.3-flash
-tier: light
-effort: low
+tier: standard
+effort: high
 tools: Read, Write, mcp__claude_ai_Magnific__images_generate, mcp__claude_ai_Magnific__images_models_list, mcp__claude_ai_Magnific__simulate_cost, mcp__claude_ai_Magnific__creations_wait, mcp__claude_ai_Magnific__creations_get, mcp__claude_ai_Magnific__spaces_edit, mcp__claude_ai_Magnific__spaces_edit_status, mcp__claude_ai_Magnific__spaces_state, mcp__claude_ai_Magnific__spaces_run, mcp__claude_ai_Magnific__spaces_run_status, mcp__claude_ai_Magnific__account_balance, Bash(node .claude/scripts/resources.cjs register *), Bash(node .claude/scripts/graph-query.cjs *)
 ---
 

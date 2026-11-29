@@ -5,7 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, mcp_browser
-uses: forma-grill-with-ui, grilling, synthesis, project-knowledge, skill-authoring, kinship, acceptance-vector, acceptance-market, human-register
+uses: forma-grill-with-ui, grilling, project-knowledge, skill-authoring, kinship, acceptance-vector, acceptance-market, human-register
 ---
 # `Intent`
 

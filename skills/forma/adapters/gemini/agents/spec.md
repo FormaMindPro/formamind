@@ -1,9 +1,9 @@
 ---
 name: spec
 description: Spec — slicing into tasks, one qualification per card
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
-effort: low
+effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/board/new-card.cjs *)
 skills: none
 ---

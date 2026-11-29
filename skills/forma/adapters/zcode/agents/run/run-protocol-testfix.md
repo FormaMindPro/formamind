@@ -3,7 +3,7 @@ name: run-protocol-testfix
 description: Run — turns a group of red tests of the protocol clone (.forma/protocol, node --test) green: classifies each failure by evidence (stale oracle / code defect / environment), fixes code in the source (.claude/, .forma/) and carries it into the clone, updates an oracle only where the code is proven right, commit in the clone without push
 model: glm-5.3-flash
 tier: standard
-effort: low
+effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node --test *), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(node .forma/board/check-board.cjs*), Bash(cmp *), Bash(git diff *), Bash(git status *), Bash(git log *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol branch*)
 ---
 

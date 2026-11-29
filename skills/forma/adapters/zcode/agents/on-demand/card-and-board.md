@@ -1,5 +1,6 @@
 ---
 model: glm-5.3-flash
+tier: standard
 effort: high
 ---
 # Card, form check and board (law §6–§7)

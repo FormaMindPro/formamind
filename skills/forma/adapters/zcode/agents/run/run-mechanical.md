@@ -2,8 +2,8 @@
 name: run-mechanical
 description: Run — a purely mechanical step repeated over a list, by a kit-issued script
 model: glm-5.3-flash
-tier: light
-effort: low
+tier: standard
+effort: high
 tools: Read, Write, Bash(node .claude/scripts/*), Bash(node .forma/board/run-in-card.cjs *)
 ---
 

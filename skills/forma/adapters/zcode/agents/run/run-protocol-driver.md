@@ -3,7 +3,7 @@ name: run-protocol-driver
 description: Run — moves or changes a protocol driver script (the Plumb driver plumb-run.cjs and its scrub, no graph builder) so it takes its role catalog from an engine adapter argument instead of a hard-coded engine folder, rewrites every reference to the old script path, keeps the protocol template in step, verifies by two real calls and the engine check
 model: glm-5.3-flash
 tier: standard
-effort: low
+effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/plumb-run.cjs*), Bash(node .forma/plumb/plumb-run.cjs*), Bash(node .claude/scripts/plumb-scrub.cjs*), Bash(node .forma/dashboard/lib/engines.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(git mv *), Bash(git diff *), Bash(git status *), Bash(wc -c *), Bash(cmp *)
 ---
 

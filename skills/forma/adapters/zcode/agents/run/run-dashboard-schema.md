@@ -3,7 +3,7 @@ name: run-dashboard-schema
 description: Run — builds and tests the interactive engine-schema tab of the dashboard (block manifest, data builder from real files, block rendering, arrows and link filters, settings tab with RU/EN locales, ENGINE-MAP reconciliation test) in .forma/dashboard/, template copy in the protocol clone (dev), commit without push
 model: glm-5.3-flash
 tier: standard
-effort: low
+effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/dashboard/generate.js*), Bash(node .forma/dashboard/*.test.cjs*), Bash(node .forma/dashboard/tally.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/board/check-board.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(node --test *), Bash(cmp *), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol branch*)
 ---
 

@@ -1,6 +1,6 @@
 # Blueprint of the five nodes
 
-Route diagram: `.forma/manual/en/assets/five-nodes.excalidraw` (plus a static `five-nodes-console.html`).
+Route diagram: `.forma/manual/en/assets/five-nodes.svg`.
 
 The full "what to do on deviation" table is not duplicated here — it is in `AGENTS.md`, sect. 1. Below is what was not yet available as a ready summary in `CLAUDE.md`/`SCHEME.md`/`PROTOCOL.md`.
 

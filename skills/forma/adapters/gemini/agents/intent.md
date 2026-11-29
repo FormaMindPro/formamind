@@ -1,7 +1,7 @@
 ---
 name: intent
 description: Intent — end-image, arrival criterion, task check
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, browser_subagent

@@ -5,7 +5,7 @@ model: deepseek
 tier: standard
 effort: max
 tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, mcp__chrome-devtools__new_page, mcp__chrome-devtools__navigate_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__fill, mcp__chrome-devtools__fill_form, mcp__chrome-devtools__click, mcp__chrome-devtools__close_page
-uses: forma-grill-with-ui, grilling, synthesis, project-knowledge, skill-authoring, kinship, acceptance-vector, acceptance-market, human-register
+uses: forma-grill-with-ui, grilling, project-knowledge, skill-authoring, kinship, acceptance-vector, acceptance-market, human-register
 ---
 # `Intent`
 

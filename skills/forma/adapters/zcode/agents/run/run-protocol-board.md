@@ -3,7 +3,7 @@ name: run-protocol-board
 description: Run — changes the board scripts of the protocol (.forma/board/*.cjs: card-move.cjs flags and modes, new-card.cjs, check-board.cjs and its checks/, run-in-card.cjs, a new read-only report script over the board such as a cycle summary) and the role/manual texts that describe how they are called, one call replacing several hand steps; verifies by a real call on a scratch card and the board check; template copy in step
 model: glm-5.3-flash
 tier: standard
-effort: low
+effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/board/*), Bash(node .forma/dashboard/tally.cjs*), Bash(node .claude/scripts/claude-economy.cjs*), Bash(node .claude/scripts/card-session-spend.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(node .forma/plumb/plumb-run.cjs*), Bash(node --test *), Bash(wc -c *), Bash(cmp *), Bash(git diff *), Bash(git status *)
 ---
 
