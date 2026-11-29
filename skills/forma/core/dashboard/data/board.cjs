@@ -84,7 +84,10 @@ function readAdrs(projectRoot) {
 /** Git history: `[hash, date, subject]`; no git or history - empty, the cards stay without commit dates. */
 function readCommits(projectRoot) {
   try {
-    return execSync('git log --pretty=format:%h%x09%ad%x09%s --date=short', { cwd: projectRoot, encoding: 'utf8', maxBuffer: 1 << 26 })
+    // stderr is suppressed: in a repository with no commits git writes a fatal
+    // to the parent's stderr on every call, while the documented result here is
+    // "empty" - the noise must not reach the console of card-move.
+    return execSync('git log --pretty=format:%h%x09%ad%x09%s --date=short', { cwd: projectRoot, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] })
       .split('\n').map((l) => l.split('\t'));
   } catch {
     return [];

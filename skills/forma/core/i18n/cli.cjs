@@ -43,9 +43,28 @@ function gateOutput(root) {
   return text + lines.join('\n') + '\n';
 }
 
+/** Concise notice for project/config/RULES.md when present; empty string when absent. */
+function rulesNotice(root) {
+  try {
+    if (!fs.existsSync(path.join(root, 'project', 'config', 'RULES.md'))) return '';
+    const lang = i18n.projectLang(root);
+    return lang === 'ru'
+      ? '\u041f\u0440\u043e\u0435\u043a\u0442\u043d\u044b\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u0430: project/config/RULES.md (\u043e\u0431\u044f\u0437\u0430\u0442\u0435\u043b\u044c\u043d\u043e \u043a \u043f\u0440\u043e\u0447\u0442\u0435\u043d\u0438\u044e \u0434\u043e \u043d\u0430\u0447\u0430\u043b\u0430 \u0440\u0430\u0431\u043e\u0442\u044b).'
+      : 'Project rules: project/config/RULES.md (read before starting work).';
+  } catch {
+    return '';
+  }
+}
+
+function appendNotice(text, notice) {
+  if (!notice) return text;
+  if (!text) return notice + '\n';
+  return text.replace(/\n+$/, '') + '\n' + notice + '\n';
+}
+
 if (cmd === 'ready') process.stdout.write(checks.readyText(root));
 else if (cmd === 'gate') {
-  const text = gateOutput(root);
+  const text = appendNotice(gateOutput(root), rulesNotice(root));
   process.stdout.write(rest.includes('--json') && text
     ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } })
     : text);
@@ -53,6 +72,7 @@ else if (cmd === 'gate') {
 else if (cmd === 'backlog' || cmd === 'backlog-line') {
   let text = '';
   try { text = require('../board/backlog.cjs').lineFor(root, i18n.projectLang(root)); } catch { /* an older install without the scanner */ }
+  text = appendNotice(text, rulesNotice(root));
   process.stdout.write(rest.includes('--json') && text
     ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } })
     : text);
