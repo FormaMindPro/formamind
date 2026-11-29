@@ -1,6 +1,6 @@
 ---
 name: run-protocol-publish
-description: Run — publishes a protocol release already prepared in the source clone .forma/protocol: pushes dev to its origin remote, watches the test.yml run of that exact commit to success, pushes the annotated tag v<version> and then main, watches release.yml build the GitHub release from the CHANGELOG section, and writes the release and run URLs into the card; never edits files, never commits, never raises a version, never force-pushes
+description: Run — publishes a protocol release already prepared in the source clone (.forma/protocol), pushes dev to its origin remote, watches the test.yml run of that exact commit to success, pushes the annotated tag v<version> and then main, watches release.yml build the GitHub release from the CHANGELOG section, and writes the release and run URLs into the card; never edits files, never commits, never raises a version, never force-pushes
 model: glm-5.3-flash
 tier: standard
 effort: high
