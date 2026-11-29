@@ -3,6 +3,85 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.48] - 2026-11-29
+### Added
+- `dispatch-node.cjs`, the node dispatcher delivered to every engine zone (`.claude/scripts`,
+  `.agents/scripts`, `.zcode/scripts`): one path from a card to a run over the three transports —
+  the harness subagent, the project-named CLI, the external bridge — on the layered address (the
+  zone default, then the project registry's role x engine binding, then the card's `## Kit`
+  `Model` unit); a stalled or failed transport falls back to the zone default with an explicit
+  notification in the result. The CLI transport builds the engine's own invocation — Qwen
+  (`-m <bare id>`, `--auth-type qwen-subscription`, `--approval-mode yolo`) and OpenCode
+  (`opencode run -m <model> --dangerously-skip-permissions`) — closes `stdin`
+  (`stdio: ['ignore', 'pipe', 'pipe']`) so a hanging runner cannot hold the session, and reads the
+  runner's stdout errors (`ProviderModelNotFoundError`, `Model not found`, `Insufficient balance`)
+  as the address being unavailable — the same fallback to the zone default. The `.agents` and
+  `.zcode` wrappers keep byte parity (same structure, same fallback behavior); `--self-test`
+  covers the command builders, the stdout error detection and the parity.
+- `resource-scanner.cjs`, the unified scanner of an engine's resources: the CLI engines found on
+  the machine, the `.env` keys by name only (prohibition 15 — values never leave `.env`), the
+  subscriptions and the model snapshots, written into `project/config/models.json` and mirrored
+  into `MODELS.md` / `ENGINES.md`.
+- `model-catalog.cjs` carries layer 2 of the registry: `tier`, `price_class` and `strengths` per
+  candidate, `role_bindings` for `Spec`, `Kit`, `Core` and the default `Run`, `task_profiles` for
+  `Run`; the layer 3 format is fixed as the `Model` unit of a card's `## Kit`. `--check`
+  reconciles the registry with its mirrors, `--catalog` prints the bindings, `--self-test`
+  (39 cases) proves the binding findings and the red paths.
+- `check-node-defaults.cjs` gains the completeness axis: all five nodes must be declared in the
+  zone's adapter with a non-empty `model` + `effort`; a missing or empty declaration is a per-node
+  finding naming the zone, the node and the adapter line. The self-test covers the missing node,
+  the empty effort and the missing role-header effort.
+- engine presence: one layered resolver over the declared install map (the constant `PATH`, the
+  declared and the state directories) with the `ENGINES.md` mirror and `--check-mirror`
+  (`engine-presence.cjs`, its test) — a found binary is named with its path, version and layer.
+- `AGENTS.md` §5 states the project rules file convention: every node reads
+  `project/config/RULES.md` before starting work when the file is present and skips silently when
+  absent; the installer's `cli.cjs` picks the file up for the gate and the backlog commands.
+- the delivered skills `project-knowledge` and `skill-authoring` ship with the core and the
+  sleeping adapters' zones; `run-python-tkinter` and the four `run-protocol-*` install, language,
+  publish and release profiles join the run catalog.
+- the dashboard's Engine Map tab: every engine source file grouped into the five layers from Law
+  to Project Layer (`data/engine-map.cjs` builds the map, `engine-map-desc.json` names the files,
+  `web/js/forma-engine.js` renders the tab); `scripts/update-engine-map.cjs` refreshes
+  `data/engine-map-snapshot.json` and `check-release.cjs` runs it on every release check, so the
+  shipped snapshot follows the tree.
+### Changed
+- the zones declare launchable node addresses: a bare model id no longer stays in the five nodes'
+  headers — the host resolves the launchable address (`provider/model` with the `$effort` suffix),
+  and the role mirrors and the zone's §8 table follow the declaration. `gen-roles.cjs` builds the
+  header from the declaration: a node role takes the node's declared model, a role with a registry
+  binding its first candidate, any other role the engine row's `default_model`; a bare id in the
+  header is the last segment lowercased; an unreadable registry or declaration is a loud refusal.
+- `test-zcode-adapter.cjs` expects the mirror header built from `nodeModels` (no hardcoded model
+  id), the `$<effort>` suffix on a provider address, and keeps the zone cleanliness case; the
+  mirror parity and the stale-role cases run unconditionally — a fresh install passes them too,
+  because the shipped zcode declarations are generic (below) and the generator works on the
+  skeleton registry alone;
+  `test-qwen-snapshot.cjs` proves the qwen adapter's snapshot row.
+- the shipped zcode zone keeps generic node defaults (`glm-5.3-flash`, the skeleton registry's
+  row): the project's provider and plan addresses are project state, not template content — the
+  generator confirms a full address against the zone's snapshot, so a fresh install must never
+  receive one; the project↔template differences on the declaration, the §8 table and the mirrors'
+  `model:` / `tier:` / `effort:` frontmatter are de-identification, not drift (the e2p masks).
+- `engine-to-protocol.cjs` reads a mask path as a regex, like a skip path: one entry covers a
+  whole folder — the zcode mirrors' model frontmatter, whose values are project state.
+- `AGENTS.md` §5 separates transport rules from the project layer: universal CLI and bridge
+  mechanics (flags, closed `stdin`, scrubbing, error detection, fallback) live in the protocol;
+  concrete model/profile selection and credentials live in the project layer.
+- the route choice text states the subagent selection by fitness — the model's kind, level and
+  strength from the registry, the price class deciding only at equal fitness — and the
+  dispatcher's channel sources: the card's `Model` unit, then the node defaults row of the engine
+  named by `--engine`; neither — a refusal, never a guessed default.
+- i18n: the acceptance volume stop message (`board.card-move.accept_volume_stop`), the
+  project-values checker texts, and the expanded skill-delivery checker texts (per-declaration
+  findings with the file, the line and the expected value; pending entries).
+- `excalidraw-diagrams` is the generic Excalidraw method again: the project palette, the diagram
+  links and the withdrawn-file note live in the project layer; the manual's five-nodes chapter
+  links the live `assets/five-nodes.svg` instead of the removed files.
+- `engine-to-protocol.cjs` skips the host cache directories (`.mimosa/`) and the per-project
+  register map (`registers.json` — built at install from the project's own config, never shipped
+  as a file).
+
 ## [0.0.47] - 2026-11-28
 ### Added
 - the model registry as a protocol concept: three dictionary names — `modelRegistry` ("Model
