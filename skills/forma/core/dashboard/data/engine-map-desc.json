@@ -1,0 +1,101 @@
+{
+  "layers": [
+    {
+      "id": 1,
+      "key": "law",
+      "ru": "Слой 1 — Закон, Правила и Язык ключей",
+      "en": "Layer 1 — Law, Rules & Keys"
+    },
+    {
+      "id": 2,
+      "key": "nodes",
+      "ru": "Слой 2 — Узлы, Роли и Диспетчеризация",
+      "en": "Layer 2 — Nodes, Roles & Dispatch"
+    },
+    {
+      "id": 3,
+      "key": "core",
+      "ru": "Слой 3 — Ядро Исполнения (Доска, Экономика, Дашборд, Знания)",
+      "en": "Layer 3 — Core Runtime (Board, Economy, Dashboard, Knowledge)"
+    },
+    {
+      "id": 4,
+      "key": "adapters",
+      "ru": "Слой 4 — Адаптеры движков, CLI, Тесты и Релиз",
+      "en": "Layer 4 — Engine Adapters, CLI, Tests & Release"
+    },
+    {
+      "id": 5,
+      "key": "project",
+      "ru": "Слой 5 — Проектный слой (структура по умолчанию)",
+      "en": "Layer 5 — Project Layer (default structure)"
+    }
+  ],
+  "exact": {
+    "skills/forma/core/AGENTS.md": { "ru": "Общий Закон движка (§1–7): 5 пар, маршрут, пороги, запреты", "en": "Core Law (§1-7): five pairs, route, thresholds, prohibitions" },
+    "skills/forma/SKILL.md": { "ru": "Точка входа скилла Forma и краткая навигация", "en": "Forma skill entrypoint and overview" },
+    "skills/forma/core/engines.json": { "ru": "Реестр поддерживаемых движков и их профилей", "en": "Registry of supported engines and profiles" },
+    "skills/forma/core/.env.example": { "ru": "Шаблон переменных окружения для проекта", "en": "Project environment variables template" },
+    ".env.example": { "ru": "Корневой шаблон переменных окружения протокола", "en": "Root protocol environment variables template" },
+    "bin/forma.cjs": { "ru": "Главная точка входа CLI команды forma", "en": "Main CLI entrypoint for forma command" },
+    "package.json": { "ru": "Манифест npm-пакета протокола, скрипты и зависимости", "en": "Protocol npm package manifest, scripts and dependencies" },
+    "package-lock.json": { "ru": "Фиксация версий зависимостей npm", "en": "Locked npm dependency tree" },
+    "README.md": { "ru": "Основная документация протокола на английском", "en": "Main protocol documentation (EN)" },
+    "README.ru.md": { "ru": "Основная документация протокола на русском", "en": "Main protocol documentation (RU)" },
+    "SETUP.md": { "ru": "Инструкция по установке и первичной настройке", "en": "Installation and initial setup guide" },
+    "CHANGELOG.md": { "ru": "История версий и изменений протокола Forma", "en": "Version history and changelog" },
+    "LICENSE": { "ru": "Лицензия распространения исходного кода", "en": "Source code license" },
+    "eslint.config.cjs": { "ru": "Конфигурация линтера ESLint для JS/CJS файлов", "en": "ESLint configuration for JS/CJS files" },
+    ".gitignore": { "ru": "Список игнорируемых Git файлов и кэшей", "en": "Git ignore rules" },
+    ".gitattributes": { "ru": "Настройки окончаний строк и атрибутов Git", "en": "Git line-ending and file attributes" },
+    "skills/forma/core/rules/guard-core-cycle.cjs": { "ru": "Охрана цикла Core от преждевременного или неполного закрытия", "en": "Guards Core cycle against premature or incomplete closing" },
+    "skills/forma/core/rules/guard-delete.cjs": { "ru": "Защита от удаления критичных файлов без явного разрешения", "en": "Prevents deletion of protected files without explicit unlock" },
+    "skills/forma/core/rules/protected-paths.json": { "ru": "Список защищённых от удаления и перезаписи путей", "en": "List of protected paths" },
+    "skills/forma/core/plumb/plumb-run.cjs": { "ru": "Измеритель Plumb: оценка соответствия роли и ясности задачи", "en": "Plumb meter: role-fit and task-clarity measurement" },
+    "skills/forma/core/board/new-card.cjs": { "ru": "Создание новой карточки с 5 полями и метками", "en": "Creates a new card with five fields and labels" },
+    "skills/forma/core/board/setup-card.cjs": { "ru": "Инициализация структуры и папки материалов карточки", "en": "Initializes card structure and materials folder" },
+    "skills/forma/core/board/card-move.cjs": { "ru": "Перемещение карточки по доске с синхронизацией status и assignee", "en": "Moves card on board syncing status and assignee" },
+    "skills/forma/core/board/check-ready.cjs": { "ru": "Проверка gate-критериев готовности карточки", "en": "Validates machine check: clauses of card readiness" },
+    "skills/forma/core/board/check-board.cjs": { "ru": "Аудит целостности доски и форматов карточек", "en": "Audits board integrity and card formatting" },
+    "skills/forma/core/board/cycle-report.cjs": { "ru": "Сборка отчёта по завершённому циклу для Core", "en": "Builds cycle completion report for Core" },
+    "skills/forma/core/dashboard/serve.js": { "ru": "Локальный HTTP-сервер дашборда с живыми обновлениями SSE", "en": "Local dashboard HTTP server with live SSE updates" },
+    "skills/forma/core/dashboard/generate.js": { "ru": "Сборщик снимка data.json для всех вкладок дашборда", "en": "Builds data.json snapshot for all dashboard tabs" },
+    "skills/forma/core/dashboard/schema-manifest.cjs": { "ru": "Манифест блоков и правил классификации для установленного проекта", "en": "Manifest of blocks and classification rules for installed project" },
+    "skills/forma/core/dashboard/schema.cjs": { "ru": "Сборка графа связей между блоками схемы", "en": "Assembles block-to-block dependency schema" },
+    "skills/forma/core/dashboard/schema-view.cjs": { "ru": "Подготовка данных схемы для отображения в дашборде", "en": "Prepares schema data for dashboard rendering" },
+    "skills/forma/core/verify/verify-install.cjs": { "ru": "Проверка корректности установки протокола в проект", "en": "Verifies protocol installation in a project" }
+  },
+  "patterns": {
+    "i18n": { "ru": "Словарь ключей, имён и локализация интерфейса/проверок", "en": "Keys dictionary, route names and i18n messages" },
+    "living_dict": { "ru": "Живая on-demand инструкция узла или движка", "en": "Living on-demand instruction for node or engine" },
+    "living": { "ru": "Живые записи и журнал изменений ядра", "en": "Core living records and changelog" },
+    "board_checks": { "ru": "Автопроверка правил доски, чистоты зон или кода", "en": "Automated check for board rules, clean zones or code" },
+    "board": { "ru": "Скрипт или данные управления доской и карточками", "en": "Board and card management script or data" },
+    "dash_data": { "ru": "Сборщик данных для вкладки дашборда", "en": "Data collector for dashboard tab" },
+    "dash_lib": { "ru": "Вспомогательная библиотека дашборда", "en": "Dashboard helper library" },
+    "dash_web": { "ru": "Клиентский UI дашборда (JS/CSS)", "en": "Dashboard frontend UI (JS/CSS)" },
+    "dash_locales": { "ru": "Локализация интерфейса дашборда", "en": "Dashboard UI localization" },
+    "dash_checks": { "ru": "Проверка целостности и локалей дашборда", "en": "Dashboard integrity and locale check" },
+    "dash": { "ru": "Модуль или тест веб-дашборда Forma", "en": "Forma web dashboard module or test" },
+    "skills": { "ru": "Встроенный методологический навык Forma (skill)", "en": "Built-in Forma methodology skill" },
+    "manual": { "ru": "Раздел руководства пользователя Forma", "en": "Forma user manual section" },
+    "adapter_agents": { "ru": "Определение роли узла (Intent/Spec/Kit/Run/Core/Plumb) для движка", "en": "Node role definition for engine adapter" },
+    "adapter_hooks": { "ru": "Хук перехвата событий и проверок в адаптере движка", "en": "Event hook and guard in engine adapter" },
+    "adapter_rules": { "ru": "Правила §8 и напоминания для конкретного движка", "en": "Engine-specific section 8 rules and reminders" },
+    "adapter_scripts": { "ru": "Скрипт оркестрации, экономики, графов или синхронизации", "en": "Orchestration, economy, graph or sync script" },
+    "adapter": { "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)", "en": "Engine adapter file (profile, config, test or template)" },
+    "extensions": { "ru": "Механизм расширений протокола Forma", "en": "Forma protocol extensions mechanism" },
+    "proj_config": { "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)", "en": "Default project config (profile, route, models, rules)" },
+    "proj_goals": { "ru": "Шаблон одной из 9 базовых целей проекта", "en": "Template for one of 9 default project goals" },
+    "proj_brief": { "ru": "Шаблон брифа, идеи, интервью и картины проекта", "en": "Default project brief, idea and interview template" },
+    "proj_ops": { "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)", "en": "Default project ops file (journal, roadmap, glossary, value)" },
+    "proj": { "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)", "en": "Default project folder template (mockups, reference, VARS, ADR)" },
+    "templates": { "ru": "Шаблон сборки/скаффолда проекта или движка", "en": "Project or engine scaffold template" },
+    "scripts": { "ru": "Скрипт сборки, установки, переноса, коммита или релиза протокола", "en": "Protocol build, install, transfer, commit or release script" },
+    "test": { "ru": "Автотест или golden-фикстура протокола Forma", "en": "Forma protocol automated test or golden fixture" },
+    "docs": { "ru": "Документация разработчика и спецификация адаптеров", "en": "Developer documentation and adapter specification" },
+    "assets": { "ru": "Графический ассет, схема или иллюстрация для документации", "en": "Visual asset, diagram or illustration" },
+    "ci": { "ru": "Конфигурация CI/CD релиза или манифест плагина", "en": "CI/CD workflow or plugin manifest" },
+    "default": { "ru": "Служебный файл протокола Forma", "en": "Forma protocol service file" }
+  }
+}

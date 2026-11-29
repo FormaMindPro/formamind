@@ -37,6 +37,7 @@ const { readInterview } = require('./data/interview.cjs');
 const { readProjectSettings, readEngineSettings } = require('./data/settings.cjs');
 const { buildBoard } = require('./data/board.cjs');
 const { buildDocs } = require('./data/docs.cjs');
+const { buildEngineMap } = require('./data/engine-map.cjs');
 
 /** The structure tree is re-read every time: the server hot-reloads only `generate.js`. */
 function readStructure(projectRoot) {
@@ -78,6 +79,7 @@ function buildData(projectRoot) {
     settings: { project: readProjectSettings(projectRoot), engine: readEngineSettings(projectRoot) },
     board: buildBoard(projectRoot),
     docs: buildDocs(projectRoot),
+    engineMap: buildEngineMap(projectRoot),
     graphsBuilt: graphsBuilt(projectRoot),
   };
 }

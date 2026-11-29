@@ -3,13 +3,15 @@
 let latestData = null;
 
 // --- The working dashboard's panels: the data is generate.js's shared snapshot (data.json / SSE) ---
-const LX_PANELS = ["dash","interview","nodes","docs","economy","graphs"];
+const LX_PANELS = ["dash","interview","nodes","docs","economy","graphs","forma-engine"];
 function renderPanels(d) {
   latestData = d;
   document.getElementById('interview').innerHTML = interviewHtml(d.interview);
   document.getElementById('nodes').innerHTML = formaHtml(d.formaCatalog);
   document.getElementById('docs').innerHTML = docsHtml(d);
   docsBind();
+  document.getElementById('forma-engine').innerHTML = formaEngineHtml(d.engineMap);
+  formaEngineBind();
   document.getElementById('chain').innerHTML = chainHtml(d.chain);
   document.getElementById('structure').innerHTML = structureHtml(d.structure);
   document.getElementById('schema').innerHTML = schemaHtml(d.schema);

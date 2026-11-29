@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { gitOut } = require('./lib/git.cjs');
+const { updateEngineMapSnapshot } = require('./update-engine-map.cjs');
 const i18n = require('../skills/forma/core/i18n/index.cjs');
 // The console log speaks English (the engine's log rule); the ru/en dictionaries keep both canonical texts.
 const tr = (code, params) => i18n.message(code, params, 'en');
@@ -164,6 +165,8 @@ function main() {
     process.exit(1);
   }
   console.log(tr('rel.no_corruption'));
+  const em = updateEngineMapSnapshot(dir);
+  if (!em.skipped) console.log(`engine-map: ${em.totalFiles} file(s), +${em.added.length} added, -${em.removed.length} removed`);
   if (argv.includes('--no-tests')) return;
   for (const [label, args] of [[tr('rel.label_tests'), ['test']], [tr('rel.label_lint'), ['run', 'lint']]]) {
     const r = spawnSync('npm', args, { cwd: dir, encoding: 'utf8', shell: true, maxBuffer: 64 << 20 });
