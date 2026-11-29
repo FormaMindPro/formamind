@@ -144,9 +144,6 @@ const MAP = [
   ['.agents/scripts', 'adapters/gemini/scripts'],
   ['.agents/skills', 'adapters/codex/.agents/skills'],
   ['.codex', 'adapters/codex/.codex'],
-  // MiniMax: a stub in the template, the engine sleeps by default; carried regardless of the sleeping registry
-  ['.minimax', 'adapters/minimax/.minimax'],
-  ['miniapps/minimax-engine', 'adapters/minimax/miniapps/minimax-engine'],
   // ZCode: flat subpaths, as gemini; the machine .state/ does not go into the template
   ['.zcode/forma-adapter.cjs', 'adapters/zcode/forma-adapter.cjs'],
   ['.zcode/verify-profile.cjs', 'adapters/zcode/verify-profile.cjs'],

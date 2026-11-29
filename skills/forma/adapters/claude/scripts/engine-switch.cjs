@@ -20,9 +20,9 @@ const msg = (code, params) => i18n.message(code, params, 'ru');
 
 const ROOT = process.cwd();
 const REGISTRY = path.join(ROOT, '.forma', 'engines.json');
-const ENGINES = ['claude', 'codex', 'gemini', 'kimi', 'minimax', 'qoder', 'zcode'];
+const ENGINES = ['claude', 'codex', 'gemini', 'kimi', 'qoder', 'zcode'];
 // The adapter's zone - the sign of "the engine is installed"; claude - the base, lives in .claude/ and has no zone.
-const ZONE = { gemini: '.agents/plugins/forma', kimi: '.kimi', codex: '.codex', minimax: '.minimax', qoder: '.qoder', zcode: '.zcode' };
+const ZONE = { gemini: '.agents/plugins/forma', kimi: '.kimi', codex: '.codex', qoder: '.qoder', zcode: '.zcode' };
 const installed = (id) => !ZONE[id] || fs.existsSync(path.join(ROOT, ZONE[id]));
 const REBUILD = {
   gemini: [
@@ -36,12 +36,6 @@ const REBUILD = {
   codex: [
     ['.codex/scripts/sync-codex.cjs', '--apply'],   // the roles and the skills mirror anew from .claude/
     ['.codex/tests/test-sync-codex.cjs'],
-  ],
-  minimax: [
-    ['.minimax/scripts/gen-roles.cjs'],           // the roles .minimax/agents/ anew from .claude/agents/
-    ['.minimax/scripts/gen-plugin-agents.cjs'],   // the miniapps/minimax-engine/ package's subagents from .minimax/agents/
-    ['.minimax/scripts/install-plugin.cjs'],      // the package - into the MiniMax data directory
-    ['.minimax/tests/test-minimax-adapter.cjs'],
   ],
   zcode: [
     ['.zcode/scripts/gen-roles.cjs'],        // the roles mirror .zcode/agents/ anew from .claude/agents/

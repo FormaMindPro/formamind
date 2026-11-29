@@ -5,7 +5,7 @@ const path = require('path');
 const DESC = require('./engine-map-desc.json');
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '.mimosa', '.cache', '__pycache__', 'temp']);
-const ENGINES = ['claude', 'codex', 'gemini', 'minimax', 'qoder', 'zcode'];
+const ENGINES = ['claude', 'codex', 'gemini', 'qoder', 'zcode'];
 
 function classifyEngine(rel) {
   const m = /^skills\/forma\/adapters\/([^/]+)\//.exec(rel);

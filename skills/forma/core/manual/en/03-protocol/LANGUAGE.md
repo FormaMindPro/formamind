@@ -34,7 +34,7 @@ An engine report (a step, a handoff): what changed, by artifact; gate outputs wi
 | claude | `.claude/skills/human-register/` | installed copy |
 | qoder | `.qoder/skills/human-register/` | installed copy (zone present, engine dormant) |
 | zcode, gemini | `.forma/skills/human-register/` | the engine-neutral canon, read natively |
-| codex, minimax | the declared path | zone absent - declaration only, no files |
+| codex | the declared path | zone absent - declaration only, no files |
 
 `check-skill-delivery` (`.forma/verify/`) fails an adapter of the registry without a declared delivery, an installed zone whose copy is missing or drifted from the canon, skill files in a zone without an installed folder, and a role that reads the skill other than `Intent`.
 

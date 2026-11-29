@@ -59,10 +59,7 @@ skip ^\.(claude|agents)/skills/skill-creator(/|$)
 # .claude/skills/forma-grill-with-ui/locales/ — производная копия, владелец — core/skills
 skip ^\.claude/skills/forma-grill-with-ui/locales(/|$)
 
-# MiniMax: runtime of a running engine (call ledger, observed state, transcripts) is the project's, never the template's
-skip ^\.minimax/\.(ledger|state|transcripts)/
-
-# реестр спящих движков проекта — состояние проекта, не шаблона (в протоколе minimax и codex спят)
+# реестр спящих движков проекта — состояние проекта, не шаблона (в протоколе codex спит)
 skip ^\.forma/engines\.json$
 # карта речевых регистров строится установщиком из конфига самого проекта (registers.cjs) и никогда
 # не поставляется файлом: имена эпиков — данные проекта (запрет 16), шаблон несёт только общую часть

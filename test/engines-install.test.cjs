@@ -1,4 +1,4 @@
-// Gemini (beta) is installed by the installer; Codex and MiniMax sleep (core/engines.json) - not installed, an explicit request is rejected.
+// Gemini (beta) is installed by the installer; Codex and Qoder sleep (core/engines.json) - not installed, an explicit request is rejected.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -48,33 +48,30 @@ test('--engines codex: a dormant engine is rejected with code 2, nothing is inst
   } finally { fs.rmSync(d2, { recursive: true, force: true }); }
 });
 
-test('--engines minimax: a dormant engine is rejected with code 2, nothing is installed', () => {
+test('--engines <unknown>: an unknown engine is rejected with code 2, nothing is installed', () => {
   const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-engines3-'));
   try {
-    const r = spawnSync(process.execPath, [FORMA, 'init', '--dir', d2, '--engines', 'minimax', '--board', 'skip', '--yes'], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [FORMA, 'init', '--dir', d2, '--engines', 'no-such-engine', '--board', 'skip', '--yes'], { encoding: 'utf8' });
     assert.equal(r.status, 2, r.stdout + r.stderr);
-    assert.match(r.stderr, /minimax is dormant/);
-    assert.ok(!fs.existsSync(path.join(d2, '.minimax')));
-    assert.ok(!fs.existsSync(path.join(d2, 'miniapps', 'minimax-engine')));
+    assert.match(r.stderr, /Unknown engine: no-such-engine/);
+    assert.ok(!fs.existsSync(path.join(d2, '.no-such-engine')));
   } finally { fs.rmSync(d2, { recursive: true, force: true }); }
 });
 
 test('the --engines help does not offer the dormant engines as a choice', () => {
   const r = spawnSync(process.execPath, [FORMA, 'init', '--help'], { encoding: 'utf8' });
   const line = r.stdout.split(String.fromCharCode(10)).find((l) => l.includes('--engines'));
-  assert.match(line, /codex, minimax and qoder are dormant/);
-  assert.ok(!line.includes('claude[,minimax'));
+  assert.match(line, /codex and qoder are dormant/);
+  assert.ok(!line.includes('claude[,qoder'));
   assert.ok(!line.includes('claude[,gemini,zcode,qoder]'));
 });
 
-test('the default install: neither .minimax/ nor miniapps/minimax-engine/', () => {
+test('the default install: the dormant list carries no removed engine', () => {
   const d3 = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-engines4-'));
   try {
     const r = spawnSync(process.execPath, [FORMA, 'init', '--dir', d3, '--board', 'skip', '--yes'], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.ok(!fs.existsSync(path.join(d3, '.minimax')));
-    assert.ok(!fs.existsSync(path.join(d3, 'miniapps', 'minimax-engine')));
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d3, '.forma', 'engines.json'), 'utf8')).dormant, ['codex', 'minimax', 'qoder']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d3, '.forma', 'engines.json'), 'utf8')).dormant, ['codex', 'qoder']);
   } finally { fs.rmSync(d3, { recursive: true, force: true }); }
 });
 

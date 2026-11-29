@@ -2,7 +2,7 @@
 // language choice, modeled on the dashboard (locales/en+ru, data-i18n markup keys, select#lang).
 // Pins: en/ru parity of the dictionaries; the embedded copy matches the locale files; every key
 // from the code and the markup is in both dictionaries and no key is unused; no cyrillic outside
-// the dictionaries and comments; the three adapter mirrors are byte-identical to the core;
+// the dictionaries and comments; the adapter mirrors are byte-identical to the core;
 // the language is picked (saved choice, then the client language) and switched at runtime;
 // a full state renders on both languages without leftovers.
 const test = require('node:test');
@@ -16,7 +16,6 @@ const SKILL = path.join(ROOT, 'skills', 'forma', 'core', 'skills', 'forma-grill-
 const MIRRORS = [
   path.join(ROOT, 'skills', 'forma', 'adapters', 'claude', 'skills', 'forma-grill-with-ui', 'page.html'),
   path.join(ROOT, 'skills', 'forma', 'adapters', 'codex', '.agents', 'skills', 'forma-grill-with-ui', 'page.html'),
-  path.join(ROOT, 'skills', 'forma', 'adapters', 'minimax', '.minimax', 'skills', 'forma-grill-with-ui', 'page.html'),
 ];
 const CYR = /[\u0410-\u044f\u0401\u0451]/;
 

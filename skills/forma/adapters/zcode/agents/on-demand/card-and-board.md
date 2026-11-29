@@ -163,7 +163,7 @@ There is no separate file for history or result — the task's whole life is in 
 - **Tasks in Epic 3:**
   1. Engine tooling: scripts (`.cjs`, `.js`, `.sh`, `.ps1`), dashboard, board tools, hooks, installers.
   2. Skills and roles: creating, modifying, or testing agent skills (`SKILL.md`) and role definitions.
-  3. Engine adapters: configuring or reconciling `.claude/`, `.agents/`, `.codex/`, `.minimax/`, and `.forma/engines.json`.
+  3. Engine adapters: configuring or reconciling `.claude/`, `.agents/`, `.codex/`, and `.forma/engines.json`.
   4. Scaffold templates: managing and syncing canonical packages (`templates/_scaffold/`).
   5. Human row decisions: tasks arriving from the route table's "human" row (`human-row-trace`).
   6. Protocol releases: upstream transfers and releases to `.forma/protocol`.
