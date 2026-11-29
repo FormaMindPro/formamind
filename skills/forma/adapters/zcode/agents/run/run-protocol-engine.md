@@ -1,10 +1,10 @@
 ---
 name: run-protocol-engine
 description: Run — changes the protocol engine's extension machinery (extensions.cjs, engine-to-protocol.cjs), moves/sorts files across project/extensions and the protocol clone (branch dev), verifies by check/test runs, commits in the protocol clone without push
-model: glm-5.3-flash
+model: opencode-go-chat/deepseek-v4.1-flash$high
 tier: standard
 effort: high
-tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/extensions/extensions.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(git mv *), Bash(git diff *), Bash(git status *), Bash(git log *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol rm *), Bash(git -C .forma/protocol mv *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol branch*), Bash(node .claude/scripts/engine-switch.cjs*), Bash(node .forma/protocol/bin/forma.cjs*), Bash(node .forma/verify/verify-install.cjs*), Bash(node --test *), Bash(node .minimax/tests/*), Bash(node .minimax/scripts/*), Bash(node .claude/scripts/checks/support/gen-gemini-roles.cjs*)
+tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/extensions/extensions.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(git mv *), Bash(git diff *), Bash(git status *), Bash(git log *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol rm *), Bash(git -C .forma/protocol mv *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol branch*), Bash(node .claude/scripts/engine-switch.cjs*), Bash(node .forma/protocol/bin/forma.cjs*), Bash(node .forma/verify/verify-install.cjs*), Bash(node --test *), Bash(node .claude/scripts/checks/support/gen-gemini-roles.cjs*)
 ---
 
 # `run-protocol-engine`

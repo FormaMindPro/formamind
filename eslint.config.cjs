@@ -10,7 +10,6 @@ module.exports = [
       '**/skill-creator/**',        // vendor code, from anthropics/skills
       'skills/forma/adapters/codex/**', // the Codex zone
       'skills/forma/adapters/gemini/**', // the Gemini zone
-      'skills/forma/adapters/minimax/**', // the MiniMax zone
     ],
   },
   {

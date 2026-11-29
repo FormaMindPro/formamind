@@ -53,14 +53,14 @@ test('wake codex without an adapter: a stop, not a silent success', () => {
   assert.match(r.stderr, ruRe('engine-switch.missing_step', { step: '\\.codex\\/scripts\\/sync-codex\\.cjs' }));
 });
 
-// MiniMax: asleep by the registry, a rebuild by the REBUILD table in the given order, the sleeping one is not synced.
-const MM_STEPS = ['.minimax/scripts/gen-roles.cjs', '.minimax/scripts/gen-plugin-agents.cjs', '.minimax/scripts/install-plugin.cjs', '.minimax/tests/test-minimax-adapter.cjs'];
-const mmProject = (withSteps) => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-switch-mm-'));
+// ZCode: asleep by the registry, a rebuild by the REBUILD table in the given order, the sleeping one is not synced.
+const ZC_STEPS = ['.zcode/scripts/gen-roles.cjs', '.zcode/tests/test-zcode-adapter.cjs'];
+const zcProject = (withSteps) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-switch-zc-'));
   fs.mkdirSync(path.join(d, '.forma'));
-  fs.writeFileSync(path.join(d, '.forma', 'engines.json'), '{ "dormant": ["codex", "minimax"] }\n');
+  fs.writeFileSync(path.join(d, '.forma', 'engines.json'), '{ "dormant": ["codex", "zcode"] }\n');
   fs.mkdirSync(path.join(d, '.agents', 'plugins', 'forma'), { recursive: true }); // the gemini zone - "active" in status
-  if (withSteps) for (const s of MM_STEPS) {
+  if (withSteps) for (const s of ZC_STEPS) {
     fs.mkdirSync(path.dirname(path.join(d, s)), { recursive: true });
     fs.writeFileSync(path.join(d, s), `require('fs').appendFileSync(${JSON.stringify(path.join(d, 'order.log'))}, ${JSON.stringify(s)} + '\\n');`);
   }
@@ -68,43 +68,43 @@ const mmProject = (withSteps) => {
 };
 const swIn = (d, ...a) => spawnSync(process.execPath, [SCRIPT, ...a], { cwd: d, encoding: 'utf8' });
 
-test('status: minimax sleeps while it is in the registry', () => {
-  const d = mmProject(false);
+test('status: zcode sleeps while it is in the registry', () => {
+  const d = zcProject(false);
   try {
     const r = swIn(d, 'status');
-    assert.match(r.stdout, new RegExp('minimax: ' + ruSrc('engine-switch.status_sleeping')));
+    assert.match(r.stdout, new RegExp('zcode: ' + ruSrc('engine-switch.status_sleeping')));
     assert.match(r.stdout, new RegExp('codex: ' + ruSrc('engine-switch.status_sleeping')));
     assert.match(r.stdout, new RegExp('gemini: ' + ruSrc('engine-switch.status_active')));
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
-test('wake minimax: the marker is lifted, the four rebuild steps run in order', () => {
-  const d = mmProject(true);
+test('wake zcode: the marker is lifted, the rebuild steps run in order', () => {
+  const d = zcProject(true);
   try {
-    const r = swIn(d, 'wake', 'minimax');
+    const r = swIn(d, 'wake', 'zcode');
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, '.forma', 'engines.json'), 'utf8')).dormant, ['codex']);
-    assert.deepEqual(fs.readFileSync(path.join(d, 'order.log'), 'utf8').trim().split(/\r?\n/), MM_STEPS);
+    assert.deepEqual(fs.readFileSync(path.join(d, 'order.log'), 'utf8').trim().split(/\r?\n/), ZC_STEPS);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
-test('wake minimax without an adapter: a stop on the first step', () => {
-  const d = mmProject(false);
+test('wake zcode without an adapter: a stop on the first step', () => {
+  const d = zcProject(false);
   try {
-    const r = swIn(d, 'wake', 'minimax');
+    const r = swIn(d, 'wake', 'zcode');
     assert.equal(r.status, 1);
-    assert.match(r.stderr, ruRe('engine-switch.missing_step', { step: '\\.minimax\\/scripts\\/gen-roles\\.cjs' }));
+    assert.match(r.stderr, ruRe('engine-switch.missing_step', { step: '\\.zcode\\/scripts\\/gen-roles\\.cjs' }));
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
 test('the sync reads the registry: a dormant engine is not synced (role parity and the adapter test)', () => {
   const dir = path.resolve(__dirname, '..', 'skills', 'forma', 'adapters', 'claude', 'scripts', 'checks');
   const dormantLib = require(path.join(dir, 'support', 'dormant.cjs'));
-  const d = mmProject(false);
+  const d = zcProject(false);
   try {
-    assert.equal(dormantLib.isDormant(d, 'minimax'), true);
+    assert.equal(dormantLib.isDormant(d, 'zcode'), true);
     fs.writeFileSync(path.join(d, '.forma', 'engines.json'), '{ "dormant": ["codex"] }\n');
-    assert.equal(dormantLib.isDormant(d, 'minimax'), false);
+    assert.equal(dormantLib.isDormant(d, 'zcode'), false);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
   assert.match(fs.readFileSync(path.join(dir, 'support', 'role-parity.cjs'), 'utf8'), /!isDormant\(root, p\.id\)/);
   assert.match(fs.readFileSync(path.join(dir, 'adapter-conformance.cjs'), 'utf8'), /id: E\.idOf\(a\)/);
@@ -124,19 +124,19 @@ const rbProject = (dormantList, withGemini) => {
   return d;
 };
 
-test('rebuild: the active gemini is rebuilt once, the sleeping codex, kimi and minimax untouched', () => {
-  const d = rbProject(['codex', 'kimi', 'minimax'], true);
+test('rebuild: the active gemini is rebuilt once, the sleeping codex, kimi and qoder untouched', () => {
+  const d = rbProject(['codex', 'kimi', 'qoder'], true);
   try {
     const r = swIn(d, 'rebuild');
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.deepEqual(fs.readFileSync(path.join(d, 'order.log'), 'utf8').trim().split(/\r?\n/), ['--apply']);
     assert.match(r.stdout, ruRe('engine-switch.rebuilt', { built: 'gemini' }));
-    assert.match(r.stdout, ruRe('engine-switch.skipped_suffix', { list: 'codex, kimi, minimax' }));
+    assert.match(r.stdout, ruRe('engine-switch.skipped_suffix', { list: 'codex, kimi, qoder' }));
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
 test('rebuild: the gemini step fails with code 1 - the command stops, not a silent success', () => {
-  const d = rbProject(['codex', 'minimax'], true);
+  const d = rbProject(['codex', 'qoder'], true);
   fs.writeFileSync(path.join(d, GEM_STEP), 'process.exit(1);');
   try {
     const r = swIn(d, 'rebuild');
@@ -146,7 +146,7 @@ test('rebuild: the gemini step fails with code 1 - the command stops, not a sile
 });
 
 test('rebuild: no script for an active engine step - a stop with the file name', () => {
-  const d = rbProject(['codex', 'minimax'], false);
+  const d = rbProject(['codex', 'qoder'], false);
   try {
     const r = swIn(d, 'rebuild');
     assert.equal(r.status, 1);
@@ -154,16 +154,16 @@ test('rebuild: no script for an active engine step - a stop with the file name',
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
-test('rebuild: the woken minimax joins the rebuild in the REBUILD order', () => {
+test('rebuild: the active zcode joins the rebuild in the REBUILD order', () => {
   const d = rbProject(['codex', 'kimi'], true);
-  for (const s of MM_STEPS) {
+  for (const s of ZC_STEPS) {
     fs.mkdirSync(path.dirname(path.join(d, s)), { recursive: true });
     fs.writeFileSync(path.join(d, s), `require('fs').appendFileSync(${JSON.stringify(path.join(d, 'order.log'))}, ${JSON.stringify(s)} + '\\n');`);
   }
   try {
     const r = swIn(d, 'rebuild');
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.deepEqual(fs.readFileSync(path.join(d, 'order.log'), 'utf8').trim().split(/\r?\n/), ['--apply', ...MM_STEPS]);
+    assert.deepEqual(fs.readFileSync(path.join(d, 'order.log'), 'utf8').trim().split(/\r?\n/), ['--apply', ...ZC_STEPS]);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
@@ -175,8 +175,8 @@ test('rebuild: an environment without adapters - skip markers, code 0', () => {
   try {
     const r = swIn(d, 'rebuild');
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, ruRe('engine-switch.no_adapter_suffix', { list: 'codex, gemini, kimi, minimax, qoder, zcode' }));
-    for (const e of ['codex', 'gemini', 'kimi', 'minimax', 'qoder', 'zcode']) {
+    assert.match(r.stdout, ruRe('engine-switch.no_adapter_suffix', { list: 'codex, gemini, kimi, qoder, zcode' }));
+    for (const e of ['codex', 'gemini', 'kimi', 'qoder', 'zcode']) {
       assert.match(r.stdout, new RegExp('^' + ruSrc('engine-switch.skipped_no_adapter', { id: e }) + '$', 'm'));
     }
   } finally { fs.rmSync(d, { recursive: true, force: true }); }

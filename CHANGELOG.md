@@ -3,6 +3,19 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.49] - 2026-11-29
+### Removed
+- The MiniMax Code engine: the adapter folder (`adapters/minimax/`) with its plugin package,
+  hooks and roles, the names-context test, and every binding — the engines registry (dormant:
+  `codex`, `qoder`), the installer menu and `--engines` (an unknown id is rejected with code 2),
+  the carry table and its exceptions, the eslint ignore, `engine-switch.cjs` (ENGINES/ZONE/
+  REBUILD) and its SKILL with the codex mirror, the role-parity model normalizers, the dashboard
+  engine map (1245 → 1135 files) and the engine tab's block description, 70 i18n keys per
+  language (en/ru parity kept), the manual pages, the `resources.rules` word lists (core and
+  both scaffolds), the Run/Core role prompts across the four adapters, and the tests (the
+  dormant rejection becomes the unknown-engine rejection, the switch tests go to zcode).
+  The engine is no longer offered at installation; past releases in this file stay as they are.
+
 ## [0.0.48] - 2026-11-29
 ### Added
 - `dispatch-node.cjs`, the node dispatcher delivered to every engine zone (`.claude/scripts`,

@@ -3,8 +3,8 @@
 /**
  * The generator of the Claude -> ZCode roles mirror (`.claude/agents/` -> `.zcode/agents/`).
  *
- * The mechanics - the same as the Gemini mirrors' (`gen-gemini-roles.cjs`) and MiniMax's
- * (`.minimax/scripts/gen-roles.cjs`), with two differences caused by the engine:
+ * The mechanics - the same as the Gemini mirrors' (`gen-gemini-roles.cjs`), with two
+ * differences caused by the engine:
  *   - the role's body - a copy with the paths transposed to mine; the engine reads the skills from
  *     the core canon `.forma/skills/` natively, so the renaming goes straight into there;
  *   - the frontmatter - mine: the model, the effort and the tools are the engine's engineering choice,

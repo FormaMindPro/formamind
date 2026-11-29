@@ -120,15 +120,11 @@ it('the engine contract: the declared sources are given as they are, without sou
   const claude = engines.sourcesOf(adapter());
   assert.equal(claude.rolesDir, '.claude/agents');
   assert.equal(claude.runRolesDir, '.claude/agents/run');
-  // A default installation puts one engine in: gemini and the dormant minimax are checked where their adapter lies.
+  // A default installation puts one engine in: gemini is checked where its adapter lies.
   const declared = (dir) => engines.loadAdapters(ROOT).find((a) => a.dir === dir);
   if (declared('.agents')) {
     const gemini = engines.sourcesOf(declared('.agents'));
     assert.equal(gemini.rolesDir, '.agents/plugins/forma/agents'); // declared, not the convention (.agents/agents)
-  }
-  if (declared('.minimax')) {
-    const minimax = engines.sourcesOf(declared('.minimax'));
-    assert.equal(minimax.rolesDir, '.minimax/agents');
   }
   const bare = engines.sourcesOf({ dir: '.demo' });
   assert.deepEqual([bare.rolesDir, bare.skillsDir, bare.packageManifest, bare.mcpConfigs], ['.demo/agents', '.demo/skills', null, []]);

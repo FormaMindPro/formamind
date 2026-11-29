@@ -29,7 +29,7 @@ function feLayerBlocks() {
       { name: t('fe.b3_4'), files: 'core/skills/*, core/manual/*, scripts/build-*-graph*.cjs, graph-query.cjs' }
     ]},
     { id: 4, blocks: [
-      { name: t('fe.b4_1'), files: 'adapters/{claude,gemini,codex,qoder,zcode,minimax}/*, core/extensions/*' },
+      { name: t('fe.b4_1'), files: 'adapters/{claude,gemini,codex,qoder,zcode}/*, core/extensions/*' },
       { name: t('fe.b4_2'), files: 'bin/forma.cjs, scripts/{scaffold-engine,engine-to-protocol,uninstall}.cjs, core/verify/*' },
       { name: t('fe.b4_3'), files: 'scripts/{check-release,forma-commit,test-runner}.cjs, test/*, docs/*, assets/*' }
     ]},
