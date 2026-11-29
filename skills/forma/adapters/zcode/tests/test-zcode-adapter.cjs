@@ -13,6 +13,10 @@
  *      UserPromptSubmit hook returns human names in additionalContext, fail-open;
  *  2. The adapter's shape: the core finds it by the file name, the engines.cjs contract items - all passed;
  *  3. The zone's roles parity with the canonical roles - by a regeneration (gen-roles --check);
+ *     the generator's model resolver: a node declared on another provider's address resolves by the
+ *     exact address row of the registry, that address must stand first in a line of the zone snapshot,
+ *     and the exact address beats a zcode row with the same bare id; the written model line carries
+ *     the node's effort as a `$<level>` suffix on a provider address, a bare id stays without it;
  *  4. The spend line parse: a synthetic step and the host's real usage shape; the zcode: tag - in the core's tag wall;
  *  5. The core's tabs read the adapter: formaRoles and engineSettings give the zone's data;
  *  6. The zone's cleanliness (prohibition 16): the zone's texts carry no project traces (.state - a probe with timestamps,
@@ -286,7 +290,121 @@ it('an unreadable registry or PROJECT.md is a loud refusal naming the file', () 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-// 3. The roles parity - by a regeneration
+// 2c. The zone generator's model resolver: a node on another provider's address
+const GEN = path.join(root, '.zcode', 'scripts', 'gen-roles.cjs');
+
+/** A throwaway zone for the generator: its own role sources, zone adapter, registry and snapshot. */
+function probeZone({ registry, nodeModels, snapshot }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zcode-gen-'));
+  fs.cpSync(path.join(root, '.forma', 'i18n'), path.join(dir, '.forma', 'i18n'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '.zcode', 'scripts'), { recursive: true });
+  fs.copyFileSync(GEN, path.join(dir, '.zcode', 'scripts', 'gen-roles.cjs'));
+  fs.mkdirSync(path.join(dir, '.claude', 'agents'), { recursive: true });
+  for (const name of ['intent', 'spec', 'kit', 'run', 'core']) {
+    fs.writeFileSync(path.join(dir, '.claude', 'agents', name + '.md'),
+      '---\nname: ' + name + '\ndescription: ' + name + ' probe\n---\n# ' + name + '\n');
+  }
+  fs.mkdirSync(path.join(dir, 'project', 'config'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'project', 'config', 'models.json'), JSON.stringify(registry));
+  fs.writeFileSync(path.join(dir, 'project', 'config', 'model-snapshot.txt'), snapshot);
+  fs.writeFileSync(path.join(dir, '.zcode', 'forma-adapter.cjs'),
+    'module.exports = { nodeModels: ' + JSON.stringify(nodeModels) + ' };\n');
+  return dir;
+}
+
+const gen = (dir) => spawnSync(process.execPath, [path.join(dir, '.zcode', 'scripts', 'gen-roles.cjs')], { encoding: 'utf8' });
+
+/** A frontmatter field of a generated role mirror. */
+function mirrorField(dir, role, key) {
+  const text = fs.readFileSync(path.join(dir, '.zcode', 'agents', role + '.md'), 'utf8');
+  const m = new RegExp('^' + key + ': *(.*)$', 'm').exec(text);
+  return m ? m[1].trim() : null;
+}
+
+// The cross-provider fixture: one zcode row and one row of another engine, the same bare id, different tiers.
+const PROBE_REGISTRY = {
+  engines: [{ id: 'zcode', default_model: 'probe/provider-flash' }],
+  bindings: [],
+  models: [
+    { address: 'probe/provider-flash', engine: 'zcode', tier: 'light' },
+    { address: 'other-provider/provider-flash', engine: 'other', tier: 'standard' },
+  ],
+};
+const PROBE_NODES = {
+  Intent: { model: 'provider-flash', effort: 'high' },
+  Spec: { model: 'other-provider/provider-flash', effort: 'high' },
+  Kit: { model: 'provider-flash', effort: 'high' },
+  Run: { model: 'provider-flash', effort: 'low' },
+  Core: { model: 'provider-flash', effort: 'high' },
+};
+const PROBE_SNAPSHOT = '<models count="2">\nprobe/provider-flash \u2014 probe; levels: low,high (default high)\n'
+  + 'other-provider/provider-flash \u2014 probe; levels: low,high (default high)\n</models>\n';
+
+it('a cross-provider node address of the snapshot takes its own row tier (live: spec.md)', () => {
+  const spec = fs.readFileSync(path.join(root, '.zcode', 'agents', 'spec.md'), 'utf8');
+  const decl = adapter().nodeModels.Spec;
+  const expected = decl.model.includes('/') ? `${decl.model}$${decl.effort}` : decl.model;
+  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  assert.match(spec, new RegExp('^model: ' + escape(expected) + '$', 'm'), 'the mirror must carry the declared address in the launchable form');
+  assert.match(spec, new RegExp('^effort: ' + escape(decl.effort) + '$', 'm'), 'the effort of the node declaration');
+  const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
+  const row = reg.models.find((r) => r.address === decl.model);
+  const mirrorTier = /^tier: (.+)$/m.exec(spec);
+  // The exact-address row is the only source of the tier when it exists; otherwise the zcode row of
+  // the bare id resolves (a fresh install ships the skeleton: one zcode row, tier standard).
+  if (row) {
+    assert.equal(reg.models.filter((r) => r.engine === 'zcode' && bareOf(r.address) === bareOf(decl.model)).length, 0,
+      'live data: no zcode row carries this bare id - the exact-address row is the only source of the tier');
+    assert.equal(row.tier, mirrorTier[1], 'live data: the registry row is the source of the mirror tier');
+    return;
+  }
+  const zrow = reg.models.find((r) => r.engine === 'zcode' && bareOf(r.address) === bareOf(decl.model));
+  if (!zrow) return;
+  assert.equal(zrow.tier, mirrorTier[1], 'live data: the zcode row of the bare id is the source of the mirror tier');
+});
+
+it('a temp zone: the exact address beats a zcode row with the same bare id; a bare declaration keeps the zcode path', () => {
+  const dir = probeZone({ registry: PROBE_REGISTRY, nodeModels: PROBE_NODES, snapshot: PROBE_SNAPSHOT });
+  try {
+    const r = gen(dir);
+    assert.equal(r.status, 0, 'the generator refused: ' + (r.stderr || r.stdout));
+    assert.equal(mirrorField(dir, 'spec', 'model'), 'other-provider/provider-flash$high', 'the mirror keeps the declared address with the effort suffix');
+    assert.equal(mirrorField(dir, 'spec', 'tier'), 'standard', 'the exact address row must win over the zcode row with the same bare id (light)');
+    assert.equal(mirrorField(dir, 'kit', 'model'), 'provider-flash', 'a bare declaration stays the bare id');
+    assert.equal(mirrorField(dir, 'kit', 'tier'), 'light', 'a bare declaration resolves by the zcode row as before');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+it('the written model line carries the $<effort> suffix on a provider address; a bare id stays without it', () => {
+  const nodes = Object.assign({}, PROBE_NODES, { Run: { model: 'other-provider/provider-flash', effort: 'low' } });
+  const dir = probeZone({ registry: PROBE_REGISTRY, nodeModels: nodes, snapshot: PROBE_SNAPSHOT });
+  try {
+    const r = gen(dir);
+    assert.equal(r.status, 0, 'the generator refused: ' + (r.stderr || r.stdout));
+    assert.equal(mirrorField(dir, 'run', 'model'), 'other-provider/provider-flash$low', 'the suffix is the node effort as declared, not a constant');
+    assert.equal(mirrorField(dir, 'run', 'effort'), 'low', 'the effort line stays the declared effort');
+    assert.equal(mirrorField(dir, 'run', 'tier'), 'standard', 'the tier resolves by the address without the suffix');
+    assert.equal(mirrorField(dir, 'spec', 'model'), 'other-provider/provider-flash$high', 'each node on a provider address carries its own effort in the suffix');
+    assert.equal(mirrorField(dir, 'intent', 'model'), 'provider-flash', 'a bare id stays without a suffix');
+    assert.equal(mirrorField(dir, 'intent', 'tier'), 'light', 'the bare id resolves by the zcode row as before');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+it('a temp zone: a node address outside the snapshot is a loud refusal naming it, the file and the expected', () => {
+  const snapshot = '<models count="1">\nprobe/provider-flash \u2014 probe; levels: low,high (default high)\n</models>\n';
+  const dir = probeZone({ registry: PROBE_REGISTRY, nodeModels: PROBE_NODES, snapshot });
+  try {
+    const r = gen(dir);
+    assert.notEqual(r.status, 0, 'the generator must refuse an address the zone never saw');
+    const err = r.stderr || '';
+    assert.ok(err.includes('other-provider/provider-flash'), 'the refusal must name the address: ' + err);
+    assert.ok(err.includes(path.join(dir, 'project', 'config', 'model-snapshot.txt')), 'the refusal must name the snapshot path: ' + err);
+    assert.ok(/first field/i.test(err), 'the refusal must name the expected value: ' + err);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// 3. The roles parity - by a regeneration. The generator runs wherever the zone is installed: a fresh
+// install ships the skeleton registry and generic declarations, so --check works without project state.
 it('the roles mirror is in sync with .claude/agents (gen-roles --check)', () => {
   const r = spawnSync(process.execPath, [path.join(root, '.zcode', 'scripts', 'gen-roles.cjs'), '--check'], { encoding: 'utf8' });
   assert.equal(r.status, 0, 'the mirror has drifted: ' + (r.stderr || r.stdout));
@@ -308,7 +426,10 @@ it('the mirror keeps omitClaudeMd and calls the zone model, not a foreign one', 
   const extractor = fs.readFileSync(path.join(root, '.zcode', 'agents', 'extractor.md'), 'utf8');
   assert.match(extractor, /^omitClaudeMd: true$/m, 'omitClaudeMd must survive the frontmatter rewrite');
   const role = fs.readFileSync(path.join(root, '.zcode', 'agents', 'core.md'), 'utf8');
-  assert.match(role, /^model: glm-5\.3-flash$/m, 'the role must carry the zone model');
+  const decl = adapter().nodeModels.Core;
+  const expected = decl.model.includes('/') ? `${decl.model}$${decl.effort}` : decl.model;
+  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  assert.match(role, new RegExp('^model: ' + escape(expected) + '$', 'm'), 'the role must carry the zone model');
   assert.doesNotMatch(role, /glm-4-flash/, 'a stale model name must not remain in the mirror');
 });
 

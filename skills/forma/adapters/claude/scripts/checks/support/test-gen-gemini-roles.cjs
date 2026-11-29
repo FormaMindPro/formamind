@@ -50,7 +50,7 @@ try {
 
   const kitPath = path.join(geminiDst, 'kit.md');
   const before = fs.readFileSync(kitPath, 'utf8');
-  fs.writeFileSync(kitPath, before.replace('agents/on-demand/kit-recon.md', 'MUTATED/kit-recon.md'));
+  fs.writeFileSync(kitPath, before.replace('kit-recon.md', 'MUTATED-kit-recon.md'));
 
   const checked = gen.checkAll(tmp);
   const kitEntry = checked.find((p) => p.entry.relFile === 'kit.md');

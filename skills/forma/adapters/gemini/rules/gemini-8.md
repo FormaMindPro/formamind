@@ -16,10 +16,10 @@ Antigravity operates in two distinct session modes depending on platform startup
 
 1. **Mode 2: Multi-Agent / Teamwork (`invoke_subagent` and `define_subagent` available)**
    * **Auto-Bootstrap routine:** The specialized node roles (`Spec`, `Kit`, `Run`, `Core`) are not pre-registered in the environment's default subagent list (which initially contains only `self` and `research`). When starting a cycle, `Intent` registers them on demand by calling `define_subagent` using the system prompts from `.agents/plugins/forma/agents/<node>.md`:
-     - `Spec`: `model: gemini-3.8-flash`, write tools enabled;
-     - `Kit`: `model: gemini-3.8-flash`, write tools enabled;
-     - `Run`: `model: gemini-3.8-flash`, write tools enabled (base template in `agents/run.md`, specific task profiles registered on demand from `agents/run/*.md` per the wave matrix);
-     - `Core`: `model: gemini-3.8-flash`, read-only tools;
+     - `Spec`: `model: gemini-4-hydrogen`, write tools enabled;
+     - `Kit`: `model: gemini-4-hydrogen`, write tools enabled;
+     - `Run`: `model: gemini-4-hydrogen`, write tools enabled (base template in `agents/run.md`, specific task profiles registered on demand from `agents/run/*.md` per the wave matrix);
+     - `Core`: `model: gemini-4-hydrogen`, read-only tools;
      - `plumb-gemini`: `model: gemini-3.8-flash`, read-only tools, no project context, returns JSON only;
      - `extractor`: `model: gemini-3.8-flash`, read/write tools only — registered only when a graph build needs model extraction (`kit.md`, "Graphs");
      - `asset-describer`: `model: gemini-flash-lite`, read-only tools, no project context, returns JSON only.
@@ -59,11 +59,11 @@ The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/f
 
 | Node | Model | Effort |
 | --- | --- | --- |
-| `Intent` | `gemini-3.8-flash` | `medium` |
-| `Spec` | `gemini-3.8-flash` | `low` |
-| `Kit` | `gemini-3.8-flash` | `low` |
-| `Run` | `gemini-3.8-flash` | `low` |
-| `Core` | `gemini-3.8-flash` | `low` |
+| `Intent` | `gemini-4-hydrogen` | `medium` |
+| `Spec` | `gemini-4-hydrogen` | `medium` |
+| `Kit` | `gemini-4-hydrogen` | `medium` |
+| `Run` | `gemini-4-hydrogen` | `low` |
+| `Core` | `gemini-4-hydrogen` | `medium` |
 | `plumb-gemini` | `gemini-3.8-flash` | `low` |
 | `extractor` | `gemini-3.8-flash` | `low` |
 | `asset-describer` | `gemini-flash-lite` | `low` |

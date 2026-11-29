@@ -51,24 +51,42 @@ const EXECUTOR_RENAME = { 'plumb-haiku': 'plumb-glmflash' };
  *      (project/config/models.json, first candidate);
  *   3. any other role (the Plumb executor, helpers, the on-demand layer) - the zcode engine row's
  *      default_model of the same registry.
- * The value written into the frontmatter is the bare id (the last path segment of the address,
- * lower case) - the runtime form the live role registration proved. An unreadable registry or zone
- * adapter, a declaration without a node's model or effort, is a loud failure naming the file: the
- * mirror never falls back to a memorized value.
+ * A node's model is written into the frontmatter as the declaration names it: a bare id stays a bare
+ * id, a full address - another provider's included - stays the full address the engine registers,
+ * with the node's effort appended as a `$<level>` suffix (`opencode-go-chat/deepseek-v4.1-flash$high`)
+ * so the host launches the node's mirror on the declared level. The tier and the snapshot
+ * confirmation resolve by the address WITHOUT the suffix; only the written model line carries it.
+ * A role outside the five nodes writes the bare id (the last path segment of the address, lower case) -
+ * the runtime form the live role registration proved. An unreadable registry or zone adapter, a
+ * declaration without a node's model or effort, is a loud failure naming the file: the mirror never
+ * falls back to a memorized value.
  *
  * The tier and the effort follow the same sources, never the canon:
- *   - the tier is the `tier` of the registry row of the model actually set, so every mirror of
- *     that model moves together; no row for that model - a loud failure, no memorized value;
+ *   - the tier is the `tier` of the registry row of the model actually set: a row whose full `address`
+ *     is the model itself (of any engine - that is how a node on another provider's address resolves),
+ *     else a row of engine zcode whose bare id is the model; so every mirror of that model moves
+ *     together; no row for that model - a loud failure, no memorized value;
+ *   - a node declared on a full address must also stand as the first field of a line of the zone's
+ *     snapshot `project/config/model-snapshot.txt` - otherwise a loud failure naming the address, the
+ *     snapshot path and the expected value: the zone has not seen that address;
  *   - the effort is the node's `effort` in the same declaration; a role outside the five nodes
  *     leaves the constants MY_EFFORT/RUN_EFFORT as the fallback, never a value from memory.
  */
 const REGISTRY_PATH = path.join(ROOT, 'project', 'config', 'models.json');
+const SNAPSHOT_PATH = path.join(ROOT, 'project', 'config', 'model-snapshot.txt');
 const ADAPTER_PATH = path.join(ROOT, '.zcode', 'forma-adapter.cjs');
 const NODES = ['intent', 'spec', 'kit', 'run', 'core'];
 const EFFORTS = ['low', 'high', 'max'];
 
 function bareModelId(address) {
   return address.split('/').pop().toLowerCase();
+}
+
+/** The host-launchable form of a resolved model: a provider address (one with a slash) carries the
+ *  node's declared effort as a trailing `$<level>` suffix; a bare id stays as declared. The tier and
+ *  the snapshot confirmation are computed on the address before this call - never on the suffixed line. */
+function launchableModel(address, effort) {
+  return address.includes('/') ? `${address}$${effort}` : address;
 }
 
 /** The five node defaults: the zone's declaration `nodeModels` of the adapter above. The values are
@@ -94,9 +112,27 @@ function loadNodeModels() {
     if (!model || !EFFORTS.includes(effort)) {
       throw new Error('gen-roles: nodeModels of ' + ADAPTER_PATH + ' lacks a valid model/effort for ' + name + ' (effort low|high|max)');
     }
-    defaults[node] = { model: bareModelId(model), effort };
+    defaults[node] = { model, effort };
   }
   return defaults;
+}
+
+/** The address of every line of the zone's model snapshot: the first field, before the em dash that
+ *  opens the note. A snapshot that cannot be read is a loud failure naming the file - a node declared
+ *  on an address is confirmed by this file, never by a memorized value. */
+function snapshotAddresses() {
+  let text;
+  try {
+    text = fs.readFileSync(SNAPSHOT_PATH, 'utf8');
+  } catch (e) {
+    throw new Error('gen-roles: the zone model snapshot is unreadable: ' + SNAPSHOT_PATH);
+  }
+  const out = new Set();
+  for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
+    const field = line.split('\u2014')[0].trim();
+    if (field) out.add(field);
+  }
+  return out;
 }
 
 function resolveModels() {
@@ -123,22 +159,37 @@ function resolveModels() {
     if (rel === 'run.md' || rel.startsWith('run/')) return 'run';
     return null;
   };
+  // The rows of every engine by their full address - a node may stand on another provider's address -
+  // and the zcode rows by bare id: the older path, kept for the bound roles and for a bare declaration.
+  const byAddress = new Map();
+  const zcodeById = new Map();
+  for (const row of registry.models || []) {
+    if (!row.address) continue;
+    if (!byAddress.has(row.address)) byAddress.set(row.address, row);
+    if (row.engine !== 'zcode') continue;
+    const id = bareModelId(row.address);
+    if (!zcodeById.has(id)) zcodeById.set(id, row);
+  }
+  let snapshot = null;
   const modelOf = (rel) => {
     const node = nodeOf(rel);
-    if (node) return nodeDefault[node].model;
-    return bound[rel.replace(/\.md$/, '')] || engineDefault;
+    if (!node) return bound[rel.replace(/\.md$/, '')] || engineDefault;
+    const model = nodeDefault[node].model;
+    // A full address is a claim about the provider zone: the snapshot has to carry it as a first field.
+    if (model.includes('/')) {
+      if (!snapshot) snapshot = snapshotAddresses();
+      if (!snapshot.has(model)) {
+        throw new Error('gen-roles: the declared address of node ' + node + ' is not in the zone model snapshot: '
+          + SNAPSHOT_PATH + '; expected the address "' + model + '" as the first field of a line');
+      }
+    }
+    return model;
   };
-  const rows = new Map();
-  for (const row of registry.models || []) {
-    if (row.engine !== 'zcode' || !row.address) continue;
-    const id = bareModelId(row.address);
-    if (!rows.has(id)) rows.set(id, row);
-  }
   const tierOf = (rel) => {
     const model = modelOf(rel);
-    const row = rows.get(model);
+    const row = byAddress.get(model) || zcodeById.get(bareModelId(model));
     if (!row) {
-      throw new Error('gen-roles: the registry has no zcode model row for "' + model + '" (role ' + rel + '); expected a row of engine zcode whose address ends with that id');
+      throw new Error('gen-roles: the registry has no model row for "' + model + '" (role ' + rel + '); expected a row whose address is the model itself, or a zcode row whose bare id is that model');
     }
     if (!row.tier) {
       throw new Error('gen-roles: the registry row of "' + model + '" carries no tier (role ' + rel + '); expected "tier: <strong|standard|light>"');
@@ -242,9 +293,11 @@ function myFrontmatter(srcFm, rel) {
   const lines = ['---'];
   if (f.name) lines.push(`name: ${EXECUTOR_RENAME[f.name] || f.name}`);
   if (f.description) lines.push(`description: ${f.description}`);
-  lines.push(`model: ${MODELS.modelOf(rel)}`);
+  const model = MODELS.modelOf(rel);
+  const effort = MODELS.effortOf(rel) || (isRun ? RUN_EFFORT : MY_EFFORT);
+  lines.push(`model: ${launchableModel(model, effort)}`);
   lines.push(`tier: ${MODELS.tierOf(rel)}`);
-  lines.push(`effort: ${MODELS.effortOf(rel) || (isRun ? RUN_EFFORT : MY_EFFORT)}`);
+  lines.push(`effort: ${effort}`);
   if (f.tools) lines.push(`tools: ${mapTools(f.tools)}`);
   if (f.uses) lines.push(`uses: ${f.uses}`);
   if (f.omitClaudeMd) lines.push(`omitClaudeMd: ${f.omitClaudeMd}`);

@@ -8,6 +8,8 @@
  * §8 rule file carries the declared view of the same rows under the marker `k:<zone>.node_defaults`,
  * and the five node roles carry the same values in their frontmatter. The checker reads all three and
  * paints every divergence red, naming the zone, the node, the file and the line, and the expected value.
+ * A role header may write its model in the host-launchable form `model: <address>$<level>`: against the
+ * declaration the comparison ignores only that trailing `$<level>`.
  *
  * Zones are discovered, not listed: `loadAdapters` of the core finds every `<dir>/forma-adapter.cjs`;
  * the rules file and the roles directory come from the adapter itself. No zone path, engine name or
@@ -101,6 +103,11 @@ function readTable(file, marker) {
   return { markerLine: at + 1, tableLine: head + 1, rows };
 }
 
+/** The comparable address of a role header: the host-launchable form may carry a trailing `$<level>`
+ *  suffix (the node's effort); the declaration names the address without it, so the comparison of a
+ *  header against the declaration cuts only that tail. Nothing else about the value changes. */
+const bareAddress = (s) => String(s == null ? '' : s).replace(/\$[A-Za-z]+$/, '');
+
 /** A role's frontmatter fields with their 1-based file lines: `{ model: {value,line}, effort: {value,line} }`. */
 function readRole(file) {
   const lines = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
@@ -118,11 +125,13 @@ function readRole(file) {
   return out;
 }
 
+const CANONICAL_NODES = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
+
 /** One zone's reconciliation: `{ lines, problems, nodes, skipped }`; the declaration is the expected value. */
 function checkZone(root, engines, adapter) {
   const zone = engines.idOf(adapter);
   const nodeModels = adapter.nodeModels;
-  const nodes = Object.keys(nodeModels);
+  const nodes = Array.isArray(engines.NODES) && engines.NODES.length ? engines.NODES : CANONICAL_NODES;
   const rulesRel = typeof adapter.engineRulesFile === 'string' ? adapter.engineRulesFile : null;
   const rolesRel = typeof adapter.rolesDir === 'string' ? adapter.rolesDir : engines.sourcesOf(adapter).rolesDir;
   const rulesAbs = rulesRel ? engines.resolveRel(root, rulesRel) : null;
@@ -136,6 +145,22 @@ function checkZone(root, engines, adapter) {
 
   const problems = [];
   const expectedOf = (decl) => `${decl.model} ${decl.effort}`;
+  const adapterRel = `${dir}/forma-adapter.cjs`;
+
+  // Axis 0: completeness of all 5 nodes and non-empty model + effort in the declaration.
+  for (const node of nodes) {
+    const decl = Object.prototype.hasOwnProperty.call(nodeModels, node) ? nodeModels[node] : null;
+    if (!decl || typeof decl !== 'object') {
+      problems.push(`${zone} / ${node} / ${adapterRel}:1 / ${RU.expected} model + effort, ${RU.got} ${RU.none}`);
+      continue;
+    }
+    if (!String(decl.model == null ? '' : decl.model).trim()) {
+      problems.push(`${zone} / ${node} / ${adapterRel}:1 / ${RU.expected} model, ${RU.got} ${RU.none}`);
+    }
+    if (!String(decl.effort == null ? '' : decl.effort).trim()) {
+      problems.push(`${zone} / ${node} / ${adapterRel}:1 / ${RU.expected} effort, ${RU.got} ${RU.none}`);
+    }
+  }
 
   // Axis 1: the §8 table against the declaration.
   const table = readTable(rulesAbs, `k:${zone}.node_defaults`);
@@ -145,8 +170,17 @@ function checkZone(root, engines, adapter) {
     problems.push(`${zone} / - / ${rulesRel}:${table.markerLine} / ${RU.expected} table after k:${zone}.node_defaults, ${RU.got} ${RU.none}`);
   } else {
     for (const node of nodes) {
-      const decl = nodeModels[node];
+      const decl = Object.prototype.hasOwnProperty.call(nodeModels, node) ? nodeModels[node] : null;
+      const hasDecl = decl && typeof decl === 'object' && String(decl.model || '').trim() && String(decl.effort || '').trim();
       const row = table.rows.find((r) => norm(r.node) === norm(node));
+      if (!hasDecl) {
+        if (!row) {
+          problems.push(`${zone} / ${node} / ${rulesRel}:${table.tableLine} / ${RU.expected} model + effort, ${RU.got} ${RU.none}`);
+        } else if (!String(row.model || '').trim() || !String(row.effort || '').trim()) {
+          problems.push(`${zone} / ${node} / ${rulesRel}:${row.line} / ${RU.expected} model + effort, ${RU.got} ${row.model || RU.none} ${row.effort || RU.none}`);
+        }
+        continue;
+      }
       if (!row) {
         problems.push(`${zone} / ${node} / ${rulesRel}:${table.tableLine} / ${RU.expected} ${expectedOf(decl)}, ${RU.got} ${RU.none}`);
       } else if (norm(row.model) !== norm(decl.model) || norm(row.effort) !== norm(decl.effort)) {
@@ -157,16 +191,26 @@ function checkZone(root, engines, adapter) {
 
   // Axis 2: the five node roles' headers against the declaration.
   for (const node of nodes) {
-    const decl = nodeModels[node];
+    const decl = Object.prototype.hasOwnProperty.call(nodeModels, node) ? nodeModels[node] : null;
+    const hasDecl = decl && typeof decl === 'object' && String(decl.model || '').trim() && String(decl.effort || '').trim();
     const roleRel = `${rolesRel}/${node.toLowerCase()}.md`;
     const roleAbs = path.join(root, ...roleRel.split('/'));
     if (!fs.existsSync(roleAbs)) {
-      problems.push(`${zone} / ${node} / ${roleRel}:1 / ${RU.expected} ${expectedOf(decl)}, ${RU.got} ${RU.none}`);
+      const exp = hasDecl ? expectedOf(decl) : 'model + effort';
+      problems.push(`${zone} / ${node} / ${roleRel}:1 / ${RU.expected} ${exp}, ${RU.got} ${RU.none}`);
       continue;
     }
     const h = readRole(roleAbs);
-    if (norm(h.model.value) !== norm(decl.model) || norm(h.effort.value) !== norm(decl.effort)) {
-      const line = norm(h.model.value) !== norm(decl.model) ? h.model.line : h.effort.line;
+    if (!hasDecl) {
+      if (!String(h.model.value || '').trim() || !String(h.effort.value || '').trim()) {
+        const line = !String(h.model.value || '').trim() ? h.model.line : h.effort.line;
+        problems.push(`${zone} / ${node} / ${roleRel}:${line} / ${RU.expected} model + effort, ${RU.got} ${h.model.value || RU.none} ${h.effort.value || RU.none}`);
+      }
+      continue;
+    }
+    const headerModel = norm(bareAddress(h.model.value));
+    if (headerModel !== norm(decl.model) || norm(h.effort.value) !== norm(decl.effort)) {
+      const line = headerModel !== norm(decl.model) ? h.model.line : h.effort.line;
       problems.push(`${zone} / ${node} / ${roleRel}:${line} / ${RU.expected} ${expectedOf(decl)}, ${RU.got} ${h.model.value || RU.none} ${h.effort.value || RU.none}`);
     }
   }
@@ -318,6 +362,30 @@ function selfTest() {
     expect('role header drift is red', run(), 1, [`fixture / Core / ${core}:`, 'synth-pulsar-2 low', 'synth-gamma-3']);
     restore(core);
     expect('role header restored', run(), 0, ['green: 0']);
+
+    save(adapter);
+    fs.writeFileSync(path.join(dir, adapter), read(adapter).replace("  Core: { model: 'synth-pulsar-2', effort: 'low' },\n", ''));
+    expect('missing node in nodeModels is red', run(), 1, [`fixture / Core / ${adapter}:1`, 'model + effort']);
+    restore(adapter);
+    expect('missing node restored', run(), 0, ['green: 0']);
+
+    save(adapter);
+    fs.writeFileSync(path.join(dir, adapter), read(adapter).replace("Run: { model: 'synth-quasar-1', effort: 'low' }", "Run: { model: 'synth-quasar-1', effort: '' }"));
+    expect('empty effort in nodeModels is red', run(), 1, [`fixture / Run / ${adapter}:1`, 'effort']);
+    restore(adapter);
+    expect('empty effort in nodeModels restored', run(), 0, ['green: 0']);
+
+    save(core);
+    fs.writeFileSync(path.join(dir, core), read(core).replace("effort: low\n", ''));
+    expect('missing effort in role header is red', run(), 1, [`fixture / Core / ${core}:`, 'synth-pulsar-2 low']);
+    restore(core);
+    expect('missing effort in role header restored', run(), 0, ['green: 0']);
+
+    save(rules);
+    fs.writeFileSync(path.join(dir, rules), read(rules).replace('| `Run` | `synth-quasar-1` | `low` |\n', ''));
+    expect('missing row in rules table is red', run(), 1, [`fixture / Run / ${rules}:`, 'synth-quasar-1 low']);
+    restore(rules);
+    expect('missing row in rules table restored', run(), 0, ['green: 0']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
