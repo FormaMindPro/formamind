@@ -8,6 +8,7 @@
 
 <p align="center">
 <img alt="Version" src="https://img.shields.io/github/v/release/FormaMindPro/formamind?sort=semver&label=version&color=blue">
+<a href="https://www.npmjs.com/package/formamind"><img alt="npm" src="https://img.shields.io/npm/v/formamind?color=cb3837&label=npm"></a>
 <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-green">
 <img alt="Claude Code: ready" src="https://img.shields.io/badge/Claude%20Code-ready-brightgreen">
 <img alt="Gemini: ready" src="https://img.shields.io/badge/Gemini-ready-brightgreen">
@@ -395,6 +396,7 @@ Three layers (`AGENTS.md` §6): 1 — engine roles and skills; 2 — `.forma/`, 
 - **Notification.** Once a day at session start, the Claude Code hook compares the version with the latest on GitHub and reports only if GitHub has a newer one. Without network access it stays silent.
 - **Update.** Run `npx formamind@latest init` again in the project folder; `project/`, the board, and `living/` are preserved.
 - **Update without questions.** `npx formamind@latest init --yes` pulls the latest version from the registry and overwrites the schema configuration with no menu and no prompts (defaults for anything missing). Add `--no-adopt` to skip the first-install question about moving root files, `--no-dashboard` not to start the dashboard. Only the project extensions: `npx formamind@latest extensions` (`--check` reports without copying).
+- **Verify integrity and provenance.** `npm view formamind@latest dist.integrity` checks the registry tarball hash; `npm audit signatures` verifies npm registry signatures and provenance.
 - **Auto-compaction window.** The installer asks nothing and writes nothing — the `project-setup` skill offers 250000 tokens (`.claude/settings.json`) at setup and does not overwrite your existing value. `--compact <tokens>` sets a different limit without the wizard, `--compact off` leaves the Claude Code default.
 
 ## If something doesn't work

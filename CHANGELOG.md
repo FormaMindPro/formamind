@@ -3,6 +3,10 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.51] - 2026-12-04
+### Changed
+- `README.md` and `README.ru.md`: added the npm package badge and integrity/signature verification commands (`npm view formamind@latest dist.integrity`, `npm audit signatures`) under Version and updates.
+
 ## [0.0.50] - 2026-12-03
 ### Added
 - the `formamind` package on the npm registry: install and update with `npx formamind@latest init`, pin for

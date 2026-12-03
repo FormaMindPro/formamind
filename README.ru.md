@@ -8,6 +8,7 @@
 
 <p align="center">
 <img alt="Версия" src="https://img.shields.io/github/v/release/FormaMindPro/formamind?sort=semver&label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=blue">
+<a href="https://www.npmjs.com/package/formamind"><img alt="npm" src="https://img.shields.io/npm/v/formamind?color=cb3837&label=npm"></a>
 <img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-green">
 <img alt="Claude Code: готов" src="https://img.shields.io/badge/Claude%20Code-ready-brightgreen">
 <img alt="Gemini: готов" src="https://img.shields.io/badge/Gemini-ready-brightgreen">
@@ -395,6 +396,7 @@ project/           продукт: config/, brief/, extensions/, cards/, ops/ �
 - **Уведомление.** Раз в сутки при старте сессии Claude Code хук сравнивает версию с последней на GitHub и говорит, только если на GitHub новее. Без сети молчит.
 - **Обновить.** Снова `npx formamind@latest init` в папке проекта; `project/`, доска и `living/` сохраняются.
 - **Обновить без вопросов.** `npx formamind@latest init --yes` подтягивает последнюю версию из реестра и перезаписывает конфигурацию схемы без меню и вопросов (для недостающего — значения по умолчанию). `--no-adopt` пропускает вопрос первой установки о переносе файлов корня, `--no-dashboard` не запускает дашборд. Только расширения проекта: `npx formamind@latest extensions` (`--check` лишь сообщает, не копирует).
+- **Проверка целостности и подписи.** `npm view formamind@latest dist.integrity` показывает хеш архива в реестре; `npm audit signatures` проверяет подписи и provenance пакета.
 - **Окно автосжатия.** Установщик предлагает 250000 токенов (`.claude/settings.json`) и не перекрывает ваше значение. `--compact <токены>` задаёт другое, `--compact off` оставляет умолчание Claude Code.
 
 ## Если что-то не работает
