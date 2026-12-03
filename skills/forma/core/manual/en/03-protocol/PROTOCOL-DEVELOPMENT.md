@@ -45,7 +45,7 @@ Run the work as a card of the "3. Project protocol" epic: the transfer, the trac
 
 ## Removing the protocol
 
-`node .forma/protocol/bin/forma.cjs uninstall [--dir <path>] [--yes]` (or `npx github:FormaMindPro/formamind uninstall`). Dry run by default: prints what goes and what stays. `--yes` writes.
+`node .forma/protocol/bin/forma.cjs uninstall [--dir <path>] [--yes]` (or `npx formamind@latest uninstall`). Dry run by default: prints what goes and what stays. `--yes` writes.
 
 Files in `.claude/` that are not part of the release are the project's own work. The dry run lists them; `--yes` moves them to `project/extensions/<engine>/` before removing the engine, and the next install copies them back. Where the project's own roles, skills and scripts live, and how they reach the engine folders — `project/extensions/README.md`; `node .forma/extensions/extensions.cjs [sync|check]`.
 

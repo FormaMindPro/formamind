@@ -43,6 +43,9 @@
 // Closing the cycle: node .forma/board/card-move.cjs --to core-close <NNN|card-NNN-slug…> --note "<the grounds>" [--dry] - writes `Core`: on every named
 //           card (done, assignee "Core") the line "closed - <the grounds>" in "History" and assignee: null; the rest does not change.
 //           An unknown number, a repeat or a card not in done/Core - a stop before any write. The spend and section flags are not accepted here.
+// Route gate: a handover to `run` is refused when the card already left execution (review, done) or was
+//           never kitted (backlog) - Kit reassembles the assignment first (AGENTS.md section 2, prohibition 12).
+//           Legal from the kitting state (Kit holds the card) and from in-progress (the same live call).
 // --dry   - show the changes, do not write the file.
 // --override - with --to kit only: one pass beyond the used-up attempt budget (§3) - refused without it; with it the pass
 //           goes through and writes the "budget override" line into History (prohibition 3: the budget itself never changes silently).
@@ -62,6 +65,8 @@ const crypto = require('crypto');
 const { makeCli } = require('../dashboard/lib/cli.cjs');
 const { cardFiles, parseFrontmatter, frontmatterBlock, zoneHeadingIn, labelsOf, createdDay } = require('../dashboard/lib/card.cjs');
 const { cardProblems: routeStageProblems } = require('./checks/route-stage.cjs');
+const { checkTransition } = require('../rules/guard-route-transition.cjs');
+const { checkCycleVolume } = require('../rules/guard-cycle-volume.cjs');
 const { normalize } = require('./run-in-card.cjs');
 const { checkBoard } = require('./check-board.cjs');
 const i18n = require('../i18n/index.cjs');
@@ -255,7 +260,7 @@ function selftest() {
     const rboard = path.join(rroot, '.devtool', 'features');
     fs.mkdirSync(rboard, { recursive: true });
     const day = new Date().toISOString().slice(0, 10);
-    const mkRoute = (name, route, approved) => '---\nid: "' + name + '"\nstatus: "todo"\ncreated: "' + new Date().toISOString() + '"\nlabels: ["goal-x", "' + route + '"]\n---\n\n# ' + name + '\n\n## Task\na sampling probe.\n\n## History\n' + (approved ? '- `Intent`, ' + day + ': the human approved the five fields - the route is unlocked.\n' : '') + '\n## Result\n';
+    const mkRoute = (name, route, approved) => '---\nid: "' + name + '"\nstatus: "in-progress"\ncreated: "' + new Date().toISOString() + '"\nlabels: ["goal-x", "' + route + '"]\n---\n\n# ' + name + '\n\n## Task\na sampling probe.\n\n## History\n' + (approved ? '- `Intent`, ' + day + ': the human approved the five fields - the route is unlocked.\n' : '') + '\n## Result\n';
     fs.writeFileSync(path.join(rboard, probe(911) + '-r2-no.md'), mkRoute(probe(911) + '-r2-no', 'route-2', false));
     fs.writeFileSync(path.join(rboard, probe(912) + '-r2-ok.md'), mkRoute(probe(912) + '-r2-ok', 'route-2', true));
     fs.writeFileSync(path.join(rboard, probe(913) + '-r7-no.md'), mkRoute(probe(913) + '-r7-no', 'route-7', false));
@@ -352,6 +357,11 @@ function budgetOf(task) {
   if (!row) return null;
   const f = row.split('|').map((s) => s.trim());
   return f.length >= 4 && /^\d+$/.test(f[3]) ? Number(f[3]) : null;
+}
+/** A Plumb reading in History: `- `Plumb`, YYYY-MM-DD: ...`, written by the driver (`plumb-run.cjs --write`).
+ *  The reading precedes the route-7 handover to execution (AGENTS.md §2); no line - the role was not measured. */
+function hasPlumbReading(hist) {
+  return /^-\s*`Plumb`\s*,\s*\d{4}-\d{2}-\d{2}:/m.test(String(hist || ''));
 }
 /** The gate: at the used-up budget the pass is blocked; --override is the caller's decision, handled by the caller. */
 function budgetGate({ attempts, budget }) {
@@ -698,6 +708,22 @@ let text = fs.readFileSync(file, 'utf8');
 const originalText = text;
 const fm = parseFrontmatter(text);
 
+// 1a. The route gate (AGENTS.md section 2, prohibition 12): no direct return to `run` bypassing `Kit`.
+// Legal from the kitting state (Kit holds the card) and from execution (in-progress, the same live call);
+// a card that left execution is reassembled by Kit first. A legacy card without state is not judged.
+const routeGate = checkTransition({ to, status: fm.status, assignee: fm.assignee });
+if (!routeGate.allowed) die(routeGate.reason);
+
+// 1a-bis. The epic's cycle volume at the handover to execution (§3, `k:volume`): while the epic already holds
+// the threshold of accepted (done/Core) cards the cycle closes first (`--to core-close`); the card is untouched.
+// A card without an epic has no lane to count: no gate.
+if (to === 'run' && fm.epic) {
+  const gate = checkCycleVolume({ root: ROOT, epic: fm.epic, volume: i18n.rowNumber(projectMd, 'volume'),
+    count: doneCoreCount(path.join(BOARD, 'done'), fm.epic) });
+  if (gate.decision === 'deny') die('the handover to Run is stopped - the epic ' + JSON.stringify(fm.epic) + ' holds '
+    + gate.accepted + '/' + gate.volume + ' cards; the cycle closes first (--to core-close)');
+}
+
 // 1b. The attempt budget (§3, prohibition 3): only the executor's passes count; --to kit at the used-up budget
 // is refused before any write. An explicit --override unlocks this one pass and writes the bypass line below.
 const override = flag('override');
@@ -729,6 +755,13 @@ if (to === 'run') {
   const labels = labelsOf(text);
   if (labels.includes('route-4')) assignee = 'Kit';
   else if (labels.includes('route-0') || labels.includes('route-1')) assignee = 'Intent';
+
+  // The route-7 handover to execution follows the Plumb reading (§2): the role was measured before Run takes it.
+  // The line is written by the driver (`plumb-run.cjs --write`) into the History zone; its absence stops the move.
+  if (labels.includes('route-7') && !hasPlumbReading(zoneText(text, 'history'))) {
+    die('route-7 -> Run is stopped - the History has no Plumb line (the role measurement before execution); '
+      + 'measure the role first (plumb-run.cjs --write)');
+  }
 
   // Gate integrity: the criterion's hash is recorded at the first handover to execution if approval did not.
   const gh = gateHashOf(zoneText(text, 'task'));

@@ -69,6 +69,8 @@ test('card-move: spend - the attempt line before the stage line, tally reads it'
   const f = makeFixture();
   try {
     const p = path.join(f.root, '.devtool', 'features', ID + '.md');
+    const opened = run(f, [MOVE, '001', '--to', 'kit', '--note', DATA.kitReady]);
+    assert.equal(opened.status, 0, opened.out);
     const ok = run(f, [MOVE, '001', '--to', 'run', '--note', DATA.kitReady, '--tokens', '52339', '--duration-ms', '41500',
       '--agent-id', 'a1b2c3d4e5f60718', '--cache-read', '40100', '--turns', '7']);
     assert.equal(ok.status, 0, ok.out);
@@ -93,10 +95,11 @@ const zoneOf = (text, head) => text.split(/\n## /).find((z) => z.startsWith(head
 
 test('card-move: --kit from stdin and --result as a string - the zones filled, the board check clean', () => withFx((f) => {
   assert.equal(move(f, ['001', '--to', 'kit', '--note', 'opened']).status, 0);
-  const r1 = move(f, ['001', '--to', 'run', '--note', DATA.kitReady, '--kit', '-'], '- Role: run-text\n- Channel: internal\n');
+  const kitBody = '- Role: run-text\n- Skill: none\n- Tool: node\n- Access: local\n- Data: card\n- Model: text, sonnet, medium\n- Channel: internal\n';
+  const r1 = move(f, ['001', '--to', 'run', '--note', DATA.kitReady, '--kit', '-'], kitBody);
   assert.equal(r1.status, 0, r1.stdout + r1.stderr);
   let text = cardText(f);
-  assert.match(zoneOf(text, 'Kit'), /- Role: run-text\n- Channel: internal/);
+  assert.match(zoneOf(text, 'Kit'), /- Role: run-text[\s\S]*- Channel: internal/);
   assert.match(text, /^status: "in-progress"$/m);
   const r2 = move(f, ['001', '--to', 'intent', '--note', DATA.doneRu, '--result', DATA.created + ' https://example.test/n/1']);
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);

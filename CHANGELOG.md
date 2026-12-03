@@ -3,6 +3,47 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.50] - 2026-12-03
+### Added
+- the `formamind` package on the npm registry: install and update with `npx formamind@latest init`, pin for
+  CI and audits with `npx formamind@0.0.50 init`. The package comes from the registry, so npm 12 with the
+  default `allow-git=none` needs no flags and no `.npmrc`; the metadata gains repository, homepage, bugs,
+  author and keywords, the `forma` bin and the `files` whitelist stay as they were, and there are no runtime
+  dependencies.
+- the release workflow publishes with npm trusted publishing: `permissions: id-token: write`,
+  `npm publish --provenance --access public`, and the version carriers are compared with each other and with
+  the tag before anything ships. The GitHub release carries the offline channel: `npm pack` produces
+  `formamind-<version>.tgz`, `SHA256SUMS` is generated next to it, and both are attached to the release.
+- the route and node guards: `guard-route-transition.cjs` (the position marker, no direct return to a card
+  that left execution, the clean `Run` prompt, the Plumb reading before a `route-7` handover),
+  `guard-run-boundaries.cjs` (frozen `GOAL.md`/`AGENTS.md`, no self-confirmation, card material stays in the
+  card's folder), `guard-kit-scope.cjs` (Kit writes tooling, not product code), `guard-brief-freeze.cjs`
+  (the brief is frozen once the first goal exists), `guard-cycle-volume.cjs` (an epic closes its cycle at the
+  volume threshold) and `core-repeat-diagnosis.cjs` (a second identical diagnosis is a stop).
+- `kit-completeness-gate.cjs` (a started kit carries all six units) and `kit-diff-gate.cjs` (a return changes
+  at least one unit), so the kit rules of the law are machine-checked; the guard messages join the en/ru
+  catalogs.
+### Changed
+- `card-move.cjs` applies the route gate, the cycle-volume gate and the Plumb check on the handover to
+  execution; a legal transition is read from the card's status and assignee, and the board checks include the
+  two kit gates.
+- `new-card.cjs` refuses a card for an epic that holds the volume threshold of accepted cards and a budget
+  above the attempt cap.
+- `dispatch-node.cjs` gained a read-only Plumb dispatch (`--node Plumb`, never `--write`), the
+  `qwen-preview` CLI flavor, and the route gate on dispatch; `dispatch-prompt.cjs` builds the handoff through
+  the same gate: the first line is a position marker and the `Run` prompt carries no history of past failures.
+- `core-closing.cjs` holds prohibition 5: every journal cycle must end with a filled "What was missing" field,
+  found through the dictionary phrases; `route-labels.cjs` demands the five-field approval from the first start
+  of a `route-0`…`route-5` card, not only from a status outside backlog.
+- `check-release.cjs` gains `--fix` for the trace and measurement-chronicle patterns and scans card codes of
+  four or more digits; `stop-names.cjs` scans line by line, so a code excused by its name on one line does not
+  excuse a bare occurrence on another; the Codex hooks strip a UTF-8 BOM from their input.
+- the node prompts of the Gemini adapter follow the compressed law by gate references; the manual's table of
+  contents gains the "Law, nodes and constructive hooks" page; the engine map snapshot is refreshed.
+- the installer help, both READMEs, the `forma` skill, the en/ru hook messages, the Codex update hook, the
+  protocol-development manual page and every adapter's session-start instructions name the registry command.
+  The git command stays only in the developers' section, with `--allow-git=all` and a tag pin.
+
 ## [0.0.49] - 2026-11-29
 ### Removed
 - The MiniMax Code engine: the adapter folder (`adapters/minimax/`) with its plugin package,

@@ -1,9 +1,28 @@
 {
-  "name": "forma",
-  "version": "0.0.49",
+  "name": "formamind",
+  "version": "0.0.50",
   "line": 2,
-  "description": "Установщик протокола «Форма»: npx github:FormaMindPro/formamind init",
+  "description": "Install the Forma protocol: npx formamind@latest init",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FormaMindPro/formamind.git"
+  },
+  "homepage": "https://formamind.pro/",
+  "bugs": {
+    "url": "https://github.com/FormaMindPro/formamind/issues"
+  },
+  "author": "FormaMindPro",
+  "keywords": [
+    "forma",
+    "formamind",
+    "protocol",
+    "ai-agents",
+    "project-management",
+    "claude-code",
+    "kanban",
+    "installer"
+  ],
   "bin": {
     "forma": "bin/forma.cjs"
   },

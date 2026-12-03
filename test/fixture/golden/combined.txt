@@ -23,7 +23,7 @@ exit 1
     — `0 tokens` числом в 1 строках захода с 2030-01-01 (ECONOMY.md, «`Intent` in the shared session»: расход — из журнала сессии, card-session-spend.cjs; не найден — `unknown tokens (cache-read unknown)` с причиной; событие без работы — без `attempt`):
       card-001-nastroit-sborku-primera.md: Intent 2031-01-05
     — .forma/dashboard/economy.test.cjs:1: console.error('сломан нарочно'); process.exit(1);
-    — .forma/dashboard/probe.cjs:1: // см. card-007
+    — .forma/dashboard/probe.cjs:1: // см. решение человека
     — .claude/scripts/claude-economy.test.cjs:1: console.error('сломан нарочно'); process.exit(1);
     — .claude/skills/grilling/SKILL.md:72: правка в копии
 # check-board card-001
@@ -80,10 +80,10 @@ exit 1
     — `0 tokens` числом в 1 строках захода с 2030-01-01 (ECONOMY.md, «`Intent` in the shared session»: расход — из журнала сессии, card-session-spend.cjs; не найден — `unknown tokens (cache-read unknown)` с причиной; событие без работы — без `attempt`):
       card-001-nastroit-sborku-primera.md: Intent 2031-01-05
     — .forma/dashboard/economy.test.cjs:1: console.error('сломан нарочно'); process.exit(1);
-    — .forma/dashboard/probe.cjs:1: // см. card-007
+    — .forma/dashboard/probe.cjs:1: // см. решение человека
     — .claude/scripts/claude-economy.test.cjs:1: console.error('сломан нарочно'); process.exit(1);
     — .claude/skills/grilling/SKILL.md:72: правка в копии
-    — .forma/dashboard/probe.cjs:1: след проекта в чистой зоне — «card-007»; запрет 16: ссылка — в карточке, дата — в .forma/living/checks.json
+    — .forma/dashboard/probe.cjs:1: след проекта в чистой зоне — «решение человека»; запрет 16: ссылка — в карточке, дата — в .forma/living/checks.json
     — ядро: .forma/board/DATA-MODEL.md привязан к движку — «Claude Code»
     — ядро: .forma/dashboard/economy.test.cjs: тест не прошёл (код 1) — сломан нарочно
     — адаптер Claude Code: .claude/skills/grilling разошлась с ядром .forma/skills/grilling — доставка копией из ядра

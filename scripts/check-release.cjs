@@ -26,11 +26,12 @@ const RULES = [
 ];
 // Project traces. Test stubs and schema examples - card-001...009, card-099, goal-00...09 - are not traces.
 const TRACES = [
-  { id: 'card-code', re: /\bcard-(?!00[1-9]\b|099\b)\d{3}\b/i, why: tr('rel.why_card_code') },
+  { id: 'card-code', re: /\bcard-(?!00[1-9]\b|099\b)\d{3,}\b/i, why: tr('rel.why_card_code') },
   { id: 'card-word', re: /(?:\u043a\u0430\u0440\u0442\u043e\u0447\u043a\p{L}*|\bcard)\s*№?\s*\d{2,3}\b/iu, why: tr('rel.why_card_word') },
   { id: 'goal-code', re: /\bgoal-[1-9]\d\b/i, why: tr('rel.why_goal_code') },
   { id: 'attempt', re: /\u043f\u043e\u043f\u044b\u0442\u043a\p{L}*\s+\d|attempt\s+\d/iu, why: tr('rel.why_attempt') },
   { id: 'criterion', re: /\u043a\u0440\u0438\u0442\u0435\u0440\u0438\p{L}*\s+\d|criterion\s+\d/iu, why: tr('rel.why_criterion') },
+  { id: 'chronicle', re: /\bmeasured\s+(?:in\s+\S+\s+)?20\d\d-\d\d-\d\d\b/iu, why: 'measurement chronicle trace', files: /^(?!test\/)/ },
   { id: 'site', re: /iamforma\.pro|yaforma|formacraft/i, why: tr('rel.why_site'), files: /^(?!README(\.ru)?\.md$)/ }, // except README: links to the official community sites
   { id: 'connector', re: /mcp__novamira-[a-z0-9]+(?:-[a-z0-9]+)*__/i, why: tr('rel.why_connector') },
   // except CHANGELOG.md: the version history is published by design, its dates are its substance, not a project trace
@@ -71,11 +72,41 @@ function scan(dir, rules, skip) {
 /** Corruption traces in the tracked text files of the clone `dir`: [{ file, line, rule, text }]. */
 const scanCorruption = (dir) => scan(dir, RULES, /^test\//);
 
-/** Project traces in the tracked text files of the clone `dir`: [{ file, line, rule, why, text }]. */
+/** Project traces in tracked text files of `dir`: [{ file, line, rule, why, text }]. */
 const scanTraces = (dir) => {
   const own = projectSiteNames(dir).map((n) => ({ id: 'site-name', re: new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), why: tr('rel.why_site_name') }));
   return scan(dir, TRACES.concat(own));
 };
+
+/** Strip card references and measurement dates from tracked files in `dir` (excluding test/ and CHANGELOG.md). */
+function fixTraces(dir) {
+  let fixedFiles = 0;
+  const cardParen = /\s*\([^()]*\bcard-(?!00[1-9]\b|099\b)\d{3,}\b[^()]*\)/gi;
+  const cardColon = /\bcard-(?!00[1-9]\b|099\b)\d{3,}\s*:\s*/gi;
+  const measuredParen = /\s*\([^()]*\bmeasured\s+(?:in\s+\S+\s+)?20\d\d-\d\d-\d\d[^()]*\)/gi;
+  const measuredBare = /\bmeasured\s+(?:in\s+\S+\s+)?20\d\d-\d\d-\d\d\b/gi;
+  for (const rel of files(dir)) {
+    if (/^(?:test\/|CHANGELOG\.md$)/.test(rel)) continue;
+    const full = path.join(dir, rel);
+    let text; try { text = fs.readFileSync(full, 'utf8'); } catch { continue; }
+    const updated = text.split(/\r?\n/).map((line) => {
+      const cleaned = line
+        .replace(cardParen, '')
+        .replace(measuredParen, '')
+        .replace(cardColon, '')
+        .replace(measuredBare, '')
+        .replace(/ {2,}/g, ' ')
+        .replace(/ +([.,:;!?])/g, '$1')
+        .replace(/\s+$/, '');
+      return cleaned;
+    }).join(text.includes('\r\n') ? '\r\n' : '\n');
+    if (updated !== text) {
+      fs.writeFileSync(full, updated, 'utf8');
+      fixedFiles += 1;
+    }
+  }
+  return fixedFiles;
+}
 
 /** Project traces in commit messages: [{ message, rule, why }]. Dates in a message are allowed. */
 function scanMessages(messages) {
@@ -145,6 +176,14 @@ function main() {
     return;
   }
   const prepush = argv.includes('--prepush');
+  if (argv.includes('--fix')) {
+    const n = fixTraces(dir);
+    console.log(`fix-traces: updated ${n} file(s)`);
+    const remaining = scanTraces(dir);
+    if (remaining.length) stopTraces(remaining, []);
+    console.log(tr('rel.no_traces'));
+    return;
+  }
   if (prepush || argv.includes('--traces')) {
     const msgs = prepush
       ? gitOut(dir, 'log', '--format=%B%x1e', 'HEAD', '--not', '--remotes=origin').split('\x1e').map((m) => m.trim()).filter(Boolean) : [];
@@ -184,4 +223,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { scanCorruption, RULES, scanTraces, scanMessages, TRACES, projectSiteNames, changelogGate };
+module.exports = { scanCorruption, RULES, scanTraces, fixTraces, scanMessages, TRACES, projectSiteNames, changelogGate };

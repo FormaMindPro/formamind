@@ -9,7 +9,7 @@ Copies the protocol into the current project in two layers. **The core** (`core/
 
 ## Installation - one call of the installer
 
-Do not copy files by hand - that is the job of this same plugin's installer `bin/forma.cjs` (the same one as `npx github:FormaMindPro/formamind init` from a terminal). The order:
+Do not copy files by hand - that is the job of this same plugin's installer `bin/forma.cjs` (the same one as `npx formamind@latest init` from a terminal). The order:
 
 1. **Ask the human four questions in the chat, one at a time** (on a repeated installation - the same ones; the default answers fit):
    - **engines** - Claude Code (ready); Gemini - "beta" (`--engines claude,gemini`); Codex **sleeps** - the registry `core/engines.json` (`dormant`), not offered in the menu, `--engines codex` refuses, step 3c and the Codex reconciliation are skipped. Enabling and disabling - the `engine-switch` skill (`node .claude/scripts/engine-switch.cjs wake|sleep <engine>|status`): removes the marker, rebuilds the engine's data, runs the reconciliation. Default `claude`;

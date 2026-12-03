@@ -810,7 +810,8 @@
   "phrases": {
     "journal_missing": [
       "What was missing",
-      "Чего не хватало"
+      "Чего не хватало",
+      "Чего не хватило"
     ],
     "unset": [
       "not set",

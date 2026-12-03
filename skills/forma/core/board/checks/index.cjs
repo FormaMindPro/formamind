@@ -33,4 +33,6 @@ module.exports = [
   require('./law-external-exits.cjs'),
   require('./law-push-verify-rule.cjs'),
   require('./check-register.cjs'),
+  require('./kit-completeness-gate.cjs'),
+  require('./kit-diff-gate.cjs'),
 ];

@@ -49,18 +49,18 @@
 Из папки проекта:
 
 ```
-npx github:FormaMindPro/formamind init
+npx formamind@latest init
 ```
 
 **Обновление установленного движка** — та же команда без вопросов:
 
 ```
-npx github:FormaMindPro/formamind init --yes
+npx formamind@latest init --yes
 ```
 
 Обновление без `--engines` переустанавливает все движки, записанные в манифесте установки проекта, а не только `claude`; все записанные компоненты одной явной командой — `--all` (на проекте, где манифеста ещё нет: все активные движки).
 
-Установщик задаст три вопроса — движки (`claude`), шаблон проекта (`none`), канбан-доска (`auto`) — и поставит ядро: `AGENTS.md`, роли, хуки, доску, дашборд. Повторный запуск — обновление, `project/` не трогается. Без вопросов: `npx github:FormaMindPro/formamind init --engines claude --template none --board auto`. Другие способы — git-клон и плагин Claude Code: [Установка](#установка).
+Установщик задаст три вопроса — движки (`claude`), шаблон проекта (`none`), канбан-доска (`auto`) — и поставит ядро: `AGENTS.md`, роли, хуки, доску, дашборд. Повторный запуск — обновление, `project/` не трогается. Без вопросов: `npx formamind@latest init --engines claude --template none --board auto`. Пакет ставится из реестра npm, поэтому npm 12 с умолчанием `allow-git=none` ставит его как любой реестровый пакет; для CI и аудита зафиксируйте версию: `npx formamind@0.0.50 init`. Другие способы — офлайн-tarball, git-клон и плагин Claude Code: [Установка](#установка).
 
 ## От автора
 
@@ -334,15 +334,22 @@ NNN · дело | страница с формой связи | форма от�
 
 **Нужно:** всё из [обязательных условий](#обязательные-условия) — прежде всего VS Code или Antigravity с расширением Kanban Markdown.
 
-**Способ 1 — установщик (рекомендуется).** Из папки проекта:
+**Способ 1 — установщик из реестра npm (рекомендуется).** Из папки проекта:
 
 ```
-npx github:FormaMindPro/formamind init
+npx formamind@latest init
 ```
 
-Установщик спрашивает: движки (`claude`, `gemini`, `zcode` готовы; `codex` спит — не предлагается и не ставится, пока его не разбудят в `core/engines.json`), шаблон проекта (или без шаблона), канбан-доску, язык документов, окно автосжатия. Без вопросов: `npx github:FormaMindPro/formamind init --engines claude --template none --board auto`. В реестре npm пакета нет — только `github:`.
+Установщик спрашивает: движки (`claude`, `gemini`, `zcode` готовы; `codex` спит — не предлагается и не ставится, пока его не разбудят в `core/engines.json`), шаблон проекта (или без шаблона), канбан-доску, язык документов, окно автосжатия. Без вопросов: `npx formamind@latest init --engines claude --template none --board auto`. Для CI и аудита зафиксируйте версию: `npx formamind@0.0.50 init`. Релизы публикуются из GitHub Actions с provenance npm.
 
-**Способ 2 — git-клон.**
+**Способ 2 — офлайн-tarball из GitHub-релиза.** Где реестр недоступен, скачайте `formamind-0.0.50.tgz` и `SHA256SUMS` со страницы релиза, сверьте контрольную сумму (`sha256sum -c SHA256SUMS`; Windows: `Get-FileHash` или `certutil`), затем:
+
+```
+npm install -g ./formamind-0.0.50.tgz
+forma init
+```
+
+**Способ 3 — git-клон.**
 
 ```
 git clone https://github.com/FormaMindPro/formamind.git protocol
@@ -350,7 +357,7 @@ git clone https://github.com/FormaMindPro/formamind.git protocol
 
 Затем в сессии Claude Code: «прочитай protocol/skills/forma/SKILL.md и установи по нему протокол Форма». Обновление: `git -C protocol pull`, затем «обнови протокол Форма».
 
-**Способ 3 — плагин Claude Code.**
+**Способ 4 — плагин Claude Code.**
 
 ```
 claude plugin marketplace add FormaMindPro/formamind
@@ -384,10 +391,10 @@ project/           продукт: config/, brief/, extensions/, cards/, ops/ �
 
 ## Версия и обновление
 
-- **Какая версия стоит.** `npx github:FormaMindPro/formamind --version`; в проекте — поле `version` в `.forma/install-manifest.json`.
+- **Какая версия стоит.** `npx formamind@latest --version`; в проекте — поле `version` в `.forma/install-manifest.json`.
 - **Уведомление.** Раз в сутки при старте сессии Claude Code хук сравнивает версию с последней на GitHub и говорит, только если на GitHub новее. Без сети молчит.
-- **Обновить.** Снова `npx github:FormaMindPro/formamind init` в папке проекта; `project/`, доска и `living/` сохраняются.
-- **Обновить без вопросов.** `npx github:FormaMindPro/formamind init --yes` подтягивает последнюю версию с GitHub и перезаписывает конфигурацию схемы без меню и вопросов (для недостающего — значения по умолчанию). `--no-adopt` пропускает вопрос первой установки о переносе файлов корня, `--no-dashboard` не запускает дашборд. Только расширения проекта: `npx github:FormaMindPro/formamind extensions` (`--check` лишь сообщает, не копирует).
+- **Обновить.** Снова `npx formamind@latest init` в папке проекта; `project/`, доска и `living/` сохраняются.
+- **Обновить без вопросов.** `npx formamind@latest init --yes` подтягивает последнюю версию из реестра и перезаписывает конфигурацию схемы без меню и вопросов (для недостающего — значения по умолчанию). `--no-adopt` пропускает вопрос первой установки о переносе файлов корня, `--no-dashboard` не запускает дашборд. Только расширения проекта: `npx formamind@latest extensions` (`--check` лишь сообщает, не копирует).
 - **Окно автосжатия.** Установщик предлагает 250000 токенов (`.claude/settings.json`) и не перекрывает ваше значение. `--compact <токены>` задаёт другое, `--compact off` оставляет умолчание Claude Code.
 
 ## Если что-то не работает
@@ -408,6 +415,7 @@ project/           продукт: config/, brief/, extensions/, cards/, ops/ �
 - Коммиты протокола — только на английском (запрет 18); сообщение с кириллицей останавливает `forma-commit.cjs` и проверку перед пушем.
 - Перед выпуском: `npm test`, `npm run lint`, `npm run check:release`.
 - Работа идёт в ветке `dev`; выпуск в `main` — `forma-commit.cjs --release`.
+- Запуск невыпущенного дерева из Git (только разработчикам): `npx --allow-git=all github:FormaMindPro/formamind#v0.0.50 init` — тег или commit SHA, никогда `main`; в npm 12 обязателен явный `--allow-git=all`.
 
 ## Лицензия
 

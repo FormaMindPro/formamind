@@ -51,7 +51,7 @@ test('there are at least three damage rules', () => {
   assert.ok(RULES.length >= 3);
 });
 
-const { scanTraces, scanMessages, changelogGate } = require('../scripts/check-release.cjs');
+const { scanTraces, fixTraces, scanMessages, changelogGate } = require('../scripts/check-release.cjs');
 
 test('project traces in files: the card code and number, an attempt, a criterion, a date, the site name', () => {
   const dir = repoWith({
@@ -114,4 +114,24 @@ test('a version without a tag needs its CHANGELOG section - the release does not
   gitRun(released, '-c', 'user.email=g@test', '-c', 'user.name=g', 'commit', '--allow-empty', '-m', 'fixture');
   gitRun(released, 'tag', 'v2.0.0');
   assert.equal(changelogGate(released).ok, true);
+});
+
+test('fixTraces strips card references and measurement dates without leaving traces', () => {
+  const dir = repoWith({
+    'lib.cjs': `// Feature (${'card-' + '1234'}) measured ${'20' + '31-01-05'}\nconst x = 1; // ${'card-' + '467'}: keep\n`,
+  });
+  assert.equal(fixTraces(dir), 1);
+  assert.deepEqual(scanTraces(dir), []);
+  const fixed = fs.readFileSync(path.join(dir, 'lib.cjs'), 'utf8');
+  assert.match(fixed, /\/\/ Feature/);
+  assert.match(fixed, /const x = 1; \/\/ keep/);
+});
+
+test('scanTraces catches measurement chronicle and variable-length card codes', () => {
+  const dir = repoWith({
+    'a.cjs': '// ' + 'card-' + '123\n',
+    'b.cjs': '// ' + 'card-' + '1234\n',
+    'c.cjs': '// measured ' + '20' + '31-01-05\n',
+  });
+  assert.deepEqual([...new Set(scanTraces(dir).map((x) => x.file))].sort(), ['a.cjs', 'b.cjs', 'c.cjs']);
 });

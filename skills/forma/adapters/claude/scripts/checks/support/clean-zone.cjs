@@ -23,7 +23,7 @@ const CLEAN_ROOTS = ['AGENTS.md', '.claude/agents', '.claude/rules', '.claude/sc
 const CLEAN_SKIP = new Set(['.cache', 'node_modules', 'graphify-out', 'data']);
 // Assembled from parts, so the check does not find itself. The human-decision phrase is a Cyrillic
 // scan pattern, held as \u escapes (ASCII file by construction).
-const CLEAN_RX = new RegExp(['card-\\d{3}', '\u0440\u0435\u0448\u0435' + '\u043d\u0438\u0435 \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u0430', 'iam' + 'forma\\.pro', '\\b20' + '\\d{2}-\\d{2}-\\d{2}(?![T\\d])',
+const CLEAN_RX = new RegExp(['card-(?!00[1-9]\\b|099\\b)\\d{3,}\\b', '\u0440\u0435\u0448\u0435' + '\u043d\u0438\u0435 \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u0430', '\u0440\u0430\u0441\u043f\u043e\u0440\u044f\u0436\u0435' + '\u043d\u0438\u0435 \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u0430', 'iam' + 'forma\\.pro', '\\b20' + '\\d{2}-\\d{2}-\\d{2}(?![T\\d])',
   '`(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}`', '[\\w.+-]+' + '@' + '[\\w-]+\\.[a-z]{2,}\\b'].join('|'), 'i');
 
 /** The project's files that hold a project trace by design (layer 4): the lines of .claude/project-layer.txt. */

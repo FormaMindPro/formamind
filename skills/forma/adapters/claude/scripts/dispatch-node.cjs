@@ -19,9 +19,27 @@
  *   node .claude/scripts/dispatch-node.cjs --node <Intent|Spec|Kit|Run|Core> --card <path>
  *        --marker <holding course|counting cost|assembling|preserving>
  *        [--engine <agents|gemini|zcode|claude>] [--snapshot <path>] [--profile <id>]
- *        [--transport <harness|cli|bridge>] [--note "..."] [--with-task] [--probe]
+ *        [--transport <harness|cli|bridge>] [--cli-bin <path>] [--cli-flavor <qwen-code|qwen-preview>]
+ *        [--note "..."] [--with-task] [--probe]
  *        [--exec] [--timeout-ms <ms>] [--root <dir>]
+ *   node .claude/scripts/dispatch-node.cjs --node Plumb --card <path> [--plumb-dry]
+ *        [--root <dir>] [--timeout-ms <ms>]
  *   node .claude/scripts/dispatch-node.cjs --self-test
+ *
+ * Plumb (a measure, not a node): `--node Plumb` (or `--plumb`) runs core/plumb/plumb-run.cjs in
+ * read-only - never `--write`, so no line is added to the card's `## History`, and the card is not
+ * touched. The driver's answer is printed as the dispatcher output. `--plumb-dry` passes `--dry` to
+ * the driver so only the model address is returned, without any model call.
+ *
+ * CLI flavors (--cli-flavor, applied to qwen models; default qwen-code):
+ *   qwen-code    - the qwen-code CLI: -p <prompt> -m <bare> [--auth-type qwen-subscription]
+ *                  --approval-mode yolo; binary defaults to "qwen" (PATH lookup).
+ *   qwen-preview - a standalone preview binary (requires --cli-bin): -p <prompt> -m <bare>
+ *                  --reasoning-effort <level, default max> --permission-mode bypass_permissions;
+ *                  --auth-type is never passed.
+ * An unknown flavor and a non-spawnable --cli-bin (a path with a separator that does not exist
+ * on disk and ENOENT at spawn) are named refusals with exit 2 - never a fallback; other spawn
+ * errors, nonzero exits and timeouts fall back to the zone default as before.
  */
 
 const fs = require('fs');
@@ -33,11 +51,26 @@ const { spawnSync } = require('child_process');
 const { MARKERS, NODES, build } = require('./dispatch-prompt.cjs');
 const { modelUnit, unitAddress, exactAddress, readSnapshot, spec } = require('./dispatch-address.cjs');
 const { loadEnvKeyOptional, callChatCompletions, scrubOutgoing } = require('./external-model-bridge.cjs');
+// The route gate (AGENTS.md section 2): installed layout (.claude/scripts -> .forma/rules) first, then the
+// protocol source (.forma/protocol/skills/forma/core/rules); the same dual-path rule the other core readers use.
+const ROUTE_GUARD = [
+  path.resolve(__dirname, '../../.forma/rules/guard-route-transition.cjs'),
+  path.resolve(__dirname, '../../../core/rules/guard-route-transition.cjs'),
+].find((p) => fs.existsSync(p));
+const { checkRunDispatch } = require(ROUTE_GUARD);
+
+// The Plumb driver (a measure, not a node): the installed layout (.claude/scripts -> .forma/plumb) first,
+// then the protocol source (.forma/protocol/skills/forma/adapters/claude/scripts -> core/plumb).
+const PLUMB_DRIVER = [
+  path.resolve(__dirname, '../../.forma/plumb/plumb-run.cjs'),
+  path.resolve(__dirname, '../../../core/plumb/plumb-run.cjs'),
+].find((p) => fs.existsSync(p)) || null;
 
 const REGISTRY_REL = path.join('project', 'config', 'models.json');
 const TRANSPORTS = ['harness', 'cli', 'bridge'];
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'max', 'xhigh'];
 const HARNESS_LEVELS = ['low', 'high', 'max'];
+const CLI_FLAVORS = ['qwen-code', 'qwen-preview'];
 
 const ENGINE_ZONES = {
   agents: { dir: '.agents', registryKeys: ['agents', 'antigravity', 'gemini'] },
@@ -261,10 +294,29 @@ function resolveLayer2({ root, adapterInfo, node, profile }) {
   };
 }
 
-function buildCliCommand({ model, prompt, cliBin }) {
+function buildCliCommand({ model, prompt, cliBin, cliFlavor, effort }) {
+  const flavorRaw = String(cliFlavor || '').trim();
+  const flavor = (flavorRaw || 'qwen-code').toLowerCase();
+  if (!CLI_FLAVORS.includes(flavor)) {
+    return { refused: 'unknown --cli-flavor "' + flavorRaw + '"; expected one of: ' + CLI_FLAVORS.join(', ') };
+  }
   const m = String(model || '').replace(/\$[a-z]+$/i, '');
   const bare = m.includes('/') ? m.split('/').pop() : m;
   if (m.startsWith('qwen-subscription/') || m.startsWith('qwen/') || bare.startsWith('qwen')) {
+    if (flavor === 'qwen-preview') {
+      if (!cliBin) {
+        return { refused: 'cli flavor "qwen-preview" requires --cli-bin with the path to the preview binary; none given' };
+      }
+      return {
+        command: cliBin,
+        args: [
+          '-p', prompt,
+          '-m', bare,
+          '--reasoning-effort', String(effort || 'max'),
+          '--permission-mode', 'bypass_permissions',
+        ],
+      };
+    }
     const args = ['-p', prompt, '-m', bare];
     if (m.startsWith('qwen-subscription/')) {
       args.push('--auth-type', 'qwen-subscription');
@@ -310,6 +362,58 @@ function makeFallbackNotification({ reason, from, to }) {
   };
 }
 
+/** The read-only Plumb argv: the card and root first, `--dry` only when the model is all that is wanted.
+ *  `--write` is never passed - the driver then prints its answer and leaves `## History` alone. */
+function plumbArgs({ card, root, dry }) {
+  const args = [card, '--root', root];
+  if (dry) args.push('--dry');
+  return args;
+}
+
+/** Resolve the driver: an explicit card/kit path, the module's dual-path default, or the root's install. */
+function resolvePlumbDriver(root, explicit) {
+  if (explicit && fs.existsSync(explicit)) return explicit;
+  if (PLUMB_DRIVER) return PLUMB_DRIVER;
+  const installed = path.join(root, '.forma', 'plumb', 'plumb-run.cjs');
+  return fs.existsSync(installed) ? installed : null;
+}
+
+/** Run the Plumb driver read-only and shape its answer as the dispatcher output. */
+function dispatchPlumb(opts, { root, card, timeoutMs }) {
+  const cardAbs = path.resolve(root, card);
+  if (!fs.existsSync(cardAbs)) return { exitCode: 2, refused: 'card is unreadable: ' + cardAbs };
+  const driver = resolvePlumbDriver(root, opts.plumbDriver);
+  if (!driver) return { exitCode: 2, refused: 'Plumb driver not found for a read-only dispatch' };
+  const args = plumbArgs({ card: cardAbs, root, dry: Boolean(opts.plumbDry) });
+  const runFn = opts._spawnSync || spawnSync;
+  const res = runFn(process.execPath, [driver, ...args], {
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  const stdout = String(res.stdout || '').trim();
+  const stderr = String(res.stderr || '').trim();
+  let parsed = null;
+  try { parsed = JSON.parse(stdout); } catch { /* the driver may print a usage line */ }
+  return {
+    exitCode: 0,
+    output: {
+      engine: 'plumb',
+      node: 'Plumb',
+      readOnly: true,
+      executed: true,
+      command: driver,
+      args,
+      status: typeof res.status === 'number' ? res.status : (res.error ? 1 : 0),
+      result: parsed,
+      stdout: parsed ? undefined : stdout,
+      stderr: stderr || undefined,
+      error: res.error ? String(res.error.message || res.error) : undefined,
+    },
+  };
+}
+
 async function dispatchNode(opts) {
   const root = path.resolve(opts.root || process.cwd());
   const node = opts.node;
@@ -321,6 +425,13 @@ async function dispatchNode(opts) {
   const explicitTransport = opts.transport || null;
   const timeoutMs = Number.isFinite(Number(opts.timeoutMs)) ? Number(opts.timeoutMs) : 240000;
   const execMode = Boolean(opts.exec);
+
+  // Plumb is a measure, not one of the five nodes: it takes no card and confirms nothing. It runs
+  // read-only - the driver never gets `--write`, so no History line is written and the card is untouched.
+  if (opts.plumb || String(node || '').toLowerCase() === 'plumb') {
+    if (!card) return { exitCode: 1, problems: ['--card is required for Plumb'] };
+    return dispatchPlumb(opts, { root, card, timeoutMs });
+  }
 
   const problems = [];
   if (!NODES.includes(node)) problems.push('node "' + node + '" is not one of ' + NODES.join('|'));
@@ -343,6 +454,14 @@ async function dispatchNode(opts) {
     cardText = fs.readFileSync(cardAbs, 'utf8');
   } catch (e) {
     return { exitCode: 2, refused: 'card is unreadable: ' + cardAbs };
+  }
+
+  // The route gate: `Run` is dispatched only on a card in execution; a review/done/backlog card is a
+  // direct return bypassing Kit and is refused before any prompt or transport work. A probe is a channel
+  // check, not execution, and stays outside the gate.
+  if (node === 'Run' && !opts.probe) {
+    const routeGate = checkRunDispatch(cardText);
+    if (!routeGate.allowed) return { exitCode: 2, refused: routeGate.reason };
   }
 
   // Build prompt first (Prohibition 17 scrub applies regardless of layer/transport).
@@ -435,7 +554,16 @@ async function dispatchNode(opts) {
   // Transport execution / preparation
   let transportResult = null;
   if (selected.transport === 'cli') {
-    const cliSpec = buildCliCommand({ model: selected.model, prompt, cliBin: opts.cliBin });
+    const cliSpec = buildCliCommand({
+      model: selected.model,
+      prompt,
+      cliBin: opts.cliBin,
+      cliFlavor: opts.cliFlavor,
+      effort: selected.effort,
+    });
+    if (cliSpec.refused) {
+      return { exitCode: 2, refused: cliSpec.refused };
+    }
     if (execMode) {
       const runFn = opts._spawnSync || spawnSync;
       const res = runFn(cliSpec.command, cliSpec.args, {
@@ -447,6 +575,14 @@ async function dispatchNode(opts) {
       const errCode = res.error && res.error.code;
       const outText = String(res.stdout || '').trim();
       const cliErrorMatch = /^(?:ProviderModelNotFoundError|Error:\s*(?:Model not found|Insufficient balance)[^\n]*)/m.exec(outText);
+      // A named refusal, not a fallback: the binary is a path with a separator, absent from
+      // disk, and the spawn failed with ENOENT - the kit named a binary that is not there.
+      const enoentRefusal = errCode === 'ENOENT'
+        && /[\\\/]/.test(String(cliSpec.command))
+        && !fs.existsSync(cliSpec.command);
+      if (enoentRefusal) {
+        return { exitCode: 2, refused: 'cli binary is not spawnable (ENOENT) and the path does not exist on disk: ' + cliSpec.command };
+      }
       const failed = Boolean(res.error) || res.status !== 0 || !outText || Boolean(cliErrorMatch);
       if (failed) {
         const why = res.error
@@ -777,6 +913,96 @@ async function selfTest() {
       assert.equal(r.output.fallback, true);
       assert.match(r.output.reason, /Insufficient balance/);
     });
+
+    // 11. CLI qwen-preview flavor: preview binary, reasoning-effort max, no --auth-type
+    await ok('buildCliCommand qwen-preview flavor spawns the given binary with reasoning-effort max and no auth-type', () => {
+      const pCmd = buildCliCommand({
+        model: 'qwen-subscription/qwen3.8-flash$max',
+        prompt: 'hi',
+        cliBin: 'C:\\tools\\qwen-preview\\qwen.exe',
+        cliFlavor: 'qwen-preview',
+      });
+      assert.equal(pCmd.command, 'C:\\tools\\qwen-preview\\qwen.exe');
+      assert.deepEqual(pCmd.args, ['-p', 'hi', '-m', 'qwen3.8-flash', '--reasoning-effort', 'max', '--permission-mode', 'bypass_permissions']);
+      assert.ok(!pCmd.args.includes('--auth-type'));
+      assert.ok(!pCmd.args.includes('--approval-mode'));
+
+      const pEffort = buildCliCommand({ model: 'qwen/qwen3.8-flash', prompt: 'hi', cliBin: 'q.exe', cliFlavor: 'qwen-preview', effort: 'max' });
+      const idx = pEffort.args.indexOf('--reasoning-effort');
+      assert.ok(idx >= 0 && pEffort.args[idx + 1] === 'max');
+
+      const pDefault = buildCliCommand({ model: 'qwen/qwen3.8-flash', prompt: 'hi', cliBin: 'q.exe', cliFlavor: 'qwen-preview' });
+      const idx2 = pDefault.args.indexOf('--reasoning-effort');
+      assert.ok(idx2 >= 0 && pDefault.args[idx2 + 1] === 'max', 'effort defaults to max in qwen-preview flavor');
+
+      const qBin = buildCliCommand({ model: 'qwen-subscription/qwen3.8-flash', prompt: 'hi', cliBin: 'C:\\tools\\qwen\\qwen.cmd' });
+      assert.equal(qBin.command, 'C:\\tools\\qwen\\qwen.cmd');
+      assert.ok(qBin.args.includes('--auth-type') && qBin.args.includes('qwen-subscription'));
+    });
+
+    // 12. qwen-preview without --cli-bin refuses with a named error
+    await ok('qwen-preview flavor without --cli-bin refuses with a named error', () => {
+      const r = buildCliCommand({ model: 'qwen-subscription/qwen3.8-flash', prompt: 'hi', cliFlavor: 'qwen-preview' });
+      assert.ok(r.refused, 'refusal expected');
+      assert.match(r.refused, /--cli-bin/);
+    });
+
+    // 13. Unknown flavor refuses with exit 2 before any spawn, no fallback
+    await ok('unknown cli flavor refuses with exit 2 before spawn, no fallback', async () => {
+      let spawned = false;
+      const r = await dispatchNode({
+        root: dir,
+        node: 'Run',
+        card: l3Card,
+        marker: 'holding course',
+        engine: 'zcode',
+        transport: 'cli',
+        exec: true,
+        cliFlavor: 'bogus',
+        _spawnSync: () => { spawned = true; return { status: 0, stdout: 'probe-ok', stderr: '' }; },
+      });
+      assert.equal(r.exitCode, 2);
+      assert.match(r.refused, /unknown --cli-flavor/);
+      assert.equal(spawned, false, 'spawn must not be called on an unknown flavor');
+    });
+
+    // 14. ENOENT on a path binary absent from disk refuses with exit 2 naming the path
+    await ok('cli ENOENT on a nonexistent path binary refuses with exit 2 naming the path', async () => {
+      const missingBin = path.join(dir, 'no-such-dir', 'qwen.exe');
+      assert.ok(/[\\\/]/.test(missingBin));
+      assert.equal(fs.existsSync(missingBin), false);
+      const r = await dispatchNode({
+        root: dir,
+        node: 'Run',
+        card: l3Card,
+        marker: 'holding course',
+        engine: 'zcode',
+        exec: true,
+        cliBin: missingBin,
+        cliFlavor: 'qwen-preview',
+        _spawnSync: () => ({ error: Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' }),
+      });
+      assert.equal(r.exitCode, 2);
+      assert.match(r.refused, /ENOENT/);
+      assert.ok(r.refused.includes(missingBin));
+    });
+
+    // 15. ENOENT on a bare command name falls back to layer 1 as before
+    await ok('cli ENOENT on a bare command name falls back to layer 1 as before', async () => {
+      const r = await dispatchNode({
+        root: dir,
+        node: 'Run',
+        card: l3Card,
+        marker: 'holding course',
+        engine: 'zcode',
+        exec: true,
+        _spawnSync: () => ({ error: Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' }),
+      });
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.output.layer, 1);
+      assert.equal(r.output.fallback, true);
+      assert.match(r.output.reason, /ENOENT/);
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -789,8 +1015,10 @@ async function selfTest() {
 function parseCli(argv) {
   const opts = {
     node: null, card: null, marker: null, engine: null, snapshot: null,
-    profile: null, transport: null, note: null, withTask: false, probe: false,
+    profile: null, transport: null, cliBin: null, cliFlavor: null,
+    note: null, withTask: false, probe: false,
     exec: false, timeoutMs: 240000, root: process.cwd(),
+    plumb: false, plumbDry: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
@@ -801,10 +1029,14 @@ function parseCli(argv) {
     else if (v === '--snapshot') opts.snapshot = argv[++i];
     else if (v === '--profile') opts.profile = argv[++i];
     else if (v === '--transport') opts.transport = argv[++i];
+    else if (v === '--cli-bin') opts.cliBin = argv[++i];
+    else if (v === '--cli-flavor') opts.cliFlavor = argv[++i];
     else if (v === '--note') opts.note = argv[++i];
     else if (v === '--with-task') opts.withTask = true;
     else if (v === '--probe') opts.probe = true;
     else if (v === '--exec') opts.exec = true;
+    else if (v === '--plumb') opts.plumb = true;
+    else if (v === '--plumb-dry') opts.plumbDry = true;
     else if (v === '--dry-run') opts.exec = false;
     else if (v === '--timeout-ms') opts.timeoutMs = Number(argv[++i]);
     else if (v === '--root') opts.root = path.resolve(argv[++i]);
@@ -840,4 +1072,6 @@ module.exports = {
   parseLayer3FromCard,
   validateAgainstSnapshot,
   makeFallbackNotification,
+  plumbArgs,
+  resolvePlumbDriver,
 };

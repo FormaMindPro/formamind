@@ -1,12 +1,14 @@
 name: release
 
-# Срабатывает при каждом пуше в main, который меняет версию (.claude-plugin/plugin.json,
-# package.json) или CHANGELOG.md. Ченжлог — неотъемлемая часть публикации: если релиза с
-# таким номером ещё нет, а секции "## [X.Y.Z]" в CHANGELOG.md нет — шаг падает и релиз
-# не создаётся; допиши секцию и пушни — пуш CHANGELOG.md перезапускает публикацию.
-# Если секция есть — тело релиза берётся из неё, авто-заметки GitHub (список коммитов
-# с прошлого тега и ссылка Full Changelog) добавляются всегда.
-# Ничего не публикует, если релиз уже существует.
+# Runs on every push to main that changes the version (.claude-plugin/plugin.json, package.json) or
+# CHANGELOG.md. The changelog is an integral part of publishing: a version with no "## [X.Y.Z]" section
+# stops the run before anything is published. When the section exists, the GitHub release body is built
+# from it and GitHub's generated notes (commits since the previous tag) are added on top.
+#
+# Publishing uses npm trusted publishing (OIDC): the workflow requests an id-token, and npm verifies the
+# run against the publisher configured for the package on npmjs.com. No long-lived NPM_TOKEN is used.
+# The GitHub release carries the offline channel: formamind-<version>.tgz and SHA256SUMS.
+# Nothing is published when the release already exists.
 
 on:
   push:
@@ -15,9 +17,11 @@ on:
       - ".claude-plugin/plugin.json"
       - "package.json"
       - "CHANGELOG.md"
+  workflow_dispatch:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   release:
@@ -25,13 +29,43 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-tags: true # без тегов проверка ниже всегда видит exists=false
+          fetch-tags: true # without tags the version/tag check below always sees no tag
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Trusted publishing needs npm >= 11.5; the runner's bundled npm may be older.
+      - name: Use an npm CLI with trusted publishing
+        run: npm install -g npm@latest
 
       - name: Read version from plugin.json
         id: v
         run: |
           VERSION=$(node -p "require('./.claude-plugin/plugin.json').version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: The version carriers and the tag agree
+        run: |
+          VERSION="${{ steps.v.outputs.version }}"
+          NAME=$(node -p "require('./package.json').name")
+          PKG=$(node -p "require('./package.json').version")
+          if [ "$NAME" != "formamind" ]; then
+            echo "package.json name is '$NAME', expected 'formamind'" >&2
+            exit 1
+          fi
+          if [ "$PKG" != "$VERSION" ]; then
+            echo "package.json says $PKG, plugin.json says $VERSION" >&2
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            TAG_SHA=$(git rev-list -n 1 "v$VERSION")
+            if [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
+              echo "tag v$VERSION points at $TAG_SHA, the pushed commit is $GITHUB_SHA" >&2
+              exit 1
+            fi
+          fi
 
       - name: Skip if release already exists
         id: check
@@ -46,6 +80,7 @@ jobs:
 
       - name: Extract changelog section
         id: notes
+        if: steps.check.outputs.exists == 'false'
         run: |
           VERSION="${{ steps.v.outputs.version }}"
           if ! awk -v ver="$VERSION" '
@@ -57,7 +92,38 @@ jobs:
             exit 1
           fi
 
-      - name: Create release with changelog
+      - name: Install dependencies
+        if: steps.check.outputs.exists == 'false'
+        run: npm ci
+
+      - name: Test
+        if: steps.check.outputs.exists == 'false'
+        run: npm test
+
+      - name: Release check
+        if: steps.check.outputs.exists == 'false'
+        run: npm run check:release
+
+      - name: Publish to npm with provenance
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          VERSION="${{ steps.v.outputs.version }}"
+          if npm view "formamind@${VERSION}" version >/dev/null 2>&1; then
+            echo "formamind@${VERSION} is already published on npm; skipping publish"
+          else
+            npm publish --provenance --access public
+          fi
+
+      - name: Pack the offline tarball and checksum
+        id: pack
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          npm pack
+          TARBALL=$(ls formamind-*.tgz)
+          sha256sum "$TARBALL" > SHA256SUMS
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+
+      - name: Create release with changelog, tarball and checksum
         if: steps.check.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
@@ -65,3 +131,6 @@ jobs:
           name: ${{ steps.v.outputs.version }}
           generate_release_notes: true
           body_path: release_notes.md
+          files: |
+            ${{ steps.pack.outputs.tarball }}
+            SHA256SUMS

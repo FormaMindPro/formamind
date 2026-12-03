@@ -49,18 +49,18 @@ Mandatory requirement: work in **VS Code** or **Antigravity** with the **[Kanban
 From the project folder:
 
 ```
-npx github:FormaMindPro/formamind init
+npx formamind@latest init
 ```
 
 **Update an installed engine** — the same command without questions:
 
 ```
-npx github:FormaMindPro/formamind init --yes
+npx formamind@latest init --yes
 ```
 
 An update without `--engines` reinstalls every engine the project's install manifest records, not `claude` alone; every recorded component in one explicit run — `--all` (a project without a manifest yet: every active engine).
 
-The installer will ask three questions — engines (`claude`), project template (`none`), kanban board (`auto`) — and will install the core: `AGENTS.md`, roles, hooks, board, dashboard. Re-running updates the system; `project/` is left untouched. Non-interactive: `npx github:FormaMindPro/formamind init --engines claude --template none --board auto`. Other methods — git clone and the Claude Code plugin: [Installation](#installation).
+The installer will ask three questions — engines (`claude`), project template (`none`), kanban board (`auto`) — and will install the core: `AGENTS.md`, roles, hooks, board, dashboard. Re-running updates the system; `project/` is left untouched. Non-interactive: `npx formamind@latest init --engines claude --template none --board auto`. The package comes from the npm registry, so npm 12 with the default `allow-git=none` installs it like any registry package; for CI and audits pin the version: `npx formamind@0.0.50 init`. Other methods — offline tarball, git clone and the Claude Code plugin: [Installation](#installation).
 
 ## From the author
 
@@ -334,15 +334,22 @@ Author's thesis: this framework has no alternative — other methodologies (PMBO
 
 **Requirements:** everything from [requirements](#requirements) — first of all VS Code or Antigravity with the Kanban Markdown extension.
 
-**Method 1 — installer (recommended).** From the project folder:
+**Method 1 — installer from the npm registry (recommended).** From the project folder:
 
 ```
-npx github:FormaMindPro/formamind init
+npx formamind@latest init
 ```
 
-The installer asks: engines (`claude`, `gemini`, `zcode` ready; `codex` is dormant — not offered and not installed until it is woken in `core/engines.json`), project template (or no template), kanban board, document language. The auto-compaction window is offered by the `project-setup` skill at project setup, not by the installer. Non-interactive: `npx github:FormaMindPro/formamind init --engines claude --template none --board auto`. No npm registry package — only `github:`.
+The installer asks: engines (`claude`, `gemini`, `zcode` ready; `codex` is dormant — not offered and not installed until it is woken in `core/engines.json`), project template (or no template), kanban board, document language. The auto-compaction window is offered by the `project-setup` skill at project setup, not by the installer. Non-interactive: `npx formamind@latest init --engines claude --template none --board auto`. For CI and audits pin the version: `npx formamind@0.0.50 init`. Releases are published from GitHub Actions with npm provenance.
 
-**Method 2 — git clone.**
+**Method 2 — offline tarball from the GitHub release.** Where the registry is unavailable, download `formamind-0.0.50.tgz` and `SHA256SUMS` from the release page, verify the checksum (`sha256sum -c SHA256SUMS`; Windows: `Get-FileHash` or `certutil`), then:
+
+```
+npm install -g ./formamind-0.0.50.tgz
+forma init
+```
+
+**Method 3 — git clone.**
 
 ```
 git clone https://github.com/FormaMindPro/formamind.git protocol
@@ -350,7 +357,7 @@ git clone https://github.com/FormaMindPro/formamind.git protocol
 
 Then in a Claude Code session: "read protocol/skills/forma/SKILL.md and install Forma protocol from it". Update: `git -C protocol pull`, then "Update Forma".
 
-**Method 3 — Claude Code plugin.**
+**Method 4 — Claude Code plugin.**
 
 ```
 claude plugin marketplace add FormaMindPro/formamind
@@ -384,10 +391,10 @@ Three layers (`AGENTS.md` §6): 1 — engine roles and skills; 2 — `.forma/`, 
 
 ## Version and updates
 
-- **Current version.** `npx github:FormaMindPro/formamind --version`; inside a project — the `version` field in `.forma/install-manifest.json`.
+- **Current version.** `npx formamind@latest --version`; inside a project — the `version` field in `.forma/install-manifest.json`.
 - **Notification.** Once a day at session start, the Claude Code hook compares the version with the latest on GitHub and reports only if GitHub has a newer one. Without network access it stays silent.
-- **Update.** Run `npx github:FormaMindPro/formamind init` again in the project folder; `project/`, the board, and `living/` are preserved.
-- **Update without questions.** `npx github:FormaMindPro/formamind init --yes` pulls the latest version from GitHub and overwrites the schema configuration with no menu and no prompts (defaults for anything missing). Add `--no-adopt` to skip the first-install question about moving root files, `--no-dashboard` not to start the dashboard. Only the project extensions: `npx github:FormaMindPro/formamind extensions` (`--check` reports without copying).
+- **Update.** Run `npx formamind@latest init` again in the project folder; `project/`, the board, and `living/` are preserved.
+- **Update without questions.** `npx formamind@latest init --yes` pulls the latest version from the registry and overwrites the schema configuration with no menu and no prompts (defaults for anything missing). Add `--no-adopt` to skip the first-install question about moving root files, `--no-dashboard` not to start the dashboard. Only the project extensions: `npx formamind@latest extensions` (`--check` reports without copying).
 - **Auto-compaction window.** The installer asks nothing and writes nothing — the `project-setup` skill offers 250000 tokens (`.claude/settings.json`) at setup and does not overwrite your existing value. `--compact <tokens>` sets a different limit without the wizard, `--compact off` leaves the Claude Code default.
 
 ## If something doesn't work
@@ -408,6 +415,7 @@ Three layers (`AGENTS.md` §6): 1 — engine roles and skills; 2 — `.forma/`, 
 - Protocol commits — English only (prohibition 18); a message with Cyrillic stops `forma-commit.cjs` and the pre-push check.
 - Before release: `npm test`, `npm run lint`, `npm run check:release`.
 - Work happens in the `dev` branch; release to `main` — `forma-commit.cjs --release`.
+- Running the unreleased tree from Git (developers only): `npx --allow-git=all github:FormaMindPro/formamind#v0.0.50 init` — a tag or commit SHA, never `main`; npm 12 needs the explicit `--allow-git=all`.
 
 ## License
 

@@ -7,9 +7,13 @@
 // instruction — the dispatch message never retells it), and the return format.
 //
 // Input scrubbing is done by a script, not a model (prohibition 17, applied to the *input*
-// of our own nodes): free-text passed with --note (and the card's Task zone, when embedded)
+// of our own nodes): free-text passed with --note (and the card content, when embedded)
 // goes through the same scrub as the Plumb's external executor (plumb-scrub.cjs). Fail-closed:
 // if a secret-like residue remains, no prompt is printed — exit 2.
+//
+// For node Run, --with-task embeds the whole clean card and kit with the `## History` zone cut
+// (prohibition 7); the other nodes keep the Task zone only. The position marker of section 4 is
+// verified on the first line of every built prompt.
 //
 // Usage:
 //   node .claude/scripts/dispatch-prompt.cjs --node Kit --card .devtool/features/card-NNN-....md \
@@ -23,6 +27,13 @@
 const fs = require('fs');
 const path = require('path');
 const { extractTask, loadSecrets, scrub, residue } = require('./plumb-scrub.cjs');
+// The route gate and the clean-card rule (AGENTS.md section 2, section 4, prohibition 7): the installed
+// layout (.claude/scripts -> .forma/rules) first, then the protocol source; the dual-path pattern of the core.
+const ROUTE_GUARD = [
+  path.resolve(__dirname, '../../.forma/rules/guard-route-transition.cjs'),
+  path.resolve(__dirname, '../../../core/rules/guard-route-transition.cjs'),
+].find((p) => fs.existsSync(p));
+const { checkPositionMarker, cleanCardForRun } = require(ROUTE_GUARD);
 
 const MARKERS = ['holding course', 'counting cost', 'assembling', 'preserving'];
 const NODES = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
@@ -80,8 +91,12 @@ function build({ node, card, marker, note, withTask, root }) {
     const md = fs.readFileSync(card, 'utf8');
     const task = extractTask(md);
     if (!task) return { problems: ['card has no ## Task zone (required with --with-task)'] };
-    const s = scrub(task, secrets, siteHosts);
-    pieces.push({ text: s.text, counts: s.counts, kind: 'task' });
+    // `Run` gets the clean card and kit - the History zone is cut before the doer sees it (prohibition 7);
+    // the other nodes keep the Task zone only.
+    const isRun = node === 'Run';
+    const body = isRun ? cleanCardForRun(md) : task;
+    const s = scrub(body, secrets, siteHosts);
+    pieces.push({ text: s.text, counts: s.counts, kind: isRun ? 'card' : 'task' });
   }
 
   let prompt = (TEMPLATES[node] || '')
@@ -90,8 +105,16 @@ function build({ node, card, marker, note, withTask, root }) {
   for (const p of pieces) {
     const why = residue(p.text, secrets);
     if (why.length) return { refused: why, kind: p.kind };
-    prompt += '\n\n' + (p.kind === 'note' ? 'Dispatch note (scrubbed): ' + p.text : 'Task zone (scrubbed):\n' + p.text);
+    const label = p.kind === 'note'
+      ? 'Dispatch note (scrubbed): ' + p.text
+      : p.kind === 'card'
+        ? 'Card (scrubbed, History removed):\n' + p.text
+        : 'Task zone (scrubbed):\n' + p.text;
+    prompt += '\n\n' + label;
   }
+  // The position marker of section 4 opens the handoff: its absence or a foreign first line is a named problem.
+  const markerCheck = checkPositionMarker(prompt);
+  if (!markerCheck.ok) return { problems: [markerCheck.reason] };
   return { prompt };
 }
 
@@ -116,6 +139,26 @@ function selfTest() {
 
   const secret = build({ node: 'Run', card: 'x.md', marker: 'preserving', note: 'password = hunter2secret', root: process.cwd() });
   ok('credential assignment is refused fail-closed', Array.isArray(secret.refused) && secret.refused.length > 0);
+
+  const os = require('os');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-prompt-'));
+  try {
+    const probe = path.join(tmp, 'probe-card.md');
+    const day = new Date().toISOString().slice(0, 10);
+    fs.writeFileSync(probe, ['---', 'id: "probe"', 'status: "in-progress"', 'assignee: "Run"', '---',
+      '# probe', '', '## Task', 'do the probe', '', '## Kit', '- Role: fixture', '',
+      '## History', '- `Run`, ' + day + ': attempt, a past failure', '', '## Result', ''].join('\n'));
+    const runCard = build({ node: 'Run', card: probe, marker: 'holding course', withTask: true, root: tmp });
+    ok('Run prompt embeds the clean card and kit', runCard.prompt
+      && /do the probe/.test(runCard.prompt) && /Role: fixture/.test(runCard.prompt));
+    ok('Run prompt cuts the History zone (prohibition 7)', runCard.prompt
+      && !/## History/.test(runCard.prompt) && !/past failure/.test(runCard.prompt));
+    const kitCard = build({ node: 'Kit', card: probe, marker: 'assembling', withTask: true, root: tmp });
+    ok('another node keeps the Task zone only', kitCard.prompt
+      && /do the probe/.test(kitCard.prompt) && !/Role: fixture/.test(kitCard.prompt));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 
   process.exit(failed);
 }

@@ -45,7 +45,7 @@
 
 ## Удаление протокола
 
-`node .forma/protocol/bin/forma.cjs uninstall [--dir <путь>] [--yes]` (или `npx github:FormaMindPro/formamind uninstall`). По умолчанию dry-run: печатает, что уйдёт и что останется. `--yes` пишет.
+`node .forma/protocol/bin/forma.cjs uninstall [--dir <путь>] [--yes]` (или `npx formamind@latest uninstall`). По умолчанию dry-run: печатает, что уйдёт и что останется. `--yes` пишет.
 
 Файлы в `.claude/`, которых нет в релизе, — собственная работа проекта. Dry-run перечисляет их, `--yes` переносит их в `project/extensions/<движок>/` до удаления движка, а следующая установка копирует их обратно. Где лежат собственные роли, скиллы и скрипты проекта и как они попадают в каталоги движков — `project/extensions/README.md`; `node .forma/extensions/extensions.cjs [sync|check]`.
 

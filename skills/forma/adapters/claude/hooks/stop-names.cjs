@@ -55,16 +55,18 @@ function main() {
   const names = require(path.join(root, '.forma', 'i18n', 'names.cjs'));
   const i18n = require(path.join(root, '.forma', 'i18n', 'index.cjs'));
   const lang = i18n.projectLang(root);
+  // Scan line by line: a code that carries its name on one line does not excuse a bare occurrence of the same
+  // code on another line. A code left bare even once is a bare code - in speech it never travels without its name.
   const bare = [];
   const seen = new Set();
-  for (const hit of names.scan(root, text, lang)) {
-    if (seen.has(hit.code)) continue;
-    const lineStart = text.lastIndexOf('\n', hit.index) + 1;
-    const lineEnd = text.indexOf('\n', hit.index);
-    const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd);
-    if (line.includes(hit.name)) continue;
-    seen.add(hit.code);
-    bare.push(i18n.message('names.stop.line', { code: hit.code, render: hit.render }, lang));
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    for (const hit of names.scan(root, line, lang)) {
+      if (line.includes(hit.name)) continue;
+      if (seen.has(hit.code)) continue;
+      seen.add(hit.code);
+      bare.push(i18n.message('names.stop.line', { code: hit.code, render: hit.render }, lang));
+    }
   }
   if (!bare.length) return;
   console.error(i18n.message('names.stop.header', { n: bare.length }, lang));

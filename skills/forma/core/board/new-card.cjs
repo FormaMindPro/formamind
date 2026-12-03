@@ -34,6 +34,7 @@ const { execFileSync } = require('child_process');
 const { makeCli } = require('../dashboard/lib/cli.cjs');
 const { cardFiles, zoneHeading } = require('../dashboard/lib/card.cjs');
 const i18n = require('../i18n/index.cjs');
+const { checkCycleVolume } = require('../rules/guard-cycle-volume.cjs');
 
 const msg = (key, params) => i18n.message(key, params, 'ru');
 
@@ -192,6 +193,24 @@ const defaultNext = quick ? 'Intent: triage; human' : msg('board.new-card.ph_nex
 
 const fields = [['delivers', defaultDelivers], ['criterion', defaultCriterion], ['budget', defaultBudget], ['next', defaultNext]]
   .map(([k, ph]) => { const v = arg(k); if (v !== undefined && /[|\n]/.test(v)) die(msg('board.new-card.bad_field_chars', { k })); return v || ph; });
+
+// 3c. The epic's cycle volume (AGENTS.md §3, `k:volume`): a new card does not enter an epic that already
+// holds the threshold of accepted (done/Core) cards — the cycle closes first (`--to core-close`).
+{
+  const volume = i18n.rowNumber(projectMd, 'volume');
+  const gate = checkCycleVolume({ root: ROOT, epic, volume });
+  if (gate.decision === 'deny') die('the card is not created - the epic ' + JSON.stringify(epic) + ' holds '
+    + gate.accepted + '/' + gate.volume + ' cards; the cycle closes first (--to core-close)');
+}
+
+// 3d. The attempt budget never exceeds the cap (AGENTS.md §3, `k:attempts`): Spec sets each card's budget
+// within the cap. A non-numeric placeholder is not a budget — no gate.
+{
+  const cap = i18n.rowNumber(projectMd, 'attempts');
+  const budget = String(fields[2]).trim();
+  if (cap != null && /^\d+$/.test(budget) && Number(budget) > cap) die('budget ' + budget + ' is above the cap '
+    + cap + ' (k:attempts): a card budget never exceeds the attempt cap');
+}
 
 // 3b. The history lines: the route reason and the stage (§6)
 const WHY_CODES = ['human', 'ready', 'scale', 'risk', 'decision', 'tooling', 'plumb'];

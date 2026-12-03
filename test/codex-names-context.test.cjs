@@ -87,6 +87,21 @@ it('the dispatcher prints additionalContext names and stays fail-open', () => {
   }
 });
 
+it('the dispatcher parses a BOM-prefixed prompt (PowerShell stdin)', () => {
+  const dir = fixture();
+  try {
+    const input = JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'card-7 route-8' });
+    const plain = runNode(dir, input);
+    assert.equal(plain.status, 0, plain.stderr);
+    const bom = runNode(dir, '\uFEFF' + input);
+    assert.equal(bom.status, 0, bom.stderr);
+    assert.ok(bom.stdout.trim(), 'the hook printed nothing on a BOM-prefixed prompt');
+    assert.deepEqual(JSON.parse(bom.stdout), JSON.parse(plain.stdout), 'the BOM changed the delivered context');
+  } finally {
+    cleanup(dir);
+  }
+});
+
 it('the PowerShell wrapper delivers the same context', () => {
   if (process.platform !== 'win32') return;
   const dir = fixture();
@@ -94,7 +109,8 @@ it('the PowerShell wrapper delivers the same context', () => {
     // The wrapper is fail-open: a transient PowerShell or node start prints nothing and exits 0.
     // Give the external process three attempts before the delivery check fails.
     const call = () => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(dir, '.codex', 'hooks', 'names-context.ps1')], {
-      cwd: dir, input: JSON.stringify({ prompt: 'card-7 route-8' }), encoding: 'utf8', env: { ...process.env, FORMA_LANG: 'en' },
+      cwd: dir, input: JSON.stringify({ prompt: 'card-7 route-8' }), encoding: 'utf8',
+      env: { ...process.env, FORMA_LANG: 'en', PATH: path.dirname(process.execPath) + path.delimiter + (process.env.PATH || '') },
     });
     let r = call();
     for (let i = 1; i < 3 && !r.stdout.trim(); i++) {

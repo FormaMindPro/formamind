@@ -46,7 +46,7 @@ try {
     if ((Get-Command node -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $cli)) {
         & node $cli msg hook.plugin_update_npx "have=$have" "want=$want" --root $repoRoot
     } else {
-        Write-Output "Forma: this project has $have, GitHub has $want. Update: run npx github:FormaMindPro/formamind init in the project folder."
+        Write-Output "Forma: this project has $have, GitHub has $want. Update: run npx formamind@latest init in the project folder."
     }
 } catch {
     # Startup checks never block the session.

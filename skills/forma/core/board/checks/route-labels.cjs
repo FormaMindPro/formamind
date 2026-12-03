@@ -1,16 +1,24 @@
 'use strict';
 
 // Route labels. From the rule's day of entry a card has exactly one route-N; route-0…route-5 are opened only by the
-// human's approval of the five fields (outside backlog) - the `Intent` line "human approved…" in the history. The old
+// human's approval of the five fields - the `Intent` line "human approved…" in the history, required from the first
+// start onward (backlog/todo are not started yet, the approval is still awaited - that is lawful). The old
 // route-intent-run label reads as route-2. after-card-NNN - onto an existing card and from an earlier wave.
 
 const fs = require('fs');
 const path = require('path');
-const { cardFiles, boardDir, labelsOf, createdDay } = require('../../dashboard/lib/card.cjs');
+const { cardFiles, boardDir, labelsOf, createdDay, zone } = require('../../dashboard/lib/card.cjs');
 
 const i18n = require('../../i18n/index.cjs');
 const APPROVAL_RE = new RegExp('(' + i18n.alt('hist.approved') + ')', 'i');
 const msg = (key, params) => i18n.message(key, params, 'ru');
+
+// The states from which the card has already begun its work: the route-0…5 approval is demanded from the first
+// start onward. An attempt line is a start of work, not an event line; the approval is an event line of `Intent`.
+const STARTED = new Set(['in-progress', 'review', 'done']);
+const ATTEMPT_RE = /^-\s*`[^`]+`,\s*\d{4}-\d{2}-\d{2}:\s*attempt,/;
+const approvedLine = (l) => /^-\s*`Intent`/.test(l) && APPROVAL_RE.test(l) &&
+  (/0 tokens, 0 s/.test(l) || !/:\s*attempt,/.test(l));
 
 /** Board cards by number: `Map NNN → { name, labels, text, created }`. */
 function readCards(root) {
@@ -44,15 +52,20 @@ function formProblems({ name, labels }) {
   return problems;
 }
 
-/** Exactly one route label; route-0…5 - with the five-field approval (in backlog it is still awaited - that is lawful). */
+/** Exactly one route label; route-0…5 - with the five-field approval from the first start (before it - lawful). */
 function routeProblems(c) {
   const routes = c.labels.filter((l) => /^route-/.test(l));
   if (routes.length !== 1) return [msg('board.route-labels.count', { name: c.name, n: routes.length })];
-  if (!/^route-[0-5]$/.test(routes[0]) || /^status:\s*"backlog"/m.test(c.text)) return [];
-  // §7: the approval is an event line without `attempt`; the former "attempt, 0 tokens, 0 s" lines count too.
-  const approved = c.text.split('\n').some((l) => /^-\s*`Intent`/.test(l) && APPROVAL_RE.test(l) &&
-    (/0 tokens, 0 s/.test(l) || !/:\s*attempt,/.test(l)));
-  return approved ? [] : [msg('board.route-labels.no_approval', { name: c.name, route: routes[0] })];
+  const route = routes[0];
+  if (!/^route-[0-5]$/.test(route)) return [];
+  const status = (c.text.match(/^status:\s*"?([\w-]+)/m) || [])[1] || '';
+  // The first start has happened when the card is in execution, or when it already carries an attempt line
+  // (a later status reset to backlog/todo must not dodge the demand). Before that - the route stays unopened.
+  const started = STARTED.has(status) || ATTEMPT_RE.test(zone(c.text, 'history') || '');
+  if (!started) return [];
+  // §2: the five fields are approved by the human - the `Intent` event line "human approved ..." (without an attempt).
+  const approved = c.text.split('\n').some((l) => approvedLine(l));
+  return approved ? [] : [msg('board.route-labels.no_approval', { name: c.name, route })];
 }
 
 /** after-card-NNN: the label's form, the card's existence and an earlier wave. */
@@ -81,4 +94,4 @@ function run({ root, since }) {
   return problems;
 }
 
-module.exports = { id: 'route-labels', since: 'route-labels', run };
+module.exports = { id: 'route-labels', since: 'route-labels', run, routeProblems, formProblems, afterProblems, readCards };

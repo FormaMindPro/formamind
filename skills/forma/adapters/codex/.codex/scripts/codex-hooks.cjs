@@ -38,7 +38,7 @@ function intentStart() {
 
 function namesContext() {
   let input = '';
-  try { input = fs.readFileSync(0, 'utf8'); } catch { return; }
+  try { input = fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''); } catch { return; }
   let j; try { j = JSON.parse(input); } catch { return; }
   const text = String(j.prompt || j.userPrompt || '');
   if (!text) return;
@@ -54,7 +54,7 @@ function namesContext() {
 
 function checkCard() {
   let input = '';
-  try { input = fs.readFileSync(0, 'utf8'); } catch { return; }
+  try { input = fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''); } catch { return; }
   let j; try { j = JSON.parse(input); } catch { return; }
   const ti = j.tool_input || {};
   // apply_patch carries the paths inside the patch text; the other tools - in file_path/path.

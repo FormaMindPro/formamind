@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict'
-// Installer of the Forma protocol: `npx github:FormaMindPro/formamind init`.
+// Installer of the Forma protocol: `npx formamind@latest init`.
 // Dependency-free Node. Always installs the core, then three steps: engines, project template, Kanban Markdown.
 // A rerun is an update: the schema configuration is overwritten; `project/`, the board and `.forma/living/` are left alone.
 
@@ -54,7 +54,7 @@ function parseArgs(argv) {
 
 const HELP = `forma ${VERSION} init — install/update the Forma protocol in the current folder
 
-  npx github:FormaMindPro/formamind init [flags]
+  npx formamind@latest init [flags]
 
   --engines  claude[,gemini,zcode] engines (claude is always core; codex and qoder are dormant: core/engines.json).
                                      On an update without the flag the recorded engines are reinstalled, not claude alone
@@ -83,11 +83,11 @@ const HELP = `forma ${VERSION} init — install/update the Forma protocol in the
   --dashboard / --no-dashboard       start the dashboard at the end (default: start it when run in a terminal); print the link either way
   --version                          print the installer version and exit
 
-  npx github:FormaMindPro/formamind uninstall [--dir <path>] [--yes]
+  npx formamind@latest uninstall [--dir <path>] [--yes]
                                      remove the protocol from the project (engine folders, .forma, AGENTS.md, .env.example,
                                      installer lines in .gitignore). Dry run unless --yes. project/, .devtool/, .env, .mcp.json stay
 
-  npx github:FormaMindPro/formamind extensions [--check] [--dir <path>]
+  npx formamind@latest extensions [--check] [--dir <path>]
                                      copy project/extensions/<engine>/ into the engine folders (project wins on a name clash);
                                      --check only reports missing, stale and hand-edited copies
 
@@ -241,7 +241,7 @@ function installCore(root, protectedPaths, lang = 'en') {
 
 // ---------- Claude adapter ----------
 const CLAUDE_HOOKS = {
-  PreToolUse: [{ hooks: ['guard-delete.sh', 'tool-usage.sh'] }, { matcher: 'Write|Edit', hooks: ['guard-cards.sh'] }],
+  PreToolUse: [{ hooks: ['guard-delete.sh', 'tool-usage.sh', 'guard-run-boundaries.cjs'] }, { matcher: 'Write|Edit', hooks: ['guard-cards.sh'] }],
   UserPromptSubmit: [{ hooks: ['unlock-delete.sh', 'names-context.cjs'] }],
   SessionStart: [{ matcher: 'startup', hooks: ['check-ready.sh', ['check-plugin-update.sh', 15], 'check-dashboard.sh', 'intent-start.sh', 'check-thresholds-gate.sh', ['ram-disk-status.sh', 30]] },
                  { matcher: 'resume|clear|compact', hooks: ['check-ready.sh'] }],
