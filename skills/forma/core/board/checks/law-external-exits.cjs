@@ -13,7 +13,7 @@ const { runExternalExits } = require('./external-exits.cjs');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 
 function isGitWorkTree(root) {
-  const r = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: root, encoding: 'utf8' });
+  const r = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: root, encoding: 'utf8', windowsHide: true });
   return r.status === 0 && String(r.stdout).trim() === 'true';
 }
 

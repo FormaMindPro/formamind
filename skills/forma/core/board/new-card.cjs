@@ -329,7 +329,7 @@ if (quick || flag('materials')) {
 
 // 6. The check over this card (of the root the card landed in)
 let out = '';
-try { out = execFileSync(process.execPath, [path.join(__dirname, 'check-board.cjs'), '--root', ROOT, id], { encoding: 'utf8' }); }
+try { out = execFileSync(process.execPath, [path.join(__dirname, 'check-board.cjs'), '--root', ROOT, id], { encoding: 'utf8', windowsHide: true }); }
 catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
 const mine = out.split('\n').filter(l => l.includes(id));
 if (mine.length) { console.error(mine.join('\n')); process.exit(1); }

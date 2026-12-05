@@ -114,3 +114,20 @@ module.exports = {
   }),
 };
 ```
+
+---
+
+## Engine zones in this release
+
+A zone is a dot-folder in the project root carrying a `forma-adapter.cjs`; the core discovers zones by that file, so no list needs editing when another engine appears.
+
+| Engine | Zone | State |
+| --- | --- | --- |
+| Claude Code | `.claude/` | ready - the reference adapter |
+| Gemini (Antigravity) | `.agents/` | ready |
+| ZCode | `.zcode/` | ready |
+| Qoder | `.qoder/` | dormant (`core/engines.json`) |
+| Codex | `.codex/` | dormant |
+| DeepSeek Harness | `.dsh/` | ready |
+
+**DeepSeek Harness (id `dsh`).** A host-native engine: the DSH host runs a node as a real subagent (`subagent`, `send_message`, `list_agents`), so `dispatch-node.cjs` resolves the node's model and prints the native dispatch payload - `{ engine, provider, model, reasoningEffort, prompt, cwd }` - instead of spawning a CLI process or calling the external bridge. The adapter declares `capabilities: { subagents: true, sendMessage: true, hooks: false, mcp: false }`, honestly: DSH has no file hooks and no zonal MCP config. The work a hook does in another engine is done by the host bundle `@formamindpro/dsh-forma`, shipped as `.dsh/forma-engine/` and installed into the DSH profile by the human with `plugin_manager install_bundle <project>/.dsh/forma-engine`: it delivers the zone rules (`dsh-8.md`) and the project rules, injects the start files for the main `Intent` session, guards deletions against `protected-paths.json`, and writes the call ledger `.dsh/.ledger/calls.jsonl`. `AGENTS.md` is read by the host natively; the zone has no root wrapper file. A ledger record carries `time, id, session, turn, step, provider, model, usage` and no duration, so a spend line prints `unknown s` - never zero and never a guess. The zone writes `.dsh/**` and the cards; `PROJECT.md` and the zone's §8 are edited by the ordinary route, while the root law (`AGENTS.md`, `CLAUDE.md`, `GOAL.md`) stays write-protected.

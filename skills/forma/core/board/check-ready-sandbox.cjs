@@ -63,10 +63,47 @@ function writeCard(dir, exceptionLines) {
   fs.writeFileSync(cardFile(dir), text);
 }
 
+/**
+ * One CLI run with file-redirected stdio: a confined host may deny the named pipes of a piped spawn.
+ * Returns { status, out }; out is stdout followed by stderr, as the old piped capture concatenated them.
+ */
+function runCapture(args) {
+  let dir = null;
+  let outFd = null;
+  let errFd = null;
+  let r = null;
+  let out = '';
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-check-ready-cli-'));
+    const outPath = path.join(dir, 'stdout.txt');
+    const errPath = path.join(dir, 'stderr.txt');
+    outFd = fs.openSync(outPath, 'w');
+    errFd = fs.openSync(errPath, 'w');
+    try {
+      r = spawnSync(process.execPath, args, { stdio: ['ignore', outFd, errFd], windowsHide: true });
+    } catch (e) {
+      r = { status: null, error: e };
+    }
+    fs.closeSync(outFd);
+    outFd = null;
+    fs.closeSync(errFd);
+    errFd = null;
+    let stdout = '';
+    let stderr = '';
+    try { stdout = fs.readFileSync(outPath, 'utf8'); } catch { stdout = ''; }
+    try { stderr = fs.readFileSync(errPath, 'utf8'); } catch { stderr = ''; }
+    out = String(stdout || '') + String(stderr || '');
+  } finally {
+    if (outFd !== null) try { fs.closeSync(outFd); } catch { /* best-effort */ }
+    if (errFd !== null) try { fs.closeSync(errFd); } catch { /* best-effort */ }
+    if (dir !== null) try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort */ }
+  }
+  return { status: r ? r.status : null, out };
+}
+
 /** A CLI run in the sandbox: { status, out } - for checking the exit codes and the dossier in stdout. */
 function runCli(dir, extraArgs) {
-  const r = spawnSync(process.execPath, [TOOL, CARD, '--root', dir, ...(extraArgs || [])], { encoding: 'utf8' });
-  return { status: r.status, out: String(r.stdout || '') + String(r.stderr || '') };
+  return runCapture([TOOL, CARD, '--root', dir, ...(extraArgs || [])]);
 }
 
 /** One run: the honest run + the tamper probes. Returns the findings (an empty list - the self-check is clean). */
@@ -120,7 +157,7 @@ function runSandbox() {
     push('exception by keyword', byKw.ready === true && byKw.gates[1].exc && String(byKw.gates[1].exc.tier).includes('process.exit(3)'), 'the keyword did not work: ' + JSON.stringify(byKw.gates[1].exc));
 
     // 6. Runtime errors - code 2: no card; no gates (a criterion without `check:` clauses).
-    const cliNoCard = spawnSync(process.execPath, [TOOL, String(Number(NNN) + 1), '--root', dir], { encoding: 'utf8' });
+    const cliNoCard = runCapture([TOOL, String(Number(NNN) + 1), '--root', dir]);
     push('no card', cliNoCard.status === 2, 'code ' + cliNoCard.status + ' instead of 2');
     fs.writeFileSync(cardFile(dir), fs.readFileSync(cardFile(dir), 'utf8').replace(/; check: [^;]+;/, ';'));
     let threw = null;

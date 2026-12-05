@@ -20,10 +20,13 @@ const msg = (code, params) => i18n.message(code, params, 'ru');
 
 const ROOT = process.cwd();
 const REGISTRY = path.join(ROOT, '.forma', 'engines.json');
-const ENGINES = ['claude', 'codex', 'gemini', 'kimi', 'qoder', 'zcode'];
+const ENGINES = ['claude', 'codex', 'gemini', 'kimi', 'qoder', 'zcode', 'dsh'];
 // The adapter's zone - the sign of "the engine is installed"; claude - the base, lives in .claude/ and has no zone.
-const ZONE = { gemini: '.agents/plugins/forma', kimi: '.kimi', codex: '.codex', qoder: '.qoder', zcode: '.zcode' };
-const installed = (id) => !ZONE[id] || fs.existsSync(path.join(ROOT, ZONE[id]));
+const ZONE = { gemini: '.agents/plugins/forma', kimi: '.kimi', codex: '.codex', qoder: '.qoder', zcode: '.zcode', dsh: '.dsh' };
+const installed = (id) => id === 'claude' || Boolean(ZONE[id]) && fs.existsSync(path.join(ROOT, ZONE[id]));
+// DeepSeek Harness carries no file hooks and no zonal MCP: the host bundle installed into the DSH
+// profile (plugin_manager install_bundle) does that work, and the switch only rebuilds the zone's
+// role mirror and re-runs the zone test.
 const REBUILD = {
   gemini: [
     ['.claude/scripts/sync-engines.cjs', '--apply'], // the roles mirror .agents/plugins/forma/agents/ anew from .claude/agents/
@@ -44,6 +47,10 @@ const REBUILD = {
   qoder: [
     ['.qoder/engine/scripts/gen-roles.cjs'],  // the role catalog .qoder/engine/agents/ anew from .claude/agents/
     ['.qoder/tests/test-qoder-adapter.cjs'],
+  ],
+  dsh: [
+    ['.dsh/scripts/gen-roles.cjs'],        // the roles mirror .dsh/agents/ anew from .claude/agents/
+    ['.dsh/tests/test-dsh-adapter.cjs'],
   ],
 };
 

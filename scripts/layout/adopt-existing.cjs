@@ -25,7 +25,7 @@ const JOURNAL_DIR = path.join('.forma', 'living', 'migrations')
 
 // names compared lower-case: the protocol's own root and the project folder; Git's files (.git, .github, .gitignore, ...)
 // and the environment file (.env, .env.example) by pattern
-const KEEP = new Set(['.claude', '.codex', '.agents', '.forma', '.devtool', '.mcp.json', 'agents.md', 'project'])
+const KEEP = new Set(['.claude', '.codex', '.agents', '.dsh', '.forma', '.devtool', '.mcp.json', 'agents.md', 'project'])
 const KEEP_PATTERNS = [/^\.git/i, /^\.env(\..*)?$/i]
 
 const isKept = (name) => KEEP.has(name.toLowerCase()) || KEEP_PATTERNS.some((re) => re.test(name))

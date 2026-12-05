@@ -124,7 +124,7 @@ function main() {
   }));
   if (apply && touched.length) {
     let out = '';
-    try { out = execFileSync(process.execPath, [path.join(__dirname, 'check-board.cjs')], { cwd: ROOT, encoding: 'utf8' }); } catch (e) { out = (e.stdout || '') + (e.stderr || ''); process.exitCode = 1; }
+    try { out = execFileSync(process.execPath, [path.join(__dirname, 'check-board.cjs')], { cwd: ROOT, encoding: 'utf8', windowsHide: true }); } catch (e) { out = (e.stdout || '') + (e.stderr || ''); process.exitCode = 1; }
     const bad = out.split('\n').filter((l) => touched.some((c) => l.includes(c)));
     if (bad.length) { console.error(bad.join('\n')); process.exitCode = 1; } else console.log(msg('board.migrate-keys.checkboard_clean'));
   }

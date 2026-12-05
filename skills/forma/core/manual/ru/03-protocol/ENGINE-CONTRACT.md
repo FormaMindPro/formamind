@@ -86,3 +86,20 @@ node .forma/dashboard/lib/engines.cjs check <engine>
 ### Минимальный адаптер
 
 Пример на английской странице (`../../en/03-protocol/ENGINE-CONTRACT.md`, «Minimal adapter») — код один для обоих языков.
+
+---
+
+## Зоны движков в этом релизе
+
+Зона — папка с точкой в корне проекта, несущая `forma-adapter.cjs`; ядро находит зоны по этому файлу, поэтому список при появлении нового движка править не нужно.
+
+| Движок | Зона | Состояние |
+| --- | --- | --- |
+| Claude Code | `.claude/` | готов — эталонный адаптер |
+| Gemini (Antigravity) | `.agents/` | готов |
+| ZCode | `.zcode/` | готов |
+| Qoder | `.qoder/` | спит (`core/engines.json`) |
+| Codex | `.codex/` | спит |
+| DeepSeek Harness | `.dsh/` | готов |
+
+**DeepSeek Harness (id `dsh`).** Хост-нативный движок: хост DSH запускает узел настоящим субагентом (`subagent`, `send_message`, `list_agents`), поэтому `dispatch-node.cjs` резолвит модель узла и печатает нативную полезную нагрузку — `{ engine, provider, model, reasoningEffort, prompt, cwd }` — вместо запуска CLI-процесса или вызова внешнего моста. Адаптер честно объявляет `capabilities: { subagents: true, sendMessage: true, hooks: false, mcp: false }`: файловых хуков и зонального конфига MCP у DSH нет. Работу, которую в другом движке делает хук, делает хостовый бандл `@formamindpro/dsh-forma`, поставляемый как `.dsh/forma-engine/` и устанавливаемый человеком в профиль DSH командой `plugin_manager install_bundle <проект>/.dsh/forma-engine`: он доставляет правила зоны (`dsh-8.md`) и правила проекта, впрыскивает стартовые файлы главной сессии `Intent`, сторожит удаление по `protected-paths.json` и пишет журнал вызовов `.dsh/.ledger/calls.jsonl`. `AGENTS.md` хост читает нативно; корневой обёртки у зоны нет. Запись журнала несёт `time, id, session, turn, step, provider, model, usage` и не несёт длительности, поэтому строка расхода печатает `unknown s` — никогда ноль и никогда оценку. Зона правит `.dsh/**` и карточки; `PROJECT.md` и §8 зоны правятся обычным порядком, а корневой закон (`AGENTS.md`, `CLAUDE.md`, `GOAL.md`) остаётся защищённым от записи.

@@ -58,7 +58,7 @@ function readyNotes(root) {
   if (demo.readDemo(root).state === 'none' && demo.boardEmpty(root) && startGate(root).length) add('ready.demo_not_done');
 
   const sync = path.join(root, '.claude', 'scripts', 'sync-engines.cjs');
-  if (fs.existsSync(sync) && spawnSync(process.execPath, [sync, '--quiet'], { cwd: root }).status !== 0) add('ready.parity_drift');
+  if (fs.existsSync(sync) && spawnSync(process.execPath, [sync, '--quiet'], { cwd: root, windowsHide: true }).status !== 0) add('ready.parity_drift');
   return out;
 }
 

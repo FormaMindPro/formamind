@@ -174,7 +174,7 @@ async function computeTrend(targets, o = {}) {
   let n3 = { tokens: null, usd: null, note: 'not requested' };
   if (o.tally !== false) {
     try {
-      const { stdout } = await execFileP(process.execPath, [TALLY, ...targets], { maxBuffer: 32 * 1024 * 1024 });
+      const { stdout } = await execFileP(process.execPath, [TALLY, ...targets], { maxBuffer: 32 * 1024 * 1024, windowsHide: true });
       const j = JSON.parse(stdout);
       n3 = { tokens: j.total.tokens, usd: j.total.usd };
     } catch (err) {

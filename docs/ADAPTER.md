@@ -1,6 +1,6 @@
 # Building an engine adapter
 
-For an engine without a ready adapter (Codex, Gemini): how to build your own, using Claude Code as the sample.
+For an engine without a ready adapter: how to build your own, using Claude Code as the sample. Two adapters in the box are ready samples of what the engine can be: Claude Code (hooks, a CLI session) and DeepSeek Harness (`.dsh/`, a host-native engine: no file hooks, no zonal MCP config, the host bundle does that work and a node runs as a native subagent).
 
 For protocol developers; not installed into projects. Sample paths are relative to this repository; `.codex/`, `.agents/`, `GEMINI.md` are paths inside an installed project.
 
@@ -41,4 +41,4 @@ The engine does not write its test path into `ADAPTERS` itself (the file is in C
 
 ## Zone rule
 
-An engine edits only its own: Codex — `.codex/`, Gemini — `.agents/` and `GEMINI.md`. The Claude sample is for comparison, not copying: assumptions about an unverified environment don't carry over. A divergence in another engine's zone is named to the human as a fact.
+An engine edits only its own: Codex — `.codex/`, Gemini — `.agents/` and `GEMINI.md`, DeepSeek Harness — `.dsh/`. The Claude sample is for comparison, not copying: assumptions about an unverified environment don't carry over. A divergence in another engine's zone is named to the human as a fact.

@@ -37,6 +37,7 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const i18n = require('../i18n/index.cjs');
@@ -126,15 +127,48 @@ function exceptionFor(gate, exceptions) {
 
 // --- gates ------------------------------------------------------------------------------------
 
-/** One gate: the command through the platform's shell, cwd - the root. The fact - stdout (empty - stderr), truncated. */
+/**
+ * One gate: the command through the platform's shell, cwd - the root. The fact - stdout (empty - stderr), truncated.
+ * The capture goes through temp files, not pipes: a confined host may deny the named pipes of a piped spawn,
+ * and a piped capture would report a spawn failure before a green gate even starts.
+ */
 function runGate(cmd, cwd) {
-  const r = spawnSync(String(cmd), { shell: true, cwd, encoding: 'utf8' });
-  const raw = String(r.stdout || r.stderr || '').replace(/\s+/g, ' ').trim();
-  return {
-    code: r.status == null ? -1 : r.status,
-    fact: raw.length > FACT_LIMIT ? raw.slice(0, FACT_LIMIT) + '…' : raw,
-    spawnError: r.error ? String(r.error.message || r.error) : null,
-  };
+  let dir = null;
+  let outFd = null;
+  let errFd = null;
+  let r = null;
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-check-ready-gate-'));
+    const outPath = path.join(dir, 'stdout.txt');
+    const errPath = path.join(dir, 'stderr.txt');
+    outFd = fs.openSync(outPath, 'w');
+    errFd = fs.openSync(errPath, 'w');
+    try {
+      r = spawnSync(String(cmd), { shell: true, cwd, stdio: ['ignore', outFd, errFd], windowsHide: true });
+    } catch (e) {
+      r = { status: null, error: e };
+    }
+    fs.closeSync(outFd);
+    outFd = null;
+    fs.closeSync(errFd);
+    errFd = null;
+    let stdout = '';
+    let stderr = '';
+    try { stdout = fs.readFileSync(outPath, 'utf8'); } catch { stdout = ''; }
+    try { stderr = fs.readFileSync(errPath, 'utf8'); } catch { stderr = ''; }
+    const raw = String(stdout || stderr || '').replace(/\s+/g, ' ').trim();
+    return {
+      code: r.status == null ? -1 : r.status,
+      fact: raw.length > FACT_LIMIT ? raw.slice(0, FACT_LIMIT) + '…' : raw,
+      spawnError: r.error ? String(r.error.message || r.error) : null,
+    };
+  } catch (e) {
+    return { code: -1, fact: '', spawnError: String(e.message || e) };
+  } finally {
+    if (outFd !== null) try { fs.closeSync(outFd); } catch { /* best-effort */ }
+    if (errFd !== null) try { fs.closeSync(errFd); } catch { /* best-effort */ }
+    if (dir !== null) try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort */ }
+  }
 }
 
 /**

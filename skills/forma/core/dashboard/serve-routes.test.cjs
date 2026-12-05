@@ -180,7 +180,7 @@ async function boot() {
     }));
     state.childErr = '';
     state.child = spawn(process.execPath, [path.join(state.proj, '.forma', 'dashboard', 'serve.js')],
-      { cwd: state.proj, stdio: ['ignore', 'pipe', 'pipe'] });
+      { cwd: state.proj, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     state.child.stderr.on('data', (c) => { state.childErr += c.toString('utf8'); });
     state.child.stdout.on('data', () => {});
     try { await waitForAnswer(10000); return; }

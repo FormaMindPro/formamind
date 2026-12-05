@@ -139,7 +139,7 @@ function runBriefFreeze({ root, staged } = {}) {
 
 /** The staged list from the git index (read-only). */
 function stagedFromGit(root) {
-  const r = spawnSync('git', ['diff', '--cached', '--name-only'], { cwd: root, encoding: 'utf8' });
+  const r = spawnSync('git', ['diff', '--cached', '--name-only'], { cwd: root, encoding: 'utf8', windowsHide: true });
   if (r.error || r.status !== 0) {
     throw err('git is unavailable: ' + String(r.stderr || (r.error && r.error.message) || 'unknown error').trim());
   }

@@ -35,7 +35,7 @@ Complete reference documents of the engine live here — they are not divided in
 Tasks of the project's own form and engine infrastructure:
 1. Engine and tooling: modifying or adding scripts (`.cjs`, `.js`, `.sh`, `.ps1`), dashboard code, board tools (`new-card`, `check-board`, `card-move`), hooks, installers.
 2. Skills and roles: creating, modifying, or testing agent skills (`SKILL.md`) and role definitions.
-3. Engine adapters: configuring or reconciling `.claude/`, `.agents/`, `.codex/`, and `.forma/engines.json`.
+3. Engine adapters: configuring or reconciling `.claude/`, `.agents/`, `.zcode/`, `.qoder/`, `.dsh/`, and `.forma/engines.json`.
 4. Scaffold packages: managing and syncing canonical packages (`templates/_scaffold/`).
 5. Human row decisions: tasks arriving from the route table's "human" row (`human-row-trace`).
 6. Protocol releases: upstream transfers and releases to `.forma/protocol`.

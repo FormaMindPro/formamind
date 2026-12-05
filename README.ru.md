@@ -41,7 +41,7 @@
 |---|---|
 | **VS Code** или **Antigravity** | Редактор, в котором живёт доска. |
 | **Kanban Markdown** | Доска. Установщик ставит сам (`--board auto`); вручную: `code --install-extension LachyFS.kanban-markdown`. |
-| **Claude Code / Gemini / ZCode** | Движки, на которых идут узлы (Claude Code, Gemini, ZCode готовы; Codex спит). |
+| **Claude Code / Gemini / ZCode / DeepSeek Harness** | Движки, на которых идут узлы (Claude Code, Gemini, ZCode, DeepSeek Harness готовы; Codex спит). |
 | **Node 18+** и **Git** | Установщик и скрипты протокола. |
 | **`bash`** | Хуки Claude Code; на Windows — Git for Windows. Проверка: `node .forma/verify/verify-install.cjs`. |
 
@@ -61,7 +61,7 @@ npx formamind@latest init --yes
 
 Обновление без `--engines` переустанавливает все движки, записанные в манифесте установки проекта, а не только `claude`; все записанные компоненты одной явной командой — `--all` (на проекте, где манифеста ещё нет: все активные движки).
 
-Установщик задаст три вопроса — движки (`claude`), шаблон проекта (`none`), канбан-доска (`auto`) — и поставит ядро: `AGENTS.md`, роли, хуки, доску, дашборд. Повторный запуск — обновление, `project/` не трогается. Без вопросов: `npx formamind@latest init --engines claude --template none --board auto`. Пакет ставится из реестра npm, поэтому npm 12 с умолчанием `allow-git=none` ставит его как любой реестровый пакет; для CI и аудита зафиксируйте версию: `npx formamind@0.0.50 init`. Другие способы — офлайн-tarball, git-клон и плагин Claude Code: [Установка](#установка).
+Установщик задаст три вопроса — движки (`claude`), шаблон проекта (`none`), канбан-доска (`auto`) — и поставит ядро: `AGENTS.md`, роли, хуки, доску, дашборд. Повторный запуск — обновление, `project/` не трогается. Без вопросов: `npx formamind@latest init --engines claude --template none --board auto`; готовые адаптеры для `--engines`: `claude`, `gemini`, `zcode`, `dsh` (`codex` и `qoder` спят). Пакет ставится из реестра npm, поэтому npm 12 с умолчанием `allow-git=none` ставит его как любой реестровый пакет; для CI и аудита зафиксируйте версию: `npx formamind@0.0.50 init`. Другие способы — офлайн-tarball, git-клон и плагин Claude Code: [Установка](#установка).
 
 ## От автора
 
@@ -341,7 +341,7 @@ NNN · дело | страница с формой связи | форма от�
 npx formamind@latest init
 ```
 
-Установщик спрашивает: движки (`claude`, `gemini`, `zcode` готовы; `codex` спит — не предлагается и не ставится, пока его не разбудят в `core/engines.json`), шаблон проекта (или без шаблона), канбан-доску, язык документов, окно автосжатия. Без вопросов: `npx formamind@latest init --engines claude --template none --board auto`. Для CI и аудита зафиксируйте версию: `npx formamind@0.0.50 init`. Релизы публикуются из GitHub Actions с provenance npm.
+Установщик спрашивает: движки (`claude`, `gemini`, `zcode`, `dsh` готовы; `codex` спит — не предлагается и не ставится, пока его не разбудят в `core/engines.json`), шаблон проекта (или без шаблона), канбан-доску, язык документов, окно автосжатия. Без вопросов: `npx formamind@latest init --engines claude --template none --board auto`; готовые адаптеры для `--engines`: `claude`, `gemini`, `zcode`, `dsh` (`codex` и `qoder` спят). Для CI и аудита зафиксируйте версию: `npx formamind@0.0.50 init`. Релизы публикуются из GitHub Actions с provenance npm. DeepSeek Harness требует ещё одного шага после установки: человек ставит его хостовый бандл `.dsh/forma-engine` в профиль DSH командой `plugin_manager install_bundle` — установщик печатает точную команду и сам в профиль не лезет.
 
 **Способ 2 — офлайн-tarball из GitHub-релиза.** Где реестр недоступен, скачайте `formamind-0.0.50.tgz` и `SHA256SUMS` со страницы релиза, сверьте контрольную сумму (`sha256sum -c SHA256SUMS`; Windows: `Get-FileHash` или `certutil`), затем:
 
@@ -381,7 +381,7 @@ claude plugin install forma@forma
 ```
 AGENTS.md          закон, §1–7
 .claude/           адаптер Claude Code: agents/, hooks/, scripts/, skills/, rules/, settings.json
-.agents/  .zcode/  адаптеры Gemini и ZCode (готовы); Codex спит (не ставится)
+.agents/  .zcode/  .dsh/  адаптеры Gemini, ZCode и DeepSeek Harness (готовы); Codex спит (не ставится)
 .forma/            ядро: board/, dashboard/, manual/, living/, verify/, extensions/, i18n/,
                    install-manifest.json, protocol/ (клон при способе 2)
 project/           продукт: config/, brief/, extensions/, cards/, ops/ — обновление не трогает

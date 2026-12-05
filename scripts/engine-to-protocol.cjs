@@ -164,6 +164,15 @@ const MAP = [
   ['.qoder/engine/scripts', 'adapters/qoder/scripts'],
   ['.qoder/engine/agents', 'adapters/qoder/agents'],
   ['.qoder/tests', 'adapters/qoder/tests'],
+  // DeepSeek Harness: the adapter and the native host bundle. `.dsh/agents` is a generated role
+  // mirror (gen-roles from .claude/agents) and never travels; `.dsh/.ledger` is runtime data.
+  ['.dsh/forma-adapter.cjs', 'adapters/dsh/forma-adapter.cjs'],
+  ['.dsh/verify-profile.cjs', 'adapters/dsh/verify-profile.cjs'],
+  ['.dsh/rules', 'adapters/dsh/rules'],
+  ['.dsh/scripts', 'adapters/dsh/scripts'],
+  ['.dsh/tests', 'adapters/dsh/tests'],
+  ['.dsh/skills/.gitkeep', 'adapters/dsh/skills/.gitkeep'],
+  ['.dsh/forma-engine', 'adapters/dsh/bundle'],   // the native host bundle, installed into the DSH profile
 ].filter(([p]) => !(CODEX_ASLEEP && p === '.codex'));
 // A project file already known to one of the mappings (e.g. dashboard/floor.cjs - the Claude adapter)
 // is not "new" for another mapping of the same directory.
@@ -307,7 +316,8 @@ if (mark) {
 
 // A new file in an engine folder that sits in neither project/extensions/template/ nor custom/, is not in
 // the protocol template and is not named in --add - unsorted: stop with a question; silently neither carried nor left.
-const ENGINE_PREFIX = CODEX_ASLEEP ? ['.claude/', '.agents/'] : ['.claude/', '.agents/', '.codex/'];
+const ENGINE_PREFIX = (CODEX_ASLEEP ? ['.claude/', '.agents/'] : ['.claude/', '.agents/', '.codex/'])
+  .concat(fs.existsSync('.dsh') ? ['.dsh/'] : []);
 const unsorted = R.fresh.filter((x) => ENGINE_PREFIX.some((e) => x.rel.startsWith(e)) && !adds.includes(x.rel));
 if (unsorted.length) {
   console.error(msg('e2p.unsorted_header'));

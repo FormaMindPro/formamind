@@ -78,7 +78,7 @@ function ensureSetupCard(root) {
     '--criterion', CRITERION, '--budget', '3', '--next', 'human',
     '--route', '0', '--why', 'ready', '--stage', 'card',
     '--no-dup-check', '--no-graph', // a system card of the gate: no graph rebuild from a session hook
-  ], { encoding: 'utf8' });
+  ], { encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) return { code: null, created: false };
   const created = /card-(\d+)-[a-z0-9-]*\.md/.exec(String(r.stdout)); // new-card's first stdout line: the file's path
   return created ? { code: 'card-' + created[1], created: true } : { code: null, created: false };
@@ -138,9 +138,9 @@ function selftest() {
 
     // e: the gate CLI speaks the same text, wraps it for a config hook and never blocks (exit 0)
     const cli = path.join(__dirname, '..', 'i18n', 'cli.cjs');
-    const plain = spawnSync(process.execPath, [cli, 'gate', '--root', a], { encoding: 'utf8' });
+    const plain = spawnSync(process.execPath, [cli, 'gate', '--root', a], { encoding: 'utf8', windowsHide: true });
     check('e: cli gate exits 0, names the open setup card and asks for the decision', plain.status === 0 && plain.stdout.includes(cc.code) && plain.stdout.includes(i18n.message('gate.setup_card.request', {}, 'en')));
-    const json = spawnSync(process.execPath, [cli, 'gate', '--json', '--root', a], { encoding: 'utf8' });
+    const json = spawnSync(process.execPath, [cli, 'gate', '--json', '--root', a], { encoding: 'utf8', windowsHide: true });
     let parsed = null;
     try { parsed = JSON.parse(json.stdout); } catch { /* not the strict schema */ }
     check('e: cli gate --json - the strict SessionStart schema carrying the same text', json.status === 0
@@ -154,7 +154,7 @@ function selftest() {
     try {
       const cf = ensureSetupCard(f);
       check('f: FORMA_SUPPRESS_SETUP_CARD=1 - no card created, created:false, the board stays empty', !cf.created && cf.code === null && board(f).length === 0);
-      const spoken = spawnSync(process.execPath, [cli, 'gate', '--root', f], { encoding: 'utf8', env: { ...process.env } });
+      const spoken = spawnSync(process.execPath, [cli, 'gate', '--root', f], { encoding: 'utf8', env: { ...process.env }, windowsHide: true });
       check('f: the gate still speaks under the marker (exit 0, the stop text and the decision request, no card code named)', spoken.status === 0
         && spoken.stdout.includes('START STOP') && spoken.stdout.includes(i18n.message('gate.setup_card.request', {}, 'en'))
         && !/card-\d+/.test(spoken.stdout));

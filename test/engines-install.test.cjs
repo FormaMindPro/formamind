@@ -217,3 +217,28 @@ test('zcode profile: a role new to the reference is named with its address and t
     assert.match(v.stdout, /zz-drift-probe/);
   } finally { fs.rmSync(d9, { recursive: true, force: true }); }
 });
+
+// The DeepSeek Harness zone: the adapter and its scripts/tests/rules, the role mirror generated from
+// .claude/agents, the host bundle copied into .dsh/forma-engine, and the one manual step named in the
+// report - the bundle is installed into the DSH profile by the human, the installer never touches it.
+test('claude,dsh: the DeepSeek Harness adapter installed, the host bundle shipped, the plugin step printed', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-engines-dsh-'));
+  try {
+    const r = spawnSync(process.execPath, [FORMA, 'init', '--dir', d, '--engines', 'claude,dsh', '--board', 'skip', '--lang', 'en', '--yes'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    for (const rel of ['.dsh/forma-adapter.cjs', '.dsh/rules/dsh-8.md', '.dsh/scripts/gen-roles.cjs',
+      '.dsh/scripts/spend.cjs', '.dsh/tests/test-dsh-adapter.cjs', '.dsh/verify-profile.cjs',
+      '.dsh/skills/.gitkeep', '.dsh/forma-engine/package.json', '.dsh/forma-engine/index.js',
+      '.dsh/forma-engine/lib/start.mjs', '.dsh/agents/intent.md']) {
+      assert.ok(fs.existsSync(path.join(d, ...rel.split('/'))), rel + ' installed');
+    }
+    assert.match(r.stdout, /DeepSeek Harness: .*installed/);
+    assert.match(r.stdout, /plugin_manager install_bundle/);
+    const m = JSON.parse(fs.readFileSync(path.join(d, '.forma', 'install-manifest.json'), 'utf8'));
+    const row = (m.engines || []).find((e) => e.id === 'dsh');
+    assert.ok(row && row.profile === '.dsh/verify-profile.cjs', 'manifest declares the dsh profile');
+    assert.equal(row.expect && row.expect.mirrorFrom, '.claude/agents', 'manifest records the mirror reference');
+    const v = spawnSync(process.execPath, [path.join(d, '.dsh', 'verify-profile.cjs'), '--check'], { cwd: d, encoding: 'utf8' });
+    assert.equal(v.status, 0, v.stdout + v.stderr);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});

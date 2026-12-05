@@ -81,12 +81,12 @@ test('the CLI prints code - name and exits 1 on an unresolved code', () => {
   const dir = fixture();
   try {
     const cli = path.join(dir, '.forma', 'i18n', 'names.cjs');
-    const ok = spawnSync(process.execPath, [cli, 'card-7', 'route-8', 'goal-probe'], { encoding: 'utf8', env: { ...process.env, FORMA_LANG: 'en' } });
+    const ok = spawnSync(process.execPath, [cli, 'card-7', 'route-8', 'goal-probe'], { encoding: 'utf8', env: { ...process.env, FORMA_LANG: 'en' }, windowsHide: true });
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.stdout, /card-7 \u2014 Probe title/);
     assert.match(ok.stdout, /route-8 \u2014 the build/);
     assert.match(ok.stdout, /goal-probe \u2014 Probe name/);
-    const red = spawnSync(process.execPath, [cli, 'route-9'], { encoding: 'utf8', env: { ...process.env, FORMA_LANG: 'en' } });
+    const red = spawnSync(process.execPath, [cli, 'route-9'], { encoding: 'utf8', env: { ...process.env, FORMA_LANG: 'en' }, windowsHide: true });
     assert.equal(red.status, 1, 'an unresolved code must be red');
     assert.match(red.stdout, /route-9 \u2014 \?/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

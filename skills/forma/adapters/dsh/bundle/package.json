@@ -1,0 +1,35 @@
+{
+  "name": "@formamindpro/dsh-forma",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Forma protocol layer for DeepSeek Harness: project rules context, session-start gates, delete and write guard, usage ledger.",
+  "license": "MIT",
+  "os": [
+    "win32"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "check": "node --check index.js",
+    "test": "node selftest.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "platforms": [
+        "win32"
+      ]
+    }
+  }
+}

@@ -168,7 +168,7 @@ function selftest() {
   const results = [];
   const check = (name, cond) => results.push({ ok: !!cond, name });
   const cli = path.join(__dirname, 'backlog.cjs');
-  const run = (root, flags) => spawnSync(process.execPath, [cli, ...flags, '--root', root], { encoding: 'utf8' });
+  const run = (root, flags) => spawnSync(process.execPath, [cli, ...flags, '--root', root], { encoding: 'utf8', windowsHide: true });
   // the fixture codes are assembled at runtime (the dynamic fixture-code convention): no card-NNN-like literals
   const probe = (n) => ['card', String(n)].join('-');
   const cardMd = (n, status, resultBody) => ['---', 'id: "' + probe(n) + '-proba"', 'status: "' + status + '"', '---', '',

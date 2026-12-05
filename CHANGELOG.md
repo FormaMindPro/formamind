@@ -3,6 +3,18 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.52] - 2026-12-05
+### Added
+- the DeepSeek Harness engine adapter (`skills/forma/adapters/dsh/`): the protocol bundle - the dashboard
+  raised on the first event of a main session, the version and RAM-disk lines before the start gates, the
+  names reminder on every step, the card check right after a board write, the `project/extensions/**` sync,
+  the graph rebuild, the tool-usage line for the dashboard, the `Run` boundaries and the spend ledger - the
+  eighth section of the law, the role generator, the adapter and profile checks and the zone test.
+- the `forma` CLI knows the DSH engine in install, switch and uninstall, and the node dispatch reaches the
+  DSH profiles; the engine contract manual names the new engine and its contracts.
+### Changed
+- the readiness gate and its sandbox helper carry the child output through file descriptors instead of
+  pipes, so a host that forbids piped child processes (the DeepSeek Harness sandbox) still judges the gate.
 ## [0.0.51] - 2026-12-04
 ### Changed
 - `README.md` and `README.ru.md`: added the npm package badge and integrity/signature verification commands (`npm view formamind@latest dist.integrity`, `npm audit signatures`) under Version and updates.

@@ -48,7 +48,7 @@ if (require.main === module) {
   let env;
   try { env = cardEnv(ROOT, argv[0]); } catch (e) { console.error('run-in-card: ' + e.message); process.exit(2); }
   const [cmd, ...args] = argv.slice(sep + 1);
-  const res = spawnSync(cmd, args, { stdio: 'inherit', cwd: ROOT, env: { ...process.env, ...env } });
+  const res = spawnSync(cmd, args, { stdio: 'inherit', cwd: ROOT, env: { ...process.env, ...env }, windowsHide: true });
   if (res.error) { console.error('run-in-card: ' + res.error.message); process.exit(2); }
   process.exit(res.status === null ? 1 : res.status);
 }

@@ -164,7 +164,7 @@ test('anchorise puts anchors on a legacy routes table (every language)', () => {
 
 test('writers: a new card on a Russian project gets English zone headings and kind', () => {
   const { spawnSync } = require('node:child_process');
-  const r = spawnSync(process.execPath, [path.join(ROOT, '.forma', 'board', 'new-card.cjs'), '--kind', 'protocol', '--title', 'Probe', '--route', '1', '--lang', 'ru', '--dry'], { encoding: 'utf8', cwd: ROOT });
+  const r = spawnSync(process.execPath, [path.join(ROOT, '.forma', 'board', 'new-card.cjs'), '--kind', 'protocol', '--title', 'Probe', '--route', '1', '--lang', 'ru', '--dry'], { encoding: 'utf8', cwd: ROOT, windowsHide: true });
   assert.equal(r.status, 0, r.stderr);
   for (const h of ['## Task', '## Kit', '## History', '## Result']) assert.ok(r.stdout.includes('\n' + h + '\n'), h);
   assert.ok(/\n\d+ · tooling \|/.test(r.stdout), 'kind is English');

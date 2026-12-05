@@ -19,7 +19,11 @@ const CLEAN_ROOTS = ['AGENTS.md', '.claude/agents', '.claude/rules', '.claude/sc
   '.agents/rules', '.agents/plugins', '.agents/scripts', '.agents/hooks', '.agents/tests',
   '.zcode/rules', '.zcode/agents', '.zcode/scripts', '.zcode/tests',
   '.qoder/engine/agents', '.qoder/engine/hooks', '.qoder/engine/scripts', '.qoder/engine/qoder-8.md',
-  '.qoder/tests', '.qoder/commands'];
+  '.qoder/tests', '.qoder/commands',
+  // DeepSeek Harness: the zone ships without file hooks and without a zonal MCP; its `.dsh/agents`
+  // mirror is generated (gen-roles from .claude/agents) and stays out of the scan, and the host bundle
+  // `.dsh/forma-engine` is a shipped copy whose protocol source is already scanned.
+  '.dsh/rules', '.dsh/scripts', '.dsh/tests', '.dsh/skills', '.dsh/forma-adapter.cjs', '.dsh/verify-profile.cjs'];
 const CLEAN_SKIP = new Set(['.cache', 'node_modules', 'graphify-out', 'data']);
 // Assembled from parts, so the check does not find itself. The human-decision phrase is a Cyrillic
 // scan pattern, held as \u escapes (ASCII file by construction).
@@ -44,7 +48,7 @@ function isOwn(rel, own) {
 /** `rel` - a path from the root with "/". Outside the clean zones or in layer 4 - `false` (not checked). */
 function inCleanZone(rel, own) {
   if (isOwn(rel, own) || !/\.(md|cjs|js|mjs|sh|py|html)$/.test(rel)) return false;
-  if (rel.split('/').some((p) => CLEAN_SKIP.has(p) || (p.startsWith('.') && !['.claude', '.forma', '.agents', '.zcode', '.qoder'].includes(p)))) return false;
+  if (rel.split('/').some((p) => CLEAN_SKIP.has(p) || (p.startsWith('.') && !['.claude', '.forma', '.agents', '.zcode', '.qoder', '.dsh'].includes(p)))) return false;
   if (/^protocol\/README[^/]*\.md$/.test(rel)) return true;
   return CLEAN_ROOTS.some((r) => rel === r || rel.startsWith(r + '/'));
 }

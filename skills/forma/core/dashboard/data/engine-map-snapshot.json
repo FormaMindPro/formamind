@@ -1,6 +1,6 @@
 {
   "sourceRoot": "release-snapshot",
-  "totalFiles": 1151,
+  "totalFiles": 1172,
   "sharedCount": 575,
   "engines": [
     {
@@ -56,7 +56,7 @@
       "key": "adapters",
       "ru": "Слой 4 — Адаптеры движков, CLI, Тесты и Релиз",
       "en": "Layer 4 — Engine Adapters, CLI, Tests & Release",
-      "count": 469
+      "count": 490
     },
     {
       "id": 5,
@@ -10377,6 +10377,258 @@
     },
     {
       "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle",
+      "name": "cordis.patch.yml",
+      "path": "skills/forma/adapters/dsh/bundle/cordis.patch.yml",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 860
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle",
+      "name": "index.js",
+      "path": "skills/forma/adapters/dsh/bundle/index.js",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 861
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle/lib",
+      "name": "config.mjs",
+      "path": "skills/forma/adapters/dsh/bundle/lib/config.mjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 862
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle/lib",
+      "name": "guard.mjs",
+      "path": "skills/forma/adapters/dsh/bundle/lib/guard.mjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 863
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle/lib",
+      "name": "ledger.mjs",
+      "path": "skills/forma/adapters/dsh/bundle/lib/ledger.mjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 864
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle/lib",
+      "name": "protect.mjs",
+      "path": "skills/forma/adapters/dsh/bundle/lib/protect.mjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 865
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle/lib",
+      "name": "root.mjs",
+      "path": "skills/forma/adapters/dsh/bundle/lib/root.mjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 866
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle/lib",
+      "name": "rules.mjs",
+      "path": "skills/forma/adapters/dsh/bundle/lib/rules.mjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 867
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle/lib",
+      "name": "start.mjs",
+      "path": "skills/forma/adapters/dsh/bundle/lib/start.mjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 868
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle/lib",
+      "name": "util.mjs",
+      "path": "skills/forma/adapters/dsh/bundle/lib/util.mjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 869
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle",
+      "name": "package.json",
+      "path": "skills/forma/adapters/dsh/bundle/package.json",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 870
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle",
+      "name": "README.md",
+      "path": "skills/forma/adapters/dsh/bundle/README.md",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 871
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/bundle",
+      "name": "selftest.mjs",
+      "path": "skills/forma/adapters/dsh/bundle/selftest.mjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 872
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh",
+      "name": "forma-adapter.cjs",
+      "path": "skills/forma/adapters/dsh/forma-adapter.cjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 873
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/rules",
+      "name": "dsh-8.md",
+      "path": "skills/forma/adapters/dsh/rules/dsh-8.md",
+      "desc": {
+        "ru": "Правила §8 и напоминания для конкретного движка",
+        "en": "Engine-specific section 8 rules and reminders"
+      },
+      "num": 874
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/scripts",
+      "name": "gen-roles.cjs",
+      "path": "skills/forma/adapters/dsh/scripts/gen-roles.cjs",
+      "desc": {
+        "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
+        "en": "Orchestration, economy, graph or sync script"
+      },
+      "num": 875
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/scripts",
+      "name": "lint-agent-keys.cjs",
+      "path": "skills/forma/adapters/dsh/scripts/lint-agent-keys.cjs",
+      "desc": {
+        "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
+        "en": "Orchestration, economy, graph or sync script"
+      },
+      "num": 876
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/scripts",
+      "name": "spend.cjs",
+      "path": "skills/forma/adapters/dsh/scripts/spend.cjs",
+      "desc": {
+        "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
+        "en": "Orchestration, economy, graph or sync script"
+      },
+      "num": 877
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/skills",
+      "name": ".gitkeep",
+      "path": "skills/forma/adapters/dsh/skills/.gitkeep",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 878
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh/tests",
+      "name": "test-dsh-adapter.cjs",
+      "path": "skills/forma/adapters/dsh/tests/test-dsh-adapter.cjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 879
+    },
+    {
+      "layer": 4,
+      "engine": "dsh",
+      "dir": "skills/forma/adapters/dsh",
+      "name": "verify-profile.cjs",
+      "path": "skills/forma/adapters/dsh/verify-profile.cjs",
+      "desc": {
+        "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
+        "en": "Engine adapter file (profile, config, test or template)"
+      },
+      "num": 880
+    },
+    {
+      "layer": 4,
       "engine": "gemini",
       "dir": "skills/forma/adapters/gemini/.ledger",
       "name": ".gitkeep",
@@ -10385,7 +10637,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 860
+      "num": 881
     },
     {
       "layer": 4,
@@ -10397,7 +10649,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 861
+      "num": 882
     },
     {
       "layer": 4,
@@ -10409,7 +10661,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 862
+      "num": 883
     },
     {
       "layer": 4,
@@ -10421,7 +10673,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 863
+      "num": 884
     },
     {
       "layer": 4,
@@ -10433,7 +10685,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 864
+      "num": 885
     },
     {
       "layer": 4,
@@ -10445,7 +10697,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 865
+      "num": 886
     },
     {
       "layer": 4,
@@ -10457,7 +10709,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 866
+      "num": 887
     },
     {
       "layer": 4,
@@ -10469,7 +10721,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 867
+      "num": 888
     },
     {
       "layer": 4,
@@ -10481,7 +10733,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 868
+      "num": 889
     },
     {
       "layer": 4,
@@ -10493,7 +10745,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 869
+      "num": 890
     },
     {
       "layer": 4,
@@ -10505,7 +10757,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 870
+      "num": 891
     },
     {
       "layer": 4,
@@ -10517,7 +10769,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 871
+      "num": 892
     },
     {
       "layer": 4,
@@ -10529,7 +10781,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 872
+      "num": 893
     },
     {
       "layer": 4,
@@ -10541,7 +10793,7 @@
         "ru": "Правила §8 и напоминания для конкретного движка",
         "en": "Engine-specific section 8 rules and reminders"
       },
-      "num": 873
+      "num": 894
     },
     {
       "layer": 4,
@@ -10553,7 +10805,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 874
+      "num": 895
     },
     {
       "layer": 4,
@@ -10565,7 +10817,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 875
+      "num": 896
     },
     {
       "layer": 4,
@@ -10577,7 +10829,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 876
+      "num": 897
     },
     {
       "layer": 4,
@@ -10589,7 +10841,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 877
+      "num": 898
     },
     {
       "layer": 4,
@@ -10601,7 +10853,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 878
+      "num": 899
     },
     {
       "layer": 4,
@@ -10613,7 +10865,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 879
+      "num": 900
     },
     {
       "layer": 4,
@@ -10625,7 +10877,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 880
+      "num": 901
     },
     {
       "layer": 4,
@@ -10637,7 +10889,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 881
+      "num": 902
     },
     {
       "layer": 4,
@@ -10649,7 +10901,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 882
+      "num": 903
     },
     {
       "layer": 4,
@@ -10661,7 +10913,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 883
+      "num": 904
     },
     {
       "layer": 4,
@@ -10673,7 +10925,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 884
+      "num": 905
     },
     {
       "layer": 4,
@@ -10685,7 +10937,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 885
+      "num": 906
     },
     {
       "layer": 4,
@@ -10697,7 +10949,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 886
+      "num": 907
     },
     {
       "layer": 4,
@@ -10709,7 +10961,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 887
+      "num": 908
     },
     {
       "layer": 4,
@@ -10721,7 +10973,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 888
+      "num": 909
     },
     {
       "layer": 4,
@@ -10733,7 +10985,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 889
+      "num": 910
     },
     {
       "layer": 4,
@@ -10745,7 +10997,7 @@
         "ru": "Правила §8 и напоминания для конкретного движка",
         "en": "Engine-specific section 8 rules and reminders"
       },
-      "num": 890
+      "num": 911
     },
     {
       "layer": 4,
@@ -10757,7 +11009,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 891
+      "num": 912
     },
     {
       "layer": 4,
@@ -10769,7 +11021,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 892
+      "num": 913
     },
     {
       "layer": 4,
@@ -10781,7 +11033,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 893
+      "num": 914
     },
     {
       "layer": 4,
@@ -10793,7 +11045,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 894
+      "num": 915
     },
     {
       "layer": 4,
@@ -10805,7 +11057,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 895
+      "num": 916
     },
     {
       "layer": 4,
@@ -10817,7 +11069,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 896
+      "num": 917
     },
     {
       "layer": 4,
@@ -10829,7 +11081,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 897
+      "num": 918
     },
     {
       "layer": 4,
@@ -10841,7 +11093,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 898
+      "num": 919
     },
     {
       "layer": 4,
@@ -10853,7 +11105,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 899
+      "num": 920
     },
     {
       "layer": 4,
@@ -10865,7 +11117,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 900
+      "num": 921
     },
     {
       "layer": 4,
@@ -10877,7 +11129,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 901
+      "num": 922
     },
     {
       "layer": 4,
@@ -10889,7 +11141,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 902
+      "num": 923
     },
     {
       "layer": 4,
@@ -10901,7 +11153,7 @@
         "ru": "Хук перехвата событий и проверок в адаптере движка",
         "en": "Event hook and guard in engine adapter"
       },
-      "num": 903
+      "num": 924
     },
     {
       "layer": 4,
@@ -10913,7 +11165,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 904
+      "num": 925
     },
     {
       "layer": 4,
@@ -10925,7 +11177,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 905
+      "num": 926
     },
     {
       "layer": 4,
@@ -10937,7 +11189,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 906
+      "num": 927
     },
     {
       "layer": 4,
@@ -10949,7 +11201,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 907
+      "num": 928
     },
     {
       "layer": 4,
@@ -10961,7 +11213,7 @@
         "ru": "Правила §8 и напоминания для конкретного движка",
         "en": "Engine-specific section 8 rules and reminders"
       },
-      "num": 908
+      "num": 929
     },
     {
       "layer": 4,
@@ -10973,7 +11225,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 909
+      "num": 930
     },
     {
       "layer": 4,
@@ -10985,7 +11237,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 910
+      "num": 931
     },
     {
       "layer": 4,
@@ -10997,7 +11249,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 911
+      "num": 932
     },
     {
       "layer": 4,
@@ -11009,7 +11261,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 912
+      "num": 933
     },
     {
       "layer": 4,
@@ -11021,7 +11273,7 @@
         "ru": "Скрипт оркестрации, экономики, графов или синхронизации",
         "en": "Orchestration, economy, graph or sync script"
       },
-      "num": 913
+      "num": 934
     },
     {
       "layer": 4,
@@ -11033,7 +11285,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 914
+      "num": 935
     },
     {
       "layer": 4,
@@ -11045,7 +11297,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 915
+      "num": 936
     },
     {
       "layer": 4,
@@ -11057,7 +11309,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 916
+      "num": 937
     },
     {
       "layer": 4,
@@ -11069,7 +11321,7 @@
         "ru": "Файл адаптера движка (профиль, конфиг, тесты или шаблон)",
         "en": "Engine adapter file (profile, config, test or template)"
       },
-      "num": 917
+      "num": 938
     },
     {
       "layer": 4,
@@ -11081,7 +11333,7 @@
         "ru": "Механизм расширений протокола Forma",
         "en": "Forma protocol extensions mechanism"
       },
-      "num": 918
+      "num": 939
     },
     {
       "layer": 4,
@@ -11093,7 +11345,7 @@
         "ru": "Механизм расширений протокола Forma",
         "en": "Forma protocol extensions mechanism"
       },
-      "num": 919
+      "num": 940
     },
     {
       "layer": 4,
@@ -11105,7 +11357,7 @@
         "ru": "Проверка корректности установки протокола в проект",
         "en": "Verifies protocol installation in a project"
       },
-      "num": 920
+      "num": 941
     },
     {
       "layer": 4,
@@ -11117,7 +11369,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 921
+      "num": 942
     },
     {
       "layer": 4,
@@ -11129,7 +11381,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 922
+      "num": 943
     },
     {
       "layer": 4,
@@ -11141,7 +11393,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 923
+      "num": 944
     },
     {
       "layer": 4,
@@ -11153,7 +11405,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 924
+      "num": 945
     },
     {
       "layer": 4,
@@ -11165,7 +11417,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 925
+      "num": 946
     },
     {
       "layer": 4,
@@ -11177,7 +11429,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 926
+      "num": 947
     },
     {
       "layer": 4,
@@ -11189,7 +11441,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 927
+      "num": 948
     },
     {
       "layer": 4,
@@ -11201,7 +11453,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 928
+      "num": 949
     },
     {
       "layer": 4,
@@ -11213,7 +11465,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 929
+      "num": 950
     },
     {
       "layer": 4,
@@ -11225,7 +11477,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 930
+      "num": 951
     },
     {
       "layer": 4,
@@ -11237,7 +11489,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 931
+      "num": 952
     },
     {
       "layer": 4,
@@ -11249,7 +11501,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 932
+      "num": 953
     },
     {
       "layer": 4,
@@ -11261,7 +11513,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 933
+      "num": 954
     },
     {
       "layer": 4,
@@ -11273,7 +11525,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 934
+      "num": 955
     },
     {
       "layer": 4,
@@ -11285,7 +11537,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 935
+      "num": 956
     },
     {
       "layer": 4,
@@ -11297,7 +11549,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 936
+      "num": 957
     },
     {
       "layer": 4,
@@ -11309,7 +11561,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 937
+      "num": 958
     },
     {
       "layer": 4,
@@ -11321,7 +11573,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 938
+      "num": 959
     },
     {
       "layer": 4,
@@ -11333,7 +11585,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 939
+      "num": 960
     },
     {
       "layer": 4,
@@ -11345,7 +11597,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 940
+      "num": 961
     },
     {
       "layer": 4,
@@ -11357,7 +11609,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 941
+      "num": 962
     },
     {
       "layer": 4,
@@ -11369,7 +11621,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 942
+      "num": 963
     },
     {
       "layer": 4,
@@ -11381,7 +11633,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 943
+      "num": 964
     },
     {
       "layer": 4,
@@ -11393,7 +11645,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 944
+      "num": 965
     },
     {
       "layer": 4,
@@ -11405,7 +11657,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 945
+      "num": 966
     },
     {
       "layer": 4,
@@ -11417,7 +11669,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 946
+      "num": 967
     },
     {
       "layer": 4,
@@ -11429,7 +11681,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 947
+      "num": 968
     },
     {
       "layer": 4,
@@ -11441,7 +11693,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 948
+      "num": 969
     },
     {
       "layer": 4,
@@ -11453,7 +11705,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 949
+      "num": 970
     },
     {
       "layer": 4,
@@ -11465,7 +11717,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 950
+      "num": 971
     },
     {
       "layer": 4,
@@ -11477,7 +11729,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 951
+      "num": 972
     },
     {
       "layer": 4,
@@ -11489,7 +11741,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 952
+      "num": 973
     },
     {
       "layer": 4,
@@ -11501,7 +11753,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 953
+      "num": 974
     },
     {
       "layer": 4,
@@ -11513,7 +11765,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 954
+      "num": 975
     },
     {
       "layer": 4,
@@ -11525,7 +11777,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 955
+      "num": 976
     },
     {
       "layer": 4,
@@ -11537,7 +11789,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 956
+      "num": 977
     },
     {
       "layer": 4,
@@ -11549,7 +11801,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 957
+      "num": 978
     },
     {
       "layer": 4,
@@ -11561,7 +11813,7 @@
         "ru": "Шаблон сборки/скаффолда проекта или движка",
         "en": "Project or engine scaffold template"
       },
-      "num": 958
+      "num": 979
     },
     {
       "layer": 4,
@@ -11573,7 +11825,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 959
+      "num": 980
     },
     {
       "layer": 4,
@@ -11585,7 +11837,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 960
+      "num": 981
     },
     {
       "layer": 4,
@@ -11597,7 +11849,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 961
+      "num": 982
     },
     {
       "layer": 4,
@@ -11609,7 +11861,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 962
+      "num": 983
     },
     {
       "layer": 4,
@@ -11621,7 +11873,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 963
+      "num": 984
     },
     {
       "layer": 4,
@@ -11633,7 +11885,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 964
+      "num": 985
     },
     {
       "layer": 4,
@@ -11645,7 +11897,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 965
+      "num": 986
     },
     {
       "layer": 4,
@@ -11657,7 +11909,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 966
+      "num": 987
     },
     {
       "layer": 4,
@@ -11669,7 +11921,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 967
+      "num": 988
     },
     {
       "layer": 4,
@@ -11681,7 +11933,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 968
+      "num": 989
     },
     {
       "layer": 4,
@@ -11693,7 +11945,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 969
+      "num": 990
     },
     {
       "layer": 4,
@@ -11705,7 +11957,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 970
+      "num": 991
     },
     {
       "layer": 4,
@@ -11717,7 +11969,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 971
+      "num": 992
     },
     {
       "layer": 4,
@@ -11729,7 +11981,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 972
+      "num": 993
     },
     {
       "layer": 4,
@@ -11741,7 +11993,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 973
+      "num": 994
     },
     {
       "layer": 4,
@@ -11753,7 +12005,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 974
+      "num": 995
     },
     {
       "layer": 4,
@@ -11765,7 +12017,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 975
+      "num": 996
     },
     {
       "layer": 4,
@@ -11777,7 +12029,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 976
+      "num": 997
     },
     {
       "layer": 4,
@@ -11789,7 +12041,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 977
+      "num": 998
     },
     {
       "layer": 4,
@@ -11801,7 +12053,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 978
+      "num": 999
     },
     {
       "layer": 4,
@@ -11813,7 +12065,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 979
+      "num": 1000
     },
     {
       "layer": 4,
@@ -11825,7 +12077,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 980
+      "num": 1001
     },
     {
       "layer": 4,
@@ -11837,7 +12089,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 981
+      "num": 1002
     },
     {
       "layer": 4,
@@ -11849,7 +12101,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 982
+      "num": 1003
     },
     {
       "layer": 4,
@@ -11861,7 +12113,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 983
+      "num": 1004
     },
     {
       "layer": 4,
@@ -11873,7 +12125,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 984
+      "num": 1005
     },
     {
       "layer": 4,
@@ -11885,7 +12137,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 985
+      "num": 1006
     },
     {
       "layer": 4,
@@ -11897,7 +12149,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 986
+      "num": 1007
     },
     {
       "layer": 4,
@@ -11909,7 +12161,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 987
+      "num": 1008
     },
     {
       "layer": 4,
@@ -11921,7 +12173,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 988
+      "num": 1009
     },
     {
       "layer": 4,
@@ -11933,7 +12185,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 989
+      "num": 1010
     },
     {
       "layer": 4,
@@ -11945,7 +12197,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 990
+      "num": 1011
     },
     {
       "layer": 4,
@@ -11957,7 +12209,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 991
+      "num": 1012
     },
     {
       "layer": 4,
@@ -11969,7 +12221,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 992
+      "num": 1013
     },
     {
       "layer": 4,
@@ -11981,7 +12233,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 993
+      "num": 1014
     },
     {
       "layer": 4,
@@ -11993,7 +12245,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 994
+      "num": 1015
     },
     {
       "layer": 4,
@@ -12005,7 +12257,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 995
+      "num": 1016
     },
     {
       "layer": 4,
@@ -12017,7 +12269,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 996
+      "num": 1017
     },
     {
       "layer": 4,
@@ -12029,7 +12281,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 997
+      "num": 1018
     },
     {
       "layer": 4,
@@ -12041,7 +12293,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 998
+      "num": 1019
     },
     {
       "layer": 4,
@@ -12053,7 +12305,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 999
+      "num": 1020
     },
     {
       "layer": 4,
@@ -12065,7 +12317,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1000
+      "num": 1021
     },
     {
       "layer": 4,
@@ -12077,7 +12329,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1001
+      "num": 1022
     },
     {
       "layer": 4,
@@ -12089,7 +12341,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1002
+      "num": 1023
     },
     {
       "layer": 4,
@@ -12101,7 +12353,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1003
+      "num": 1024
     },
     {
       "layer": 4,
@@ -12113,7 +12365,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1004
+      "num": 1025
     },
     {
       "layer": 4,
@@ -12125,7 +12377,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1005
+      "num": 1026
     },
     {
       "layer": 4,
@@ -12137,7 +12389,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1006
+      "num": 1027
     },
     {
       "layer": 4,
@@ -12149,7 +12401,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1007
+      "num": 1028
     },
     {
       "layer": 4,
@@ -12161,7 +12413,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1008
+      "num": 1029
     },
     {
       "layer": 4,
@@ -12173,7 +12425,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1009
+      "num": 1030
     },
     {
       "layer": 4,
@@ -12185,7 +12437,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1010
+      "num": 1031
     },
     {
       "layer": 4,
@@ -12197,7 +12449,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1011
+      "num": 1032
     },
     {
       "layer": 4,
@@ -12209,7 +12461,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1012
+      "num": 1033
     },
     {
       "layer": 4,
@@ -12221,7 +12473,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1013
+      "num": 1034
     },
     {
       "layer": 4,
@@ -12233,7 +12485,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1014
+      "num": 1035
     },
     {
       "layer": 4,
@@ -12245,7 +12497,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1015
+      "num": 1036
     },
     {
       "layer": 4,
@@ -12257,7 +12509,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1016
+      "num": 1037
     },
     {
       "layer": 4,
@@ -12269,7 +12521,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1017
+      "num": 1038
     },
     {
       "layer": 4,
@@ -12281,7 +12533,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1018
+      "num": 1039
     },
     {
       "layer": 4,
@@ -12293,7 +12545,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1019
+      "num": 1040
     },
     {
       "layer": 4,
@@ -12305,7 +12557,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1020
+      "num": 1041
     },
     {
       "layer": 4,
@@ -12317,7 +12569,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1021
+      "num": 1042
     },
     {
       "layer": 4,
@@ -12329,7 +12581,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1022
+      "num": 1043
     },
     {
       "layer": 4,
@@ -12341,7 +12593,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1023
+      "num": 1044
     },
     {
       "layer": 4,
@@ -12353,7 +12605,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1024
+      "num": 1045
     },
     {
       "layer": 4,
@@ -12365,7 +12617,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1025
+      "num": 1046
     },
     {
       "layer": 4,
@@ -12377,7 +12629,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1026
+      "num": 1047
     },
     {
       "layer": 4,
@@ -12389,7 +12641,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1027
+      "num": 1048
     },
     {
       "layer": 4,
@@ -12401,7 +12653,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1028
+      "num": 1049
     },
     {
       "layer": 4,
@@ -12413,7 +12665,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1029
+      "num": 1050
     },
     {
       "layer": 4,
@@ -12425,7 +12677,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1030
+      "num": 1051
     },
     {
       "layer": 4,
@@ -12437,7 +12689,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1031
+      "num": 1052
     },
     {
       "layer": 4,
@@ -12449,7 +12701,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1032
+      "num": 1053
     },
     {
       "layer": 4,
@@ -12461,7 +12713,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1033
+      "num": 1054
     },
     {
       "layer": 4,
@@ -12473,7 +12725,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1034
+      "num": 1055
     },
     {
       "layer": 4,
@@ -12485,7 +12737,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1035
+      "num": 1056
     },
     {
       "layer": 4,
@@ -12497,7 +12749,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1036
+      "num": 1057
     },
     {
       "layer": 4,
@@ -12509,7 +12761,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1037
+      "num": 1058
     },
     {
       "layer": 4,
@@ -12521,7 +12773,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1038
+      "num": 1059
     },
     {
       "layer": 4,
@@ -12533,7 +12785,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1039
+      "num": 1060
     },
     {
       "layer": 4,
@@ -12545,7 +12797,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1040
+      "num": 1061
     },
     {
       "layer": 4,
@@ -12557,7 +12809,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1041
+      "num": 1062
     },
     {
       "layer": 4,
@@ -12569,7 +12821,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1042
+      "num": 1063
     },
     {
       "layer": 4,
@@ -12581,7 +12833,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1043
+      "num": 1064
     },
     {
       "layer": 4,
@@ -12593,7 +12845,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1044
+      "num": 1065
     },
     {
       "layer": 4,
@@ -12605,7 +12857,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1045
+      "num": 1066
     },
     {
       "layer": 4,
@@ -12617,7 +12869,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1046
+      "num": 1067
     },
     {
       "layer": 4,
@@ -12629,7 +12881,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1047
+      "num": 1068
     },
     {
       "layer": 4,
@@ -12641,7 +12893,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1048
+      "num": 1069
     },
     {
       "layer": 4,
@@ -12653,7 +12905,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1049
+      "num": 1070
     },
     {
       "layer": 4,
@@ -12665,7 +12917,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1050
+      "num": 1071
     },
     {
       "layer": 4,
@@ -12677,7 +12929,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1051
+      "num": 1072
     },
     {
       "layer": 4,
@@ -12689,7 +12941,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1052
+      "num": 1073
     },
     {
       "layer": 4,
@@ -12701,7 +12953,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1053
+      "num": 1074
     },
     {
       "layer": 4,
@@ -12713,7 +12965,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 1054
+      "num": 1075
     },
     {
       "layer": 5,
@@ -12725,7 +12977,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1055
+      "num": 1076
     },
     {
       "layer": 5,
@@ -12737,7 +12989,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1056
+      "num": 1077
     },
     {
       "layer": 5,
@@ -12749,7 +13001,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1057
+      "num": 1078
     },
     {
       "layer": 5,
@@ -12761,7 +13013,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1058
+      "num": 1079
     },
     {
       "layer": 5,
@@ -12773,7 +13025,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1059
+      "num": 1080
     },
     {
       "layer": 5,
@@ -12785,7 +13037,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1060
+      "num": 1081
     },
     {
       "layer": 5,
@@ -12797,7 +13049,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1061
+      "num": 1082
     },
     {
       "layer": 5,
@@ -12809,7 +13061,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1062
+      "num": 1083
     },
     {
       "layer": 5,
@@ -12821,7 +13073,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1063
+      "num": 1084
     },
     {
       "layer": 5,
@@ -12833,7 +13085,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1064
+      "num": 1085
     },
     {
       "layer": 5,
@@ -12845,7 +13097,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1065
+      "num": 1086
     },
     {
       "layer": 5,
@@ -12857,7 +13109,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1066
+      "num": 1087
     },
     {
       "layer": 5,
@@ -12869,7 +13121,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1067
+      "num": 1088
     },
     {
       "layer": 5,
@@ -12881,7 +13133,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1068
+      "num": 1089
     },
     {
       "layer": 5,
@@ -12893,7 +13145,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1069
+      "num": 1090
     },
     {
       "layer": 5,
@@ -12905,7 +13157,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1070
+      "num": 1091
     },
     {
       "layer": 5,
@@ -12917,7 +13169,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1071
+      "num": 1092
     },
     {
       "layer": 5,
@@ -12929,7 +13181,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1072
+      "num": 1093
     },
     {
       "layer": 5,
@@ -12941,7 +13193,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1073
+      "num": 1094
     },
     {
       "layer": 5,
@@ -12953,7 +13205,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1074
+      "num": 1095
     },
     {
       "layer": 5,
@@ -12965,7 +13217,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1075
+      "num": 1096
     },
     {
       "layer": 5,
@@ -12977,7 +13229,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1076
+      "num": 1097
     },
     {
       "layer": 5,
@@ -12989,7 +13241,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1077
+      "num": 1098
     },
     {
       "layer": 5,
@@ -13001,7 +13253,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1078
+      "num": 1099
     },
     {
       "layer": 5,
@@ -13013,7 +13265,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1079
+      "num": 1100
     },
     {
       "layer": 5,
@@ -13025,7 +13277,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1080
+      "num": 1101
     },
     {
       "layer": 5,
@@ -13037,7 +13289,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1081
+      "num": 1102
     },
     {
       "layer": 5,
@@ -13049,7 +13301,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1082
+      "num": 1103
     },
     {
       "layer": 5,
@@ -13061,7 +13313,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1083
+      "num": 1104
     },
     {
       "layer": 5,
@@ -13073,7 +13325,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1084
+      "num": 1105
     },
     {
       "layer": 5,
@@ -13085,7 +13337,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1085
+      "num": 1106
     },
     {
       "layer": 5,
@@ -13097,7 +13349,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1086
+      "num": 1107
     },
     {
       "layer": 5,
@@ -13109,7 +13361,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1087
+      "num": 1108
     },
     {
       "layer": 5,
@@ -13121,7 +13373,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1088
+      "num": 1109
     },
     {
       "layer": 5,
@@ -13133,7 +13385,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1089
+      "num": 1110
     },
     {
       "layer": 5,
@@ -13145,7 +13397,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1090
+      "num": 1111
     },
     {
       "layer": 5,
@@ -13157,7 +13409,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1091
+      "num": 1112
     },
     {
       "layer": 5,
@@ -13169,7 +13421,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1092
+      "num": 1113
     },
     {
       "layer": 5,
@@ -13181,7 +13433,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1093
+      "num": 1114
     },
     {
       "layer": 5,
@@ -13193,7 +13445,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1094
+      "num": 1115
     },
     {
       "layer": 5,
@@ -13205,7 +13457,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1095
+      "num": 1116
     },
     {
       "layer": 5,
@@ -13217,7 +13469,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1096
+      "num": 1117
     },
     {
       "layer": 5,
@@ -13229,7 +13481,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1097
+      "num": 1118
     },
     {
       "layer": 5,
@@ -13241,7 +13493,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1098
+      "num": 1119
     },
     {
       "layer": 5,
@@ -13253,7 +13505,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1099
+      "num": 1120
     },
     {
       "layer": 5,
@@ -13265,7 +13517,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1100
+      "num": 1121
     },
     {
       "layer": 5,
@@ -13277,7 +13529,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1101
+      "num": 1122
     },
     {
       "layer": 5,
@@ -13289,7 +13541,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1102
+      "num": 1123
     },
     {
       "layer": 5,
@@ -13301,7 +13553,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1103
+      "num": 1124
     },
     {
       "layer": 5,
@@ -13313,7 +13565,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1104
+      "num": 1125
     },
     {
       "layer": 5,
@@ -13325,7 +13577,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1105
+      "num": 1126
     },
     {
       "layer": 5,
@@ -13337,7 +13589,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1106
+      "num": 1127
     },
     {
       "layer": 5,
@@ -13349,7 +13601,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1107
+      "num": 1128
     },
     {
       "layer": 5,
@@ -13361,7 +13613,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1108
+      "num": 1129
     },
     {
       "layer": 5,
@@ -13373,7 +13625,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1109
+      "num": 1130
     },
     {
       "layer": 5,
@@ -13385,7 +13637,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1110
+      "num": 1131
     },
     {
       "layer": 5,
@@ -13397,7 +13649,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1111
+      "num": 1132
     },
     {
       "layer": 5,
@@ -13409,7 +13661,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1112
+      "num": 1133
     },
     {
       "layer": 5,
@@ -13421,7 +13673,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1113
+      "num": 1134
     },
     {
       "layer": 5,
@@ -13433,7 +13685,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1114
+      "num": 1135
     },
     {
       "layer": 5,
@@ -13445,7 +13697,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1115
+      "num": 1136
     },
     {
       "layer": 5,
@@ -13457,7 +13709,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1116
+      "num": 1137
     },
     {
       "layer": 5,
@@ -13469,7 +13721,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1117
+      "num": 1138
     },
     {
       "layer": 5,
@@ -13481,7 +13733,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1118
+      "num": 1139
     },
     {
       "layer": 5,
@@ -13493,7 +13745,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1119
+      "num": 1140
     },
     {
       "layer": 5,
@@ -13505,7 +13757,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1120
+      "num": 1141
     },
     {
       "layer": 5,
@@ -13517,7 +13769,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1121
+      "num": 1142
     },
     {
       "layer": 5,
@@ -13529,7 +13781,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1122
+      "num": 1143
     },
     {
       "layer": 5,
@@ -13541,7 +13793,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1123
+      "num": 1144
     },
     {
       "layer": 5,
@@ -13553,7 +13805,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 1124
+      "num": 1145
     },
     {
       "layer": 5,
@@ -13565,7 +13817,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1125
+      "num": 1146
     },
     {
       "layer": 5,
@@ -13577,7 +13829,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1126
+      "num": 1147
     },
     {
       "layer": 5,
@@ -13589,7 +13841,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1127
+      "num": 1148
     },
     {
       "layer": 5,
@@ -13601,7 +13853,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1128
+      "num": 1149
     },
     {
       "layer": 5,
@@ -13613,7 +13865,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1129
+      "num": 1150
     },
     {
       "layer": 5,
@@ -13625,7 +13877,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1130
+      "num": 1151
     },
     {
       "layer": 5,
@@ -13637,7 +13889,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 1131
+      "num": 1152
     },
     {
       "layer": 5,
@@ -13649,7 +13901,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1132
+      "num": 1153
     },
     {
       "layer": 5,
@@ -13661,7 +13913,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1133
+      "num": 1154
     },
     {
       "layer": 5,
@@ -13673,7 +13925,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1134
+      "num": 1155
     },
     {
       "layer": 5,
@@ -13685,7 +13937,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1135
+      "num": 1156
     },
     {
       "layer": 5,
@@ -13697,7 +13949,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1136
+      "num": 1157
     },
     {
       "layer": 5,
@@ -13709,7 +13961,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1137
+      "num": 1158
     },
     {
       "layer": 5,
@@ -13721,7 +13973,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1138
+      "num": 1159
     },
     {
       "layer": 5,
@@ -13733,7 +13985,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1139
+      "num": 1160
     },
     {
       "layer": 5,
@@ -13745,7 +13997,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1140
+      "num": 1161
     },
     {
       "layer": 5,
@@ -13757,7 +14009,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1141
+      "num": 1162
     },
     {
       "layer": 5,
@@ -13769,7 +14021,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1142
+      "num": 1163
     },
     {
       "layer": 5,
@@ -13781,7 +14033,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1143
+      "num": 1164
     },
     {
       "layer": 5,
@@ -13793,7 +14045,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 1144
+      "num": 1165
     },
     {
       "layer": 5,
@@ -13805,7 +14057,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1145
+      "num": 1166
     },
     {
       "layer": 5,
@@ -13817,7 +14069,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1146
+      "num": 1167
     },
     {
       "layer": 5,
@@ -13829,7 +14081,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1147
+      "num": 1168
     },
     {
       "layer": 5,
@@ -13841,7 +14093,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1148
+      "num": 1169
     },
     {
       "layer": 5,
@@ -13853,7 +14105,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 1149
+      "num": 1170
     },
     {
       "layer": 5,
@@ -13865,7 +14117,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1150
+      "num": 1171
     },
     {
       "layer": 5,
@@ -13877,8 +14129,8 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 1151
+      "num": 1172
     }
   ],
-  "version": "0.0.51"
+  "version": "0.0.52"
 }

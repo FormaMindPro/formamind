@@ -1,0 +1,53 @@
+# Forma engine bundle: one row inserted into the profile patch of DeepSeek Harness.
+- insert:
+    - id: forma-engine
+      name: '@formamindpro/dsh-forma'
+      config:
+        rulesFiles:
+          - .dsh/rules/dsh-8.md
+          - project/config/RULES.md
+        gates: true
+        guard: true
+        intent: true
+        ledger: true
+        dashboard: true
+        dashboardArgs:
+          - .forma/dashboard/ensure-running.js
+        dashboardLogFile: .dsh/.state/dashboard.log
+        ledgerFile: .dsh/.ledger/calls.jsonl
+        unlockPhrase: "Отключи сенсорику"
+        notice: true
+        noticeCore: .claude/hooks/check-repo-update.sh
+        noticeManifest: .forma/install-manifest.json
+        noticeStateFile: .claude/hooks/.repo-check-state
+        noticeRunner: ''
+        noticeShell: ''
+        noticeTimeoutMs: 5000
+        noticeMaxChars: 240
+        ramdisk: true
+        ramdiskPath: 'R:\forma-tmp'
+        ramdiskFallback: ''
+        ramdiskSetupCommand: powershell.exe
+        ramdiskSetupArgs:
+          - -NoProfile
+          - -ExecutionPolicy
+          - Bypass
+          - -File
+          - .forma/skills/vdisk-setup/scripts/setup-ramdisk.ps1
+        ramdiskTimeoutMs: 20000
+        cardCheck: true
+        cardCheckArgs:
+          - .forma/board/check-board.cjs
+        cardCheckTimeoutMs: 20000
+        cardCheckMaxChars: 400
+        cardCheckLogFile: .dsh/.state/card-check.log
+        graphs: true
+        graphsArgs:
+          - .claude/scripts/auto-graphs.cjs
+          - touch
+        graphsLogFile: .dsh/.state/graphs.log
+        graphsDebounceMs: 5000
+        extensionsSync: true
+        names: true
+        toolUsage: true
+        runBounds: true

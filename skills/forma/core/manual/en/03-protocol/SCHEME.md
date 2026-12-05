@@ -165,6 +165,7 @@ AGENTS.md             law of the protocol §1–7 — one file for all environme
 .claude/rules/claude-8.md  §8 of Claude Code (read natively; no root CLAUDE.md)
 .agents/rules/gemini-8.md   Antigravity wrapper: the `@AGENTS.md` line + §8 of the engine (`.agents/`)
 .codex/CODEX-8.md     Codex wrapper: the `@AGENTS.md` line + §8 of the engine (`.codex/`)
+.dsh/rules/dsh-8.md   §8 of DeepSeek Harness (delivered by the host bundle; no root wrapper - the host reads AGENTS.md natively)
 README.md             entry for the human into the schema — why it is built this way
 .forma/manual/               this documentation: SCHEME.md, PROTOCOL.md, assets/
 

@@ -689,7 +689,7 @@ function sessionSpendLines(num) {
     if (fs.existsSync(f) && (!script || a.spendTag === engine || a.engine === engine)) script = f;
   }
   if (!script) die(msg('board.card-move.no_session_script'));
-  const r = require('child_process').spawnSync(process.execPath, [script, num], { cwd: ROOT, encoding: 'utf8' });
+  const r = require('child_process').spawnSync(process.execPath, [script, num], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) die(msg('board.card-move.session_failed', { num, out: (r.stderr || r.stdout || msg('board.card-move.exit_code', { code: r.status })).trim() }));
   return r.stdout.split(/\r?\n/).filter((l) => l.startsWith('- '));
 }

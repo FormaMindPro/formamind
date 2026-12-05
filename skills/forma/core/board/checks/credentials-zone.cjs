@@ -206,8 +206,8 @@ function scanFile(abs, root) {
 function runRepo(root) {
   let outTracked, outUntracked;
   try {
-    outTracked = require('child_process').execFileSync('git', ['-C', root, 'ls-files', '-z'], { maxBuffer: 64 * 1024 * 1024 });
-    outUntracked = require('child_process').execFileSync('git', ['-C', root, 'ls-files', '-z', '--others', '--exclude-standard'], { maxBuffer: 64 * 1024 * 1024 });
+    outTracked = require('child_process').execFileSync('git', ['-C', root, 'ls-files', '-z'], { maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+    outUntracked = require('child_process').execFileSync('git', ['-C', root, 'ls-files', '-z', '--others', '--exclude-standard'], { maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   } catch (e) {
     const err = new Error(msg('board.credentials-zone.err_lsfiles', { why: e.message }));
     err.exitCode = 2;

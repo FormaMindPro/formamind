@@ -163,7 +163,7 @@ function runGoalFreeze({ root, staged } = {}) {
 
 /** The staged list from the git index (read-only). */
 function stagedFromGit(root) {
-  const r = spawnSync('git', ['diff', '--cached', '--name-only'], { cwd: root, encoding: 'utf8' });
+  const r = spawnSync('git', ['diff', '--cached', '--name-only'], { cwd: root, encoding: 'utf8', windowsHide: true });
   if (r.error || r.status !== 0) {
     throw err(msg('board.goal-freeze.git_unavailable', { tail: String(r.stderr || (r.error && r.error.message) || msg('board.goal-freeze.unknown_error')).trim() }));
   }

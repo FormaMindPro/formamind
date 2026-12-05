@@ -192,7 +192,7 @@ function createGrillSession(position, questions) {
     GRILL_SERVER, 'new',
     '--topic', interviewCopy().seed.topic.replace('{n}', position),
     '--doc', 'project/brief/interview.md',
-  ], { cwd: PROJECT_ROOT, encoding: 'utf8' });
+  ], { cwd: PROJECT_ROOT, encoding: 'utf8', windowsHide: true });
   const session = JSON.parse(out.trim().split('\n').pop()).session;
   const { readSessions, writeSessions, sessionList } = live.sessions;
   const all = readSessions(PROJECT_ROOT);
@@ -207,7 +207,7 @@ function createGrillSession(position, questions) {
 function startGrillServer(session) {
   if (live.sessions.serverOf(session).alive) return;
   const child = spawn(process.execPath, [GRILL_SERVER, 'serve', '--session', session],
-    { cwd: PROJECT_ROOT, detached: true, stdio: 'ignore' });
+    { cwd: PROJECT_ROOT, detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
 }
 

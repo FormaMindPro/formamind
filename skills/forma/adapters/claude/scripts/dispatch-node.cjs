@@ -67,7 +67,7 @@ const PLUMB_DRIVER = [
 ].find((p) => fs.existsSync(p)) || null;
 
 const REGISTRY_REL = path.join('project', 'config', 'models.json');
-const TRANSPORTS = ['harness', 'cli', 'bridge'];
+const TRANSPORTS = ['harness', 'cli', 'bridge', 'native'];
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'max', 'xhigh'];
 const HARNESS_LEVELS = ['low', 'high', 'max'];
 const CLI_FLAVORS = ['qwen-code', 'qwen-preview'];
@@ -78,7 +78,20 @@ const ENGINE_ZONES = {
   antigravity: { dir: '.agents', registryKeys: ['antigravity', 'agents', 'gemini'] },
   zcode: { dir: '.zcode', registryKeys: ['zcode'] },
   claude: { dir: '.claude', registryKeys: ['claude'] },
+  dsh: { dir: '.dsh', registryKeys: ['dsh', 'deepseek-harness'] },
 };
+
+// The DSH host runs a node as a real subagent in its own process: the dispatch does not spawn a
+// CLI and does not call an external bridge, the host executes the returned prompt. An engine whose
+// zone adapter declares that capability (`native: true` or id `dsh`) is dispatched with this
+// transport, and the caller passes the printed object to `subagent`.
+function zoneIsNative(adapterInfo) {
+  const adapter = (adapterInfo && adapterInfo.adapter) || {};
+  return Boolean(adapterInfo && (adapterInfo.engine === 'dsh'
+    || adapterInfo.id === 'dsh'
+    || adapter.id === 'dsh'
+    || adapter.native === true));
+}
 
 function normalizeEngine(engine) {
   const key = String(engine || '').trim().toLowerCase();
@@ -551,6 +564,24 @@ async function dispatchNode(opts) {
     selected.transport = explicitTransport;
   }
 
+  // DSH is a host-executed engine: no spawn and no bridge are possible for it. A named CLI/bridge
+  // transport is a stopped decision rather than a silent downgrade, and the harness transport is
+  // the host's own: the printed spec is passed straight to `subagent`.
+  if (zoneIsNative(adapterInfo)) {
+    if (explicitTransport && explicitTransport !== 'native' && explicitTransport !== 'harness') {
+      return {
+        exitCode: 1,
+        problems: [
+          'transport "' + explicitTransport + '" is not available for --engine ' + adapterInfo.engine
+            + ': the DSH host runs the node itself (native transport, no spawn, no bridge)',
+        ],
+      };
+    }
+    selected.transport = 'native';
+  } else if (selected.transport === 'native' && !fallbackInfo) {
+    selected.transport = 'harness';
+  }
+
   // Transport execution / preparation
   let transportResult = null;
   if (selected.transport === 'cli') {
@@ -661,6 +692,26 @@ async function dispatchNode(opts) {
     };
   }
 
+  // Native transport of the DSH host: the caller executes the payload with `subagent`; the host
+  // spawns nothing and no GUI is opened. The address keeps the form `<provider>/<model>$<effort>`,
+  // so the provider and the reasoning effort travel beside the prompt.
+  if (selected.transport === 'native') {
+    const address = String(selected.address || '');
+    const dollar = address.lastIndexOf('$');
+    const bare = dollar > 0 ? address.slice(0, dollar) : address;
+    const slash = bare.indexOf('/');
+    transportResult = {
+      executed: false,
+      native: true,
+      engine: (adapterInfo.adapter && adapterInfo.adapter.id) || adapterInfo.engine,
+      provider: slash > 0 ? bare.slice(0, slash) : null,
+      model: bare,
+      reasoningEffort: dollar > 0 ? address.slice(dollar + 1) : (selected.effort || null),
+      prompt,
+      cwd: root,
+    };
+  }
+
   const output = {
     engine: adapterInfo.engine,
     zoneDir: adapterInfo.zoneDir,
@@ -717,9 +768,10 @@ async function selfTest() {
   };
 
   try {
-    // Fixture adapters for .agents and .zcode
+    // Fixture adapters for .agents, .zcode and .dsh
     write('.agents/forma-adapter.cjs', 'module.exports = { id: "gemini", nodeModels: { Intent: { model: "gemini-4-hydrogen", effort: "medium" }, Run: { model: "gemini-4-hydrogen", effort: "low" } } };\n');
     write('.zcode/forma-adapter.cjs', 'module.exports = { id: "zcode", nodeModels: { Intent: { model: "account:zai-start-plan/GLM-5.3-Flash", effort: "high" }, Run: { model: "opencode-go-chat/deepseek-v4.1-flash", effort: "high" } } };\n');
+    write('.dsh/forma-adapter.cjs', 'module.exports = { engine: "deepseek-harness", id: "dsh", nodeModels: { Intent: { model: "opencode-go/deepseek-v4.1-flash", effort: "max" }, Run: { model: "opencode-go/deepseek-v4.1-flash", effort: "high" } } };\n');
 
     // Fixture models.json with Layer 2 role_bindings and task_profiles
     const modelsFixture = {
@@ -864,6 +916,42 @@ async function selfTest() {
       assert.equal(rAgents.output.transport, rZcode.output.transport);
       assert.equal(rAgents.output.fallback, rZcode.output.fallback);
       assert.equal(rAgents.output.result.spec.name, rZcode.output.result.spec.name);
+    });
+
+    // 8b. DSH native transport: the host executes the node, the dispatch returns the payload for
+    // `subagent` instead of spawning anything.
+    await ok('dsh dispatches natively with provider, model, reasoning effort, prompt and cwd', async () => {
+      const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'dsh' });
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.output.engine, 'dsh');
+      assert.equal(r.output.transport, 'native');
+      assert.equal(r.output.layer, 1);
+      // The fixture registry has no dsh binding: layer 2 is absent and the resolution falls back to
+      // the zone table with a structured notification, the way every engine does without a registry.
+      assert.equal(r.output.fallback, true);
+      assert.equal(r.output.from.layer, 2);
+      const spec = r.output.result;
+      assert.equal(spec.native, true);
+      assert.equal(spec.executed, false);
+      assert.equal(spec.provider, 'opencode-go');
+      assert.equal(spec.engine, 'dsh');
+      assert.equal(spec.model, 'opencode-go/deepseek-v4.1-flash');
+      assert.equal(spec.reasoningEffort, 'high');
+      assert.equal(spec.cwd, dir);
+      assert.match(spec.prompt, /assembling/);
+    });
+
+    await ok('dsh refuses a named cli transport instead of silently degrading', async () => {
+      const r = await dispatchNode({
+        root: dir,
+        node: 'Run',
+        card: l2Card,
+        marker: 'assembling',
+        engine: 'dsh',
+        transport: 'cli',
+      });
+      assert.equal(r.exitCode, 1);
+      assert.match(r.problems[0], /native transport/);
     });
 
     // 9. Zone wrapper parity (if wrappers exist in real repo)

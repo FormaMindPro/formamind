@@ -32,7 +32,7 @@ const SETTINGS = path.join('.claude', 'settings.json')
 // named groups holding <event>, zcode hooks.events.<event>.
 const HOOK_FILES = ['.claude/settings.json', '.qoder/settings.json', '.agents/hooks.json', '.zcode/config.json']
 // the engine folders the installer writes into; nothing outside them is ever scanned
-const ENGINE_ROOTS = ['.claude', '.zcode', '.qoder', '.agents', '.codex']
+const ENGINE_ROOTS = ['.claude', '.zcode', '.qoder', '.agents', '.codex', '.dsh']
 // never moved, wherever they sit: the engines' merged settings, the project layer and the environment file
 const PROTECTED_NAMES = new Set(['settings.json', 'config.toml', 'project-layer.txt', '.env'])
 // run-time state, not anyone's work: never scanned even inside a managed subfolder

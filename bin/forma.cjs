@@ -38,6 +38,7 @@ const ENGINES = [
   { id: 'zcode', label: 'ZCode' },
   { id: 'qoder', label: 'Qoder' },
   { id: 'codex', label: 'Codex' },
+  { id: 'dsh', label: 'DeepSeek Harness' },
 ]
 // Dormant engines (core/engines.json): shipped as files, but not offered in the menu and not installed; wake up = remove from the list.
 const DORMANT = (() => { try { return JSON.parse(fs.readFileSync(path.join(CORE, 'engines.json'), 'utf8')).dormant || [] } catch { return [] } })()
@@ -56,7 +57,7 @@ const HELP = `forma ${VERSION} init — install/update the Forma protocol in the
 
   npx formamind@latest init [flags]
 
-  --engines  claude[,gemini,zcode] engines (claude is always core; codex and qoder are dormant: core/engines.json).
+  --engines  claude[,gemini,zcode,dsh] engines (claude is always core; codex and qoder are dormant: core/engines.json).
                                      On an update without the flag the recorded engines are reinstalled, not claude alone
   --all                              every component the project records, one run: the engines of its install manifest
                                      (no manifest yet — a first install: every active engine); --engines wins over --all
@@ -153,7 +154,8 @@ function ensureLine(file, line, comment) {
 function gitBoundary(root) {
   const r = spawnSync(process.execPath, [path.join(PKG, 'scripts', 'initialize-project-git.cjs'), root], { encoding: 'utf8' })
   if (r.status !== 0) {
-    process.stderr.write(r.stderr || r.stdout)
+    const why = r.stderr || r.stdout || (r.error && r.error.message) || `the Git step did not finish (exit ${String(r.status)})`
+    process.stderr.write(String(why).endsWith('\n') ? String(why) : String(why) + '\n')
     process.exit(1)
   }
   return r.stdout.trim()
@@ -744,6 +746,85 @@ function installQoder(root) {
   return out
 }
 
+// DSH (DeepSeek Harness): the adapter, its §8, scripts, tests and the native host bundle. Roles are not
+// shipped: they are generated from .claude/agents by the shipped gen-roles script, like the zcode and qoder
+// catalogs. The bundle (.dsh/forma-engine) is the host's plugin package and is laid down once — on update a
+// local edit or a node_modules tree there survives, and the kept files stay registered as owned so the
+// foreign-file cleaner does not archive them. The installer never touches a DSH profile: installing the
+// bundle into the profile is the human's step, printed with the check commands at the end.
+function rebuildDshRoles(root, why) {
+  const r = spawnSync(process.execPath, [path.join(root, '.dsh', 'scripts', 'gen-roles.cjs')], { encoding: 'utf8' })
+  return r.status === 0
+    ? '  gen-roles: role mirror rebuilt from .claude/agents' + (why ? ` — ${why}` : '')
+    : '  ! gen-roles exited with code ' + r.status + ': ' + ((r.stdout || '') + (r.stderr || '')).trim().split(/\r?\n/).slice(-3).join(' | ')
+}
+function installDsh(root) {
+  const A = path.join(ADAPTERS, 'dsh')
+  const D = path.join(root, '.dsh')
+  copyFile(path.join(A, 'forma-adapter.cjs'), path.join(D, 'forma-adapter.cjs'))
+  copyFile(path.join(A, 'verify-profile.cjs'), path.join(D, 'verify-profile.cjs')) // install verify profile: the core finds it via the manifest
+  copyTree(path.join(A, 'rules'), path.join(D, 'rules'))
+  copyTree(path.join(A, 'scripts'), path.join(D, 'scripts'))
+  copyTree(path.join(A, 'tests'), path.join(D, 'tests'))
+  copyFile(path.join(A, 'skills', '.gitkeep'), path.join(D, 'skills', '.gitkeep')) // the native skills root exists before a project adds its own
+  // The bundle is release-owned: an update refreshes the shipped files (a fixed guard or ledger must reach
+  // the project), and it never deletes what the release does not ship - a node_modules tree or a local file
+  // stays, and the report names it. The plugin is installed into the DSH profile by the human, not here.
+  copyTree(path.join(A, 'bundle'), path.join(D, 'forma-engine'), { overwrite: true })
+  // Every shipped bundle file is registered as owned, so the foreign-file cleaner never moves it out.
+  claimBundle(path.join(A, 'bundle'), path.join(D, 'forma-engine'))
+  const extras = bundleExtras(path.join(A, 'bundle'), path.join(D, 'forma-engine'))
+  const out = ['DeepSeek Harness: .dsh/rules, .dsh/scripts, .dsh/tests, .dsh/forma-engine (host bundle) - installed']
+  if (extras.length) out.push(`  ! .dsh/forma-engine has ${extras.length} local file(s) the release does not ship - kept as they are (node_modules and local edits stay); first: ${extras.slice(0, 3).join(', ')}`)
+  if (fs.existsSync(path.join(root, '.claude', 'agents'))) out.push(rebuildDshRoles(root))
+  else out.push('  ! .claude/agents not found - roles are not generated; install Claude Code, then run: node .dsh/scripts/gen-roles.cjs')
+  out.push('  checks: node .forma/dashboard/lib/engines.cjs check dsh; node .dsh/tests/test-dsh-adapter.cjs; node .dsh/verify-profile.cjs --check')
+  out.push('  plugin: install the host bundle into the DSH profile - plugin_manager install_bundle ' + path.join(root, '.dsh', 'forma-engine'))
+  return out
+}
+
+// The files under dst that the release does not ship (a dependency tree or a local addition) - kept by an
+// update and named in the report. node_modules and the session cache are skipped.
+function bundleExtras(src, dst) {
+  const mine = new Set()
+  const collect = (s, d) => {
+    for (const entry of fs.readdirSync(s, { withFileTypes: true })) {
+      if (entry.name === '.sessions' || entry.name === 'node_modules') continue
+      const sp = path.join(s, entry.name)
+      const dp = path.join(d, entry.name)
+      if (entry.isDirectory()) collect(sp, dp)
+      else if (fs.existsSync(dp)) mine.add(path.relative(dst, dp).split(path.sep).join('/'))
+    }
+  }
+  if (!fs.existsSync(dst)) return []
+  collect(src, dst)
+  const extras = []
+  const walk = (base, rel) => {
+    for (const entry of fs.readdirSync(rel ? path.join(base, rel) : base, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === '.sessions') continue
+      const r = rel ? rel + '/' + entry.name : entry.name
+      if (entry.isDirectory()) walk(base, r)
+      else if (!mine.has(r)) extras.push(r)
+    }
+  }
+  walk(dst, '')
+  return extras.sort()
+}
+
+
+// The bundle's shipped files are owned whether this pass wrote or kept them: the recipe is the source file
+// list, so a node_modules tree or a local edit the copy left alone is not mistaken for a foreign file later.
+function claimBundle(src, dst) {
+  if (!fs.existsSync(src)) return
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    if (entry.name === '.sessions' || entry.name === 'node_modules') continue
+    const s = path.join(src, entry.name)
+    const d = path.join(dst, entry.name)
+    if (entry.isDirectory()) claimBundle(s, d)
+    else if (fs.existsSync(d)) owned.add(d)
+  }
+}
+
 // The gemini mirror generator lives in the claude adapter's tree (it reads .claude/agents as the reference);
 // it has no CLI, so it is called through require.
 function rebuildGeminiRoles(root, gen, why) {
@@ -764,6 +845,7 @@ function rebuildMirrors(root, why) {
   const out = []
   if (fs.existsSync(path.join(root, '.zcode', 'scripts', 'gen-roles.cjs'))) out.push(rebuildZcodeRoles(root, why))
   if (fs.existsSync(path.join(root, '.qoder', 'engine', 'scripts', 'gen-roles.cjs'))) out.push(rebuildQoderRoles(root, why))
+  if (fs.existsSync(path.join(root, '.dsh', 'scripts', 'gen-roles.cjs'))) out.push(rebuildDshRoles(root, why))
   const ggen = path.join(root, '.claude', 'scripts', 'checks', 'support', 'gen-gemini-roles.cjs')
   if (fs.existsSync(ggen) && fs.existsSync(path.join(root, '.agents', 'forma-adapter.cjs'))) out.push(rebuildGeminiRoles(root, ggen, why))
   if (fs.existsSync(path.join(root, '.codex', 'scripts', 'sync-codex.cjs'))) out.push(rebuildCodexRoles(root, why))
@@ -800,6 +882,8 @@ function installEngines(root, choice, protectedPaths, report) {
       report.push(...installZCode(root))
     } else if (e === 'qoder') {
       report.push(...installQoder(root))
+    } else if (e === 'dsh') {
+      report.push(...installDsh(root))
     }
   }
   syncExtensions(root, report)
@@ -879,6 +963,27 @@ function qoderExpect() {
     ],
   }
 }
+// DSH: the installed adapter files, the host bundle laid down in the zone and where the role mirror is
+// generated from. The bundle is checked by its entry points only — its lib/ is the plugin's own business.
+function dshExpect() {
+  return {
+    files: [
+      '.dsh/forma-adapter.cjs',
+      '.dsh/rules/dsh-8.md',
+      '.dsh/scripts/gen-roles.cjs',
+      '.dsh/scripts/lint-agent-keys.cjs',
+      '.dsh/scripts/spend.cjs',
+      '.dsh/tests/test-dsh-adapter.cjs',
+      '.dsh/verify-profile.cjs',
+      '.dsh/skills/.gitkeep',
+      '.dsh/forma-engine/package.json',
+      '.dsh/forma-engine/index.js',
+      '.dsh/forma-engine/cordis.patch.yml',
+      '.dsh/forma-engine/lib/start.mjs',
+    ],
+    mirrorFrom: '.claude/agents',
+  }
+}
 function writeManifest(root, { engines, lang, template, projectCreated }) {
   let previous = null
   try { previous = verifyInstall.readManifest(root) } catch { /* a broken earlier manifest is recreated */ }
@@ -887,6 +992,7 @@ function writeManifest(root, { engines, lang, template, projectCreated }) {
     if (id === 'gemini') return { id, profile: '.agents/verify-profile.cjs', expect: geminiExpect() }
     if (id === 'zcode') return { id, profile: '.zcode/verify-profile.cjs', expect: zcodeExpect() }
     if (id === 'qoder') return { id, profile: '.qoder/verify-profile.cjs', expect: qoderExpect() }
+    if (id === 'dsh') return { id, profile: '.dsh/verify-profile.cjs', expect: dshExpect() }
     return { id, note: 'not verified: no profile yet' }
   })
   const manifest = verifyInstall.buildManifest(root, { owned, projectCreated, previous, engines: rows, lang, version: VERSION, line: LINE, template })
@@ -1001,7 +1107,8 @@ function install(root, choice) {
   if (choice.archiveForeign !== false) {
     const extensionPaths = new Set(extensions.sources(root).map((s) => path.resolve(root, s.dst)))
     const mirrors = [{ target: '.zcode/agents', genScript: '.zcode/scripts/gen-roles.cjs' },
-                     { target: '.qoder/engine/agents', genScript: '.qoder/engine/scripts/gen-roles.cjs' }]
+                     { target: '.qoder/engine/agents', genScript: '.qoder/engine/scripts/gen-roles.cjs' },
+                     { target: '.dsh/agents', genScript: '.dsh/scripts/gen-roles.cjs' }]
     const writtenOrKept = new Set([...owned, ...keptFiles]) // a kept live edit is not a stale forma file
     // the recorded template's files are forma's even when the template step did not run this pass (--yes keeps
     // the recorded template): the same set the engines are told not to overwrite, no scan zones of its own

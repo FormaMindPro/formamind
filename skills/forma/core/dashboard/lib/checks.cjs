@@ -47,7 +47,7 @@ function validateChecks(checks) {
 
 /** Running a test file as an integrity check: `null` - passed, otherwise a line with the exit code and the output's tail. */
 function runTestFile(root, rel) {
-  const r = spawnSync(process.execPath, [path.join(root, rel)], { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [path.join(root, rel)], { cwd: root, encoding: 'utf8', windowsHide: true });
   const tail = (r.stderr || r.stdout || '').trim().split(String.fromCharCode(10)).pop().trim();
   return r.status === 0 ? null : ruMsg('checks.test_failed', { file: rel, code: r.status, tail: tail.slice(0, 160) });
 }

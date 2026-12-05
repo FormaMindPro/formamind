@@ -63,7 +63,7 @@ function probeFile(dir, zone) {
 }
 
 function createCard(dir, extra = []) {
-  const r = spawnSync(process.execPath, [NEW_CARD, '--root', dir, '--kind', 'channels', '--title', 'gate probe', '--dry', ...extra], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [NEW_CARD, '--root', dir, '--kind', 'channels', '--title', 'gate probe', '--dry', ...extra], { encoding: 'utf8', windowsHide: true });
   return { status: r.status, out: (r.stdout || '') + (r.stderr || ''), stderr: r.stderr || '', stdout: r.stdout || '' };
 }
 

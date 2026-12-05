@@ -61,7 +61,7 @@ const JS_OTHER_RE = /https\.(?:request|get)\b|\baxios\b/;
 function discover(root) {
   let out = '';
   try {
-    out = execFileSync('git', ['grep', '-l', '-E', NET_RE_SOURCE, '--', '*.cjs', '*.js', '*.mjs', '*.sh'], { cwd: root, encoding: 'utf8' });
+    out = execFileSync('git', ['grep', '-l', '-E', NET_RE_SOURCE, '--', '*.cjs', '*.js', '*.mjs', '*.sh'], { cwd: root, encoding: 'utf8', windowsHide: true });
   } catch (e) {
     if (e.status === 1) return []; // no matches - the registry is empty
     throw e;
@@ -83,7 +83,7 @@ function isExcluded(p) {
 function untrackedScripts(root) {
   let out = '';
   try {
-    out = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' });
+    out = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8', windowsHide: true });
   } catch {
     return [];
   }

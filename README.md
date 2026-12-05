@@ -41,7 +41,7 @@ Mandatory requirement: work in **VS Code** or **Antigravity** with the **[Kanban
 |---|---|
 | **VS Code** or **Antigravity** | The editor where the board lives. |
 | **Kanban Markdown** | The board. The installer sets it up automatically (`--board auto`); manually: `code --install-extension LachyFS.kanban-markdown`. |
-| **Claude Code / Gemini / ZCode** | The engines on which nodes run (Claude Code, Gemini, ZCode ready; Codex is dormant). |
+| **Claude Code / Gemini / ZCode / DeepSeek Harness** | The engines on which nodes run (Claude Code, Gemini, ZCode, DeepSeek Harness ready; Codex is dormant). |
 | **Node 18+** and **Git** | Installer and protocol scripts. |
 | **`bash`** | Claude Code hooks; on Windows — Git for Windows. Verification: `node .forma/verify/verify-install.cjs`. |
 
@@ -61,7 +61,7 @@ npx formamind@latest init --yes
 
 An update without `--engines` reinstalls every engine the project's install manifest records, not `claude` alone; every recorded component in one explicit run — `--all` (a project without a manifest yet: every active engine).
 
-The installer will ask three questions — engines (`claude`), project template (`none`), kanban board (`auto`) — and will install the core: `AGENTS.md`, roles, hooks, board, dashboard. Re-running updates the system; `project/` is left untouched. Non-interactive: `npx formamind@latest init --engines claude --template none --board auto`. The package comes from the npm registry, so npm 12 with the default `allow-git=none` installs it like any registry package; for CI and audits pin the version: `npx formamind@0.0.50 init`. Other methods — offline tarball, git clone and the Claude Code plugin: [Installation](#installation).
+The installer will ask three questions — engines (`claude`), project template (`none`), kanban board (`auto`) — and will install the core: `AGENTS.md`, roles, hooks, board, dashboard. Re-running updates the system; `project/` is left untouched. Non-interactive: `npx formamind@latest init --engines claude --template none --board auto`; ready adapters for `--engines`: `claude`, `gemini`, `zcode`, `dsh` (`codex` and `qoder` are dormant). The package comes from the npm registry, so npm 12 with the default `allow-git=none` installs it like any registry package; for CI and audits pin the version: `npx formamind@0.0.50 init`. Other methods — offline tarball, git clone and the Claude Code plugin: [Installation](#installation).
 
 ## From the author
 
@@ -341,7 +341,7 @@ Author's thesis: this framework has no alternative — other methodologies (PMBO
 npx formamind@latest init
 ```
 
-The installer asks: engines (`claude`, `gemini`, `zcode` ready; `codex` is dormant — not offered and not installed until it is woken in `core/engines.json`), project template (or no template), kanban board, document language. The auto-compaction window is offered by the `project-setup` skill at project setup, not by the installer. Non-interactive: `npx formamind@latest init --engines claude --template none --board auto`. For CI and audits pin the version: `npx formamind@0.0.50 init`. Releases are published from GitHub Actions with npm provenance.
+The installer asks: engines (`claude`, `gemini`, `zcode`, `dsh` ready; `codex` is dormant — not offered and not installed until it is woken in `core/engines.json`), project template (or no template), kanban board, document language. The auto-compaction window is offered by the `project-setup` skill at project setup, not by the installer. Non-interactive: `npx formamind@latest init --engines claude --template none --board auto`; ready adapters for `--engines`: `claude`, `gemini`, `zcode`, `dsh` (`codex` and `qoder` are dormant). For CI and audits pin the version: `npx formamind@0.0.50 init`. Releases are published from GitHub Actions with npm provenance. DeepSeek Harness needs one more step after the installer: the human installs its host bundle `.dsh/forma-engine` into the DSH profile with `plugin_manager install_bundle` - the installer prints the exact command and never touches the profile itself.
 
 **Method 2 — offline tarball from the GitHub release.** Where the registry is unavailable, download `formamind-0.0.50.tgz` and `SHA256SUMS` from the release page, verify the checksum (`sha256sum -c SHA256SUMS`; Windows: `Get-FileHash` or `certutil`), then:
 
@@ -381,7 +381,7 @@ Then in the project: `/forma`. If the update doesn't appear after `marketplace u
 ```
 AGENTS.md          the law, §1–7
 .claude/           Claude Code adapter: agents/, hooks/, scripts/, skills/, rules/, settings.json
-.agents/  .zcode/  Gemini and ZCode adapters (ready); Codex is dormant (not installed)
+.agents/  .zcode/  .dsh/  Gemini, ZCode and DeepSeek Harness adapters (ready); Codex is dormant (not installed)
 .forma/            core: board/, dashboard/, manual/, living/, verify/, extensions/, i18n/,
                    install-manifest.json, protocol/ (clone with method 2)
 project/           product: config/, brief/, extensions/, cards/, ops/ — updates do not touch

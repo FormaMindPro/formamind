@@ -32,7 +32,7 @@ function refreshUsageCaches(projectRoot) {
     if (!isStale(cachePath(projectRoot, cache))) continue;
     try {
       execFileSync(process.execPath, [engines.resolveRel(projectRoot, script), ...(args || [])],
-        { stdio: 'ignore', timeout: 20000 });
+        { stdio: 'ignore', timeout: 20000, windowsHide: true });
     } catch { /* no transcripts on this host - we show what there is */ }
   }
 }

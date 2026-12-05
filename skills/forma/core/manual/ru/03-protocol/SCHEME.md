@@ -165,6 +165,7 @@ AGENTS.md             закон протокола §1–7 — один фай�
 .claude/rules/claude-8.md  §8 Claude Code (читается нативно; корневого CLAUDE.md нет)
 .agents/rules/gemini-8.md   обёртка Antigravity: строка `@AGENTS.md` + §8 движка (`.agents/`)
 .codex/CODEX-8.md     обёртка Codex: строка `@AGENTS.md` + §8 движка (`.codex/`)
+.dsh/rules/dsh-8.md   §8 DeepSeek Harness (доставляется хостовым бандлом; без корневой обёртки — AGENTS.md хост читает нативно)
 README.md             вход человеку в схему — почему она устроена так
 .forma/manual/               эта документация: SCHEME.md, PROTOCOL.md, assets/
 
