@@ -66,12 +66,13 @@ test('the --engines help does not offer the dormant engines as a choice', () => 
   assert.ok(!line.includes('claude[,gemini,zcode,qoder]'));
 });
 
-test('the default install: the dormant list carries no removed engine', () => {
+test('the default install: the dormant rows carry exactly codex and qoder', () => {
   const d3 = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-engines4-'));
   try {
     const r = spawnSync(process.execPath, [FORMA, 'init', '--dir', d3, '--board', 'skip', '--yes'], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d3, '.forma', 'engines.json'), 'utf8')).dormant, ['codex', 'qoder']);
+    const reg = JSON.parse(fs.readFileSync(path.join(d3, '.forma', 'engines.json'), 'utf8'));
+    assert.deepEqual(reg.engines.filter((row) => row && row.dormant === true).map((row) => row.id), ['qoder', 'codex']);
   } finally { fs.rmSync(d3, { recursive: true, force: true }); }
 });
 
@@ -228,7 +229,7 @@ test('claude,dsh: the DeepSeek Harness adapter installed, the host bundle shippe
     assert.equal(r.status, 0, r.stdout + r.stderr);
     for (const rel of ['.dsh/forma-adapter.cjs', '.dsh/rules/dsh-8.md', '.dsh/scripts/gen-roles.cjs',
       '.dsh/scripts/spend.cjs', '.dsh/tests/test-dsh-adapter.cjs', '.dsh/verify-profile.cjs',
-      '.dsh/skills/.gitkeep', '.dsh/forma-engine/package.json', '.dsh/forma-engine/index.js',
+      '.dsh/skills/.gitkeep', '.dsh/skills/human-register/SKILL.md', '.dsh/forma-engine/package.json', '.dsh/forma-engine/index.js',
       '.dsh/forma-engine/lib/start.mjs', '.dsh/agents/intent.md']) {
       assert.ok(fs.existsSync(path.join(d, ...rel.split('/'))), rel + ' installed');
     }

@@ -32,17 +32,22 @@ const TEMPLATES = path.join(PKG, 'templates')
 const SCAFFOLD = path.join(TEMPLATES, '_scaffold')
 const EXT_ID = 'LachyFS.kanban-markdown'
 const EDITOR_CLIS = ['code', 'antigravity-ide', 'antigravity']
-const ENGINES = [
-  { id: 'claude', label: 'Claude Code' },
-  { id: 'gemini', label: 'Gemini (Antigravity)' },
-  { id: 'zcode', label: 'ZCode' },
-  { id: 'qoder', label: 'Qoder' },
-  { id: 'codex', label: 'Codex' },
-  { id: 'dsh', label: 'DeepSeek Harness' },
-]
-// Dormant engines (core/engines.json): shipped as files, but not offered in the menu and not installed; wake up = remove from the list.
-const DORMANT = (() => { try { return JSON.parse(fs.readFileSync(path.join(CORE, 'engines.json'), 'utf8')).dormant || [] } catch { return [] } })()
-const ACTIVE_ENGINES = ENGINES.filter((e) => !DORMANT.includes(e.id))
+// The engine rows of the one registry (core/engines.json): every engine the installer can lay down,
+// its label and its dormant flag come from the rows (producers.installer) - no hand list here.
+const ENGINE_ROWS = (() => {
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.join(CORE, 'engines.json'), 'utf8'))
+    const rows = Array.isArray(doc.engines) ? doc.engines : []
+    return rows.filter((row) => row && row.producers && row.producers.installer === true)
+  } catch { return [] }
+})()
+// An engine dormant in this release (a row's flag) is shipped as files, but not offered in the menu and
+// not installed; waking it = flipping the flag in core/engines.json.
+const DORMANT = ENGINE_ROWS.filter((row) => row.dormant === true).map((row) => row.id)
+const ACTIVE_ENGINES = ENGINE_ROWS.filter((row) => row.dormant !== true)
+const ACTIVE_MENU = 'claude[' + ACTIVE_ENGINES.filter((e) => e.id !== 'claude').map((e) => e.id).join(',') + ']'
+// Alphabetic order keeps the human phrase stable ("codex and qoder are dormant") whichever registry order the rows take.
+const DORMANT_WORDS = DORMANT.slice().sort().join(' and ')
 
 // ---------- arguments ----------
 function parseArgs(argv) {
@@ -57,7 +62,7 @@ const HELP = `forma ${VERSION} init — install/update the Forma protocol in the
 
   npx formamind@latest init [flags]
 
-  --engines  claude[,gemini,zcode,dsh] engines (claude is always core; codex and qoder are dormant: core/engines.json).
+  --engines  ${ACTIVE_MENU} engines (claude is always core; ${DORMANT_WORDS} are dormant: core/engines.json).
                                      On an update without the flag the recorded engines are reinstalled, not claude alone
   --all                              every component the project records, one run: the engines of its install manifest
                                      (no manifest yet — a first install: every active engine); --engines wins over --all
@@ -310,6 +315,15 @@ function mergeClaudeSettings(root, compact) {
       }
     }
   }
+  // The spend hooks live in scripts/, not hooks/ (Contract 5): the SubagentStop recorder and the
+  // SessionEnd session-spend line are merged as plain commands, not as hook-file entries.
+  const ensureHook = (event, command) => {
+    s.hooks[event] = s.hooks[event] || []
+    if (s.hooks[event].some((g) => (g.hooks || []).some((x) => x.command === command))) return
+    s.hooks[event].push({ hooks: [{ type: 'command', command }] })
+  }
+  ensureHook('SubagentStop', 'node .claude/scripts/ledger-recorder.cjs')
+  ensureHook('SessionEnd', 'node .claude/scripts/card-session-spend.cjs --auto')
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, JSON.stringify(s, null, 2) + '\n')
   return compactLine
@@ -465,7 +479,7 @@ function manifestEngines(root, all) {
   const notes = []
   const kept = ids.filter((id) => {
     if (DORMANT.includes(id)) { notes.push(`engine ${id}: recorded in the manifest, dormant in this release — skipped (wake it in core/engines.json)`); return false }
-    if (!ENGINES.some((x) => x.id === id)) { notes.push(`engine ${id}: recorded in the manifest, unknown to this installer — skipped`); return false }
+    if (!ENGINE_ROWS.some((x) => x.id === id)) { notes.push(`engine ${id}: recorded in the manifest, unknown to this installer — skipped`); return false }
     return true
   })
   return { engines: kept.length ? kept.join(',') : null, fromManifest: true, notes }
@@ -499,7 +513,7 @@ async function chooseEngines(o, ask, root) {
   if (!engines.includes('claude')) engines.unshift('claude')
   for (const e of engines) {
     if (DORMANT.includes(e)) { console.error(`Engine ${e} is dormant in this protocol version and is not installed (core/engines.json)`); process.exit(2) }
-    if (!ENGINES.some((x) => x.id === e)) { console.error(`Unknown engine: ${e}`); process.exit(2) }
+    if (!ENGINE_ROWS.some((x) => x.id === e)) { console.error(`Unknown engine: ${e}`); process.exit(2) }
   }
   return engines
 }
@@ -669,7 +683,34 @@ function installGemini(root) {
 // Roles are regenerated from .claude/agents so the mirror matches the reference actually installed, not the shipped snapshot.
 // Machine state (.state/) is never shipped — it belongs to the host, not to the protocol.
 // The role mirror (.zcode/agents) is generated from .claude/agents by the shipped gen-roles script.
+// A fresh install has no host model catalog yet: gen-roles confirms every node address against
+// project/config/model-snapshot.txt. Seed that file from the zone's own declaration so the install
+// completes; an existing (host-scanned) catalog is never overwritten.
+function ensureZcodeModelSnapshot(root) {
+  const snap = path.join(root, 'project', 'config', 'model-snapshot.txt')
+  if (fs.existsSync(snap)) return
+  let adapter = null
+  try {
+    adapter = require(path.join(root, '.zcode', 'forma-adapter.cjs'))
+  } catch {
+    return
+  }
+  const declared = adapter && adapter.nodeModels
+  if (!declared || typeof declared !== 'object') return
+  const addresses = []
+  for (const key of ['Intent', 'Spec', 'Kit', 'Run', 'Core']) {
+    const row = declared[key] || declared[key.toLowerCase()]
+    const model = row && typeof row.model === 'string' ? row.model.trim() : ''
+    if (model && !addresses.includes(model)) addresses.push(model)
+  }
+  if (!addresses.length) return
+  fs.mkdirSync(path.dirname(snap), { recursive: true })
+  const lines = ['<models count="' + addresses.length + '">']
+  for (const address of addresses) lines.push(address + ' \u2014 declared by the zone adapter at install')
+  fs.writeFileSync(snap, lines.join('\n') + '\n')
+}
 function rebuildZcodeRoles(root, why) {
+  ensureZcodeModelSnapshot(root)
   const r = spawnSync(process.execPath, [path.join(root, '.zcode', 'scripts', 'gen-roles.cjs')], { encoding: 'utf8' })
   return r.status === 0
     ? '  gen-roles: role mirror rebuilt from .claude/agents' + (why ? ` — ${why}` : '')
@@ -767,6 +808,7 @@ function installDsh(root) {
   copyTree(path.join(A, 'scripts'), path.join(D, 'scripts'))
   copyTree(path.join(A, 'tests'), path.join(D, 'tests'))
   copyFile(path.join(A, 'skills', '.gitkeep'), path.join(D, 'skills', '.gitkeep')) // the native skills root exists before a project adds its own
+  copyTree(path.join(CORE, 'skills'), path.join(D, 'skills')) // the canon is laid into the native root, a project's own skills stay untouched
   // The bundle is release-owned: an update refreshes the shipped files (a fixed guard or ledger must reach
   // the project), and it never deletes what the release does not ship - a node_modules tree or a local file
   // stays, and the report names it. The plugin is installed into the DSH profile by the human, not here.
@@ -976,6 +1018,7 @@ function dshExpect() {
       '.dsh/tests/test-dsh-adapter.cjs',
       '.dsh/verify-profile.cjs',
       '.dsh/skills/.gitkeep',
+      '.dsh/skills/human-register/SKILL.md',
       '.dsh/forma-engine/package.json',
       '.dsh/forma-engine/index.js',
       '.dsh/forma-engine/cordis.patch.yml',
@@ -984,17 +1027,29 @@ function dshExpect() {
     mirrorFrom: '.claude/agents',
   }
 }
+function manifestRow(id) {
+  if (id === 'claude') return { id, profile: '.claude/verify-profile.cjs', expect: claudeExpect() }
+  if (id === 'gemini') return { id, profile: '.agents/verify-profile.cjs', expect: geminiExpect() }
+  if (id === 'zcode') return { id, profile: '.zcode/verify-profile.cjs', expect: zcodeExpect() }
+  if (id === 'qoder') return { id, profile: '.qoder/verify-profile.cjs', expect: qoderExpect() }
+  if (id === 'dsh') return { id, profile: '.dsh/verify-profile.cjs', expect: dshExpect() }
+  return { id, note: 'not verified: no profile yet' }
+}
 function writeManifest(root, { engines, lang, template, projectCreated }) {
   let previous = null
   try { previous = verifyInstall.readManifest(root) } catch { /* a broken earlier manifest is recreated */ }
-  const rows = engines.map((id) => {
-    if (id === 'claude') return { id, profile: '.claude/verify-profile.cjs', expect: claudeExpect() }
-    if (id === 'gemini') return { id, profile: '.agents/verify-profile.cjs', expect: geminiExpect() }
-    if (id === 'zcode') return { id, profile: '.zcode/verify-profile.cjs', expect: zcodeExpect() }
-    if (id === 'qoder') return { id, profile: '.qoder/verify-profile.cjs', expect: qoderExpect() }
-    if (id === 'dsh') return { id, profile: '.dsh/verify-profile.cjs', expect: dshExpect() }
-    return { id, note: 'not verified: no profile yet' }
-  })
+  const rows = engines.map((id) => manifestRow(id))
+  // An update with --engines keeps the other engine zones on disk (the installer never removes
+  // someone else's zone); a manifest that misses a zone it keeps cannot pass the install gate -
+  // record every zone whose adapter is still present.
+  for (const [id, adapter] of [
+    ['gemini', '.agents/forma-adapter.cjs'],
+    ['zcode', '.zcode/forma-adapter.cjs'],
+    ['dsh', '.dsh/forma-adapter.cjs'],
+  ]) {
+    if (rows.some((r) => r.id === id)) continue
+    if (fs.existsSync(path.join(root, adapter))) rows.push(manifestRow(id))
+  }
   const manifest = verifyInstall.buildManifest(root, { owned, projectCreated, previous, engines: rows, lang, version: VERSION, line: LINE, template })
   const f = path.join(root, verifyInstall.MANIFEST)
   fs.mkdirSync(path.dirname(f), { recursive: true })

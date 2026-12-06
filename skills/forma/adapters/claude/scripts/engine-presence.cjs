@@ -237,7 +237,7 @@ function probeVersion(absPath, versionArgs, env) {
  * Probe one engine row by the layers in order. `options.persistent` injects a read persistent PATH
  * (the self-test uses it); otherwise the OS persistent PATH is read.
  */
-function probeEngine(engineId, registry, options) {
+function probePresence(engineId, registry, options) {
   const opts = options || {};
   const env = opts.env || process.env;
   const rows = registry && Array.isArray(registry.engines) ? registry.engines : [];
@@ -319,6 +319,35 @@ function probeEngine(engineId, registry, options) {
     result.refusal = 'engine "' + engineId + '": binary found at ' + hit.path
       + ' but "' + hit.binary + (versionArgs.length ? ' ' + versionArgs.join(' ') : '') + '" did not answer: ' + version.reason;
   }
+  return result;
+}
+
+/**
+ * The engine row of the one registry (`.forma/engines.json`): the zone a row names is the installed
+ * fact on disk; the probe answers "available" on top of it.
+ */
+function engineZone(root, engineId) {
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.join(root, '.forma', 'engines.json'), 'utf8'));
+    const row = (Array.isArray(doc.engines) ? doc.engines : []).find((item) => item && String(item.id) === String(engineId));
+    return row && typeof row.zone === 'string' && row.zone ? row.zone : null;
+  } catch { return null; }
+}
+
+/**
+ * Probe one engine row by the layers in order and answer the two facts of the registry:
+ * installed - the row exists and its zone directory is on disk; available - installed and the probe
+ * found the binary with a version. `options.persistent` injects a read persistent PATH (the self-test
+ * uses it); otherwise the OS persistent PATH is read.
+ */
+function probeEngine(engineId, registry, options) {
+  const result = probePresence(engineId, registry, options);
+  const opts = options || {};
+  const root = opts.root || process.cwd();
+  const zone = engineZone(root, engineId);
+  result.zone = zone;
+  result.installed = Boolean(zone) && fs.existsSync(path.join(root, zone));
+  result.available = Boolean(result.installed && result.found && result.version);
   return result;
 }
 

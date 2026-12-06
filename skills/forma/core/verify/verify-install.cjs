@@ -12,6 +12,7 @@
 //      (hooks ↔ files ↔ settings, roles, bare-name references).
 //   3. Behavior — the engine profile runs the start-up checks (no model call).
 // The engine profile lives in the adapter and is named in the manifest (`engines[].profile`); the core does not know engines by name.
+// The zones it does know: every root zone carrying `forma-adapter.cjs` must be claimed by an `engines[]` row whose profile lies inside that zone.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -130,8 +131,58 @@ function syntaxError(file) {
 const finding = (address, expected, found) => ({ address, expected, found });
 
 /** Layer 1 + core closure: manifest, hashes, skeleton, syntax, JSON. */
-// Dormant engines (`.forma/engines.json`): not verified — neither the engine row nor the files of its folder.
-function dormantIds(root) { try { const l = JSON.parse(fs.readFileSync(path.join(root, '.forma', 'engines.json'), 'utf8')).dormant; return Array.isArray(l) ? l : []; } catch { return []; } }
+// Dormant engines (`.forma/engines.json`, the rows' flag): not verified — neither the engine row nor the files of its folder.
+function dormantIds(root) {
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.join(root, '.forma', 'engines.json'), 'utf8'));
+    return (Array.isArray(doc.engines) ? doc.engines : [])
+      .filter((row) => row && row.dormant === true)
+      .map((row) => String(row.id));
+  } catch { return []; }
+}
+
+/** Engine zones the installer laid down: root directories starting with '.', each carrying the
+ *  adapter `forma-adapter.cjs`. The core knows no engine names - the zone is the fact on disk,
+ *  and the manifest row is the claim that has to close over it. */
+function installedEngineZones(root) {
+  let entries = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return []; }
+  return entries
+    .filter((e) => e.isDirectory() && e.name.startsWith('.') && e.name !== '.git')
+    .map((e) => e.name)
+    .filter((name) => fs.existsSync(path.join(root, name, 'forma-adapter.cjs')))
+    .sort();
+}
+
+/** Engine rows vs the zones on disk - the closure the manifest has to satisfy: every installed
+ *  engine zone is claimed by one `engines[]` row whose profile lies inside that zone, every row
+ *  points at its own zone and at an existing profile. A zone with an adapter and no row is the
+ *  installer hole this check exists for: a manifest that misses an installed engine cannot be
+ *  green. A dormant engine is no exception - dormant means "not verified", not "not installed". */
+function checkEngineRows(root, manifest) {
+  const out = [];
+  const zones = installedEngineZones(root);
+  const rows = Array.isArray(manifest && manifest.engines) ? manifest.engines.filter((r) => r && typeof r === 'object') : [];
+  const claimed = new Set();
+  for (const row of rows) {
+    const id = String(row.id || '?');
+    if (typeof row.profile !== 'string' || !row.profile.trim()) continue; // no profile: "not verified" is a note, not a row finding
+    const profile = row.profile.split('\\').join('/');
+    const zone = profile.split('/')[0];
+    if (!zones.includes(zone)) {
+      out.push(finding(profile, 'a verify profile inside an installed engine zone (' + (zones.join(', ') || 'none') + ')',
+        'engine ' + id + ' points outside the installed engine zones'));
+    } else claimed.add(zone);
+    if (!fs.existsSync(path.join(root, profile))) out.push(finding(profile, 'the verify profile of engine ' + id, 'file missing'));
+  }
+  for (const zone of zones) {
+    if (!claimed.has(zone)) {
+      out.push(finding(zone + '/forma-adapter.cjs', 'an engines[] row naming a verify profile inside ' + zone + '/',
+        'the zone carries an adapter but no manifest row (a manifest that misses an installed engine cannot be green)'));
+    }
+  }
+  return out;
+}
 
 function checkCore(root, manifest) {
   const out = [];
@@ -185,6 +236,7 @@ function verify(root, { behavior = true } = {}) {
   }
   result.manifest = { version: manifest.version, lang: manifest.lang, template: manifest.template };
   result.core = checkCore(root, manifest);
+  result.core.push(...checkEngineRows(root, manifest));
   // The dev clone (the source project): a manifest older than the clone means the dev cycle did not
   // refresh the install state. Named by address with the remedy (prohibition 13); a consumer project
   // has no clone and is never touched by this.
@@ -250,5 +302,5 @@ function main(argv) {
   process.exit(result.ok ? 0 : 1);
 }
 
-module.exports = { MANIFEST, sha256, skeletonOf, buildManifest, readManifest, refreshManifest, parseRelease, compareRelease, verify, format, syntaxError, colorMark };
+module.exports = { MANIFEST, sha256, skeletonOf, buildManifest, readManifest, refreshManifest, parseRelease, compareRelease, verify, format, syntaxError, colorMark, installedEngineZones, checkEngineRows };
 if (require.main === module) main(process.argv.slice(2));

@@ -1,10 +1,21 @@
 # sync-engines
-exit 0
+exit 1
 ======================================================================
   СВЕРКА: закон, ядро, адаптеры движков
 ======================================================================
 
-Корневые правила: ✓ AGENTS.md — единственный источник §1–7, §8 Claude Code читается из .claude/rules/, §8 Antigravity импортирует
+Корневые правила: ✗ нарушена конструкция
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/hooks.json (gemini x deletion)
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/hooks/guard-delete.cjs (gemini x deletion)
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/hooks.json (gemini x write-law)
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/rules/gemini-8.md (gemini x write-law)
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/hooks/guard-subagent-card.cjs (gemini x write-cards)
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/hooks.json (gemini x write-cards)
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/hooks/guard-subagent-card.cjs (gemini x run-boundaries)
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/rules/gemini-8.md (gemini x run-boundaries)
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/rules/gemini-8.md (gemini x kit-scope)
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/rules/gemini-8.md (gemini x credentials)
+    — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/tests/test-gemini-adapter.cjs (gemini x clean-zone)
 
 Ядро и адаптеры:
     ✓ адаптер Claude Code: тест соответствия пройден
@@ -14,4 +25,5 @@ exit 0
 |---|---|---|---|
 
 ----------------------------------------------------------------------
-Закон, ядро и готовые адаптеры в порядке.
+Сбой — в проверках выше (конструкция, ядро, адаптеры, доска, журнал).
+

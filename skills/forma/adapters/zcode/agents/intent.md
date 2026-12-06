@@ -1,7 +1,7 @@
 ---
 name: intent
 description: Intent — end-image, arrival criterion, task check
-model: glm-5.3-flash
+model: account:zai-start-plan/GLM-5.3-Flash$high
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, mcp_browser

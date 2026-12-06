@@ -251,7 +251,7 @@ function rulesContract() {
 
 function cleanZoneContract() {
   const files = [];
-  for (const rel of ['.dsh/forma-adapter.cjs', '.dsh/rules/dsh-8.md', '.dsh/scripts', '.dsh/tests', '.dsh/verify-profile.cjs', '.dsh/skills']) {
+  for (const rel of ['.dsh/forma-adapter.cjs', '.dsh/rules/dsh-8.md', '.dsh/scripts', '.dsh/tests', '.dsh/verify-profile.cjs']) {
     walk(path.join(ROOT, rel.split('/').join(path.sep)), rel, files);
   }
   // A bare date is allowed only in the human-decision note the law requires in §8.
@@ -306,6 +306,58 @@ function spendContract() {
   }
 }
 
+// h) the delivered skills canon ------------------------------------------------------------------
+// The host scans `.dsh/skills` as the native project skills root; the installer lays the protocol
+// canon (`.forma/skills`) there, and the workspace copies are delivered from the same canon. The
+// copies are not the source of truth, so this contract compares the two byte for byte rather than
+// trusting a count or a written claim.
+
+function deliveryContract() {
+  const canon = path.join(ROOT, '.forma', 'skills');
+  const delivered = path.join(ROOT, '.dsh', 'skills');
+  ok(fs.existsSync(path.join(delivered, 'human-register', 'SKILL.md')), '.dsh/skills', 'the delivered human-register skill', 'missing');
+  if (!fs.existsSync(canon) || !fs.existsSync(delivered)) {
+    ok(false, '.dsh/skills', 'a readable canon and delivery', 'one of the two roots is missing');
+    return;
+  }
+  const collect = (abs, rel, files) => {
+    for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
+      const childRel = rel ? rel + '/' + entry.name : entry.name;
+      const childAbs = path.join(abs, entry.name);
+      if (entry.isDirectory()) collect(childAbs, childRel, files);
+      else if (entry.isFile()) files.push(childRel);
+    }
+  };
+  const files = [];
+  collect(canon, '', files);
+  files.sort();
+  const skills = new Set();
+  for (const rel of files) {
+    const parts = rel.split('/');
+    if (parts.length === 2 && parts[1] === 'SKILL.md') skills.add(parts[0]);
+    const copy = path.join(delivered, rel);
+    const same = fs.existsSync(copy) && fs.readFileSync(copy).equals(fs.readFileSync(path.join(canon, rel)));
+    ok(same, '.dsh/skills/' + rel, 'a byte-identical copy of .forma/skills/' + rel, fs.existsSync(copy) ? 'a different file' : 'missing');
+  }
+  ok(skills.size > 0, '.forma/skills', 'at least one canon skill', String(skills.size) + ' skill(s)');
+  // The frontmatter is part of the content: the host reaches a skill by the name it declares, so a name
+  // that disagrees with the directory hides the skill, and an empty description leaves it unread.
+  for (const skill of skills) {
+    const text = fs.readFileSync(path.join(delivered, skill, 'SKILL.md'), 'utf8');
+    const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+    const body = head ? head[1] : '';
+    const field = (key) => {
+      const hit = new RegExp('^' + key + ':[ \\t]*(.+)$', 'm').exec(body);
+      return hit ? hit[1].trim().replace(/^["']|["']$/g, '') : '';
+    };
+    const name = field('name');
+    const description = field('description');
+    ok(name === skill && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name),
+      '.dsh/skills/' + skill + '/SKILL.md', 'frontmatter name equal to the directory in kebab-case', JSON.stringify(name));
+    ok(description.length > 0, '.dsh/skills/' + skill + '/SKILL.md', 'a non-empty frontmatter description', 'empty');
+  }
+}
+
 // run ------------------------------------------------------------------------------------------
 
 const adapter = adapterContract();
@@ -315,6 +367,7 @@ rulesContract();
 cleanZoneContract();
 dashboardContract();
 spendContract();
+deliveryContract();
 
 if (failures.length) {
   for (const failure of failures) process.stderr.write('FAIL ' + failure + '\n');

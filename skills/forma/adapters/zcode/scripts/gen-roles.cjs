@@ -372,7 +372,7 @@ function generate() {
     const stem = rel.replace(/\.md$/, '');
     return (EXECUTOR_RENAME[stem] ? `${EXECUTOR_RENAME[stem]}.md` : rel);
   }));
-  const stale = printPaths ? [] : listRoleFiles(DST).filter((rel) => projectDsts.has(rel) || (!expected.has(rel) && !owned(rel)));
+  const stale = printPaths ? [] : listRoleFiles(DST).filter((rel) => !owned(rel) && (projectDsts.has(rel) || !expected.has(rel)));
   if (!printPaths && !process.argv.includes('--check')) {
     for (const rel of stale) fs.rmSync(path.join(DST, ...rel.split('/')), { force: true });
   }

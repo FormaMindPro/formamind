@@ -3,7 +3,7 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
-## [0.0.52] - 2026-12-05
+## [0.0.52] - 2026-12-06
 ### Added
 - the DeepSeek Harness engine adapter (`skills/forma/adapters/dsh/`): the protocol bundle - the dashboard
   raised on the first event of a main session, the version and RAM-disk lines before the start gates, the
@@ -15,6 +15,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ### Changed
 - the readiness gate and its sandbox helper carry the child output through file descriptors instead of
   pipes, so a host that forbids piped child processes (the DeepSeek Harness sandbox) still judges the gate.
+### Fixed
+- the spend line: Claude registers SubagentStop and SessionEnd, Gemini writes the provider, model and
+  duration and sums all four counters, and `spend --card` resolves DeepSeek Harness calls through the
+  card's History lines.
+- the install manifest: Gemini, ZCode and Qoder are first-class engines, the version is 0.0.52, the
+  `.dsh/forma-mind/**` files are hashed, and `verify-install` accepts the zone on an empty profile.
+- one engine registry (`skills/forma/core/engines.json`) and one model address per node; the ZCode role
+  generator no longer reports a stale `run-site-build`, the Gemini Run catalog reaches 26 roles, and the
+  adapter test transport is file-based.
+- the deletion guard: `.qoder` and the Qoder laws are protected, the guard matrix names every engine's
+  function, the ZCode hooks carry the trust record, and a `Run` write guard refuses the law and foreign
+  cards by address.
+- project skills are delivered to `.dsh/skills` (the native host root), with a canary in the installer
+  and `verify-profile`; the capability probe records evidence for MCP, hooks and isolation.
+- the fresh install: the Claude adapter carries the guard matrix and the deletion hook; the ZCode role
+  mirror seeds the model snapshot and resolves the skeleton model row; the engine matrix names the
+  engine-only DeepSeek Harness bundle paths; the manifest keeps the rows of zones left on disk, so a
+  clean machine installs intact.
 ## [0.0.51] - 2026-12-04
 ### Changed
 - `README.md` and `README.ru.md`: added the npm package badge and integrity/signature verification commands (`npm view formamind@latest dist.integrity`, `npm audit signatures`) under Version and updates.

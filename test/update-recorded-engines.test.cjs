@@ -50,10 +50,12 @@ test('--engines wins over --all', () => {
     const r = run(dir, '--all', '--engines', 'claude');
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stderr, /--engines wins/);
-    // only the named engine ran: no Gemini/ZCode install lines, the manifest records claude alone
+    // only the named engine ran: no Gemini/ZCode install lines. The rows of the engines left on
+    // disk stay recorded: verify-install refuses a manifest that misses an installed adapter zone,
+    // so a narrowing --engines update keeps the other zones' rows (the release 0.0.52 invariant).
     assert.doesNotMatch(r.stdout, /Gemini \(Antigravity\)/);
     assert.doesNotMatch(r.stdout, /ZCode:/);
-    assert.deepEqual(engineIds(dir), ['claude']);
+    assert.deepEqual(engineIds(dir), ['claude', 'gemini', 'zcode']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

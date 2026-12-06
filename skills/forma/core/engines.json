@@ -1,6 +1,105 @@
 {
-  "dormant": [
-    "codex",
-    "qoder"
+  "schema": "forma-engines@1",
+   "engines": [
+    {
+      "id": "claude",
+      "zone": ".claude",
+      "adapter": "claude",
+      "dormant": false,
+      "label": "Claude Code",
+      "producers": {
+        "installer": true,
+        "switch": true,
+        "dispatch": true,
+        "presence": true
+      },
+      "dispatch": [
+        "claude"
+      ]
+    },
+    {
+      "id": "gemini",
+      "zone": ".agents",
+      "adapter": "gemini",
+      "dormant": false,
+      "label": "Gemini (Antigravity)",
+      "producers": {
+        "installer": true,
+        "switch": true,
+        "dispatch": true,
+        "presence": true
+      },
+      "dispatch": [
+        "gemini",
+        "antigravity",
+        "agents"
+      ]
+    },
+    {
+      "id": "zcode",
+      "zone": ".zcode",
+      "adapter": "zcode",
+      "dormant": false,
+      "label": "ZCode",
+      "producers": {
+        "installer": true,
+        "switch": true,
+        "dispatch": true,
+        "presence": true
+      },
+      "dispatch": [
+        "zcode"
+      ]
+    },
+    {
+      "id": "qoder",
+      "zone": ".qoder",
+      "adapter": "qoder",
+      "dormant": true,
+      "label": "Qoder",
+      "producers": {
+        "installer": true,
+        "switch": true,
+        "presence": true
+      }
+    },
+    {
+      "id": "codex",
+      "zone": ".codex",
+      "adapter": "codex",
+      "dormant": true,
+      "label": "Codex",
+      "producers": {
+        "installer": true,
+        "switch": true,
+        "presence": true
+      }
+    },
+    {
+      "id": "dsh",
+      "zone": ".dsh",
+      "adapter": "dsh",
+      "dormant": false,
+      "label": "DeepSeek Harness",
+      "producers": {
+        "installer": true,
+        "switch": true,
+        "dispatch": true,
+        "presence": true
+      },
+      "dispatch": [
+        "dsh"
+      ]
+    },
+    {
+      "id": "kimi",
+      "zone": null,
+      "adapter": null,
+      "dormant": false,
+      "label": "Kimi",
+      "producers": {
+        "switch": true
+      }
+    }
   ]
 }

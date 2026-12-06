@@ -109,7 +109,12 @@ const mask = (rel, s) => { if (s == null) return null; const rs = masksFor(rel);
 // and content. Template paths - from protocol/skills/forma/. Only files already present in the template
 // are compared.
 // Dormant Codex (`.forma/engines.json`): its folder is not carried into the protocol source; the shared `.agents/skills` mirror still is.
-const CODEX_ASLEEP = (() => { try { return JSON.parse(fs.readFileSync('.forma/engines.json', 'utf8')).dormant.includes('codex'); } catch { return false; } })();
+const CODEX_ASLEEP = (() => {
+  try {
+    const rows = JSON.parse(fs.readFileSync('.forma/engines.json', 'utf8')).engines || [];
+    return rows.some((row) => row && row.id === 'codex' && row.dormant === true);
+  } catch { return false; }
+})();
 const MAP = [
   // core
   ['AGENTS.md', 'core/AGENTS.md'],

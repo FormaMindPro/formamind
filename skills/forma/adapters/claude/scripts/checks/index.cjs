@@ -15,6 +15,8 @@ module.exports = [
   require('../../../.forma/dashboard/checks/core-integrity.cjs'),
   require('./claude-delivery.cjs'),
   require('./adapter-conformance.cjs'),
+  require('./guard-matrix.cjs'),
+  require('./spend-hooks.cjs'),
   require('./codex.cjs'),
   require('./kimi.cjs'),
   require('./law-pointers.cjs'),

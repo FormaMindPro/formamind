@@ -1,6 +1,6 @@
-// The engine switch: the dormant registry is read, sleep and wake edit it, claude is not put to sleep.
-// Rebuild skips an engine without an installed adapter (its zone is absent) with a marker and code 0;
-// wake without an adapter fails loudly.
+// The engine switch: the engine rows registry is read, sleep and wake flip a row's flag, claude is not
+// put to sleep. Rebuild skips an engine without an installed adapter (its zone is absent) with a marker
+// and code 0; wake without an adapter fails loudly.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -15,15 +15,37 @@ const ruSrc = (code, parts = {}) => String(RU[code]).split(/\{(\w+)\}/)
 const ruRe = (code, parts) => new RegExp(ruSrc(code, parts));
 
 const SCRIPT = path.resolve(__dirname, '..', 'skills', 'forma', 'adapters', 'claude', 'scripts', 'engine-switch.cjs');
+
+// The registry fixture: the shape of the one registry - the rows carry the switch list and the zone.
+// The order is the switch's historical order, so the ru reports keep their wording.
+const DOC = '{"schema":"forma-engines@1","updated":"fixture","engines":[]}';
+const ROW_ORDER = ['claude', 'codex', 'gemini', 'kimi', 'qoder', 'zcode', 'dsh'];
+const ZONE_OF = {
+  claude: '.claude', codex: '.codex', gemini: '.agents', kimi: '.kimi',
+  qoder: '.qoder', zcode: '.zcode', dsh: '.dsh',
+};
+const registryDoc = (sleeping) => {
+  const doc = JSON.parse(DOC);
+  doc.engines = ROW_ORDER.map((id) => ({
+    id,
+    zone: ZONE_OF[id],
+    dormant: (sleeping || []).includes(id),
+    producers: { switch: true },
+  }));
+  return doc;
+};
+const writeRegistry = (file, sleeping) => fs.writeFileSync(file, JSON.stringify(registryDoc(sleeping), null, 2) + '\n');
+const sleepingIds = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
+  .engines.filter((row) => row.dormant === true).map((row) => row.id);
+
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-switch-'));
 fs.mkdirSync(path.join(dir, '.forma'));
 const registry = path.join(dir, '.forma', 'engines.json');
-fs.writeFileSync(registry, '{ "dormant": ["codex"] }\n');
+writeRegistry(registry, ['codex']);
 fs.mkdirSync(path.join(dir, '.agents', 'plugins', 'forma'), { recursive: true }); // the gemini zone - the adapter is installed
 fs.mkdirSync(path.join(dir, '.claude', 'scripts'), { recursive: true });
 fs.writeFileSync(path.join(dir, '.claude', 'scripts', 'sync-engines.cjs'), '');   // the gemini step passes
 const sw = (...a) => spawnSync(process.execPath, [SCRIPT, ...a], { cwd: dir, encoding: 'utf8' });
-const dormant = () => JSON.parse(fs.readFileSync(registry, 'utf8')).dormant;
 
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -36,15 +58,15 @@ test('status shows the sleeping and the active engines', () => {
 
 test('sleep and wake edit the registry, a repeat does not duplicate', () => {
   sw('sleep', 'gemini'); sw('sleep', 'gemini');
-  assert.deepEqual(dormant(), ['codex', 'gemini']);
+  assert.deepEqual(sleepingIds(registry), ['codex', 'gemini']);
   sw('wake', 'gemini');
-  assert.deepEqual(dormant(), ['codex']);
+  assert.deepEqual(sleepingIds(registry), ['codex']);
 });
 
 test('claude is not put to sleep, an unknown engine is rejected', () => {
   assert.equal(sw('sleep', 'claude').status, 1);
   assert.equal(sw('sleep', 'nope').status, 1);
-  assert.deepEqual(dormant(), ['codex']);
+  assert.deepEqual(sleepingIds(registry), ['codex']);
 });
 
 test('wake codex without an adapter: a stop, not a silent success', () => {
@@ -53,12 +75,12 @@ test('wake codex without an adapter: a stop, not a silent success', () => {
   assert.match(r.stderr, ruRe('engine-switch.missing_step', { step: '\\.codex\\/scripts\\/sync-codex\\.cjs' }));
 });
 
-// ZCode: asleep by the registry, a rebuild by the REBUILD table in the given order, the sleeping one is not synced.
+// ZCode: asleep by its row, a rebuild by the REBUILD table in the given order, the sleeping one is not synced.
 const ZC_STEPS = ['.zcode/scripts/gen-roles.cjs', '.zcode/tests/test-zcode-adapter.cjs'];
 const zcProject = (withSteps) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-switch-zc-'));
   fs.mkdirSync(path.join(d, '.forma'));
-  fs.writeFileSync(path.join(d, '.forma', 'engines.json'), '{ "dormant": ["codex", "zcode"] }\n');
+  writeRegistry(path.join(d, '.forma', 'engines.json'), ['codex', 'zcode']);
   fs.mkdirSync(path.join(d, '.agents', 'plugins', 'forma'), { recursive: true }); // the gemini zone - "active" in status
   if (withSteps) for (const s of ZC_STEPS) {
     fs.mkdirSync(path.dirname(path.join(d, s)), { recursive: true });
@@ -68,7 +90,7 @@ const zcProject = (withSteps) => {
 };
 const swIn = (d, ...a) => spawnSync(process.execPath, [SCRIPT, ...a], { cwd: d, encoding: 'utf8' });
 
-test('status: zcode sleeps while it is in the registry', () => {
+test('status: zcode sleeps while its row is dormant', () => {
   const d = zcProject(false);
   try {
     const r = swIn(d, 'status');
@@ -78,12 +100,12 @@ test('status: zcode sleeps while it is in the registry', () => {
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
-test('wake zcode: the marker is lifted, the rebuild steps run in order', () => {
+test('wake zcode: the flag is cleared, the rebuild steps run in order', () => {
   const d = zcProject(true);
   try {
     const r = swIn(d, 'wake', 'zcode');
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, '.forma', 'engines.json'), 'utf8')).dormant, ['codex']);
+    assert.deepEqual(sleepingIds(path.join(d, '.forma', 'engines.json')), ['codex']);
     assert.deepEqual(fs.readFileSync(path.join(d, 'order.log'), 'utf8').trim().split(/\r?\n/), ZC_STEPS);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
@@ -103,7 +125,7 @@ test('the sync reads the registry: a dormant engine is not synced (role parity a
   const d = zcProject(false);
   try {
     assert.equal(dormantLib.isDormant(d, 'zcode'), true);
-    fs.writeFileSync(path.join(d, '.forma', 'engines.json'), '{ "dormant": ["codex"] }\n');
+    writeRegistry(path.join(d, '.forma', 'engines.json'), ['codex']);
     assert.equal(dormantLib.isDormant(d, 'zcode'), false);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
   assert.match(fs.readFileSync(path.join(dir, 'support', 'role-parity.cjs'), 'utf8'), /!isDormant\(root, p\.id\)/);
@@ -112,10 +134,10 @@ test('the sync reads the registry: a dormant engine is not synced (role parity a
 
 // rebuild: all active engines by the REBUILD table, the sleeping ones untouched.
 const GEM_STEP = '.claude/scripts/sync-engines.cjs';
-const rbProject = (dormantList, withGemini) => {
+const rbProject = (sleepingList, withGemini) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-switch-rb-'));
   fs.mkdirSync(path.join(d, '.forma'));
-  fs.writeFileSync(path.join(d, '.forma', 'engines.json'), JSON.stringify({ dormant: dormantList }) + '\n');
+  writeRegistry(path.join(d, '.forma', 'engines.json'), sleepingList);
   fs.mkdirSync(path.join(d, '.agents', 'plugins', 'forma'), { recursive: true }); // the gemini zone - the adapter is installed
   if (withGemini) {
     fs.mkdirSync(path.dirname(path.join(d, GEM_STEP)), { recursive: true });
@@ -171,7 +193,7 @@ test('rebuild: the active zcode joins the rebuild in the REBUILD order', () => {
 test('rebuild: an environment without adapters - skip markers, code 0', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-switch-skip-'));
   fs.mkdirSync(path.join(d, '.forma'));
-  fs.writeFileSync(path.join(d, '.forma', 'engines.json'), '{ "dormant": [] }\n');
+  writeRegistry(path.join(d, '.forma', 'engines.json'), []);
   try {
     const r = swIn(d, 'rebuild');
     assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -185,7 +207,7 @@ test('rebuild: an environment without adapters - skip markers, code 0', () => {
 test('status: an engine without an adapter - "not installed", not "active"', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-switch-st-'));
   fs.mkdirSync(path.join(d, '.forma'));
-  fs.writeFileSync(path.join(d, '.forma', 'engines.json'), '{ "dormant": [] }\n');
+  writeRegistry(path.join(d, '.forma', 'engines.json'), []);
   try {
     const r = swIn(d, 'status');
     assert.equal(r.status, 0);

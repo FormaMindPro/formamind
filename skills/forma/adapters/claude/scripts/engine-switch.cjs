@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 'use strict';
 
-// The engines' switch: the sleeping registry `.forma/engines.json` (`{ "dormant": [...] }`).
+// The engines' switch: the engine registry `.forma/engines.json` (one row per engine, `dormant` flag).
 //   node .claude/scripts/engine-switch.cjs status
-//   node .claude/scripts/engine-switch.cjs sleep <engine>     - into the registry; the engine is neither reconciled nor installed
-//   node .claude/scripts/engine-switch.cjs wake <engine>      - out of the registry, the engine's data rebuilt, reconciled
+//   node .claude/scripts/engine-switch.cjs sleep <engine>     - the row's dormant flag set; the engine is neither reconciled nor installed
+//   node .claude/scripts/engine-switch.cjs wake <engine>      - the flag cleared, the engine's data rebuilt, reconciled
 //   node .claude/scripts/engine-switch.cjs rebuild            - the mirrors of all active engines rebuilt from .claude/; the sleeping ones untouched;
 //                                                                 an engine without an installed adapter (no zone of its own) - a skip marker, exit 0
+// The engine list, the rows and their zones are read from the registry; the switch names no engine by hand (the REBUILD
+// table is the mechanics of a rebuild, not the list of engines). The whole registry is written back: rows it does not
+// touch, and fields it does not know, stay as they are.
 // The rebuild (wake) is per engine - the REBUILD table. An engine missing from the table - only the marker and the general reconciliation.
 // The registry is edited here, in the project; into the protocol source it goes by the usual forma-commit (engine-to-protocol, core/engines.json).
 // Printed labels come from the core dictionary: English key in code, ru value as data.
@@ -20,10 +23,39 @@ const msg = (code, params) => i18n.message(code, params, 'ru');
 
 const ROOT = process.cwd();
 const REGISTRY = path.join(ROOT, '.forma', 'engines.json');
-const ENGINES = ['claude', 'codex', 'gemini', 'kimi', 'qoder', 'zcode', 'dsh'];
-// The adapter's zone - the sign of "the engine is installed"; claude - the base, lives in .claude/ and has no zone.
-const ZONE = { gemini: '.agents/plugins/forma', kimi: '.kimi', codex: '.codex', qoder: '.qoder', zcode: '.zcode', dsh: '.dsh' };
+
+// The engine rows of the registry: the switch's list, the zones and the sleeping flags all come from them.
+function readDoc() {
+  try {
+    const doc = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
+    return doc && Array.isArray(doc.engines) ? doc : null;
+  } catch { return null; }
+}
+// The adapter's zone - the sign of "the engine is installed"; claude - the base, lives in .claude/ and has no zone of its own.
+const ENGINES = (() => {
+  const doc = readDoc();
+  if (!doc) return [];
+  return doc.engines.filter((row) => row && row.producers && row.producers.switch === true).map((row) => row.id);
+})();
+const ZONE = (() => {
+  const doc = readDoc();
+  const zones = {};
+  for (const row of doc ? doc.engines : []) if (row && typeof row.zone === 'string' && row.zone) zones[row.id] = row.zone;
+  return zones;
+})();
 const installed = (id) => id === 'claude' || Boolean(ZONE[id]) && fs.existsSync(path.join(ROOT, ZONE[id]));
+const sleepingIds = () => {
+  const doc = readDoc();
+  return doc ? doc.engines.filter((row) => row && row.dormant === true).map((row) => row.id) : [];
+};
+// Sleep and wake flip one row's flag and write the whole registry back: the other rows and unknown fields survive.
+function setDormant(id, asleep) {
+  const doc = readDoc();
+  const row = doc ? doc.engines.find((item) => item && item.id === id) : null;
+  if (!row) fail(msg('engine-switch.usage', { engines: ENGINES.join(', ') }));
+  row.dormant = asleep;
+  fs.writeFileSync(REGISTRY, JSON.stringify(doc, null, 2) + '\n');
+}
 // DeepSeek Harness carries no file hooks and no zonal MCP: the host bundle installed into the DSH
 // profile (plugin_manager install_bundle) does that work, and the switch only rebuilds the zone's
 // role mirror and re-runs the zone test.
@@ -54,8 +86,6 @@ const REBUILD = {
   ],
 };
 
-const read = () => { try { const l = JSON.parse(fs.readFileSync(REGISTRY, 'utf8')).dormant; return Array.isArray(l) ? l : []; } catch { return []; } };
-const write = (list) => fs.writeFileSync(REGISTRY, JSON.stringify({ dormant: list }, null, 2) + '\n');
 const node = (args) => spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8' });
 const fail = (m) => { console.error(msg('engine-switch.stop', { m })); process.exit(1); };
 
@@ -81,20 +111,20 @@ function rebuildEngine(id) {
 
 const [cmd, id] = process.argv.slice(2);
 if (cmd === 'status' || !cmd) {
-  const d = read();
-  for (const e of ENGINES) console.log(`${e}: ${d.includes(e) ? msg('engine-switch.status_sleeping') : installed(e) ? msg('engine-switch.status_active') : msg('engine-switch.status_not_installed')}`);
+  const sleeping = sleepingIds();
+  for (const e of ENGINES) console.log(`${e}: ${sleeping.includes(e) ? msg('engine-switch.status_sleeping') : installed(e) ? msg('engine-switch.status_active') : msg('engine-switch.status_not_installed')}`);
   process.exit(0);
 }
 if (cmd === 'rebuild') {
-  const dormantList = read();
-  const active = ENGINES.filter((e) => e !== 'claude' && !dormantList.includes(e));
+  const sleeping = sleepingIds();
+  const active = ENGINES.filter((e) => e !== 'claude' && !sleeping.includes(e));
   const built = [], noAdapter = [];
   for (const e of active) {
     if (!installed(e)) { console.log(msg('engine-switch.skipped_no_adapter', { id: e })); noAdapter.push(e); continue; }
     rebuildEngine(e);
     built.push(e);
   }
-  const skipped = ENGINES.filter((e) => e !== 'claude' && dormantList.includes(e));
+  const skipped = ENGINES.filter((e) => e !== 'claude' && sleeping.includes(e));
   writeProbes();
   console.log(msg('engine-switch.rebuilt', {
     built: built.join(', ') || msg('engine-switch.none'),
@@ -106,12 +136,11 @@ if (cmd === 'rebuild') {
 if (!['sleep', 'wake'].includes(cmd) || !ENGINES.includes(id)) fail(msg('engine-switch.usage', { engines: ENGINES.join(', ') }));
 if (id === 'claude') fail(msg('engine-switch.claude_no_sleep'));
 
-const list = read();
 if (cmd === 'sleep') {
-  write([...new Set([...list, id])]);
+  setDormant(id, true);
   console.log(msg('engine-switch.sleep_done', { id }));
 } else {
-  write(list.filter((e) => e !== id));
+  setDormant(id, false);
   console.log(msg('engine-switch.wake_done', { id }));
   rebuildEngine(id);
   writeProbes();

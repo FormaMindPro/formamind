@@ -13,7 +13,8 @@
  *   node .dsh/scripts/spend.cjs --session <id> [--turn N] [--step N] [--card NNN] [--json]
  *
  * --last  the latest record of the ledger (after the optional filters); the default.
- * --card   keep only records whose `card` is that number (with or without the `card-` prefix).
+ * --card   keep only the calls the card's spend lines in `## History` name (the board file of card NNN,
+ *          including `done/`); the ledger record itself carries no card number.
  * --json   print the record with the computed line instead of the bare line.
  *
  * The printed line: `N tokens (R cache-read), O out, T s, `dsh-<call id>`` - the last field is the
@@ -149,12 +150,63 @@ function readLedger() {
   return { exists: true, records, broken };
 }
 
+/** The board files of card number n: the board root and its `done/` archive; [] when the board has none. */
+function cardFilesOf(root, n) {
+  const wanted = 'card-' + String(n).replace(/^card-/i, '');
+  const files = [];
+  for (const dir of [path.join(root, '.devtool', 'features'), path.join(root, '.devtool', 'features', 'done')]) {
+    let names;
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (name === wanted + '.md' || (name.startsWith(wanted + '-') && name.endsWith('.md'))) {
+        files.push(path.join(dir, name));
+      }
+    }
+  }
+  return files;
+}
+
+/**
+ * The call ids the card's spend lines in `## History` name; `null` when the board has no such card, so the
+ * search stays empty instead of falling back to the whole ledger (the ledger record carries no card number).
+ */
+function cardCallIds(root, n) {
+  const files = cardFilesOf(root, n);
+  if (!files.length) return null;
+  const ids = new Set();
+  for (const file of files) {
+    let text;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      continue;
+    }
+    const lines = text.split(/\r?\n/);
+    const start = lines.findIndex((line) => /^##\s+History\b/.test(line));
+    if (start === -1) continue;
+    for (let i = start + 1; i < lines.length; i++) {
+      if (/^##\s/.test(lines[i])) break;
+      const re = /`(dsh-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)`/g;
+      let match;
+      while ((match = re.exec(lines[i])) != null) ids.add(match[1]);
+    }
+  }
+  return ids;
+}
+
 /** Applies the CLI filters; --last keeps the latest record after deduplication by call key. */
 function select(records, args) {
   let kept = records;
   if (args.card != null) {
     const wanted = String(args.card).replace(/^card-/i, '');
+    const ids = cardCallIds(ROOT, wanted);
     kept = kept.filter((r) => {
+      const id = r.id != null ? r.id : null;
+      if (ids != null && typeof id === 'string' && ids.has(id)) return true;
       const card = r.card != null ? r.card : r.card_id;
       return card != null && String(card).replace(/^card-/i, '') === wanted;
     });
@@ -184,6 +236,7 @@ function helpText() {
     'without a usable id falls back to a sanitized dsh-<session>-<turn>-<step>, a record without a call',
     'key prints `id unknown`. The host returns no duration: the field prints `unknown s`, never zero.',
     'A ledger without usage counters prints `unknown`; nothing is estimated.',
+    '`--card NNN` keeps the calls the card spend lines in `## History` name (its board file, including `done/`).',
   ].join('\n');
 }
 
@@ -215,6 +268,7 @@ function main(argv) {
   if (args.json) {
     const payload = {
       engine: 'dsh',
+      card: args.card != null ? String(args.card).replace(/^card-/i, '') : null,
       line,
       call: record ? callKey(record) : null,
       usage: record ? usageOf(record) : null,
@@ -237,4 +291,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { main, formatLine, usageOf, callKey, readLedger };
+module.exports = { main, formatLine, usageOf, callKey, readLedger, cardFilesOf, cardCallIds };

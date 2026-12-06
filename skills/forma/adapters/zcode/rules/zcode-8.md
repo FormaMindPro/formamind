@@ -68,11 +68,11 @@
 
 | Узел | Модель | Усилие |
 | --- | --- | --- |
-| Intent | `glm-5.3-flash` | high |
-| Spec | `glm-5.3-flash` | high |
-| Kit | `glm-5.3-flash` | high |
-| Run | `glm-5.3-flash` | low |
-| Core | `glm-5.3-flash` | high |
+| Intent | `account:zai-start-plan/GLM-5.3-Flash` | high |
+| Spec | `opencode-go-chat/deepseek-v4.1-flash` | high |
+| Kit | `account:zai-individual-coding-plan/GLM-5.3-Flash` | high |
+| Run | `opencode-go-chat/deepseek-v4.1-flash` | high |
+| Core | `account:zai-start-plan/GLM-5.3-Flash` | high |
 
 Рантайм один — GLM (Z.AI), уровни `low | high | max`. Модель зеркала ставит генератор: узел — из объявления зоны, launchable-адрес с суффиксом усилия; роль вне пяти узлов — первый кандидат привязки `project/config/models.json` или `default_model` строки zcode, голым id. Реестр или объявление не читаются — генератор падает с именем файла, дефолта из памяти нет. Перегенерация — генератором, сверка `--check`; усилие строки вызова правит вызывающий узел по закону §3.
 

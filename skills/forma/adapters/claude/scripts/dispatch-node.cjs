@@ -72,14 +72,31 @@ const EFFORT_LEVELS = ['low', 'medium', 'high', 'max', 'xhigh'];
 const HARNESS_LEVELS = ['low', 'high', 'max'];
 const CLI_FLAVORS = ['qwen-code', 'qwen-preview'];
 
-const ENGINE_ZONES = {
-  agents: { dir: '.agents', registryKeys: ['agents', 'antigravity', 'gemini'] },
-  gemini: { dir: '.agents', registryKeys: ['antigravity', 'agents', 'gemini'] },
-  antigravity: { dir: '.agents', registryKeys: ['antigravity', 'agents', 'gemini'] },
-  zcode: { dir: '.zcode', registryKeys: ['zcode'] },
-  claude: { dir: '.claude', registryKeys: ['claude'] },
-  dsh: { dir: '.dsh', registryKeys: ['dsh', 'deepseek-harness'] },
-};
+// The zones of the engines that dispatch. ENGINE_ZONES is derived per project root from the registry
+// rows (`.forma/engines.json`, producers.dispatch), never declared here by hand: dir = row.zone,
+// registryKeys = row.dispatch plus the row id, without duplicates.
+function readEngineRows(root) {
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.join(root, '.forma', 'engines.json'), 'utf8'));
+    const rows = Array.isArray(doc && doc.engines) ? doc.engines : [];
+    return rows.filter((row) => row && row.producers && row.producers.dispatch === true && typeof row.zone === 'string' && row.zone);
+  } catch (e) {
+    return [];
+  }
+}
+
+function engineZones(root) {
+  const zones = {};
+  for (const row of readEngineRows(root)) {
+    const keys = [];
+    for (const key of (Array.isArray(row.dispatch) ? row.dispatch : []).concat([row.id])) {
+      const alias = String(key || '').trim().toLowerCase();
+      if (alias && keys.indexOf(alias) === -1) keys.push(alias);
+    }
+    for (const alias of keys) zones[alias] = { dir: row.zone, registryKeys: keys };
+  }
+  return zones;
+}
 
 // The DSH host runs a node as a real subagent in its own process: the dispatch does not spawn a
 // CLI and does not call an external bridge, the host executes the returned prompt. An engine whose
@@ -93,19 +110,20 @@ function zoneIsNative(adapterInfo) {
     || adapter.native === true));
 }
 
-function normalizeEngine(engine) {
+function normalizeEngine(engine, zones) {
   const key = String(engine || '').trim().toLowerCase();
   if (!key) return null;
-  if (ENGINE_ZONES[key]) return key;
+  if (zones[key]) return key;
   return null;
 }
 
 function loadZoneAdapter(root, engine) {
-  const norm = normalizeEngine(engine);
+  const zones = engineZones(root);
+  const norm = normalizeEngine(engine, zones);
   if (!norm) {
-    return { error: 'unknown --engine "' + engine + '"; expected one of: ' + Object.keys(ENGINE_ZONES).join(', ') };
+    return { error: 'unknown --engine "' + engine + '"; expected one of: ' + Object.keys(zones).join(', ') };
   }
-  const zoneDir = ENGINE_ZONES[norm].dir;
+  const zoneDir = zones[norm].dir;
   const adapterPath = path.join(root, zoneDir, 'forma-adapter.cjs');
   if (!fs.existsSync(adapterPath)) {
     return { error: 'zone adapter not found: ' + adapterPath };
@@ -113,7 +131,7 @@ function loadZoneAdapter(root, engine) {
   try {
     delete require.cache[require.resolve(adapterPath)];
     const adapter = require(adapterPath);
-    return { adapter, adapterPath, zoneDir, engine: norm, registryKeys: ENGINE_ZONES[norm].registryKeys };
+    return { adapter, adapterPath, zoneDir, engine: norm, registryKeys: zones[norm].registryKeys };
   } catch (e) {
     return { error: 'failed to load zone adapter ' + adapterPath + ': ' + e.message };
   }
@@ -772,6 +790,19 @@ async function selfTest() {
     write('.agents/forma-adapter.cjs', 'module.exports = { id: "gemini", nodeModels: { Intent: { model: "gemini-4-hydrogen", effort: "medium" }, Run: { model: "gemini-4-hydrogen", effort: "low" } } };\n');
     write('.zcode/forma-adapter.cjs', 'module.exports = { id: "zcode", nodeModels: { Intent: { model: "account:zai-start-plan/GLM-5.3-Flash", effort: "high" }, Run: { model: "opencode-go-chat/deepseek-v4.1-flash", effort: "high" } } };\n');
     write('.dsh/forma-adapter.cjs', 'module.exports = { engine: "deepseek-harness", id: "dsh", nodeModels: { Intent: { model: "opencode-go/deepseek-v4.1-flash", effort: "max" }, Run: { model: "opencode-go/deepseek-v4.1-flash", effort: "high" } } };\n');
+
+    // The engine registry the dispatcher derives its zones from: rows with producers.dispatch and their aliases.
+    const registryFixture = {
+      schema: 'forma-engines@1',
+      updated: 'fixture',
+      engines: [
+        { id: 'claude', zone: '.claude', dormant: false, producers: { dispatch: true }, dispatch: ['claude'] },
+        { id: 'gemini', zone: '.agents', dormant: false, producers: { dispatch: true }, dispatch: ['gemini', 'antigravity', 'agents'] },
+        { id: 'zcode', zone: '.zcode', dormant: false, producers: { dispatch: true }, dispatch: ['zcode'] },
+        { id: 'dsh', zone: '.dsh', dormant: false, producers: { dispatch: true }, dispatch: ['dsh'] },
+      ],
+    };
+    write('.forma/engines.json', JSON.stringify(registryFixture, null, 2));
 
     // Fixture models.json with Layer 2 role_bindings and task_profiles
     const modelsFixture = {

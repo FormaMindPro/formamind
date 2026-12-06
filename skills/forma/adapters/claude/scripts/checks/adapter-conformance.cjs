@@ -8,8 +8,13 @@ const fs = require('fs');
 const path = require('path');
 const { runTestFile } = require('../../../.forma/dashboard/lib/checks.cjs');
 const { isDormant } = require('./support/dormant.cjs');
+const { engineProblems } = require('./guard-matrix.cjs');
 const i18n = require('../../../.forma/i18n/index.cjs');
 const msg = (code, params) => i18n.message(code, params, 'ru');
+
+// D9: the guard matrix declares every engine x guard function. The conformance closes section 8 by that
+// declaration: an engine without its matrix row, or with a mandatory cell off the platform (deletion for
+// every active engine, write-law for dsh), is a problem even when its conformance test passes.
 
 // Codex declares no forma-adapter.cjs - its line is static; the other engines come from the project's adapters.
 const STATIC = [{ id: 'codex', name: 'Codex', eight: '.codex/CODEX-8.md', test: '.codex/tests/test-codex-usage.cjs' }];
@@ -54,7 +59,10 @@ function checkAdapter(root, a, problems, info) {
 function run({ root, info }) {
   const problems = [];
   const notes = [];
-  for (const a of listAdapters(root)) checkAdapter(root, a, problems, notes);
+  for (const a of listAdapters(root)) {
+    problems.push.apply(problems, engineProblems(root, a.id));
+    checkAdapter(root, a, problems, notes);
+  }
   if (!notes.length && !problems.length) problems.push(msg('adapter-conformance.none'));
   if (info) info.push(...notes.map((l) => '    ✓ ' + l));
   return problems;

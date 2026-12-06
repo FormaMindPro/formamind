@@ -1,7 +1,7 @@
 ---
 name: kit
 description: Kit — six units per task, a single return channel
-model: glm-5.3-flash
+model: account:zai-individual-coding-plan/GLM-5.3-Flash$high
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash(claude plugin *), Bash(node .claude/scripts/build-kit-graphs.cjs *), Bash(node .claude/scripts/build-done-cards-graph.cjs *), Bash(node .claude/scripts/build-tendons.cjs *), Bash(node .claude/scripts/external-model-bridge.cjs *), mcp_browser, AskUserQuestion, Bash(python .claude/scripts/*), Bash(node .claude/scripts/*), Bash(node .claude/scripts/site.cjs *), Bash(node .forma/board/*), Bash(node .forma/dashboard/*), Bash(npm --prefix .forma/protocol *), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs *)

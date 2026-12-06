@@ -1,10 +1,18 @@
 # sync-engines
-exit 0
+exit 1
 ======================================================================
   СВЕРКА: закон, ядро, адаптеры движков
 ======================================================================
 
-Корневые правила: ✓ AGENTS.md — единственный источник §1–7, §8 Claude Code читается из .claude/rules/, §8 Antigravity импортирует
+Корневые правила: ✗ нарушена конструкция
+    — .forma/rules/guard-matrix.json: engine qoder: state must be "active" (the engines registry says active)
+    — .forma/rules/guard-matrix.json: engine qoder x deletion: dormant state on an active engine
+    — .forma/rules/guard-matrix.json: engine qoder x write-law: dormant state on an active engine
+    — .forma/rules/guard-matrix.json: engine qoder x write-cards: dormant state on an active engine
+    — .forma/rules/guard-matrix.json: engine qoder x run-boundaries: dormant state on an active engine
+    — .forma/rules/guard-matrix.json: engine qoder x kit-scope: dormant state on an active engine
+    — .forma/rules/guard-matrix.json: engine qoder x credentials: dormant state on an active engine
+    — .forma/rules/guard-matrix.json: engine qoder x clean-zone: dormant state on an active engine
 
 Ядро и адаптеры:
     ✓ адаптер Claude Code: тест соответствия пройден
@@ -29,4 +37,6 @@ exit 0
 |---|---|---|---|
 
 ----------------------------------------------------------------------
-Закон, ядро и готовые адаптеры в порядке.
+Сбой — в проверках выше (конструкция, ядро, адаптеры, доска, журнал).
+
+Для просмотра строк с расхождениями запустите с флагом --diff

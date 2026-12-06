@@ -44,6 +44,50 @@ process.stdin.on('end', () => {
   process.stdout.write(JSON.stringify({ injectSteps: [] }) + '\n');
 });
 
+/** A real non-empty string of the step or null; the protocol's §3 takes unknown as null, never as a guess. */
+function textOf(value) {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/** A real finite number of the step or null. */
+function numberOf(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/** First real value of the candidate keys; none - null. */
+function firstOf(step, keys) {
+  for (const key of keys) {
+    const value = step[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+  }
+  return null;
+}
+
+/** The provider the step names; null when the transcript carries none. */
+function providerOf(step) {
+  return textOf(firstOf(step, ['provider', 'provider_id', 'model_provider']));
+}
+
+/** The model the step names; null when the transcript carries none. */
+function modelOf(step) {
+  const direct = textOf(firstOf(step, ['model', 'model_id', 'model_name']));
+  if (direct) return direct;
+  const response = step.response;
+  return response && typeof response === 'object' ? textOf(response.model) : null;
+}
+
+/** The step's duration in seconds: its own duration_s, else its millisecond timing; null without real data. */
+function durationOf(step) {
+  const seconds = numberOf(step.duration_s);
+  if (seconds != null) return seconds;
+  for (const key of ['duration_ms', 'latency_ms', 'elapsed_ms']) {
+    const ms = numberOf(step[key]);
+    if (ms != null) return ms / 1000;
+  }
+  return null;
+}
+
 function recordFromTranscript(transcriptPath, ledgerFile, conversationId) {
   const content = fs.readFileSync(transcriptPath, 'utf8');
   const lines = content.trim().split('\n').filter(Boolean);
@@ -105,6 +149,9 @@ function recordFromTranscript(transcriptPath, ledgerFile, conversationId) {
           input_tokens: step.input_tokens ?? null,
           cache_read_tokens: step.cache_read_tokens ?? null,
           output_tokens: step.output_tokens ?? null,
+          provider: providerOf(step),
+          model: modelOf(step),
+          duration_s: durationOf(step),
           subagentCall: subagentCall ? {
             name: subagentCall.args?.TypeName || subagentCall.args?.Role,
             role: subagentCall.args?.Role,

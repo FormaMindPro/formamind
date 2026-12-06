@@ -1,7 +1,7 @@
 ---
 name: spec
 description: Spec — slicing into tasks, one qualification per card
-model: glm-5.3-flash
+model: opencode-go-chat/deepseek-v4.1-flash$high
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/new-card.cjs *), Bash(node .claude/scripts/graph-query.cjs *)

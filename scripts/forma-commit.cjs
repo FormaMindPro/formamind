@@ -234,7 +234,12 @@ const CDX = '.codex/scripts/sync-codex.cjs';
 // The engine's script of the resolved clone: a relative path in a normal tree, the main clone's absolute path in a
 // linked worktree whose own submodule is not initialized - the object of the check is the same template either way.
 const E2P = proto === protoLocal ? '.forma/protocol/scripts/engine-to-protocol.cjs' : path.join(proto, 'scripts', 'engine-to-protocol.cjs');
-function codexDormant() { try { return JSON.parse(fs.readFileSync('.forma/engines.json', 'utf8')).dormant.includes('codex'); } catch { return false; } }
+function codexDormant() {
+  try {
+    const rows = JSON.parse(fs.readFileSync('.forma/engines.json', 'utf8')).engines || [];
+    return rows.some((row) => row && row.id === 'codex' && row.dormant === true);
+  } catch { return false; }
+}
 
 // The project's pre-commit: any commit, a plain git commit too, carries Claude -> Gemini/Codex
 // and takes their files into the same commit. Carrying into the protocol source and the version - still forma-commit.

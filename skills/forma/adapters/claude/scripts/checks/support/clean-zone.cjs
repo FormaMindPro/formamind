@@ -21,14 +21,32 @@ const CLEAN_ROOTS = ['AGENTS.md', '.claude/agents', '.claude/rules', '.claude/sc
   '.qoder/engine/agents', '.qoder/engine/hooks', '.qoder/engine/scripts', '.qoder/engine/qoder-8.md',
   '.qoder/tests', '.qoder/commands',
   // DeepSeek Harness: the zone ships without file hooks and without a zonal MCP; its `.dsh/agents`
-  // mirror is generated (gen-roles from .claude/agents) and stays out of the scan, and the host bundle
-  // `.dsh/forma-engine` is a shipped copy whose protocol source is already scanned.
+  // mirror is generated (gen-roles from .claude/agents) and stays out of the scan. The live host
+  // bundle is `.dsh/forma-mind` (`.dsh/forma-engine` is only a shim): its engine code is a copy of
+  // the protocol source scanned above, while the project panel beside it is the project's own plugin,
+  // not protocol material - so the package stays outside the clean roots by design.
   '.dsh/rules', '.dsh/scripts', '.dsh/tests', '.dsh/skills', '.dsh/forma-adapter.cjs', '.dsh/verify-profile.cjs'];
 const CLEAN_SKIP = new Set(['.cache', 'node_modules', 'graphify-out', 'data']);
 // Assembled from parts, so the check does not find itself. The human-decision phrase is a Cyrillic
 // scan pattern, held as \u escapes (ASCII file by construction).
 const CLEAN_RX = new RegExp(['card-(?!00[1-9]\\b|099\\b)\\d{3,}\\b', '\u0440\u0435\u0448\u0435' + '\u043d\u0438\u0435 \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u0430', '\u0440\u0430\u0441\u043f\u043e\u0440\u044f\u0436\u0435' + '\u043d\u0438\u0435 \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u0430', 'iam' + 'forma\\.pro', '\\b20' + '\\d{2}-\\d{2}-\\d{2}(?![T\\d])',
-  '`(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}`', '[\\w.+-]+' + '@' + '[\\w-]+\\.[a-z]{2,}\\b'].join('|'), 'i');
+  '`(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}`'].join('|'), 'i');
+// The address pattern stands apart: a reserved example domain (RFC 2606, RFC 6761) is a test
+// placeholder, not a project trace, and the fixtures name `example.com` and its neighbours by design.
+const EMAIL_RX = /[\w.+-]+@(?:[\w-]+\.)+[a-z]{2,}\b/gi;
+const RESERVED_EXAMPLE_DOMAINS = ['example.com', 'example.org', 'example.net', 'example.invalid'];
+
+/** True for an address on a reserved example domain (a subdomain of one counts too). */
+function isReservedExample(value) {
+  const domain = String(value || '').split('@').pop().toLowerCase().replace(/\.$/, '');
+  return RESERVED_EXAMPLE_DOMAINS.some((d) => domain === d || domain.endsWith('.' + d));
+}
+
+/** The first address on the line that is not a reserved example (RFC 2606, RFC 6761). */
+function firstRealEmail(line) {
+  for (const m of line.matchAll(EMAIL_RX)) if (!isReservedExample(m[0])) return m;
+  return null;
+}
 
 /** The project's files that hold a project trace by design (layer 4): the lines of .claude/project-layer.txt. */
 function cleanOwn(root) {
@@ -57,7 +75,7 @@ function inCleanZone(rel, own) {
 function scanCleanFile(rel, text) {
   const problems = [];
   text.split(/\r?\n/).forEach((l, i) => {
-    const m = l.match(CLEAN_RX);
+    const m = l.match(CLEAN_RX) || firstRealEmail(l);
     if (m) problems.push(msg('clean-zone.project_trace', { rel, line: i + 1, found: m[0] }));
     // A project resource in a role's permissions: `--site <domain>` or an MCP server with a domain in the name.
     if (/^tools:/.test(l) && rel.includes('/agents/')) {
@@ -69,4 +87,40 @@ function scanCleanFile(rel, text) {
   return problems;
 }
 
-module.exports = { CLEAN_ROOTS, CLEAN_SKIP, cleanOwn, isOwn, inCleanZone, scanCleanFile };
+/** The files of a directory walk, project-relative; the service and hidden directories are skipped. */
+function collectFiles(abs, rel, out) {
+  for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
+    const r = rel + '/' + e.name;
+    if (e.isDirectory()) {
+      if (CLEAN_SKIP.has(e.name) || e.name.startsWith('.')) continue;
+      collectFiles(path.join(abs, e.name), r, out);
+    } else if (e.isFile()) {
+      out.push(r);
+    }
+  }
+}
+
+/** CLI: `node clean-zone.cjs [path ...]` - project traces in the clean zones (default: every root). */
+function cli(argv) {
+  const root = path.resolve(__dirname, '../../../..');
+  const own = cleanOwn(root);
+  const targets = argv.length ? argv : CLEAN_ROOTS;
+  const files = [];
+  let missing = 0;
+  for (const target of targets) {
+    const abs = path.resolve(root, target);
+    const rel = path.relative(root, abs).split(path.sep).join('/');
+    if (!fs.existsSync(abs)) { console.log('clean-zone: not found: ' + rel); missing += 1; continue; }
+    if (fs.statSync(abs).isDirectory()) collectFiles(abs, rel, files);
+    else files.push(rel);
+  }
+  const problems = files.filter((r) => inCleanZone(r, own))
+    .flatMap((r) => scanCleanFile(r, fs.readFileSync(path.join(root, r), 'utf8')));
+  for (const p of problems) console.log(p);
+  console.log('clean-zone: ' + problems.length + ' finding(s)');
+  process.exit(missing || problems.length ? 1 : 0);
+}
+
+if (require.main === module) cli(process.argv.slice(2));
+
+module.exports = { CLEAN_ROOTS, CLEAN_SKIP, cleanOwn, isOwn, inCleanZone, scanCleanFile, isReservedExample };

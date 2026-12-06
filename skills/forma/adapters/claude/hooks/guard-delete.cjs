@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * guard-delete.cjs - the Claude Code PreToolUse guard of the protected paths (AGENTS.md section 2,
+ * prohibition 1). The registry is the one of the protocol: `.forma/rules/protected-paths.json`,
+ * read through the common core rulebook `.forma/rules/guard-delete.cjs`. This file keeps no list
+ * of its own: it reads the Claude `tool_input` payload, asks the core and turns a refusal into
+ * exit code 2 with a message from the core dictionary (no spawn, no shell).
+ *
+ * stdin: { tool_name, tool_input } (Claude Code PreToolUse JSON); the command is
+ * `tool_input.command` (Bash, PowerShell); the older `CommandLine` is read too.
+ * Exit: 0 - allow, 2 - deny (the core refused the command). A missing or unreadable core is
+ * fail-closed: exit 2 with the reason, because a guard that cannot read the registry must not
+ * silently open the zone.
+ *
+ * Module: require('./guard-delete.cjs') -> { decide, main }
+ * ASCII only (prohibition 19).
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const CORE_REL = '../../.forma/rules/guard-delete.cjs';
+const I18N_REL = '../../.forma/i18n/index.cjs';
+
+function rootOf(root) {
+  return path.resolve(root || process.env.CLAUDE_PROJECT_DIR || process.cwd());
+}
+
+function loadCore() {
+  try {
+    return require(path.join(__dirname, CORE_REL));
+  } catch {
+    return null;
+  }
+}
+
+/** The core dictionary message; without the dictionary - an English line, never a silent pass. */
+function blockText(command, core) {
+  try {
+    const i18n = require(path.join(__dirname, I18N_REL));
+    const text = i18n.message('hook.delete_blocked', { cmd: command }, 'ru');
+    if (text && text !== 'hook.delete_blocked') return text;
+  } catch {}
+  return 'guard-delete: the command looks like a delete or overwrite of a protected path (' + command + '); a protected deletion needs the one-time human phrase (AGENTS.md section 2).';
+}
+
+/** The command of the payload: Claude `tool_input.command`, the older `CommandLine`, else null. */
+function commandOf(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const input = payload.tool_input;
+  if (!input || typeof input !== 'object') return null;
+  const command = input.command || input.CommandLine;
+  return typeof command === 'string' && command.trim() ? command : null;
+}
+
+/**
+ * The decision of one payload: { decision: 'allow' } or { decision: 'deny', reason, exitCode: 2 }.
+ * The core consumes a one-time unlock marker itself, so the answer already accounts for the phrase.
+ */
+function decide(payload, root) {
+  const core = loadCore();
+  if (!core) {
+    return {
+      decision: 'deny',
+      exitCode: 2,
+      reason: 'guard-delete: fail-closed - the core rulebook .forma/rules/guard-delete.cjs is not readable, so the deletion guard cannot judge the command.',
+    };
+  }
+  const command = commandOf(payload);
+  if (!command) return { decision: 'allow' };
+  const res = core.checkCommand(command, rootOf(root));
+  if (res && res.blocked) {
+    return { decision: 'deny', exitCode: 2, reason: blockText(command, core), target: res.target || null };
+  }
+  return { decision: 'allow' };
+}
+
+/** The CLI entry: stdin JSON -> allow (silent, exit 0) or deny (stderr, exit 2). */
+function main(argv) {
+  let raw = '';
+  try {
+    raw = fs.readFileSync(0, 'utf8');
+  } catch {
+    raw = '';
+  }
+  let payload = null;
+  try {
+    payload = raw.trim() ? JSON.parse(raw) : null;
+  } catch {
+    payload = null;
+  }
+  const verdict = decide(payload, rootOf(null));
+  if (verdict.decision === 'deny') {
+    process.stderr.write(verdict.reason + '\n');
+    process.exitCode = verdict.exitCode || 2;
+    return verdict;
+  }
+  process.exitCode = 0;
+  return verdict;
+}
+
+module.exports = { decide, main, commandOf, rootOf };
+
+if (require.main === module) main(process.argv.slice(2));

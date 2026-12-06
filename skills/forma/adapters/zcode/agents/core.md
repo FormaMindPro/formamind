@@ -1,7 +1,7 @@
 ---
 name: core
 description: Core — thresholds, cycle verdict, node diagnosis, balance trend
-model: glm-5.3-flash
+model: account:zai-start-plan/GLM-5.3-Flash$high
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/card-move.cjs *), Bash(node .claude/scripts/graph-query.cjs *)

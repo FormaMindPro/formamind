@@ -89,20 +89,28 @@ function getLedgerCalls(root) {
 }
 
 /**
+ * The bill of a call: the sum of its four counters (uncached input + cache-read + cache-write + output);
+ * a counter absent from the record is not added, all four absent - null (unknown, never zero).
+ */
+function billOf(call) {
+  const counters = [call.input_tokens, call.cache_read_tokens, call.cache_write_tokens, call.output_tokens]
+    .map((value) => (typeof value === 'number' && Number.isFinite(value) ? value : null));
+  const known = counters.filter((value) => value !== null);
+  return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
+}
+
+/**
  * Builds a normalized spend line from a call record.
  */
 function deriveSpendLineForCall(call, nodeName, description) {
   const { formatSpendLine } = getSpendLineModule();
   const d = (call.timestamp || new Date().toISOString()).slice(0, 10);
-  const tokens = call.input_tokens != null && call.output_tokens != null
-    ? call.input_tokens + call.output_tokens
-    : null;
 
   return formatSpendLine({
     node: nodeName || 'Run',
     date: d,
     engine: 'gemini',
-    tokens: tokens,
+    tokens: billOf(call),
     cache_read: call.cache_read_tokens ?? null,
     tokens_out: call.output_tokens ?? null,
     duration_s: call.duration_s ?? null,
@@ -143,7 +151,7 @@ function dumpUsageCache(root) {
     totalInput += inp;
     totalOutput += out;
     totalCacheRead += cr;
-    totalTokens += (inp + out);
+    totalTokens += billOf(c) || 0;
   }
 
   const payload = {
@@ -160,7 +168,7 @@ function dumpUsageCache(root) {
     calls: calls.map((c) => ({
       conversationId: c.conversationId,
       timestamp: c.timestamp,
-      tokens: (c.input_tokens || 0) + (c.output_tokens || 0),
+      tokens: billOf(c),
       cacheRead: c.cache_read_tokens || null,
       duration_s: c.duration_s || null,
       subagent: c.subagentCall ? c.subagentCall.name : null,

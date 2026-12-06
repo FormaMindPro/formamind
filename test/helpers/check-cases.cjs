@@ -127,11 +127,21 @@ const CASES = [
   { name: 'adapter-conformance', registry: 'sync', id: 'adapter-conformance',
     apply: (m) => m.write('.claude/scripts/claude-economy.test.cjs', `console.error('${DATA.brokenOnPurpose}'); process.exit(1);\n`),
     expect: new RegExp('\u0430\u0434\u0430\u043f\u0442\u0435\u0440 Claude Code: \\.claude\\/scripts\\/claude-economy\\.test\\.cjs: ' + DATA.testFailed + '1\\) \u2014 ' + DATA.brokenOnPurpose) },
-  // Codex woke up (the dormant registry is empty): the sync reads its environment.
+  // Codex woke up (its row is not dormant): the sync reads its environment.
   { name: 'codex', registry: 'sync', id: 'codex',
-    apply: (m) => { m.write('.forma/engines.json', '{ "dormant": [] }\n'); m.write('.codex/README.md', DATA.stub + '\n'); },
+    apply: (m) => {
+      m.write('.forma/engines.json', '{"schema":"forma-engines@1","updated":"fixture","engines":['
+        + '{"id":"claude","zone":".claude","dormant":false},'
+        + '{"id":"gemini","zone":".agents","dormant":false},'
+        + '{"id":"zcode","zone":".zcode","dormant":false},'
+        + '{"id":"qoder","zone":".qoder","dormant":false},'
+        + '{"id":"codex","zone":".codex","dormant":false},'
+        + '{"id":"dsh","zone":".dsh","dormant":false},'
+        + '{"id":"kimi","zone":null,"dormant":false}]}\n');
+      m.write('.codex/README.md', DATA.stub + '\n');
+    },
     expect: null, expectInfo: new RegExp('Codex \\(\u0441\u0432\u0435\u0434\u0435\u043d\u0438\u0435, \u043d\u0435 \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0435\\): \\.codex\\/agents\\/intent\\.toml: ' + DATA.noSubagent) },
-  // Codex asleep (the .forma/engines.json registry): the environment is in place, not synced.
+  // Codex asleep (a row's dormant flag): the environment is in place, not synced.
   { name: 'codex-dormant', registry: 'sync', id: 'codex',
     apply: (m) => m.write('.codex/README.md', DATA.stub + '\n'),
     expect: null, expectInfo: ruRe('codex.dormant', { name: 'Codex' }) },

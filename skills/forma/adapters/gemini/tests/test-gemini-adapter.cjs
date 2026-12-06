@@ -47,6 +47,53 @@ const adapter = require(resolveAdapter());
 let passed = 0;
 const it = (name, fn) => { fn(); passed += 1; console.log('ok  ' + name); };
 
+/**
+ * Runs node with stdin, stdout and stderr on regular files in the platform temp folder instead of pipes.
+ * A sandboxed host can deny the named pipes a piped spawn needs (spawnSync then returns status null with
+ * EPERM), while temp files stay writable. The returned record keeps spawnSync's status, stdout and stderr.
+ */
+function runNode(args, options) {
+  const opts = options || {};
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-spawn-'));
+  const inPath = path.join(dir, 'stdin.txt');
+  const outPath = path.join(dir, 'stdout.txt');
+  const errPath = path.join(dir, 'stderr.txt');
+  let inFd = null;
+  let outFd = null;
+  let errFd = null;
+  try {
+    fs.writeFileSync(inPath, opts.input === undefined || opts.input === null ? '' : String(opts.input));
+    inFd = fs.openSync(inPath, 'r');
+    outFd = fs.openSync(outPath, 'w');
+    errFd = fs.openSync(errPath, 'w');
+    const r = spawnSync(process.execPath, args, {
+      cwd: opts.cwd,
+      env: opts.env,
+      stdio: [inFd, outFd, errFd],
+      timeout: opts.timeout,
+      windowsHide: true,
+    });
+    fs.closeSync(inFd);
+    inFd = null;
+    fs.closeSync(outFd);
+    outFd = null;
+    fs.closeSync(errFd);
+    errFd = null;
+    return {
+      status: r.status,
+      signal: r.signal,
+      error: r.error,
+      stdout: fs.readFileSync(outPath, 'utf8'),
+      stderr: fs.readFileSync(errPath, 'utf8'),
+    };
+  } finally {
+    if (inFd !== null) fs.closeSync(inFd);
+    if (outFd !== null) fs.closeSync(outFd);
+    if (errFd !== null) fs.closeSync(errFd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // 1. The gemini-8.md check
 it('.agents/rules/gemini-8.md exists and holds the Plumb rules and the engine rules', () => {
   assert.ok(fs.existsSync(gemini8Path), 'gemini-8.md must exist');
@@ -79,7 +126,7 @@ it('names-context resolves prompt codes into names and stays fail-open', () => {
     fs.writeFileSync(path.join(dir, '.devtool', 'features', 'card-7-probe.md'),
       '---\nid: "card-7-probe"\n---\n# card-7 \u00b7 Probe title\n\n## Task\n');
     const hook = path.join(root, '.agents', 'hooks', 'names-context.cjs');
-    const run = (input) => spawnSync(process.execPath, [hook], { input, encoding: 'utf8', env: { ...process.env, FORMA_LANG: 'en' } });
+    const run = (input) => runNode([hook], { input, env: { ...process.env, FORMA_LANG: 'en' } });
 
     const hit = run(JSON.stringify({ workspacePaths: [dir], prompt: 'card-7 route-8' }));
     assert.equal(hit.status, 0, hit.stderr);
@@ -336,7 +383,7 @@ it('an absent usage field stays null, never a measured zero', () => {
 
 // 8. The lint of the Gemini zone's agent files' frontmatter keys
 it('lint-agent-keys: every file of the .agents zone passes, the keys are fine', () => {
-  const r = spawnSync(process.execPath, [path.join(root, '.agents', 'scripts', 'lint-agent-keys.cjs')], { encoding: 'utf8' });
+  const r = runNode([path.join(root, '.agents', 'scripts', 'lint-agent-keys.cjs')]);
   assert.equal(r.status, 0, 'the zone lint gave an error:\n' + (r.stderr || r.stdout));
   assert.ok(r.stdout.includes('\u043a\u043b\u044e\u0447\u0438 \u0432 \u043d\u043e\u0440\u043c\u0435')); // the linter's ru output pinned byte-exact (dictionary)
 });
@@ -346,13 +393,13 @@ it('lint-agent-keys: a key typo gives an error with the address and the name; a 
   try {
     const probe = path.join(dir, 'agent-probe.md');
     fs.writeFileSync(probe, '---\nname: probe\nefort: high\n---\n\n# probe\n');
-    const rBad = spawnSync(process.execPath, [path.join(root, '.agents', 'scripts', 'lint-agent-keys.cjs'), dir], { encoding: 'utf8' });
+    const rBad = runNode([path.join(root, '.agents', 'scripts', 'lint-agent-keys.cjs'), dir]);
     assert.notEqual(rBad.status, 0, 'a typo must cause an error');
     assert.ok((rBad.stderr || '').includes('agent-probe.md'), "the file" + String.fromCharCode(39) + "s address in stderr: " + rBad.stderr);
     assert.ok((rBad.stderr || '').includes('efort'), "the key" + String.fromCharCode(39) + "s name in stderr: " + rBad.stderr);
 
     fs.writeFileSync(probe, '---\nname: probe\ndescription: probe\nmodel: gemini-3.8-flash\neffort: low\ntier: light\nuses: a\ntools: Read\nskills: s\nomitClaudeMd: true\n---\n\n# probe\n');
-    const rOk = spawnSync(process.execPath, [path.join(root, '.agents', 'scripts', 'lint-agent-keys.cjs'), dir], { encoding: 'utf8' });
+    const rOk = runNode([path.join(root, '.agents', 'scripts', 'lint-agent-keys.cjs'), dir]);
     assert.equal(rOk.status, 0, 'a clean set must pass: ' + (rOk.stderr || rOk.stdout));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
