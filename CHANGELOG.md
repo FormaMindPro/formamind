@@ -3,6 +3,11 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.53] - 2026-12-06
+### Fixed
+- the installer writes a manifest row for a dormant engine's zone left on disk: adding the DeepSeek Harness
+  engine to a project that still carries a legacy `.qoder` folder no longer stops on the install gate; the
+  dormant engine itself stays asleep - not offered, not verified, not used.
 ## [0.0.52] - 2026-12-06
 ### Added
 - the DeepSeek Harness engine adapter (`skills/forma/adapters/dsh/`): the protocol bundle - the dashboard

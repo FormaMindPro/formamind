@@ -1046,6 +1046,7 @@ function writeManifest(root, { engines, lang, template, projectCreated }) {
     ['gemini', '.agents/forma-adapter.cjs'],
     ['zcode', '.zcode/forma-adapter.cjs'],
     ['dsh', '.dsh/forma-adapter.cjs'],
+    ['qoder', '.qoder/forma-adapter.cjs'],
   ]) {
     if (rows.some((r) => r.id === id)) continue
     if (fs.existsSync(path.join(root, adapter))) rows.push(manifestRow(id))
