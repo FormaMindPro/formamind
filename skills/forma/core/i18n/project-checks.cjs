@@ -57,8 +57,10 @@ function readyNotes(root) {
   // A fresh project: the gate is closed, nothing is on the board, the demo cycle was never offered.
   if (demo.readDemo(root).state === 'none' && demo.boardEmpty(root) && startGate(root).length) add('ready.demo_not_done');
 
+  // Zones and rules only: a board finding (a card, a material folder, a `.agents/.ledger` line) speaks
+  // about the project's data, not about a drift of the engine zones' rules.
   const sync = path.join(root, '.claude', 'scripts', 'sync-engines.cjs');
-  if (fs.existsSync(sync) && spawnSync(process.execPath, [sync, '--quiet'], { cwd: root, windowsHide: true }).status !== 0) add('ready.parity_drift');
+  if (fs.existsSync(sync) && spawnSync(process.execPath, [sync, '--quiet', '--zones-only'], { cwd: root, windowsHide: true, stdio: 'ignore' }).status !== 0) add('ready.parity_drift');
   return out;
 }
 

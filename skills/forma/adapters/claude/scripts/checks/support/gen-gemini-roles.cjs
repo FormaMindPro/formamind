@@ -39,10 +39,15 @@ function ctxOf(root) {
   // Protected literals: a reference to a concrete file (not to "my roles folder" in general) or documentation
   // of the two mirrors' construction itself - a regex cannot tell this from a general folder reference,
   // so the exception is explicit, by file and exact substring. Extend only by what a diff reveals.
+  // An entry is a string (kept verbatim) or { from, to }: the source wording is replaced by the sink
+  // engine's own convention, then shielded from the general path substitutions.
   const protectedLiterals = {
     'core.md': [`${tick}${K}/*/SKILL.md${tick}`],
     'spec.md': [`agents in ${tick}${R}/${tick}, skills in ${tick}${K}/${tick}`],
-    [path.join('run', 'run-image-series.md')]: [`(${tick}~/${from.dir}/skills/${tick}, not ${tick}${K}/${tick} of this project)`],
+    [path.join('run', 'run-image-series.md')]: [{
+      from: `(${tick}~/${from.dir}/skills/${tick}, not ${tick}${K}/${tick} of this project)`,
+      to: `(the host's global skills root, not ${tick}${to.src.skillsDir}/${tick} of this project)`,
+    }],
   };
   return { from, to, roleTransforms, onDemandTransforms: onDemand, protectedLiterals };
 }
@@ -60,11 +65,13 @@ function splitFrontmatter(text) {
 function protect(body, literals) {
   const slots = [];
   let out = body;
-  (literals || []).forEach((lit, i) => {
+  (literals || []).forEach((entry, i) => {
     const token = `\u0000PROT${i}\u0000`;
-    if (out.includes(lit)) {
-      out = out.split(lit).join(token);
-      slots.push([token, lit]);
+    const find = typeof entry === 'string' ? entry : entry.from;
+    const keep = typeof entry === 'string' ? entry : entry.to;
+    if (out.includes(find)) {
+      out = out.split(find).join(token);
+      slots.push([token, keep]);
     }
   });
   return { out, slots };

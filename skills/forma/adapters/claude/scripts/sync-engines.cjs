@@ -17,12 +17,18 @@
  *   3. Give an instant status for the SessionStart hooks (check-ready.sh) and the intent-housekeeping procedure.
  *
  * Usage:
- *   node .claude/scripts/sync-engines.cjs [--check] [--diff] [--quiet] [--file <path>]
+ *   node .claude/scripts/sync-engines.cjs [--check] [--zones-only|--rules-only] [--diff] [--quiet] [--file <path>]
  *   node .claude/scripts/sync-engines.cjs --apply [--dry-run]
  *   node .claude/scripts/sync-engines.cjs --selftest
  *
  * Flags:
  *   --check    (the default) Reconcile the file pairs and print the status. Code 0 - parity, 1 - drift.
+ *   --zones-only, --rules-only
+ *              Check only the root rules, the engine zones, the role parity and the adapter
+ *              conformance. The project board registry - cards, card materials and the
+ *              `.agents/.ledger` spend lines - is skipped: its findings are project data, not a
+ *              broken install, so install integrity stays green on a project whose board has them.
+ *              The two names are the same mode.
  *   --selftest The self-test of the registry checks that carry one (export selftest()): the rigs run in
  *              a temp directory of the OS. Code 0 - all rigs green, 1 - a red one or no self-tests.
  *   --diff     Show the diverging lines for the files where drift was found.
@@ -64,6 +70,17 @@ if (!checksLib) {
 }
 const { runChecks } = require(checksLib);
 const CHECKS = require('./checks/index.cjs');
+// The board registry is project data (cards, their material folders, the `.agents/.ledger` spend lines).
+// Its findings never mean the install is broken: `--zones-only` runs every other check - the root rules,
+// the engine zones and the adapter conformance - so an install integrity gate can be green while the
+// board is read and printed by its own check.
+const BOARD_IDS = (() => {
+  try {
+    const board = require('../../.forma/board/checks/index.cjs');
+    return new Set((Array.isArray(board) ? board : []).map((c) => c && c.id).filter(Boolean));
+  } catch { return new Set(); }
+})();
+const scopedChecks = (zonesOnly) => (zonesOnly ? CHECKS.filter((c) => !BOARD_IDS.has(c.id)) : CHECKS);
 const { cleanOwn, inCleanZone, scanCleanFile } = require('./checks/support/clean-zone.cjs');
 const parity = require('./checks/support/role-parity.cjs');
 const geminiGen = require('./checks/support/gen-gemini-roles.cjs');
@@ -179,8 +196,9 @@ function main() {
   const fi = args.indexOf('--file');
   if (fi >= 0) checkOneFile(args[fi + 1]);
 
+  const zonesOnly = args.includes('--zones-only') || args.includes('--rules-only');
   const info = [];
-  const problems = runChecks(CHECKS, { root: ROOT, info });
+  const problems = runChecks(scopedChecks(zonesOnly), { root: ROOT, info });
   const hasDrift = problems.length > 0;
 
   if (args.includes('--quiet')) {

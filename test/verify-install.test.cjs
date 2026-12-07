@@ -104,6 +104,42 @@ test('a reinstall on a live project: the check green, the skeleton not recalcula
   assert.equal(v.status, 0, v.out);
 });
 
+test('a board finding is project data: the install stays green and the finding is printed apart', () => {
+  const { dir } = install('en');
+  fs.mkdirSync(path.join(dir, 'project', 'cards', 'card-099'), { recursive: true });
+
+  const v = verify(dir);
+  assert.equal(v.status, 0, v.out);
+  assert.match(v.out, /install is intact/);
+  assert.match(v.out, /Board findings \(project data; not an install defect\):/);
+  assert.match(v.out, /card-099/);
+  assert.doesNotMatch(v.out, /install is broken/);
+  assert.doesNotMatch(v.out, /rule drift/);
+
+  // The full reconciliation still sees the board finding; the zones-and-rules mode does not.
+  const full = spawnSync(process.execPath, [path.join(dir, '.claude', 'scripts', 'sync-engines.cjs'), '--check'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(full.status, 1, full.stdout + full.stderr);
+  const zones = spawnSync(process.execPath, [path.join(dir, '.claude', 'scripts', 'sync-engines.cjs'), '--check', '--zones-only'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(zones.status, 0, zones.stdout + zones.stderr);
+  const rules = spawnSync(process.execPath, [path.join(dir, '.claude', 'scripts', 'sync-engines.cjs'), '--check', '--rules-only'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(rules.status, 0, rules.stdout + rules.stderr);
+
+  // The start-up note must not name a board finding as an environment parity drift.
+  const ready = spawnSync(process.execPath, [path.join(dir, '.forma', 'i18n', 'cli.cjs'), 'ready', '--root', dir],
+    { cwd: dir, encoding: 'utf8', env: { ...process.env, FORMA_LANG: 'en' } });
+  assert.doesNotMatch(ready.stdout + ready.stderr, /environment parity/i);
+});
+
+test('the zones-only mode still turns red on a real zone rule drift', () => {
+  const { dir } = install('en');
+  write(dir, '.claude/rules/claude-8.md', read(dir, '.claude/rules/claude-8.md').replace(/^# 8\. Engine architecture/m, '# 8. Changed'));
+  const zones = spawnSync(process.execPath, [path.join(dir, '.claude', 'scripts', 'sync-engines.cjs'), '--check', '--zones-only'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(zones.status, 1, zones.stdout + zones.stderr);
+  const ready = spawnSync(process.execPath, [path.join(dir, '.forma', 'i18n', 'cli.cjs'), 'ready', '--root', dir],
+    { cwd: dir, encoding: 'utf8', env: { ...process.env, FORMA_LANG: 'en' } });
+  assert.match(ready.stdout + ready.stderr, /environment parity/i);
+});
+
 test('the dev cycle: a manifest older than the clone is a named finding, refreshManifest re-records it', () => {
   const VI = require('../skills/forma/core/verify/verify-install.cjs');
   const { dir } = install('en');
