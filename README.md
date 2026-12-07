@@ -47,7 +47,30 @@ Mandatory requirement: work in **VS Code** or **Antigravity** with the **[Kanban
 
 ## Quick install
 
-From the project folder. Pick the line for your case — every flag combines with the others:
+From the project folder, the simplest command — the wizard asks everything:
+
+```
+npx formamind@latest init
+```
+
+The wizard asks four questions and then installs:
+
+1. **Engines** — `claude` is always the core; `gemini`, `zcode` and `dsh` are ready; `codex` is dormant.
+2. **Project template** — a ready-made route for a work type, or none.
+3. **Kanban board** — find the editor CLIs and install the Kanban Markdown extension (`auto`).
+4. **Document language** — `en` or `ru`.
+
+Then the installer lays the core — `AGENTS.md`, roles, hooks, the board, the dashboard — and prints the next steps: the dashboard link and the interview that opens the first cycle. Re-running the same command updates the installation; `project/` is left untouched.
+
+An example — the first project on Novamira with project template 1 (`forma-wordpress-novamira`) and English documents:
+
+```
+npx formamind@latest init --dir Novamira --template forma-wordpress-novamira --lang en
+```
+
+The wizard asks the remaining questions; flags already given are not asked again.
+
+Pick the line for your case — every flag combines with the others:
 
 | What you install | Command |
 |---|---|
@@ -63,10 +86,10 @@ From the project folder. Pick the line for your case — every flag combines wit
 | No questions (CI) | `npx formamind@latest init --yes` |
 | A pinned version | `npx formamind@0.0.55 init` |
 
-A combined example — all engines, Russian documents, no template, no board, no questions, another folder:
+A combined example — all engines, English documents, no template, no board, no questions, another folder:
 
 ```
-npx formamind@latest init --engines "claude,gemini,zcode,dsh" --lang ru --template none --board skip --yes --dir <path>
+npx formamind@latest init --engines "claude,gemini,zcode,dsh" --lang en --template none --board skip --yes --dir <path>
 ```
 
 `--engines` takes `claude,gemini,zcode,dsh`; `claude` is always the core, `codex` is dormant. `--template none` is the default. `--dir` is created and defaults to the current folder. Without `--yes` and without a terminal the menu is not shown — defaults for anything missing.
