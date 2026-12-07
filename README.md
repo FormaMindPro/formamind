@@ -61,7 +61,25 @@ npx formamind@latest init --yes
 
 An update without `--engines` reinstalls every engine the project's install manifest records, not `claude` alone; every recorded component in one explicit run — `--all` (a project without a manifest yet: every active engine).
 
-The installer will ask three questions — engines (`claude`), project template (`none`), kanban board (`auto`) — and will install the core: `AGENTS.md`, roles, hooks, board, dashboard. Re-running updates the system; `project/` is left untouched. Non-interactive: `npx formamind@latest init --engines claude --template none --board auto`; ready adapters for `--engines`: `claude`, `gemini`, `zcode`, `dsh` (`codex` and `qoder` are dormant). The package comes from the npm registry, so npm 12 with the default `allow-git=none` installs it like any registry package; for CI and audits pin the version: `npx formamind@0.0.50 init`. Other methods — offline tarball, git clone and the Claude Code plugin: [Installation](#installation).
+The installer asks four questions — engines (`claude` is always the core; `gemini`, `zcode` and `dsh` are ready; `codex` is dormant), project template (or none), kanban board (`auto`) and document language (`en` or `ru`) — and installs the core: `AGENTS.md`, roles, hooks, board, dashboard. Re-running updates the system; `project/` is left untouched.
+
+Non-interactive, with all four answers, a target folder and no questions:
+
+```
+npx formamind@latest init --engines "claude,zcode,gemini,dsh" --lang ru --template none --board auto --yes --dir <path>
+```
+
+`--dir` is created and defaults to the current folder; without `--yes` and without a terminal the menu is not shown, so a missing answer falls back to its default.
+
+**Update an installed engine** — the same command without questions:
+
+```
+npx formamind@latest init --yes
+```
+
+An update without `--engines` reinstalls every engine the project's install manifest records, not `claude` alone; every recorded component in one explicit run — `--all` (a project without a manifest yet: every active engine).
+
+For CI and audits pin the version: `npx formamind@0.0.55 init`. The package comes from the npm registry, so npm 12 with the default `allow-git=none` installs it like any registry package. Other ways to install — offline tarball, git clone, the Claude Code plugin and the DSH profile step: [Installation](#installation). The full update matrix — [Version and updates](#version-and-updates).
 
 ## From the author
 
@@ -265,8 +283,8 @@ You talk to the protocol through `Intent` — the main session. The wording is f
 |---|---|
 | «Отключи сенсорику» ("Disable sensorics") | Code phrase (exactly as written). Grants one-time permission: to remove protection from schema file deletion **or** to step outside the route for a named task. Not a persistent state; a record of this remains in the card history. |
 | "Show the dashboard" | `Intent` gives the dashboard address (`http://localhost:5050/`); it starts with each session, manually — `node .forma/dashboard/ensure-running.js`. |
-| "Update Forma" | Protocol update in the project (`/forma` skill); `project/`, board and history remain untouched. |
-| "Remove Forma" / "remove the protocol" | First a dry run with a list: what will be removed, what will remain (`project/`, `.devtool/`, `.env`, `.mcp.json`). The actual removal — only after a message with the code phrase «Отключи сенсорику» ("Disable sensorics"). |
+| "Update Forma" | Protocol update in the project: `npx formamind@latest init` — the same command; engines come from `.forma/install-manifest.json`. A git clone — `git -C protocol pull` and the phrase; the Claude Code plugin — `claude plugin marketplace update forma` and `claude plugin update forma@forma`; `/forma` does the same. `project/`, board and history remain untouched. |
+| "Remove Forma" / "remove the protocol" | First a dry run with a list: `npx formamind@latest uninstall` — what will be removed (engine folders, `.forma`, `AGENTS.md`, `.env.example`, the installer lines in `.gitignore`) and what will remain (`project/`, `.devtool/`, `.env`, `.mcp.json`). The actual removal — `npx formamind@latest uninstall --yes` — only after a message with the code phrase «Отключи сенсорику» ("Disable sensorics"). |
 | "Access level: minimal / standard / full" | Enables a set of agent permissions; takes effect from the next session. `--show` displays the current level, `--off` removes it. |
 | "Pass the cycle to Core" | Close the epic cycle with a `Core` verdict: normally when the volume threshold is reached, earlier — by your command. |
 | "Let's run the demo cycle" | Two small cards through the entire route in a few minutes; afterward — removed, not counted in statistics. |
@@ -341,12 +359,20 @@ Author's thesis: this framework has no alternative — other methodologies (PMBO
 npx formamind@latest init
 ```
 
-The installer asks: engines (`claude`, `gemini`, `zcode`, `dsh` ready; `codex` is dormant — not offered and not installed until it is woken in `core/engines.json`), project template (or no template), kanban board, document language. The auto-compaction window is offered by the `project-setup` skill at project setup, not by the installer. Non-interactive: `npx formamind@latest init --engines claude --template none --board auto`; ready adapters for `--engines`: `claude`, `gemini`, `zcode`, `dsh` (`codex` and `qoder` are dormant). For CI and audits pin the version: `npx formamind@0.0.50 init`. Releases are published from GitHub Actions with npm provenance. DeepSeek Harness needs one more step after the installer: the human installs its host bundle `.dsh/forma-engine` into the DSH profile with `plugin_manager install_bundle` - the installer prints the exact command and never touches the profile itself.
+The installer asks four questions: engines, project template, kanban board and document language. Engines: `claude` is always the core; `gemini`, `zcode`, `dsh` are ready; `codex` is dormant — not offered and not installed until it is woken in `core/engines.json`. The auto-compaction window is offered by the `project-setup` skill at project setup, not by the installer.
 
-**Method 2 — offline tarball from the GitHub release.** Where the registry is unavailable, download `formamind-0.0.50.tgz` and `SHA256SUMS` from the release page, verify the checksum (`sha256sum -c SHA256SUMS`; Windows: `Get-FileHash` or `certutil`), then:
+Non-interactive, with every answer and a target folder:
 
 ```
-npm install -g ./formamind-0.0.50.tgz
+npx formamind@latest init --engines "claude,zcode,gemini,dsh" --lang ru --template none --board auto --yes --dir <path>
+```
+
+`--dir` is created and defaults to the current folder. Without `--yes` and without a terminal the menu is not shown — defaults for anything missing. For CI and audits pin the version: `npx formamind@0.0.55 init`. Releases are published from GitHub Actions with npm provenance.
+
+**Method 2 — offline tarball from the GitHub release.** Where the registry is unavailable, download `formamind-0.0.55.tgz` and `SHA256SUMS` from the release page, verify the checksum (`sha256sum -c SHA256SUMS`; Windows: `Get-FileHash` or `certutil`), then install the pinned version and initialize the project:
+
+```
+npm install -g ./formamind-0.0.55.tgz
 forma init
 ```
 
@@ -365,7 +391,15 @@ claude plugin marketplace add FormaMindPro/formamind
 claude plugin install forma@forma
 ```
 
-Then in the project: `/forma`. If the update doesn't appear after `marketplace update`, the plugin cache is stale — use method 2.
+Then in the project: `/forma`. Update the plugin: `claude plugin marketplace update forma`, then `claude plugin update forma@forma`. If the update doesn't appear after `marketplace update`, the plugin cache is stale — use method 2.
+
+**DeepSeek Harness.** After an installation that includes the `dsh` engine the protocol files are in place, but the host bundle is not: the human installs it into the DSH profile. The installer prints the exact command and never touches the profile itself:
+
+```
+plugin_manager install_bundle <root>/.dsh/forma-engine
+```
+
+`<root>` is the project folder. The bundle carries the protocol automation — rule delivery, the deletion guard, the spend ledger.
 
 **Project templates.** A template adds a ready-made route for a work type on top of the core; chosen by installer question. With method 2 they are in `protocol/templates/<name>/`.
 
@@ -394,10 +428,24 @@ Three layers (`AGENTS.md` §6): 1 — engine roles and skills; 2 — `.forma/`, 
 
 - **Current version.** `npx formamind@latest --version`; inside a project — the `version` field in `.forma/install-manifest.json`.
 - **Notification.** Once a day at session start, the Claude Code hook compares the version with the latest on GitHub and reports only if GitHub has a newer one. Without network access it stays silent.
-- **Update.** Run `npx formamind@latest init` again in the project folder; `project/`, the board, and `living/` are preserved.
-- **Update without questions.** `npx formamind@latest init --yes` pulls the latest version from the registry and overwrites the schema configuration with no menu and no prompts (defaults for anything missing). Add `--no-adopt` to skip the first-install question about moving root files, `--no-dashboard` not to start the dashboard. Only the project extensions: `npx formamind@latest extensions` (`--check` reports without copying).
-- **Verify integrity and provenance.** `npm view formamind@latest dist.integrity` checks the registry tarball hash; `npm audit signatures` verifies npm registry signatures and provenance.
-- **Auto-compaction window.** The installer asks nothing and writes nothing — the `project-setup` skill offers 250000 tokens (`.claude/settings.json`) at setup and does not overwrite your existing value. `--compact <tokens>` sets a different limit without the wizard, `--compact off` leaves the Claude Code default.
+
+**Update matrix.** Run the installer again in the project folder. An update never touches `project/`, the board, `.forma/living/` or `.env`.
+
+| Scenario | Command / behavior |
+|---|---|
+| Usual update | `npx formamind@latest init` — no flags: every engine recorded in `.forma/install-manifest.json` is reinstalled (not `claude` alone); `project/`, the board and `living/` are preserved. |
+| No questions | `npx formamind@latest init --yes` — defaults for anything missing. `--no-adopt` skips the first-install question about moving root files; `--no-dashboard` does not start the dashboard. |
+| Every recorded component | `npx formamind@latest init --all` — one explicit run; `--engines` wins over `--all`. |
+| Refresh of the same version | The same command, for example `npx formamind@0.0.55 init`: the installer prints "already this version, files refreshed". A downgrade is blocked; `--allow-downgrade` is a deliberate rollback. |
+| "Update Forma" | The phrase in a session via the `/forma` skill; for a git clone — `git -C protocol pull` and the phrase; for the plugin — `claude plugin marketplace update forma` and `claude plugin update forma@forma`. |
+| Only project extensions | `npx formamind@latest extensions` copies `project/extensions/<engine>/` into the engine folders (the project wins on a name clash); `npx formamind@latest extensions --check` only reports missing, stale and hand-edited copies. |
+| After an update | `node .forma/verify/verify-install.cjs` checks the installation; `npx formamind@latest --version` prints the version. The dashboard starts by itself — manually: `node .forma/dashboard/ensure-running.js`. |
+
+**Uninstall.** `npx formamind@latest uninstall` is a dry run: it lists what will be removed (engine folders, `.forma`, `AGENTS.md`, `.env.example`, the installer lines in `.gitignore`) and what will stay (`project/`, `.devtool/`, `.env`, `.mcp.json`). The actual removal — `npx formamind@latest uninstall --yes`; `--dir <path>` points at another folder. The project's own files in the engine folders are moved to `project/extensions/` before removal.
+
+**Verify integrity and provenance.** `npm view formamind@latest dist.integrity` checks the registry tarball hash; `npm audit signatures` verifies npm registry signatures and provenance.
+
+**Auto-compaction window.** The installer asks nothing and writes nothing — the `project-setup` skill offers 250000 tokens (`.claude/settings.json`) at setup and does not overwrite your existing value. `--compact <tokens>` sets a different limit without the wizard, `--compact off` leaves the Claude Code default.
 
 ## If something doesn't work
 
@@ -417,7 +465,7 @@ Three layers (`AGENTS.md` §6): 1 — engine roles and skills; 2 — `.forma/`, 
 - Protocol commits — English only (prohibition 18); a message with Cyrillic stops `forma-commit.cjs` and the pre-push check.
 - Before release: `npm test`, `npm run lint`, `npm run check:release`.
 - Work happens in the `dev` branch; release to `main` — `forma-commit.cjs --release`.
-- Running the unreleased tree from Git (developers only): `npx --allow-git=all github:FormaMindPro/formamind#v0.0.50 init` — a tag or commit SHA, never `main`; npm 12 needs the explicit `--allow-git=all`.
+- Running the unreleased tree from Git (developers only): `npx --allow-git=all github:FormaMindPro/formamind#v0.0.55 init` — a tag or commit SHA, never `main`; npm 12 needs the explicit `--allow-git=all`.
 
 ## License
 

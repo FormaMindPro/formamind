@@ -3,6 +3,14 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.55] - 2026-12-07
+### Added
+- the README pair (`README.md`, `README.ru.md`) documents the installation and update variants: the
+  interactive and non-interactive install, the pinned version, the offline tarball, the git clone and the
+  Claude Code plugin; the DeepSeek Harness profile step; the update matrix (`--all`, the same-version
+  refresh, the blocked downgrade, the plugin's "Update Forma"), `uninstall`, `extensions` and the
+  post-install checks.
+
 ## [0.0.54] - 2026-12-07
 ### Fixed
 - `fixTraces` no longer normalizes whitespace: it removes only card and measurement traces, so a trace-free
