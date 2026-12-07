@@ -47,11 +47,29 @@ Mandatory requirement: work in **VS Code** or **Antigravity** with the **[Kanban
 
 ## Quick install
 
-From the project folder:
+From the project folder. Pick the line for your case — every flag combines with the others:
+
+| What you install | Command |
+|---|---|
+| Core only — Claude Code | `npx formamind@latest init` |
+| Claude + Gemini | `npx formamind@latest init --engines "claude,gemini"` |
+| Claude + ZCode | `npx formamind@latest init --engines "claude,zcode"` |
+| Claude + DeepSeek Harness | `npx formamind@latest init --engines "claude,dsh"` |
+| All ready engines | `npx formamind@latest init --engines "claude,gemini,zcode,dsh"` |
+| A project template | `npx formamind@latest init --template <name>` |
+| Russian documents | `npx formamind@latest init --lang ru` |
+| Without the kanban board | `npx formamind@latest init --board skip` |
+| In another folder | `npx formamind@latest init --dir <path>` |
+| No questions (CI) | `npx formamind@latest init --yes` |
+| A pinned version | `npx formamind@0.0.55 init` |
+
+A combined example — all engines, Russian documents, no template, no board, no questions, another folder:
 
 ```
-npx formamind@latest init
+npx formamind@latest init --engines "claude,gemini,zcode,dsh" --lang ru --template none --board skip --yes --dir <path>
 ```
+
+`--engines` takes `claude,gemini,zcode,dsh`; `claude` is always the core, `codex` is dormant. `--template none` is the default. `--dir` is created and defaults to the current folder. Without `--yes` and without a terminal the menu is not shown — defaults for anything missing.
 
 **Update an installed engine** — the same command without questions:
 
@@ -59,27 +77,7 @@ npx formamind@latest init
 npx formamind@latest init --yes
 ```
 
-An update without `--engines` reinstalls every engine the project's install manifest records, not `claude` alone; every recorded component in one explicit run — `--all` (a project without a manifest yet: every active engine).
-
-The installer asks four questions — engines (`claude` is always the core; `gemini`, `zcode` and `dsh` are ready; `codex` is dormant), project template (or none), kanban board (`auto`) and document language (`en` or `ru`) — and installs the core: `AGENTS.md`, roles, hooks, board, dashboard. Re-running updates the system; `project/` is left untouched.
-
-Non-interactive, with all four answers, a target folder and no questions:
-
-```
-npx formamind@latest init --engines "claude,zcode,gemini,dsh" --lang ru --template none --board auto --yes --dir <path>
-```
-
-`--dir` is created and defaults to the current folder; without `--yes` and without a terminal the menu is not shown, so a missing answer falls back to its default.
-
-**Update an installed engine** — the same command without questions:
-
-```
-npx formamind@latest init --yes
-```
-
-An update without `--engines` reinstalls every engine the project's install manifest records, not `claude` alone; every recorded component in one explicit run — `--all` (a project without a manifest yet: every active engine).
-
-For CI and audits pin the version: `npx formamind@0.0.55 init`. The package comes from the npm registry, so npm 12 with the default `allow-git=none` installs it like any registry package. Other ways to install — offline tarball, git clone, the Claude Code plugin and the DSH profile step: [Installation](#installation). The full update matrix — [Version and updates](#version-and-updates).
+An update without `--engines` reinstalls every engine the project's install manifest records, not `claude` alone; every recorded component in one explicit run — `--all`. The full update matrix — [Version and updates](#version-and-updates). Other ways — offline tarball, git clone, the Claude Code plugin and the DSH profile step: [Installation](#installation).
 
 ## From the author
 
