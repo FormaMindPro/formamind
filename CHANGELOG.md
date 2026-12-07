@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   suffix is gone from the shipped text.
 - the board checks index registers `kit-role-delta` and `plumb-name-gate`, the ledger parity keys a call by
   `conversationId || id`, and the stale prober creates its directory first.
+- the protocol's Claude deletion guard stays the proven inline script: the carried adapter rework changes the
+  text/pipeline contract (echoed text, path-scoped `git clean`) and is left to a separate card, so the guard
+  test contract is unchanged.
 ### Added
 - `test/roundtrip-install.test.cjs`: a fresh `init` in `--lang ru` and `--lang en` is compared byte-for-byte
   with the template canon (law, rules, scripts, gates, roles, skills, install files); a missing or rewritten

@@ -87,3 +87,7 @@ mask ^\.forma/rules/guard-matrix\.json forma-(mind|engine)
 # engine-map-snapshot - runtime-артефакт живого дашборда (перегенерируется после сборки графа):
 # шаблон строит свою карту сам, перенос импортировал бы состояние живых зон
 skip ^\.forma/dashboard/data/engine-map-snapshot\.json$
+
+# the carried Claude guard rework changes the protocol's text/pipeline contract; the template keeps
+# the proven inline script until the rework card:
+skip ^\.claude/hooks/guard-delete\.sh$
