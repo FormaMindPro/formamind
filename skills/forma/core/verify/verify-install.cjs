@@ -11,13 +11,17 @@
 //   2. Closure — every .cjs parses, every .json reads; the engine profile checks the wiring
 //      (hooks ↔ files ↔ settings, roles, bare-name references).
 //   3. Behavior — the engine profile runs the start-up checks (no model call).
+// The project board's findings (cards, material folders, `.agents/.ledger` spend lines) are project data:
+// they are printed apart and never change the install verdict.
 // The engine profile lives in the adapter and is named in the manifest (`engines[].profile`); the core does not know engines by name.
 // The zones it does know: every root zone carrying `forma-adapter.cjs` must be claimed by an `engines[]` row whose profile lies inside that zone.
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
+const { spawnSync } = require('node:child_process');
 
 const MANIFEST = path.join('.forma', 'install-manifest.json');
 const MANIFEST_VERSION = 1;
@@ -222,7 +226,76 @@ function loadProfile(root, engine) {
   catch (e) { return { status: 'broken', file: engine.profile, why: e.message.split('\n')[0] }; }
 }
 
-/** Full verification. Returns { main, engines:[{id, role, notes, findings}], core, ok }. */
+/**
+ * A child run captured through files, not pipes: a confined host may deny the named pipes a piped
+ * spawn needs (the same reason `.forma/dashboard/lib/checks.cjs` captures a test that way).
+ */
+function runCapture(root, args) {
+  let dir
+  try { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-verify-')) }
+  catch (e) { return { status: null, error: e, text: '' } }
+  const outPath = path.join(dir, 'stdout.txt');
+  const errPath = path.join(dir, 'stderr.txt');
+  let outFd = null;
+  let errFd = null;
+  try {
+    outFd = fs.openSync(outPath, 'w');
+    errFd = fs.openSync(errPath, 'w');
+    const r = spawnSync(process.execPath, args, { cwd: root, stdio: ['ignore', outFd, errFd], windowsHide: true });
+    fs.closeSync(outFd); outFd = null;
+    fs.closeSync(errFd); errFd = null;
+    return { status: r.status, error: r.error, text: fs.readFileSync(outPath, 'utf8') + fs.readFileSync(errPath, 'utf8') };
+  } catch (e) {
+    return { status: null, error: e, text: '' };
+  } finally {
+    if (outFd !== null) fs.closeSync(outFd);
+    if (errFd !== null) fs.closeSync(errFd);
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* a locked temp file does not change the verdict */ }
+  }
+}
+
+/**
+ * Re-read a `sync-engines --check` finding in zones-and-rules-only mode. The full check also runs the
+ * project board registry (cards, material folders, the `.agents/.ledger` spend lines); those are project
+ * data, not a broken install. The script comes from the finding's own address, so the core names no
+ * engine. Returns null when the script cannot be resolved or spawned.
+ */
+function zonesOnlyResult(root, address) {
+  const m = /(?:^|\s)([^\s]*sync-engines\.cjs)\s+--check\b/.exec(String(address || ''));
+  if (!m) return null;
+  const script = path.isAbsolute(m[1]) ? m[1] : path.join(root, m[1]);
+  if (!fs.existsSync(script)) return null;
+  const r = runCapture(root, [script, '--check', '--zones-only']);
+  if (r.error) return null;
+  return { ok: r.status === 0, status: r.status, text: r.text };
+}
+
+/**
+ * The project board's own findings, printed apart from the install verdict. The board check is part of
+ * the core and its findings are project data: an install stays intact while the board has something to
+ * fix. One problem per entry; the check's info notes are not findings and are left out.
+ */
+function boardFindings(root) {
+  const script = path.join(root, '.forma', 'board', 'check-board.cjs');
+  if (!fs.existsSync(script)) return [];
+  const r = runCapture(root, [script, '--root', root]);
+  if (r.error) return [];
+  const text = r.text;
+  const out = [];
+  let cur = null;
+  const flush = () => { if (cur) { out.push(cur); cur = null; } };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/\s+$/, '');
+    if (/^ {4}\u2014 /.test(line)) { flush(); cur = line.replace(/^ {4}\u2014 /, '').trim(); continue; }
+    if (cur && /^ {6,}\S/.test(line)) { cur += '\n      ' + line.trim(); continue; }
+    if (!line.trim()) { flush(); continue; }
+    if (cur) flush();
+  }
+  flush();
+  return out;
+}
+
+/** Full verification. Returns { main, engines:[{id, role, notes, findings}], core, board, ok }. */
 function verify(root, { behavior = true } = {}) {
   root = path.resolve(root);
   const result = { root, ok: true, core: [], engines: [] };
@@ -261,11 +334,28 @@ function verify(root, { behavior = true } = {}) {
       const ctx = { root, engine, manifest, behavior, finding, syntaxError, mainFindings: result.engines[0] ? result.engines[0].findings : [] };
       try { row.findings.push(...loaded.profile.check(ctx)); }
       catch (e) { row.findings.push(finding(engine.profile, 'profile ran cleanly', e.message.split('\n')[0])); }
+      // The full reconciliation also reads the project board. Re-read its finding in zones-only mode:
+      // when the install's own zones and rules pass, a board finding is not a broken install and is
+      // printed apart by boardFindings() below.
+      const sync = row.findings.find((f) => /sync-engines\.cjs\s+--check\b/.test(String(f.address)));
+      if (sync) {
+        const zones = zonesOnlyResult(root, sync.address);
+        if (zones && zones.ok) {
+          row.findings = row.findings.filter((f) => !/sync-engines\.cjs\s+--check\b/.test(String(f.address)));
+          row.notes.push('project board findings present; the install zones and rules are intact');
+        } else if (zones) {
+          const why = zones.text.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^\u2014/.test(l)).slice(0, 5).join(' | ');
+          const at = row.findings.indexOf(sync);
+          row.findings[at] = finding(sync.address, 'exit 0 (zones and rules)', 'exit ' + zones.status + (why ? ': ' + why : ''));
+        }
+      }
     }
     if (role === 'main' && row.findings.length) result.ok = false;
     result.engines.push(row);
   });
   if (!engines.length) { result.core.push(finding('install-manifest.json — engines', 'at least one main engine', 'list is empty')); result.ok = false; }
+  const board = boardFindings(root);
+  if (board.length) result.board = board;
   return result;
 }
 
@@ -288,6 +378,10 @@ function format(result) {
     const tag = e.role === 'main' ? 'main' : 'secondary';
     for (const n of e.notes) lines.push(`  · ${e.id} (${tag}): ${n}`);
     for (const f of e.findings) lines.push(e.role === 'main' ? row(f) : row(f).replace('  — ', '  ! warning: '));
+  }
+  if (Array.isArray(result.board) && result.board.length) {
+    lines.push('  Board findings (project data; not an install defect):');
+    for (const b of result.board) for (const l of String(b).split('\n')) lines.push('    ' + l);
   }
   const head = `${colorMark(result.ok)} install is ${result.ok ? 'intact' : 'broken'}`;
   return head + (lines.length ? '\n' + lines.join('\n') : '');

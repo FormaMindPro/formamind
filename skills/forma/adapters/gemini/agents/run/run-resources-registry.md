@@ -1,5 +1,6 @@
 ---
 name: run-resources-registry
+description: Run — edits the resources registry tooling: project/config/resources.rules.json (classes by path, extensions, draft/skip rules) and the scanner/describer script .claude/scripts/resources.cjs (sort, inventory, describe; no model, no network), verifies by the script's own run
 model: gemini-3.8-flash
 tier: standard
 effort: low

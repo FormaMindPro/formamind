@@ -867,13 +867,62 @@ function claimBundle(src, dst) {
   }
 }
 
+// The gemini generator rewrites the roles its plan names and leaves a mirror file whose source role was
+// removed from .claude/agents. The mirror belongs to the zone, so the stale .md files are removed here.
+// The expected set is the generator's plan plus the roles the release itself ships for this engine (the
+// gemini zone carries its own engine-specific profiles, e.g. run-dsh-plugin.md, that no source role names).
+function cleanStaleGeminiRoles(root, gen, shippedDir) {
+  let plan
+  try { plan = gen.planAll(root) } catch { return 0 }
+  if (!plan || !shippedDir || !fs.existsSync(shippedDir)) return 0
+  const mirror = path.join(root, '.agents', 'plugins', 'forma', 'agents')
+  if (!fs.existsSync(mirror)) return 0
+  const expected = new Set(plan.map((e) => path.resolve(root, e.destRel)))
+  const walk = (dir, relBase) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name)
+      const rel = relBase ? path.join(relBase, entry.name) : entry.name
+      if (entry.isDirectory()) { walk(abs, rel); continue }
+      if (/\.md$/.test(entry.name)) expected.add(path.resolve(mirror, rel))
+    }
+  }
+  walk(shippedDir, '')
+  let removed = 0
+  const sweep = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name)
+      if (entry.isDirectory()) { sweep(abs); continue }
+      if (!/\.md$/.test(entry.name) || expected.has(path.resolve(abs))) continue
+      fs.rmSync(abs, { force: true })
+      removed++
+    }
+  }
+  sweep(mirror)
+  return removed
+}
 // The gemini mirror generator lives in the claude adapter's tree (it reads .claude/agents as the reference);
-// it has no CLI, so it is called through require.
+// it has no CLI, so it is called through require. A stale mirror file is removed after the rewrite.
 function rebuildGeminiRoles(root, gen, why) {
   const r = spawnSync(process.execPath, ['-e', 'require(process.argv[1]).applyAll(process.argv[2])', gen, root], { encoding: 'utf8' })
-  return r.status === 0
-    ? '  gemini roles: mirror rebuilt from .claude/agents' + (why ? ` — ${why}` : '')
-    : '  ! gemini roles exited with code ' + r.status + ': ' + ((r.stdout || '') + (r.stderr || '')).trim().split(/\r?\n/).slice(-3).join(' | ')
+  if (r.status !== 0) return '  ! gemini roles exited with code ' + r.status + ': ' + ((r.stdout || '') + (r.stderr || '')).trim().split(/\r?\n/).slice(-3).join(' | ')
+  let genModule = null
+  try { genModule = require(gen) } catch { /* the spawn reported the failure first */ }
+  const shipped = path.join(ADAPTERS, 'gemini', 'agents')
+  const removed = genModule ? cleanStaleGeminiRoles(root, genModule, shipped) : 0
+  // The generated mirror is forma's output: protect every remaining .md from the foreign-file cleaner,
+  // which otherwise sees a role the release does not ship (a project extension's on-demand role) as foreign.
+  const mirror = path.join(root, '.agents', 'plugins', 'forma', 'agents')
+  if (fs.existsSync(mirror)) {
+    const keep = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, entry.name)
+        if (entry.isDirectory()) { keep(abs); continue }
+        if (/\.md$/.test(entry.name)) keptFiles.add(abs)
+      }
+    }
+    keep(mirror)
+  }
+  return '  gemini roles: mirror rebuilt from .claude/agents' + (removed ? ` (${removed} stale removed)` : '') + (why ? ` — ${why}` : '')
 }
 function rebuildCodexRoles(root, why) {
   const r = spawnSync(process.execPath, [path.join(root, '.codex', 'scripts', 'sync-codex.cjs'), '--apply', '--root', root, '--plugin', SKILL], { encoding: 'utf8' })
@@ -881,10 +930,13 @@ function rebuildCodexRoles(root, why) {
     ? '  codex roles: mirror rebuilt from .claude/agents' + (why ? ` — ${why}` : '')
     : '  ! sync-codex exited with code ' + r.status + ': ' + ((r.stdout || '') + (r.stderr || '')).trim().split(/\r?\n/).slice(-3).join(' | ')
 }
-// Every installed role mirror reads .claude/agents; the template writes run roles into it after the engines
-// step, so each mirror needs rebuilding once more.
+// Every installed role mirror reads .claude/agents. An update may narrow --engines while the other
+// zones stay on disk, and the template writes run roles after the engines step: the reference is the
+// disk, so every installed zone's generator runs after the template. A write pass also removes a stale
+// mirror file whose source role is gone (.dsh, .qoder, .zcode) and the gemini cleaner does the same.
 function rebuildMirrors(root, why) {
   const out = []
+  if (!fs.existsSync(path.join(root, '.claude', 'agents'))) return out
   if (fs.existsSync(path.join(root, '.zcode', 'scripts', 'gen-roles.cjs'))) out.push(rebuildZcodeRoles(root, why))
   if (fs.existsSync(path.join(root, '.qoder', 'engine', 'scripts', 'gen-roles.cjs'))) out.push(rebuildQoderRoles(root, why))
   if (fs.existsSync(path.join(root, '.dsh', 'scripts', 'gen-roles.cjs'))) out.push(rebuildDshRoles(root, why))
@@ -1151,11 +1203,14 @@ function install(root, choice) {
   installEngines(root, choice, protectedPaths, report)
   const templateResult = installTemplateStep({ root, template: choice.template, existingTemplate }, core, report)
   // Engines (and their role mirrors) run before the template, so the run roles the template just wrote into
-  // .claude/agents/run/ are not in a mirror yet — rebuild every installed mirror, it must match.
-  if (templateResult && templateResult.runRoles.written.length)
-    report.push(...rebuildMirrors(root, `the template wrote ${templateResult.runRoles.written.length} run roles after the first rebuild`))
-  // Foreign files in the engine folders: everything is written by now (engines, extensions, template, the zcode
-  // mirror rebuilt last), so any file in the managed subfolders that this pass did not write, is not a project
+  // .claude/agents/run/ are not in a mirror yet - and a narrowing update leaves zones on disk that this
+  // pass did not reinstall. Rebuild every installed mirror from the reference; the write pass also removes
+  // a stale mirror file whose role is no longer in .claude/agents (the fixture: .dsh/agents/plumb-haiku.md).
+  report.push(...rebuildMirrors(root, templateResult && templateResult.runRoles.written.length
+    ? `the template wrote ${templateResult.runRoles.written.length} run roles after the first rebuild`
+    : null))
+  // Foreign files in the engine folders: everything is written by now (engines, extensions, template, every
+  // role mirror rebuilt last), so any file in the managed subfolders that this pass did not write, is not a project
   // extension copy, is not a file of the recorded template, is protected or is absent from the previous manifest
   // is foreign — it moves into project/source/engine-archive-<stamp>/ (scripts/layout/clean-engine-files.cjs,
   // journal with a rollback command). The zcode mirror zone is classified by the regeneration, not by ownership:

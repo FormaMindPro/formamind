@@ -3,6 +3,16 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.56] - 2026-12-07
+### Fixed
+- `forma update` now rebuilds role mirrors for all installed engines and cleans stale role mirrors (including `.dsh` and Gemini mirrors) even on narrow updates.
+- `sync-engines.cjs` adds `--zones-only` / `--rules-only` so `verify-install.cjs` and `project-checks.cjs` (`ready.parity_drift`) report project board findings separately without marking an intact installation as broken.
+- `gen-gemini-roles.cjs` updates the `run-image-series.md` protected literal to the host-neutral `.forma/skills/` convention instead of restoring stale `.claude/skills/` paths.
+- ZCode adapter clean-zone fixes (`deepseek-v4.1-flash.md`, `run-python-settings.md`) and compacted `zcode-8.md` (<20 KB); Gemini `Run` adapter profiles synced (`run-python-http-api.md` added, drifted profiles aligned).
+
+### Added
+- `test/install-lifecycle.test.cjs` and expanded `test/verify-install.test.cjs` covering stale mirror cleanup on update, board-finding separation, and `--zones-only` rule drift detection.
+
 ## [0.0.55] - 2026-12-07
 ### Added
 - the README pair (`README.md`, `README.ru.md`) documents the installation and update variants: the

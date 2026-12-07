@@ -3,7 +3,7 @@
 
 // Self-check for gen-gemini-roles.cjs: run directly, no card, no project data.
 //   node .claude/scripts/checks/support/test-gen-gemini-roles.cjs
-// Exit 0 — pass, 1 — fail (prints which assertion).
+// Exit 0 - pass, 1 - fail (prints which assertion).
 //
 // Checks against the real repo (read-only) and against a scratch copy (read-write), so the test
 // never edits `.claude/agents/` or `.agents/plugins/forma/agents/` themselves.
@@ -25,7 +25,19 @@ function assert(cond, label) {
 const planned = gen.checkAll(ROOT);
 const drift = planned.filter((p) => p.res.status !== 'synced');
 assert(drift.length === 0, `repo mirror fully reproduced (${planned.length} pairs, ${drift.length} drift)`);
-for (const d of drift) console.log(`     — ${d.entry.relFile}: ${d.res.status}${d.res.detail ? ' (' + d.res.detail + ')' : ''}`);
+for (const d of drift) console.log(`     \u2014 ${d.entry.relFile}: ${d.res.status}${d.res.detail ? ' (' + d.res.detail + ')' : ''}`);
+
+// 1a) run-image-series.md: the global-skills note follows the sink engine's convention,
+// never the source engine's global skills path.
+const repoCtx = gen.ctxOf(ROOT);
+const series = planned.find((p) => p.entry.relFile.split(path.sep).join('/') === 'run/run-image-series.md');
+if (series && series.entry.gen.ok && repoCtx) {
+  const content = series.entry.gen.content;
+  assert(!content.includes(`~/${repoCtx.from.dir}/skills/`) && !content.includes(`\`${repoCtx.from.src.skillsDir}/\``),
+    'run-image-series: no stale source-engine skills paths in the generated body');
+  assert(content.includes(`(the host's global skills root, not \`${repoCtx.to.src.skillsDir}/\` of this project)`),
+    'run-image-series: the sink convention for the global skills root');
+}
 
 // 2) Idempotency: applying twice on the real tree writes nothing the second time (dry-run, no writes either time).
 const first = gen.applyAll(ROOT, { dryRun: true });
