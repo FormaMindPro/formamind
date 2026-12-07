@@ -1,7 +1,7 @@
 ---
 name: run-script
 description: Run — executes a card's own pre-written script (project/cards/card-NNN/scripts/), no site write
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: light
 effort: low
 tools: Read, Write, Edit, run_command(node project/cards/*), run_command(node .claude/scripts/*), run_command(node .forma/board/run-in-card.cjs *)

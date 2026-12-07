@@ -1,7 +1,7 @@
 ---
 name: run-protocol-dashboard
 description: Run — changes the dashboard and spend accounting of the protocol (.forma/dashboard/ lib, data, web UI js, spend-line.cjs, tally.cjs, economy/floor, the spend contract ECONOMY.md), so every engine is read alike through its adapter; the «Speed and efficiency» section; template copy in the protocol clone (dev), commit without push
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .forma/dashboard/generate.js*), run_command(node .forma/dashboard/tally.cjs*), run_command(node .forma/dashboard/lib/engines.cjs*), run_command(node .forma/dashboard/*.test.cjs*), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/board/check-board.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(node .forma/protocol/scripts/check-release.cjs*), run_command(node --test *), run_command(cmp *), run_command(git diff *), run_command(git status *), run_command(git -C .forma/protocol add *), run_command(git -C .forma/protocol commit *), run_command(git -C .forma/protocol status*), run_command(git -C .forma/protocol diff *), run_command(git -C .forma/protocol log *), run_command(git -C .forma/protocol branch*)

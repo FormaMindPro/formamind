@@ -123,7 +123,7 @@ const PARSES_RE = /`([^`]+)`,\s*\d{4}-\d{2}-\d{2}:\s*attempt,\s*(?:(?=[\d\s ]*\
 const SPEND_TOKENS_RE = /`([^`]+)`,\s*(\d{4}-\d{2}-\d{2}):\s*attempt,\s*((?=[\d\s  ]*\d)[\d\s  ]+)\s*token/;
 const SPEND_TOKENS_OR_UNKNOWN_RE = /`([^`]+)`,\s*(\d{4}-\d{2}-\d{2}):\s*attempt,\s*((?=[\d\s  ]*\d)[\d\s  ]+|unknown)\s*token/;
 // The tokens, cache-read and seconds at once (a global one: a pass over the card's text; the caller resets lastIndex).
-const ATTEMPT_FORMAT_RE = /`([^`]+)`,\s*(\d{4}-\d{2}-\d{2}):\s*attempt,\s*((?=[\d\s  ]*\d)[\d\s  ]+?)\s*tokens?(?![A-Za-z])(\s*\(\s*(?=[\d\s  ]*\d)[\d\s  ]+\s*cache-read\s*\)|\s*\(\s*cache-read unknown\s*\))?(?:,\s*(?:\d[\d   ]*?\s*out(?![A-Za-z])|out unknown))?(,\s*\d+\s*s(?![A-Za-z]))?/g;
+const ATTEMPT_FORMAT_RE = /`([^`]+)`,\s*(\d{4}-\d{2}-\d{2}):\s*attempt,\s*((?=[\d\s  ]*\d)[\d\s  ]+?)\s*tokens?(?![A-Za-z])(\s*\(\s*(?=[\d\s  ]*\d)[\d\s  ]+\s*cache-read\s*\)|\s*\(\s*cache-read unknown\s*\))?(?:,\s*(?:\d[\d   ]*?\s*out(?![A-Za-z])|out unknown))?(,\s*(?:\d+|unknown)\s*s(?![A-Za-z]))?/g;
 // The call identifier - the last field of the spend block before the dash: the id itself (a Claude agent_id -
 // hex/uuid, bare or in backticks; an external provider's identifier - in backticks, letters/digits/dashes,
 // external ids do not reduce to hex, AGENTS.md §3 "External model") or the unknown marker.

@@ -1,7 +1,7 @@
 ---
 name: run-protocol-script
 description: Run — edits a protocol Node script under .claude/scripts/ (graph builders, no model), keeps the protocol template in step, verifies by the script's own run and the engine check (`sync-engines --check`; a dormant engine is skipped)
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .claude/scripts/build-kit-graphs.cjs *), run_command(node .claude/scripts/build-kit-graphs.cjs), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(git diff *), run_command(git status *)

@@ -16,6 +16,8 @@ The five are **one body**. Five passed checks judge the parts; they say nothing 
 | `Run` | honestly | humanely | substitution |
 | `Core` | individually | the true path | map isn't the territory |
 
+**Minimal Core — five invariants under every route:** (1) independent confirmation — only the receiving node confirms work (prohibition 1); (2) a readiness criterion written before execution (§6); (3) an attempt budget per card, each node stopping at its own limit (§3); (4) return through `Kit`, never directly to `Run` (§2); (5) the whole-cycle verdict belongs to `Core`, on the cycle's cards together (§7). A route varies the chain, never these five; the only exceptions are the ones this law names, each on an opened card.
+
 **Character, not mechanics.** Each pair carries desire, mood, feeling and quality; they shape only how `Intent` speaks with the human, never a rule or route — `intent.md`, skill `human-register`.
 
 **Measure yourself by your own pair, not someone else's** — someone else's names what you don't have; without its second half every criterion degenerates. Every loss looks reasonable at the moment it happens, so it is caught by criterion, form and check, not by vigilance.
@@ -118,6 +120,8 @@ Two, declared as numbers in `PROJECT.md`: **attempts** (cap per task) and **volu
 
 **Spend is counted by fact, never estimated** — the caller (or the engine's hook) writes the call's metadata into the card's `## History` right after the return; `unknown` only where the engine returned nothing, never zero (`ledger-recorder.cjs`, `card-session-spend.cjs --auto`, `ledger-parity.cjs`; fields — `spend-line.md`, `ECONOMY.md`, engine's §8 (`spendTag`)).
 
+**An external CLI runner that returns no counters records `unknown`.** A runner invoked as a CLI that returns neither token nor duration counters writes a lawful line with the markers — `unknown tokens (cache-read unknown), out unknown, unknown s` — or the ledger-captured values where the ledger holds them, the reason after the dash. This is the `unknown` state by fact, not a skipped reading: the line is still written in full, right after the return (`spend-line.md`, `ECONOMY.md`).
+
 **Good / fast / cheap — good at the center, unbending to the other two.** `Intent` holds cheap, `Kit` holds fast, `Core` holds good. `Spec` chooses a model by fitness for the task — the model's kind, level and strength from the registry; the price class decides only at equal fitness. This is not limit-watching: budget and "cheap" stay with `Intent`, "fast" with `Kit`, "good" with `Core`. No dollar limit is set; spend is recorded by fact.
 
 ---
@@ -164,6 +168,8 @@ Phrased affirmatively — what must hold, not what's forbidden. Numbering is fix
 
 **Narrow exception to prohibition 1 — a short mechanical task:** `Intent` may execute a change of literally named values across an explicitly listed set of files within epics "3. Project protocol" or "8. Competence segments", without `Kit` and without a separate confirming node; a card is still opened and names the exception — `intent-housekeeping.md`.
 
+**One threshold for small mechanical work.** `route-0`, the `route-4` micro-edit batch and the narrow exception above follow one rule: up to 3 edits in up to 3 files per task, or an explicitly listed set of files within epics "3. Project protocol" or "8. Competence segments"; the human's approval of the five fields or an explicit directive; a card opened either way. Beyond it — the full route (`intent-housekeeping.md`).
+
 **Project rules (`project/config/RULES.md`):** if it exists, every node reads it before work and follows its project-level rules and restrictions; absent, skip without error.
 
 **Transport rules vs project layer:** universal CLI and external-bridge invocation mechanics (flags, closed `stdin`, scrubbing, error detection, and fallback in `dispatch-node.cjs` / `external-model-bridge.cjs`) live in the protocol; concrete model/profile selection and credentials live in the project layer (`project/config/models.json`, `.env`, `VARS/credentials.md`).
@@ -177,6 +183,8 @@ A card is five fields (kind | what it delivers | readiness criterion | attempt b
 The readiness criterion is two parts — **gate and verdict**: machine `check:` clauses judged by `check-ready.cjs`, and what the command cannot decide, left to judgment. A card does not close without a green gate — or, for a red one, an `exception:` line in History; the convention — `card-and-board.md`.
 
 **Keys are English, whatever the project language** — zone headings, card kinds, Kit units, history verbs, `PROJECT.md` keys: one dictionary, `.forma/i18n/keys.json`; `key-language` reports a non-English key, `node .forma/board/migrate-keys.cjs --apply` fixes it.
+
+**Mirrors are generated, never hand-edited.** Role and adapter bodies are edited only in the canonical source and propagated into the engine zones by the generators (`gen-*-roles`, `sync-engines --apply`); `sync-engines --check` reconciles them. A hand edit to a mirror is drift the next generation overwrites — the change goes into the source and is regenerated (`intent-housekeeping.md`).
 
 **Material born of a card** — records, prototypes, images, evidence, an external model's output — lives only in `project/cards/card-NNN/`, never outside the card's folder (`card-materials.cjs`).
 

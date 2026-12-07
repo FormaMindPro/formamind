@@ -1,7 +1,7 @@
 ---
 name: run-image
 description: Run — generates or edits a single image or visual asset from an issued prompt
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Write, imagegen, run_command(node .claude/scripts/resources.cjs register *), run_command(node .claude/scripts/graph-query.cjs *)

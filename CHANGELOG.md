@@ -3,6 +3,19 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.57] - 2026-12-08
+### Added
+- `AGENTS.md` §1 defines the **Minimal Core** (five invariants under every route), §3 formalizes the external CLI spend format (`unknown tokens` / `unknown s` or ledger-captured values), §5 unifies the threshold for small mechanical work (`route-0`, `route-4`, short mechanical exception), and §6 states that role/adapter mirrors are generated from the canonical source.
+- `test-gen-gemini-roles.cjs` adds explicit `layer: project` fixture checks for `run-site-build.md` and `run-dsh-plugin.md`.
+
+### Changed
+- Reworked `README.md` and `README.ru.md` around the five-node architecture, base laws, nine operational zones (epics), project templates, and structured basic + varied install/update matrices for `0.0.56+`; aligned the `Spec` criterion row with `AGENTS.md` §1 (`completely`).
+- Synchronized `run-protocol-docs.md` bodies across Claude and ZCode to host-neutral paths and synced engine updates into the protocol core/adapters.
+
+### Fixed
+- `spend-line.cjs` (`ATTEMPT_FORMAT_RE`) now accepts `unknown s` alongside numeric seconds, stopping false `attempt-format` board findings on external-runner lines.
+- `card-move.cjs` adds a soft `gitHeadExists()` guard around post-write board checks so unborn-HEAD repositories do not fail on git-based scans.
+
 ## [0.0.56] - 2026-12-07
 ### Fixed
 - `forma update` now rebuilds role mirrors for all installed engines and cleans stale role mirrors (including `.dsh` and Gemini mirrors) even on narrow updates.

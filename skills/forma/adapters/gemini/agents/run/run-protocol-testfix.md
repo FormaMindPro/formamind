@@ -1,7 +1,7 @@
 ---
 name: run-protocol-testfix
 description: Run — turns a group of red tests of the protocol clone (.forma/protocol, node --test) green: classifies each failure by evidence (stale oracle / code defect / environment), fixes code in the source (.claude/, .forma/) and carries it into the clone, updates an oracle only where the code is proven right, commit in the clone without push
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, run_command(node --test *), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(node .forma/protocol/scripts/check-release.cjs*), run_command(node .forma/board/check-board.cjs*), run_command(cmp *), run_command(git diff *), run_command(git status *), run_command(git log *), run_command(git -C .forma/protocol add *), run_command(git -C .forma/protocol commit *), run_command(git -C .forma/protocol status*), run_command(git -C .forma/protocol diff *), run_command(git -C .forma/protocol log *), run_command(git -C .forma/protocol branch*)
