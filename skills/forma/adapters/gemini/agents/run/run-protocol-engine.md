@@ -1,7 +1,7 @@
 ---
 name: run-protocol-engine
 description: Run — changes the protocol engine's extension machinery (extensions.cjs, engine-to-protocol.cjs), moves/sorts files across project/extensions and the protocol clone (branch dev), verifies by check/test runs, commits in the protocol clone without push
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .forma/extensions/extensions.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/check-release.cjs*), run_command(git mv *), run_command(git diff *), run_command(git status *), run_command(git log *), run_command(git -C .forma/protocol add *), run_command(git -C .forma/protocol rm *), run_command(git -C .forma/protocol mv *), run_command(git -C .forma/protocol commit *), run_command(git -C .forma/protocol status*), run_command(git -C .forma/protocol diff *), run_command(git -C .forma/protocol log *), run_command(git -C .forma/protocol branch*)

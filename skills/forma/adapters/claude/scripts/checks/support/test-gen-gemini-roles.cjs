@@ -83,6 +83,33 @@ try {
   const orphanRun = gen.applyAll(tmp, { dryRun: false });
   assert(orphanRun.problems.some((p) => JSON.stringify(p).includes('orphan-no-pair')), 'unpaired role is a problem');
   fs.rmSync(orphan);
+
+  // 5) Project-layer roles (`layer: project`) never enter the mirror plan; a stale leftover mirror
+  //    is removed on --apply and never reported as drift or problem. Fixtures: the two project-layer
+  //    run profiles by name; synthesized when the source tree does not carry them, so the self-check
+  //    runs in any install.
+  for (const name of ['run-site-build.md', 'run-dsh-plugin.md']) {
+    const rel = path.join('run', name);
+    const relPosix = rel.split(path.sep).join('/');
+    const srcAbs = path.join(claudeDst, rel);
+    if (!fs.existsSync(srcAbs)) {
+      fs.writeFileSync(srcAbs, `---\nname: ${name.slice(0, -3)}\nlayer: project\nmodel: fixture\ntier: light\neffort: low\ntools: Read\n---\n\n# fixture project role\n`);
+    }
+    assert(gen.isProjectRole(claudeDst, rel), `${name}: layer: project recognized`);
+    assert(!gen.planAll(tmp).some((e) => e.relFile.split(path.sep).join('/') === relPosix), `${name}: skipped in the mirror plan`);
+    const destRel = path.join(ctx.to.src.rolesDir, rel);
+    const destRelPosix = destRel.split(path.sep).join('/');
+    assert(gen.projectRoleDestRels(tmp).some((r) => r.split(path.sep).join('/') === destRelPosix), `${name}: listed for stale-mirror cleanup`);
+    const destAbs = path.join(tmp, destRel);
+    fs.writeFileSync(destAbs, fs.readFileSync(srcAbs, 'utf8'));
+    assert(gen.checkAll(tmp).every((p) => p.res.status === 'synced'), `${name}: stale mirror raises no drift/problem in check`);
+    const staleApply = gen.applyAll(tmp, { dryRun: false });
+    assert(!fs.existsSync(destAbs), `${name}: stale mirror removed on apply`);
+    assert(staleApply.removed.some((r) => r.split(path.sep).join('/') === destRelPosix), `${name}: removal recorded`);
+    assert(staleApply.problems.length === 0, `${name}: apply reports no problems`);
+    const again = gen.applyAll(tmp, { dryRun: false });
+    assert(!again.removed.some((r) => r.split(path.sep).join('/') === destRelPosix), `${name}: second apply removes nothing (idempotent)`);
+  }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

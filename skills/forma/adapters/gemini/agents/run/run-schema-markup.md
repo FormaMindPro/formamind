@@ -1,7 +1,7 @@
 ---
 name: run-schema-markup
 description: Run — write structured markup (JSON-LD / schema.org) into a local file from local snapshot data, validated by the card's validator script; no site access
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Write, Edit, run_command(node project/cards/*)

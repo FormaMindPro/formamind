@@ -1,7 +1,7 @@
 ---
 name: run-python-tkinter
 description: Run — edits the Tkinter settings window, locales, tests and changelog of the VibeForma product app (project/soft/), verifies by the venv pytest, ruff and the card's gate; no install, no push, no tag
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: light
 effort: low
 tools: Read, Write, run_command(node .forma/board/run-in-card.cjs *)

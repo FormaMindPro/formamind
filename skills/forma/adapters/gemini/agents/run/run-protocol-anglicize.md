@@ -1,7 +1,7 @@
 ---
 name: run-protocol-anglicize
 description: Run — translates one named zone of the protocol template's executable code to English by a census manifest, moves canonical Russian UI strings into the i18n dictionary, verifies by the english-code zone gate, the clone test suite and an English commit in the clone
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs *), run_command(npm test --prefix .forma/protocol), run_command(npm --prefix .forma/protocol *), run_command(git -C .forma/protocol add *), run_command(git -C .forma/protocol commit *), run_command(git -C .forma/protocol status*), run_command(git -C .forma/protocol diff *), run_command(git -C .forma/protocol log *), run_command(git -C .forma/protocol push *), run_command(gh run list *), run_command(node .forma/protocol/scripts/check-release.cjs*)

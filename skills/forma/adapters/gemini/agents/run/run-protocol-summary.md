@@ -1,7 +1,7 @@
 ---
 name: run-protocol-summary
 description: Run — read named repository files (config, settings, scripts) and write one table summary file into the card's own assets folder; read-only everywhere else, no edits, no site, no scripts run
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: light
 effort: low
 tools: Read, Grep, Glob, Write

@@ -1,7 +1,7 @@
 ---
 name: run-vector
 description: Run — hand-authors one vector asset (SVG markup), no prompt-based generation
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: light
 effort: low
 tools: Read, Write, Edit

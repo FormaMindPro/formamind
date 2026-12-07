@@ -1,7 +1,7 @@
 ---
 name: run-protocol-board
 description: Run — changes the board scripts of the protocol (.forma/board/*.cjs: card-move.cjs flags and modes, new-card.cjs, check-board.cjs and its checks/, run-in-card.cjs, a new read-only report script over the board such as a cycle summary) and the role/manual texts that describe how they are called, one call replacing several hand steps; verifies by a real call on a scratch card and the board check; template copy in step
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .forma/board/*), run_command(node .forma/dashboard/tally.cjs*), run_command(node .claude/scripts/claude-economy.cjs*), run_command(node .claude/scripts/card-session-spend.cjs*), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(node .forma/protocol/scripts/check-release.cjs*), run_command(node .forma/plumb/plumb-run.cjs*), run_command(node --test *), run_command(wc -c *), run_command(cmp *), run_command(git diff *), run_command(git status *)

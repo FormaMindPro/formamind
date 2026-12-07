@@ -1,7 +1,7 @@
 ---
 name: run-mechanical
 description: Run — a purely mechanical step repeated over a list, by a kit-issued script
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: light
 effort: low
 tools: Read, Write, run_command(node .claude/scripts/*), run_command(node .forma/board/run-in-card.cjs *)

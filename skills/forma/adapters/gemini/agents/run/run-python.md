@@ -1,7 +1,7 @@
 ---
 name: run-python
 description: Run — executes a card's own Python script, local files only, no site write
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: light
 effort: low
 tools: Read, Write, run_command(python -I project/cards/*), run_command(node .forma/board/run-in-card.cjs *)

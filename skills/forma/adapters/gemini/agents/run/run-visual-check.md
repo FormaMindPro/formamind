@@ -1,7 +1,7 @@
 ---
 name: run-visual-check
 description: Run — compares a live page or screenshot against a reference or criterion, before/after
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, browser_subagent

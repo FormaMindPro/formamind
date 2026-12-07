@@ -1,7 +1,7 @@
 ---
 name: run-text
 description: Run — pure text production with no live access to the environment, draft/wording/analysis
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Write, Edit, run_command(node .claude/scripts/external-model-bridge.cjs *)

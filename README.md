@@ -13,6 +13,7 @@
 <img alt="Claude Code: ready" src="https://img.shields.io/badge/Claude%20Code-ready-brightgreen">
 <img alt="Gemini: ready" src="https://img.shields.io/badge/Gemini-ready-brightgreen">
 <img alt="ZCode: ready" src="https://img.shields.io/badge/ZCode-ready-brightgreen">
+<img alt="DeepSeek Harness: ready" src="https://img.shields.io/badge/DeepSeek%20Harness-ready-brightgreen">
 </p>
 
 <p align="center"><b><a href="https://formamind.tech/">formamind.tech</a></b> · <a href="https://formamind.pro/">Russian: formamind.pro</a> · <a href="https://github.com/FormaMindPro/formamind">FormaMindPro/formamind</a></p>
@@ -21,11 +22,30 @@
 
 ## What it is
 
-Forma is a project management protocol for AI agents. Work is divided between five nodes: `Intent`, `Spec`, `Kit`, `Run`, `Core`. Each task is a card on a Kanban board with a readiness criterion written in advance. The result is accepted by someone other than its author. The thesis: an agent cannot check itself — over the long haul, impression replaces fact-based verification.
+Forma is a project management protocol for AI agents. Its thesis: **an agent cannot check itself** — over the long haul, impression replaces fact-based verification. So Forma never lets the doer accept their own work: one node builds, another verifies.
+
+**Four things set it apart:**
+
+1. **Five-node division of labor.** `Intent`, `Spec`, `Kit`, `Run`, `Core` — each owns its part of the work; the result is accepted by someone other than its author.
+2. **Base laws, not advice.** One `AGENTS.md` law for every engine; two thresholds (attempts per task, cards per cycle) agreed before the start; readiness criteria written before execution; clean contexts — the executor gets a clean card and kit, without the history of past failures; spend recorded by fact, never estimated.
+3. **Nine operational zones (epics).** Every card lives in one of nine goal kinds — from analytics to goal achievement — and each epic runs its own cycle.
+4. **Project templates.** Ready-made rails for a specific domain on top of the core — for example `forma-wordpress-novamira` for WordPress work.
+
+| Node | What it owns |
+|---|---|
+| `Intent` | the session with the human: resources, the goal and the final result |
+| `Spec` | discussion, slicing the goal into cards, model choice |
+| `Kit` | the protocol engine: routes, competencies, role creation |
+| `Run` | the production cycle: structure, docs and code execution |
+| `Core` | independent verification and the whole-cycle verdict |
+
+Every task is a card on a Kanban board with a readiness criterion written in advance.
+
+**Ready today:** four engines — Claude Code, Gemini, ZCode, DeepSeek Harness; updates rebuild role mirrors and clean stale ones automatically; the installation check separates install integrity from project board findings; a live local dashboard and 440+ protocol tests keep the work observable and the core verified.
 
 The protocol already incorporates well-known methodologies: Scrum, 4-D System, GTD, Osterwalder's canvas, the Karpathy rule ([how they map to the five nodes](#why-five-and-nine-correspondence-with-methodologies)).
 
-**The heart of Forma is three actions. They set it apart from other tools:**
+**The heart of Forma is three actions:**
 
 1. **Understands what needs to be done.** Through an interview, the idea becomes clear.
 2. **Breaks it into understandable steps.** The goal turns into cards with a readiness criterion.
@@ -62,10 +82,10 @@ The wizard asks four questions and then installs:
 
 Then the installer lays the core — `AGENTS.md`, roles, hooks, the board, the dashboard — and prints the next steps: the dashboard link and the interview that opens the first cycle. Re-running the same command updates the installation; `project/` is left untouched.
 
-An example — the first project on Novamira with project template 1 (`forma-wordpress-novamira`) and English documents:
+An example — a WordPress project with the `forma-wordpress-novamira` template and English documents:
 
 ```
-npx formamind@latest init --dir Novamira --template forma-wordpress-novamira --lang en
+npx formamind@latest init --dir my-project --template forma-wordpress-novamira --lang en
 ```
 
 The wizard asks the remaining questions; flags already given are not asked again.
@@ -76,13 +96,13 @@ The wizard asks the remaining questions; flags already given are not asked again
 npx formamind@latest init --yes
 ```
 
-An update without `--engines` reinstalls every engine the project's install manifest records; `project/` is left untouched. Explicitly, with all engines and English documents:
+An update without `--engines` reinstalls every engine the project's install manifest records, rebuilds the role mirrors and cleans stale ones automatically; `project/` is left untouched. Explicitly, with all engines and English documents:
 
 ```
-npx --yes formamind@latest init --engines "claude,zcode,gemini,dsh" --lang en --yes
+npx formamind@latest init --engines "claude,zcode,gemini,dsh" --lang en --yes
 ```
 
-A pinned version — `npx formamind@0.0.55 init --yes`; every recorded component in one explicit run — `--all`. The full update matrix — [Version and updates](#version-and-updates). Other ways — offline tarball, git clone, the Claude Code plugin and the DSH profile step: [Installation](#installation).
+A pinned version — `npx formamind@0.0.56 init --yes`; every recorded component in one explicit run — `--all`. The full update matrix — [Version and updates](#version-and-updates). Other ways — offline tarball, git clone, the Claude Code plugin and the DSH profile step: [Installation](#installation).
 
 Pick the line for your case — every flag combines with the others:
 
@@ -98,7 +118,9 @@ Pick the line for your case — every flag combines with the others:
 | Without the kanban board | `npx formamind@latest init --board skip` |
 | In another folder | `npx formamind@latest init --dir <path>` |
 | No questions (CI) | `npx formamind@latest init --yes` |
-| A pinned version | `npx formamind@0.0.55 init` |
+| Adopt existing root files | `npx formamind@latest init --adopt` |
+| Auto-compaction window | `npx formamind@latest init --compact 250000` |
+| A pinned version | `npx formamind@0.0.56 init` |
 
 A combined example — all engines, English documents, no template, no board, no questions, another folder:
 
@@ -132,6 +154,8 @@ In Forma there is an interview. It is the first of three steps: it turns "there'
 | Who works | Five nodes — five roles of one body: `Intent` → `Spec` → `Kit` → `Run` → `Core`. |
 | What is a task | A card on the board: what to deliver, by what criterion to accept it, how many attempts. |
 | Who accepts | Not the one who did it: `Intent` checks, a human accepts, the cycle is evaluated by `Core`. |
+| What keeps it honest | Base laws in one `AGENTS.md`: thresholds before start, criteria in advance, clean contexts, spend by fact. |
+| Where work lives | Nine epics — operational zones, each with its own cycle; project templates add ready-made rails for a domain. |
 | What makes it more accurate and cheaper | `Plumb` on JEV technology selects a ready role for the task, so preparation is not repeated ([see below](#plumb-and-jev-precise-role-matching)). |
 
 ## Who needs it and when
@@ -170,14 +194,14 @@ The five are one body. Each judges by its pair of criteria; without the second h
 | Node | Judges | Holds to | Loses, if the pair breaks | Border feeling (keeps the balance) |
 |---|---|---|---|---|
 | `Intent` | beautifully | justice | generalization | fear |
-| `Spec` | simply | perfection | omission | sadness |
+| `Spec` | simply | completely | omission | sadness |
 | `Kit` | naturally | lawfulness | distortion | joy |
 | `Run` | honestly | humanity | substitution | disgust |
 | `Core` | individually | the true path | "the map is not the territory" | anger |
 
 `Plumb` (plumb line) is not a sixth node but a measure: between slicing and execution it reads how well the role fits the task. It decides and confirms nothing; `Spec` decides.
 
-## How it works
+## The work cycle
 
 The work proceeds in a cycle of five nodes. It begins at `Intent` bottom left, then clockwise: `Spec` top left, `Kit` top right, `Run` bottom right; in the center is `Core`. `Plumb` is attached to `Spec`.
 
@@ -373,7 +397,7 @@ Author's thesis: this framework has no alternative — other methodologies (PMBO
 | Spend line | A line in `## History`: tokens, cache, time, call id; the caller writes it immediately after return. |
 | Position marker | First line of handoff: `holding course`, `counting cost`, `assembling`, `preserving`. |
 | Purity zones | Files going to other projects contain no traces of the project (prohibition 16). |
-| Prohibitions | 18 fixed rules in `AGENTS.md` §5; the number is a permanent address. |
+| Prohibitions | 20 fixed rules in `AGENTS.md` §5; the number is a permanent address. |
 | File layers | Engine roles and skills · `.forma/` core · project extensions · `project/` product. |
 
 ## Installation
@@ -394,12 +418,12 @@ Non-interactive, with every answer and a target folder:
 npx formamind@latest init --engines "claude,zcode,gemini,dsh" --lang ru --template none --board auto --yes --dir <path>
 ```
 
-`--dir` is created and defaults to the current folder. Without `--yes` and without a terminal the menu is not shown — defaults for anything missing. For CI and audits pin the version: `npx formamind@0.0.55 init`. Releases are published from GitHub Actions with npm provenance.
+`--dir` is created and defaults to the current folder. Without `--yes` and without a terminal the menu is not shown — defaults for anything missing. For CI and audits pin the version: `npx formamind@0.0.56 init`. Releases are published from GitHub Actions with npm provenance.
 
-**Method 2 — offline tarball from the GitHub release.** Where the registry is unavailable, download `formamind-0.0.55.tgz` and `SHA256SUMS` from the release page, verify the checksum (`sha256sum -c SHA256SUMS`; Windows: `Get-FileHash` or `certutil`), then install the pinned version and initialize the project:
+**Method 2 — offline tarball from the GitHub release.** Where the registry is unavailable, download `formamind-0.0.56.tgz` and `SHA256SUMS` from the release page, verify the checksum (`sha256sum -c SHA256SUMS`; Windows: `Get-FileHash` or `certutil`), then install the pinned version and initialize the project:
 
 ```
-npm install -g ./formamind-0.0.55.tgz
+npm install -g ./formamind-0.0.56.tgz
 forma init
 ```
 
@@ -433,7 +457,7 @@ plugin_manager install_bundle <root>/.dsh/forma-engine
 **After installation.**
 
 - Dashboard starts with each session; manually: `node .forma/dashboard/ensure-running.js`.
-- Installation check: `node .forma/verify/verify-install.cjs`.
+- Installation check: `node .forma/verify/verify-install.cjs` — it judges the installation itself; project board findings are reported separately and never mark an intact installation as broken.
 - Set two thresholds (attempts, volume) in `project/config/PROJECT.md`.
 - Interview per `project/config/SETUP.md` is conducted by `Intent`; in the first session it offers a short demo cycle.
 
@@ -456,17 +480,29 @@ Three layers (`AGENTS.md` §6): 1 — engine roles and skills; 2 — `.forma/`, 
 - **Current version.** `npx formamind@latest --version`; inside a project — the `version` field in `.forma/install-manifest.json`.
 - **Notification.** Once a day at session start, the Claude Code hook compares the version with the latest on GitHub and reports only if GitHub has a newer one. Without network access it stays silent.
 
-**Update matrix.** Run the installer again in the project folder. An update never touches `project/`, the board, `.forma/living/` or `.env`.
+**Basic update.** Run the installer again in the project folder:
+
+```
+npx formamind@latest init --yes
+```
+
+An update never touches `project/`, the board, `.forma/living/` or `.env`. Role mirrors are rebuilt for every installed engine and stale mirrors are cleaned automatically — even on a narrow `--engines` update.
+
+**Update matrix.**
 
 | Scenario | Command / behavior |
 |---|---|
 | Usual update | `npx formamind@latest init` — no flags: every engine recorded in `.forma/install-manifest.json` is reinstalled (not `claude` alone); `project/`, the board and `living/` are preserved. |
 | No questions | `npx formamind@latest init --yes` — defaults for anything missing. `--no-adopt` skips the first-install question about moving root files; `--no-dashboard` does not start the dashboard. |
+| Explicit engines | `npx formamind@latest init --engines "claude,gemini,zcode,dsh" --yes` — only the named engines; role mirrors are still rebuilt and stale ones cleaned. |
 | Every recorded component | `npx formamind@latest init --all` — one explicit run; `--engines` wins over `--all`. |
-| Refresh of the same version | The same command, for example `npx formamind@0.0.55 init`: the installer prints "already this version, files refreshed". A downgrade is blocked; `--allow-downgrade` is a deliberate rollback. |
+| Refresh of the same version | The same command, for example `npx formamind@0.0.56 init`: the installer prints "already this version, files refreshed". |
+| Deliberate rollback | A downgrade is blocked by default; `npx formamind@0.0.56 init --allow-downgrade` installs even when this installer is older than the installed version. |
 | "Update Forma" | The phrase in a session via the `/forma` skill; for a git clone — `git -C protocol pull` and the phrase; for the plugin — `claude plugin marketplace update forma` and `claude plugin update forma@forma`. |
 | Only project extensions | `npx formamind@latest extensions` copies `project/extensions/<engine>/` into the engine folders (the project wins on a name clash); `npx formamind@latest extensions --check` only reports missing, stale and hand-edited copies. |
 | After an update | `node .forma/verify/verify-install.cjs` checks the installation; `npx formamind@latest --version` prints the version. The dashboard starts by itself — manually: `node .forma/dashboard/ensure-running.js`. |
+
+**Honest verification.** `node .forma/verify/verify-install.cjs` judges the installation itself; project board findings are reported separately and never mark an intact installation as broken. The same separation directly: `node .claude/scripts/sync-engines.cjs --zones-only`.
 
 **Uninstall.** `npx formamind@latest uninstall` is a dry run: it lists what will be removed (engine folders, `.forma`, `AGENTS.md`, `.env.example`, the installer lines in `.gitignore`) and what will stay (`project/`, `.devtool/`, `.env`, `.mcp.json`). The actual removal — `npx formamind@latest uninstall --yes`; `--dir <path>` points at another folder. The project's own files in the engine folders are moved to `project/extensions/` before removal.
 
@@ -490,9 +526,9 @@ Three layers (`AGENTS.md` §6): 1 — engine roles and skills; 2 — `.forma/`, 
 ## Contribution and development
 
 - Protocol commits — English only (prohibition 18); a message with Cyrillic stops `forma-commit.cjs` and the pre-push check.
-- Before release: `npm test`, `npm run lint`, `npm run check:release`.
+- Before release: `npm test` (440+ protocol tests), `npm run lint`, `npm run check:release`.
 - Work happens in the `dev` branch; release to `main` — `forma-commit.cjs --release`.
-- Running the unreleased tree from Git (developers only): `npx --allow-git=all github:FormaMindPro/formamind#v0.0.55 init` — a tag or commit SHA, never `main`; npm 12 needs the explicit `--allow-git=all`.
+- Running the unreleased tree from Git (developers only): `npx --allow-git=all github:FormaMindPro/formamind#v0.0.56 init` — a tag or commit SHA, never `main`; npm 12 needs the explicit `--allow-git=all`.
 
 ## License
 

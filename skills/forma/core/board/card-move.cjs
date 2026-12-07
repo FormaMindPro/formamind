@@ -215,6 +215,25 @@ function refreshDashboardCache() {
   } catch {}
 }
 
+// HEAD exists: a repository before its first commit has no git history for the git-based scans.
+function gitHeadExists() {
+  try {
+    const r = require('child_process').spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+    return r.status === 0;
+  } catch { return false; }
+}
+
+// The board check over the written card; while HEAD is unborn the git snapshot has no subject,
+// so a git fall of the scan is a skip, not a failed handover (the first commit is the human's).
+function boardCheck() {
+  try {
+    return checkBoard(ROOT);
+  } catch (e) {
+    if (!gitHeadExists()) return [];
+    throw e;
+  }
+}
+
 // ---- --selftest: the sampling gauges in the OS temp directory (after the model of goal-freeze.cjs) -----------
 
 function selftest() {
@@ -486,7 +505,7 @@ if (to === 'core-close') {
   const restore = () => { for (const p of plan) { try { fs.writeFileSync(p.file, p.before); } catch {} } };
   try {
     for (const p of plan) fs.writeFileSync(p.file, p.text);
-    const bad = checkBoard(ROOT).filter((p) => plan.some((q) => p.includes(q.cid)));
+    const bad = boardCheck().filter((p) => plan.some((q) => p.includes(q.cid)));
     if (bad.length) {
       restore();
       console.error(msg('board.card-move.close_rolled_back', { problems: bad.join('\n') }));
@@ -555,7 +574,7 @@ if (stage != null && !to) {
   if (flag('dry')) { console.log(path.relative(ROOT, fileS).replace(/\\/g, '/') + '\n' + textS); process.exit(0); }
   try {
     fs.writeFileSync(fileS, textS);
-    const mine = checkBoard(ROOT).filter((p) => p.includes(cardIdS));
+    const mine = boardCheck().filter((p) => p.includes(cardIdS));
     if (mine.length) {
       fs.writeFileSync(fileS, originalTextS);
       refreshDashboardCache();
@@ -868,7 +887,7 @@ if (target !== file) { fs.mkdirSync(path.dirname(target), { recursive: true }); 
 try {
   fs.writeFileSync(target, text);
   // 7. The check over this card - before the move is reported as done
-  const mine = checkBoard(ROOT).filter((p) => p.includes(cardId));
+  const mine = boardCheck().filter((p) => p.includes(cardId));
   if (mine.length) {
     rollback();
     console.error(msg('board.card-move.move_rolled_back', { id: cardId, problems: mine.join('\n') }));
