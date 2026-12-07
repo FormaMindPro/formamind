@@ -316,8 +316,8 @@ module.exports = {
   capabilities: { subagents: true, sendMessage: true, hooks: true, mcp: true },
   nodeModels: {
     Intent: { model: 'gemini-4-hydrogen', effort: 'medium' },
-    Spec: { model: 'gemini-4-hydrogen', effort: 'medium' },
-    Kit: { model: 'gemini-4-hydrogen', effort: 'medium' },
+    Spec: { model: 'gemini-4-hydrogen', effort: 'low' },
+    Kit: { model: 'gemini-4-hydrogen', effort: 'low' },
     Run: { model: 'gemini-4-hydrogen', effort: 'low' },
     Core: { model: 'gemini-4-hydrogen', effort: 'medium' },
   },

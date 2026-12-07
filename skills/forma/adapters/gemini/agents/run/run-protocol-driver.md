@@ -1,7 +1,7 @@
 ---
 name: run-protocol-driver
 description: Run — moves or changes a protocol driver script (the Plumb driver plumb-run.cjs and its scrub, no graph builder) so it takes its role catalog from an engine adapter argument instead of a hard-coded engine folder, rewrites every reference to the old script path, keeps the protocol template in step, verifies by two real calls and the engine check
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .claude/scripts/plumb-run.cjs*), run_command(node .forma/plumb/plumb-run.cjs*), run_command(node .claude/scripts/plumb-scrub.cjs*), run_command(node .forma/dashboard/lib/engines.cjs*), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(node .forma/protocol/scripts/check-release.cjs*), run_command(git mv *), run_command(git diff *), run_command(git status *), run_command(wc -c *), run_command(cmp *)

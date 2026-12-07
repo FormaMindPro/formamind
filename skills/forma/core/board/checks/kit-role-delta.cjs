@@ -25,12 +25,13 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { cardFiles, zone, field, labelsOf } = require('../../dashboard/lib/card.cjs');
+const { cardFiles, createdDay, zone, field, labelsOf } = require('../../dashboard/lib/card.cjs');
 const engines = require('../../dashboard/lib/engines.cjs');
 
 const LIVE = new Set(['in-progress', 'review']);
 
 const ATTEMPT_RE = /^\s*-\s*`[^`]+`,\s*\d{4}-\d{2}-\d{2}:\s*attempt,/i;
+const KIT_CALL_RE = /^\s*-\s*`Kit`,\s*\d{4}-\d{2}-\d{2}:/i;
 const MARKER_RE = /^\s*-\s*`[^`]+`,\s*\d{4}-\d{2}-\d{2}:\s*role (created|extended):\s*(.+)$/i;
 const BELOW_RE = /\u043d\u0438\u0436\u0435 \u043f\u043e\u0440\u043e\u0433|below (the )?threshold/i;
 const ROLE_UNIT_RE = /^\s*Role:\s*(.+)$/mi;
@@ -94,7 +95,7 @@ function roleNames(root) {
 }
 
 /** Judge one card: `null` when not judged, otherwise `{ judged: true, red: [fact], green: [fact] }`. */
-function judge(text, catalog) {
+function judge(text, catalog, since) {
   if (!LIVE.has(quiet(field(text, 'status')))) return null;
   const kit = quiet(zone(text, 'kit'));
   if (!kit) return null; // an empty kit - nothing to demand of it
@@ -114,7 +115,9 @@ function judge(text, catalog) {
   }
 
   if (history.some((l) => ATTEMPT_RE.test(l))) return { judged: true, red: [], green: ['a return may close without a catalog delta'] };
-  if (!history.some((l) => BELOW_RE.test(l))) return null; // no recorded below-threshold reading - not judged
+  const hasBelow = history.some((l) => BELOW_RE.test(l));
+  const hasKitCall = (route === 'route-5' || route === 'route-7') && (!since || createdDay(text) >= since) && history.some((l) => KIT_CALL_RE.test(l));
+  if (!hasBelow && !hasKitCall) return null; // no recorded below-threshold reading or post-since Kit call - not judged
 
   let marker = null;
   for (const line of history) {
@@ -142,7 +145,7 @@ function codeOf(file) {
 }
 
 /** Board scan: live cards with a kit are judged by `judge`. */
-function runBoard({ root } = {}) {
+function runBoard({ root, since } = {}) {
   root = root || process.cwd();
   const catalog = roleNames(root);
   const lines = [];
@@ -153,7 +156,7 @@ function runBoard({ root } = {}) {
     let text;
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
     cardsScanned += 1;
-    const verdict = judge(text, catalog);
+    const verdict = judge(text, catalog, since);
     if (!verdict) continue;
     cardsJudged += 1;
     const code = codeOf(file);
@@ -168,7 +171,7 @@ function runBoard({ root } = {}) {
 
 /** Registry form: red findings as strings, an empty list when clean. */
 function run(ctx = {}) {
-  const r = runBoard({ root: ctx.root });
+  const r = runBoard({ root: ctx.root, since: ctx.since });
   return r.lines.filter((l) => l.status === 'red').map((l) => 'kit-role-delta: ' + l.fact);
 }
 
@@ -185,9 +188,10 @@ const KIT = [
 
 const KIT_PROSE = KIT.replace('Role: `run-probe`', 'Role: Kit repairs the probe adapter and its tests.');
 
-function probeCard(name, route, kitBody, historyLinesIn) {
+function probeCard(name, route, kitBody, historyLinesIn, created) {
   return (
     '---\nid: "' + name + '"\nstatus: "in-progress"\nassignee: "Spec"\nepic: "probe"\n' +
+    (created ? 'created: "' + created + 'T00:00:00.000Z"\n' : '') +
     'labels: ["goal-probe", "' + route + '"]\n---\n# ' + name +
     '\n\n## Task\n902 | tooling | probe | 3 | probe\n\n## Kit\n' + kitBody +
     '\n\n## History\n' + (historyLinesIn || []).join('\n') + '\n\n## Result\n'
@@ -224,6 +228,7 @@ function selftest() {
     writeProbe(dir, name(7, 'route-6-ghost'), probeCard(name(7, 'route-6-ghost'), 'route-6', KIT.replace('`run-probe`', '`run-ghost`'), []));
     writeProbe(dir, name(8, 'empty-kit'), probeCard(name(8, 'empty-kit'), 'route-7', '', [below]));
     writeProbe(dir, name(9, 'role-mismatch'), probeCard(name(9, 'role-mismatch'), 'route-7', KIT.replace('`run-probe`', '`run-other`'), [below, marker('extended', 'run-probe')]));
+    writeProbe(dir, name(10, 'kit-call-no-delta'), probeCard(name(10, 'kit-call-no-delta'), 'route-7', KIT, ['- `Kit`, ' + today + ': stage kit - kitted without role delta'], today));
 
     const r = runBoard({ root: dir });
     const redOf = (n) => r.lines.some((l) => l.status === 'red' && l.fact.includes(String(930 + n)));
@@ -236,6 +241,7 @@ function selftest() {
     check('a route-6 Role claim naming no profile = RED', redOf(7));
     check('an empty kit is not judged', !redOf(8));
     check('the Role unit must name the marker role = RED', redOf(9));
+    check('post-since Kit call on route-7 without a delta = RED', redOf(10));
 
     const failed = results.filter((x) => !x.ok);
     return {

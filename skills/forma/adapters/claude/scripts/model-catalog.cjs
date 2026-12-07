@@ -1224,16 +1224,109 @@ function selfTest() {
   process.exit(failed ? 1 : 0);
 }
 
+function readEnvPresence(root) {
+  const out = {};
+  try {
+    const envPath = path.join(root, '.env');
+    if (!fs.existsSync(envPath)) return out;
+    const text = fs.readFileSync(envPath, 'utf8');
+    for (const line of text.split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=(.*)$/);
+      if (m) out[m[1]] = m[2].trim().length > 0;
+    }
+  } catch { /* ignore */ }
+  return out;
+}
+
+function readGoCostRates(root) {
+  const out = {};
+  try {
+    const p = path.join(root, '.zcode', '.state', 'go-cost-models.json');
+    if (!fs.existsSync(p)) return out;
+    const doc = JSON.parse(fs.readFileSync(p, 'utf8'));
+    if (doc && doc.models && typeof doc.models === 'object') {
+      for (const [id, r] of Object.entries(doc.models)) {
+        if (r && typeof r === 'object') {
+          out[id] = { input: Number(r.input || 0), cache: Number(r.cache || 0), output: Number(r.output || 0) };
+        }
+      }
+    }
+  } catch { /* ignore */ }
+  return out;
+}
+
+function available({ registryFile, root }) {
+  const reg = readRegistryRaw(registryFile);
+  if (!reg || reg.error) return { refused: (reg && reg.error) || ('registry missing or unreadable: ' + registryFile) };
+  const raw = reg.data || {};
+  const enginesById = {};
+  for (const e of Array.isArray(raw.engines) ? raw.engines : []) {
+    if (e && e.id) enginesById[e.id] = e;
+  }
+  const apiProviders = raw.api_providers && typeof raw.api_providers === 'object' ? raw.api_providers : {};
+  const envPresence = readEnvPresence(root);
+  const goRates = readGoCostRates(root);
+
+  const items = [];
+  for (const row of Array.isArray(raw.models) ? raw.models : []) {
+    if (!row || !row.address) continue;
+    const eng = enginesById[row.engine] || {};
+    const engineStatus = eng.status || 'unknown';
+    const transport = row.transport || (row.engine === 'dsh' ? 'native' : (String(row.address).startsWith('qwen-subscription/') ? 'cli' : (apiProviders[row.engine] ? 'bridge' : 'harness')));
+    const api = apiProviders[row.engine] || null;
+    const envKey = api ? api.env_key : null;
+    const envReady = envKey ? Boolean(envPresence[envKey]) : null;
+    const bare = String(row.address).includes('/') ? String(row.address).slice(String(row.address).lastIndexOf('/') + 1) : String(row.address);
+    const rates = (row.rates && typeof row.rates === 'object') ? row.rates : (goRates[bare] || null);
+    const ready = row.status === 'available' && engineStatus === 'active' && (transport !== 'bridge' || envReady === true);
+    items.push({
+      address: row.address,
+      engine: row.engine,
+      engine_status: engineStatus,
+      plan: row.plan || 'unknown',
+      transport,
+      kind: row.kind || 'unknown',
+      tier: row.tier || 'unknown',
+      strengths: row.strengths || 'unknown',
+      price_class: row.price_class || 'unknown',
+      rates,
+      levels: row.levels || 'unknown',
+      limits: row.limits || '',
+      description: row.description || '',
+      status: row.status || 'unknown',
+      candidate: row.candidate === true,
+      env_key: envKey,
+      env_ready: envReady,
+      ready,
+    });
+  }
+  return {
+    updated: raw.registry && raw.registry.updated ? raw.registry.updated : null,
+    api_providers: Object.values(apiProviders).map((p) => ({
+      id: p.id,
+      title: p.title || p.id,
+      hostname: p.hostname,
+      env_key: p.env_key,
+      env_ready: Boolean(envPresence[p.env_key]),
+      default_model: p.default_model || null,
+    })),
+    task_profiles: Array.isArray(raw.task_profiles) ? raw.task_profiles : [],
+    models: items,
+  };
+}
+
 function main() {
   const argv = process.argv.slice(2);
   if (argv.includes('--self-test')) selfTest();
-  const a = { catalog: false, check: false, refresh: false, syncView: false, engine: null, registry: null, source: null, view: null, date: null, root: process.cwd() };
+  const a = { catalog: false, check: false, refresh: false, syncView: false, available: false, json: false, engine: null, registry: null, source: null, view: null, date: null, root: process.cwd() };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
     if (v === '--catalog') a.catalog = true;
     else if (v === '--check') a.check = true;
     else if (v === '--refresh') a.refresh = true;
     else if (v === '--sync-view') a.syncView = true;
+    else if (v === '--available') a.available = true;
+    else if (v === '--json') a.json = true;
     else if (v === '--engine') a.engine = argv[++i];
     else if (v === '--registry') a.registry = argv[++i];
     else if (v === '--source') a.source = argv[++i];
@@ -1242,8 +1335,8 @@ function main() {
     else if (v === '--root') a.root = path.resolve(argv[++i]);
     else { console.error('unknown argument: ' + v); process.exit(1); }
   }
-  const modes = [a.catalog, a.check, a.refresh, a.syncView].filter(Boolean).length;
-  if (modes > 1) { console.error('--catalog, --check, --refresh and --sync-view are exclusive'); process.exit(1); }
+  const modes = [a.catalog, a.check, a.refresh, a.syncView, a.available].filter(Boolean).length;
+  if (modes > 1) { console.error('--catalog, --check, --refresh, --sync-view and --available are exclusive'); process.exit(1); }
   if (a.date && !/^\d{4}-\d{2}-\d{2}$/.test(a.date)) { console.error('--date must be YYYY-MM-DD'); process.exit(1); }
   const registryFile = a.registry || path.join(a.root, 'project', 'config', 'models.json');
   const sourceDir = a.source ? path.resolve(a.source) : null;
@@ -1277,7 +1370,21 @@ function main() {
     for (const line of r.lines) console.log(line);
     process.exit(0);
   }
+  if (a.available) {
+    const r = available({ registryFile, root: a.root });
+    if (r.refused) { console.error('refused: ' + r.refused); process.exit(2); }
+    if (a.json) {
+      console.log(JSON.stringify(r, null, 2));
+      process.exit(0);
+    }
+    for (const m of r.models) {
+      const rateStr = m.rates ? `$${m.rates.input}/$${m.rates.output} per 1M` : m.price_class;
+      console.log(`${m.ready ? 'READY' : 'OFF  '} | ${m.address} | ${m.engine} (${m.transport}) | ${m.tier}/${m.kind} | ${rateStr} | ${m.strengths}`);
+    }
+    process.exit(0);
+  }
   console.error('usage: model-catalog.cjs --catalog [--engine <id>] [--registry <file>]'
+    + ' | --available [--json] [--registry <file>]'
     + ' | --check [--registry <file>] [--source <dir>] [--view <file>]'
     + ' | --refresh [--registry <file>] [--source <dir>] [--date YYYY-MM-DD]'
     + ' | --sync-view [--registry <file>] [--view <file>] | --self-test');
@@ -1285,4 +1392,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { check, catalog, refresh, syncView, readRegistry, readSource, ADAPTERS };
+module.exports = { check, catalog, refresh, syncView, available, readRegistry, readSource, ADAPTERS };

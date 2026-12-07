@@ -1,7 +1,7 @@
 ---
 name: run-python-http-api
 description: Run — changes the VibeForma loopback HTTP API in project/soft/: the single listener 127.0.0.1:8787 publishing three entries (`/v1` by the app setting plus engine-pinned `/gigaam/v1` and `/whisper/v1`), the pinned paths for `/jobs` and `/v1/audio/transcriptions`, named 409/503 refusals for an absent or unready engine without substituting the other, background engine load or `503 engine_loading` that keeps dictation unfrozen, all three entries in `/capabilities` and `location.json`, the "Connection" settings tab with the API block moved out of "System", its locales, targeted tests, README EN/RU and the local-api/agents site pages EN/RU; verifies by the venv pytest, mypy, ruff, the site build and the card's gate; no install, no push, no tag
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Write, Edit, Glob, Grep, run_command(.venv\Scripts\python.exe *), run_command(pytest *), run_command(mypy *), run_command(ruff *), run_command(npm run *), run_command(node project/cards/*), run_command(node .forma/board/run-in-card.cjs *)

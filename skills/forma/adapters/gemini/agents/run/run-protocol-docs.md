@@ -1,7 +1,7 @@
 ---
 name: run-protocol-docs
 description: Run — text-only edit of protocol markdown: role and skill files with their byte-identical protocol-clone copies, and the public README pair (README.md + README.ru.md) aligned with the installer CLI HELP — install, update and removal matrices, one command set in both languages; closed by the card gate check-readme-install.cjs with --selftest, check-english-code and the engine check; a protocol-clone commit on dev for role/skill work, no commit at all for the README
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(git diff *), run_command(git status *), run_command(git -C .forma/protocol add *), run_command(git -C .forma/protocol commit *), run_command(git -C .forma/protocol status*), run_command(git -C .forma/protocol diff *), run_command(git -C .forma/protocol branch*), run_command(cmp *)

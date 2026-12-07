@@ -60,12 +60,12 @@ The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/f
 | Node | Model | Effort |
 | --- | --- | --- |
 | `Intent` | `gemini-4-hydrogen` | `medium` |
-| `Spec` | `gemini-4-hydrogen` | `medium` |
-| `Kit` | `gemini-4-hydrogen` | `medium` |
+| `Spec` | `gemini-4-hydrogen` | `low` |
+| `Kit` | `gemini-4-hydrogen` | `low` |
 | `Run` | `gemini-4-hydrogen` | `low` |
 | `Core` | `gemini-4-hydrogen` | `medium` |
-| `plumb` | `gemini-3.8-flash` | `low` |
-| `extractor` | `gemini-3.8-flash` | `low` |
+| `plumb` | `gemini-4-hydrogen` | `low` |
+| `extractor` | `gemini-flash-lite` | `low` |
 | `asset-describer` | `gemini-flash-lite` | `low` |
 
 ## Spend fields (§3) (Contract 5: constructive)

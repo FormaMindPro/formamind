@@ -1,7 +1,7 @@
 ---
 name: run-protocol-audit
 description: Run — read-only audit of two kinds, mechanical rework (places in the protocol's route, node roles, scripts and closed-card history where one mechanical action takes several calls or returns) and coverage (implementation completeness of an accepted decision against implemented files and closed cards); writes only one audit.md report in the card's materials folder, edits nothing else
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Grep, Glob, Write, run_command(node .forma/dashboard/tally.cjs*), run_command(node .claude/scripts/graph-query.cjs*), run_command(node .claude/scripts/tool-usage.cjs*), run_command(git log *), run_command(wc *)

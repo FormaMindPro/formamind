@@ -11,8 +11,12 @@ const { spawnSync } = require('child_process');
 const root = path.resolve(__dirname, '..', '..');
 const script = path.join(__dirname, 'plumb-switch.cjs');
 const realMd = fs.readFileSync(path.join(root, 'project', 'config', 'PROJECT.md'), 'utf8');
-// The real routes table of PROJECT.md (the Plumb row and the four thresholds rows), as the fixture.
-const routes = realMd.split(/\r?\n/).filter((l) => /<!-- k:(routes\.plumb|plumb\.(local|jev)\.)/.test(l)).join('\n');
+// The real routes table of PROJECT.md (the Plumb row and the four thresholds rows), normalized to local for the switch test.
+const routes = realMd
+  .split(/\r?\n/)
+  .filter((l) => /<!-- k:(routes\.plumb|plumb\.(local|jev)\.)/.test(l))
+  .map((l) => (/<!-- k:routes\.plumb -->/.test(l) ? l.replace(/(-->\s*\|\s*)`jev`/, '$1`local`') : l))
+  .join('\n');
 
 function fixture(withKey) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumb-switch-'));

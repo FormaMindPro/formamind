@@ -75,9 +75,73 @@ const USAGE = [
   '  node .claude/scripts/engine-presence.cjs --engine <id> --registry <file> [--json]',
   '  node .claude/scripts/engine-presence.cjs --registry <file> --write-mirror <file> [--date YYYY-MM-DD]',
   '  node .claude/scripts/engine-presence.cjs --registry <file> --mirror <file> --check-mirror',
+  '  node .claude/scripts/engine-presence.cjs --discover [--root <dir>] [--init <file> [--force]] [--json]',
   '  node .claude/scripts/engine-presence.cjs --selftest',
-  'Exit codes: 0 - found / mirrors; 2 - a named refusal (no map, binary not found - with the probed paths); 1 - usage error.',
+  'Exit codes: 0 - found / mirrors / discovered; 2 - a named refusal (no map, binary not found - with the probed paths, or --init target exists without --force); 1 - usage error.',
 ].join(NL);
+
+const KNOWN_ENGINES = [
+  {
+    id: 'opencode',
+    plan: 'OpenCode Go',
+    default_model: 'opencode-go-chat/deepseek-v4.1-flash',
+    presence: {
+      binaries: ['opencode.cmd', 'opencode.exe'],
+      dirs: ['%APPDATA%\\npm', '%LOCALAPPDATA%\\pnpm', '%APPDATA%\\nvm\\v*', '%LOCALAPPDATA%\\nvm\\v*'],
+      state_dirs: ['%USERPROFILE%\\.opencode', '%USERPROFILE%\\.local\\share\\opencode'],
+      version_args: ['--version'],
+      auth: 'account (~/.local/share/opencode/auth.json)',
+    },
+  },
+  {
+    id: 'antigravity',
+    plan: 'unknown',
+    default_model: 'antigravity/Gemini 4 Hydrogen',
+    presence: {
+      binaries: ['agy.exe', 'agy.cmd'],
+      dirs: ['%LOCALAPPDATA%\\agy\\bin', '%LOCALAPPDATA%\\Programs\\Antigravity\\bin'],
+      state_dirs: ['%USERPROFILE%\\.antigravity', '%USERPROFILE%\\.gemini\\antigravity'],
+      version_args: ['--version'],
+      auth: 'IDE / agy session',
+    },
+  },
+  {
+    id: 'claude',
+    plan: 'unknown',
+    default_model: 'claude/claude-haiku-5-5',
+    presence: {
+      binaries: ['claude.exe', 'claude.cmd'],
+      dirs: ['%USERPROFILE%\\.local\\bin', '%APPDATA%\\npm'],
+      state_dirs: ['%USERPROFILE%\\.claude'],
+      version_args: ['--version'],
+      auth: 'account / ANTHROPIC_API_KEY',
+    },
+  },
+  {
+    id: 'qwen',
+    plan: 'Qwen subscription',
+    default_model: 'qwen-subscription/qwen3.8-flash',
+    presence: {
+      binaries: ['qwen.exe', 'qwen.cmd'],
+      dirs: ['%USERPROFILE%\\.qwen\\bin\\qwen', '%APPDATA%\\npm'],
+      state_dirs: ['%USERPROFILE%\\.qwen'],
+      version_args: ['--version'],
+      auth: 'qwen-subscription (~/.qwen/settings.json)',
+    },
+  },
+  {
+    id: 'codex',
+    plan: 'unknown',
+    default_model: 'unknown',
+    presence: {
+      binaries: ['codex.exe', 'codex.cmd'],
+      dirs: ['%APPDATA%\\npm', '%LOCALAPPDATA%\\pnpm'],
+      state_dirs: ['%USERPROFILE%\\.codex'],
+      version_args: ['--version'],
+      auth: 'account / OPENAI_API_KEY',
+    },
+  },
+];
 
 /** The temp base: FORMA_TEST_TMP when it is a live directory, else the OS temp directory. */
 function tempBase() {
@@ -612,6 +676,33 @@ function selftest(options) {
     ok('cli: an empty PATH still finds the declared directory',
       run.status === 0 && parsed && parsed.found === true && parsed.layer === LAYER_DECLARED,
       'status ' + run.status + ' ' + firstLine(run.stderr || run.stdout));
+
+    // 9. discover: probes known engines, checks .env keys and zones, and --init writes starter models.json
+    const discRoot = path.join(dir, 'disc-proj');
+    fs.mkdirSync(path.join(discRoot, '.agents'), { recursive: true });
+    write(path.join(discRoot, '.env'), 'OPENROUTER_API_KEY=stub-key\nDEEPSEEK_API_KEY=\n');
+    const stubDisc = KNOWN_ENGINES.slice(0, 1).map((e) => Object.assign({}, e, {
+      presence: {
+        binaries: [binName],
+        dirs: [declared],
+        state_dirs: [],
+        version_args: ['--version'],
+        auth: 'test',
+      },
+    }));
+    const disc = discoverEnvironment({ root: discRoot, knownEngines: stubDisc, env: emptyPathEnv });
+    ok('discover: detects found engine, .env key presence, and active zone',
+      disc.engines.length === 1 && disc.engines[0].found === true && disc.env_keys.OPENROUTER_API_KEY === true && disc.env_keys.DEEPSEEK_API_KEY === false && disc.zones.includes('.agents'),
+      JSON.stringify(disc));
+    const initFile = path.join(discRoot, 'project', 'config', 'models.json');
+    const initRes = writeStarterRegistry(initFile, disc, { force: false, date: new Date().toISOString().slice(0, 10) });
+    const initDoc = initRes.ok ? JSON.parse(fs.readFileSync(initFile, 'utf8')) : null;
+    ok('discover --init: writes valid starter models.json with Gemini 4 Hydrogen defaults',
+      initRes.ok && initDoc && Array.isArray(initDoc.engines) && Array.isArray(initDoc.models)
+      && initDoc.role_bindings && initDoc.role_bindings.engines && initDoc.role_bindings.engines.agents
+      && initDoc.role_bindings.engines.agents.run.default.effort === 'low'
+      && initDoc.role_bindings.engines.agents.spec.default.effort === 'medium',
+      JSON.stringify(initRes));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -620,6 +711,173 @@ function selftest(options) {
     console.log((failures.length ? 'selftest: red (' + passed + ' passed, ' + failures.length + ' failed)' : 'selftest: green (' + passed + ' checks)'));
   }
   return { ok: failures.length === 0, passed, failed: failures.length, failures };
+}
+
+function readEnvKeyPresence(root) {
+  const keys = {};
+  for (const rel of ['.env.example', '.env']) {
+    const file = path.join(root, rel);
+    if (!fs.existsSync(file)) continue;
+    try {
+      const text = fs.readFileSync(file, 'utf8');
+      for (const line of text.split(/\r?\n/)) {
+        const m = line.match(/^\s*([A-Z0-9_]+)\s*=(.*)$/);
+        if (!m) continue;
+        const name = m[1];
+        if (!name.endsWith('_API_KEY') && !name.endsWith('_TOKEN')) continue;
+        if (rel === '.env.example') {
+          if (!(name in keys)) keys[name] = false;
+        } else {
+          keys[name] = m[2].trim().length > 0;
+        }
+      }
+    } catch { /* ignore */ }
+  }
+  return keys;
+}
+
+function detectZones(root) {
+  const candidates = ['.agents', '.claude', '.zcode', '.dsh'];
+  return candidates.filter((z) => fs.existsSync(path.join(root, z)));
+}
+
+function discoverEnvironment(opts) {
+  const root = opts.root || process.cwd();
+  const env = opts.env || process.env;
+  const known = opts.knownEngines || KNOWN_ENGINES;
+  const syntheticReg = { engines: known.map((k) => ({ id: k.id, presence: k.presence })) };
+  const engines = known.map((k) => {
+    const res = probeEngine(k.id, syntheticReg, { env });
+    return {
+      id: k.id,
+      plan: k.plan || 'unknown',
+      default_model: k.default_model || 'unknown',
+      found: res.found,
+      path: res.path || null,
+      version: res.version || null,
+      layer: res.layer || null,
+      state_found: res.state_found || [],
+      presence: k.presence,
+      refusal: res.refusal || null,
+    };
+  });
+  return {
+    root,
+    engines,
+    env_keys: readEnvKeyPresence(root),
+    zones: detectZones(root),
+  };
+}
+
+function buildStarterRegistry(discovery, date) {
+  const today = date || new Date().toISOString().slice(0, 10);
+  const engines = discovery.engines.map((e) => ({
+    id: e.id,
+    status: e.found ? 'active' : 'unavailable',
+    adapter: 'engine-presence --discover',
+    adapter_output: '-',
+    plan: e.plan,
+    default_model: e.default_model,
+    checked: today,
+    source: e.found ? (e.path + ' -> ' + e.version + ' (' + e.layer + ')') : 'not found on host',
+    presence: e.presence,
+  }));
+  if (discovery.zones.includes('.agents')) {
+    engines.push({
+      id: 'agents',
+      status: 'active',
+      adapter: 'agents-zone (.agents/forma-adapter.cjs)',
+      adapter_output: '-',
+      plan: 'unknown',
+      default_model: 'gemini-4-hydrogen',
+      checked: today,
+      source: '.agents/forma-adapter.cjs',
+      presence: null,
+      presence_note: 'workspace zone adapter, not a standalone CLI',
+    });
+  }
+  const models = [];
+  if (discovery.zones.includes('.agents')) {
+    models.push({
+      key: 'agents/gemini-4-hydrogen @ unknown',
+      address: 'agents/gemini-4-hydrogen',
+      engine: 'agents',
+      plan: 'unknown',
+      transport: 'harness',
+      kind: 'text',
+      tier: 'heavy',
+      strengths: 'reasoning, architecture, code, audit',
+      price_class: 'subscription',
+      levels: 'unknown',
+      limits: 'Spec/Kit/Core/Intent: medium, Run: low',
+      status: 'available',
+      status_date: today,
+      source: '.agents/forma-adapter.cjs',
+      candidate: true,
+      reference: false,
+    });
+  }
+  return {
+    registry: {
+      name: 'models',
+      version: 1,
+      round: today,
+      updated: today,
+      resources: { scanned: today, env_keys: discovery.env_keys },
+    },
+    api_providers: {
+      deepseek: {
+        id: 'deepseek',
+        title: 'DeepSeek API',
+        hostname: 'api.deepseek.com',
+        path: '/chat/completions',
+        protocol: 'openai-chat',
+        env_key: 'DEEPSEEK_API_KEY',
+        prefixes: ['deepseek/', 'deepseek:'],
+        default_model: 'deepseek-chat',
+      },
+      openrouter: {
+        id: 'openrouter',
+        title: 'OpenRouter API',
+        hostname: 'openrouter.ai',
+        path: '/api/v1/chat/completions',
+        decisions_path: '/api/alpha/decisions',
+        protocol: 'openai-chat',
+        env_key: 'OPENROUTER_API_KEY',
+        prefixes: ['openrouter:', 'openrouter/'],
+        default_model: 'deepseek/deepseek-v4-flash',
+      },
+    },
+    engines,
+    models,
+    role_bindings: {
+      policy: 'Spec selects only from Kit options',
+      engines: {
+        agents: {
+          spec: { default: { model: 'agents/gemini-4-hydrogen', effort: 'medium', tier: 'heavy' }, options: [{ model: 'agents/gemini-4-hydrogen', effort: 'medium', tier: 'heavy', reason: 'default' }] },
+          kit: { default: { model: 'agents/gemini-4-hydrogen', effort: 'medium', tier: 'heavy' }, options: [{ model: 'agents/gemini-4-hydrogen', effort: 'medium', tier: 'heavy', reason: 'default' }] },
+          core: { default: { model: 'agents/gemini-4-hydrogen', effort: 'medium', tier: 'heavy' }, options: [{ model: 'agents/gemini-4-hydrogen', effort: 'medium', tier: 'heavy', reason: 'default' }] },
+          run: { default: { model: 'agents/gemini-4-hydrogen', effort: 'low', tier: 'heavy' }, options: [{ model: 'agents/gemini-4-hydrogen', effort: 'low', tier: 'heavy', reason: 'default' }] },
+        },
+      },
+    },
+    task_profiles: [
+      { id: 'draft', kind: 'text', tier: 'light', effort: 'low', candidates: {}, purpose: 'Drafts and mechanical edits' },
+      { id: 'code', kind: 'code', tier: 'standard', effort: 'high', candidates: {}, purpose: 'Implementation, tests, scripts' },
+      { id: 'audit', kind: 'text', tier: 'heavy', effort: 'high', candidates: {}, purpose: 'Architecture and deep review' },
+    ],
+  };
+}
+
+function writeStarterRegistry(file, discovery, opts) {
+  const target = path.resolve(file);
+  if (fs.existsSync(target) && !(opts && opts.force)) {
+    return { ok: false, reason: 'target already exists (pass --force to overwrite): ' + target };
+  }
+  const doc = buildStarterRegistry(discovery, opts && opts.date);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, JSON.stringify(doc, null, 2) + '\n', 'utf8');
+  return { ok: true, file: target, engines: doc.engines.length, models: doc.models.length };
 }
 
 // ---- CLI ----
@@ -631,7 +889,7 @@ function usageError(message) {
 }
 
 function parseArgs(argv) {
-  const opts = { engine: null, registry: null, json: false, writeMirror: null, mirror: null, checkMirror: false, selftest: false, date: null, help: false };
+  const opts = { engine: null, registry: null, json: false, writeMirror: null, mirror: null, checkMirror: false, discover: false, root: process.cwd(), init: null, force: false, selftest: false, date: null, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const value = () => {
@@ -646,6 +904,10 @@ function parseArgs(argv) {
     else if (arg === '--write-mirror') opts.writeMirror = value();
     else if (arg === '--mirror') opts.mirror = value();
     else if (arg === '--check-mirror') opts.checkMirror = true;
+    else if (arg === '--discover') opts.discover = true;
+    else if (arg === '--root') opts.root = path.resolve(value());
+    else if (arg === '--init') opts.init = value();
+    else if (arg === '--force') opts.force = true;
     else if (arg === '--selftest') opts.selftest = true;
     else if (arg === '--date') opts.date = value();
     else if (arg === '--help' || arg === '-h') opts.help = true;
@@ -698,6 +960,29 @@ function main(argv) {
   }
   if (opts.help) { process.stdout.write(USAGE + NL); return 0; }
   if (opts.selftest) return selftest().ok ? 0 : 1;
+  if (opts.discover) {
+    const disc = discoverEnvironment({ root: opts.root, env: process.env });
+    let initRes = null;
+    if (opts.init) {
+      initRes = writeStarterRegistry(opts.init, disc, { force: opts.force, date: opts.date });
+      if (!initRes.ok) {
+        if (opts.json) console.log(JSON.stringify({ discovery: disc, init: initRes }, null, 2));
+        else process.stderr.write('engine-presence: ' + initRes.reason + NL);
+        return 2;
+      }
+    }
+    if (opts.json) {
+      console.log(JSON.stringify(initRes ? { discovery: disc, init: initRes } : disc, null, 2));
+    } else {
+      for (const e of disc.engines) {
+        console.log((e.found ? 'FOUND  ' : 'ABSENT ') + ' | ' + e.id + (e.found ? ' | ' + e.version + ' | ' + e.path + ' (' + e.layer + ')' : ''));
+      }
+      console.log('zones: ' + (disc.zones.join(', ') || 'none'));
+      console.log('env_keys: ' + Object.entries(disc.env_keys).map(([k, v]) => k + '=' + (v ? 'set' : 'empty')).join(', '));
+      if (initRes) console.log('init written: ' + initRes.file + ' (engines ' + initRes.engines + ', models ' + initRes.models + ')');
+    }
+    return 0;
+  }
   if (opts.writeMirror && opts.checkMirror) {
     process.stderr.write('engine-presence: --write-mirror and --check-mirror are different modes' + NL + USAGE + NL);
     return 1;
@@ -759,6 +1044,10 @@ function main(argv) {
 module.exports = {
   selftest,
   probeEngine,
+  discoverEnvironment,
+  buildStarterRegistry,
+  writeStarterRegistry,
+  KNOWN_ENGINES,
   readPersistentPath,
   expandPattern,
   expandPatterns,

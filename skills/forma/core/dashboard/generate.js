@@ -38,6 +38,8 @@ const { readProjectSettings, readEngineSettings } = require('./data/settings.cjs
 const { buildBoard } = require('./data/board.cjs');
 const { buildDocs } = require('./data/docs.cjs');
 const { buildEngineMap } = require('./data/engine-map.cjs');
+const { buildModels } = require('./data/models.cjs');
+const { buildRoles } = require('./data/roles.cjs');
 
 /** The structure tree is re-read every time: the server hot-reloads only `generate.js`. */
 function readStructure(projectRoot) {
@@ -80,6 +82,8 @@ function buildData(projectRoot) {
     board: buildBoard(projectRoot),
     docs: buildDocs(projectRoot),
     engineMap: buildEngineMap(projectRoot),
+    modelsCatalog: buildModels(projectRoot),
+    rolesCatalog: buildRoles(projectRoot),
     graphsBuilt: graphsBuilt(projectRoot),
   };
 }

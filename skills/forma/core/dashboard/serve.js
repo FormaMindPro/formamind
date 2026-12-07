@@ -474,6 +474,34 @@ function watchGraphifyLog() {
   }
 }
 
+function watchModelsConfig() {
+  const configDir = path.join(PROJECT_ROOT, 'project', 'config');
+  if (fs.existsSync(configDir)) {
+    try {
+      fs.watch(configDir, (eventType, filename) => {
+        if (!filename || /^(models\.json|PROJECT\.md)$/i.test(String(filename))) {
+          scheduleRebuild('config:' + (filename || 'change'));
+        }
+      });
+    } catch { /* ignore */ }
+  }
+  const files = [
+    '.agents/forma-adapter.cjs',
+    '.zcode/forma-adapter.cjs',
+    '.dsh/forma-adapter.cjs',
+    '.claude/forma-adapter.cjs',
+    '.forma/engines.json',
+    '.env',
+  ];
+  for (const rel of files) {
+    const abs = path.join(PROJECT_ROOT, rel);
+    if (!fs.existsSync(abs)) continue;
+    try {
+      fs.watch(abs, () => scheduleRebuild('config:' + rel));
+    } catch { /* ignore */ }
+  }
+}
+
 // ---------- routes ----------
 
 const queryOf = (req) => new URL(req.url, 'http://x').searchParams;
@@ -773,6 +801,7 @@ function onListening() {
   watchGraphifyLog();
   watchPicture();
   watchModules();
+  watchModelsConfig();
   resumeSessionWatchers();
 }
 

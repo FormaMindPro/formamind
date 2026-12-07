@@ -1,7 +1,7 @@
 ---
 name: run-image-series
 description: Run — generates a series or package of images in one consistent style via Magnific
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Write, mcp__claude_ai_Magnific, run_command(node .claude/scripts/resources.cjs register *), run_command(node .claude/scripts/graph-query.cjs *)

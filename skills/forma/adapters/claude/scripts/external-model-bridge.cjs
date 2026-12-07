@@ -54,7 +54,63 @@ const PRICING = {
   },
 };
 
-function estimateCostUsd(provider, model, usage) {
+function loadRegistryProvidersAndRates(root) {
+  const base = root || path.join(__dirname, '..', '..');
+  const regPath = path.join(base, 'project', 'config', 'models.json');
+  try {
+    if (!fs.existsSync(regPath)) return { providers: {}, rates: {} };
+    const doc = JSON.parse(fs.readFileSync(regPath, 'utf8'));
+    const providers = {};
+    if (doc && doc.api_providers && typeof doc.api_providers === 'object') {
+      for (const [id, p] of Object.entries(doc.api_providers)) {
+        if (!p || !p.hostname || !p.path || !p.env_key) continue;
+        providers[id] = {
+          id,
+          hostname: p.hostname,
+          path: p.path,
+          envKey: p.env_key,
+          prefixes: Array.isArray(p.prefixes) ? p.prefixes : [],
+          defaultModel: p.default_model || null,
+        };
+      }
+    }
+    const rates = {};
+    for (const row of Array.isArray(doc && doc.models) ? doc.models : []) {
+      if (!row || !row.rates || typeof row.rates !== 'object') continue;
+      const addr = String(row.address || '');
+      const eng = String(row.engine || '');
+      const bare = addr.includes(':') ? addr.slice(addr.indexOf(':') + 1)
+        : (addr.includes('/') ? addr.slice(addr.indexOf('/') + 1) : addr);
+      if (!bare) continue;
+      rates[`${eng}:${bare}`] = {
+        input: Number(row.rates.input || 0) / 1e6,
+        cache: Number(row.rates.cache || 0) / 1e6,
+        output: Number(row.rates.output || 0) / 1e6,
+      };
+    }
+    return { providers, rates };
+  } catch {
+    return { providers: {}, rates: {} };
+  }
+}
+
+function resolveProviderHost(provider, root) {
+  const { providers } = loadRegistryProvidersAndRates(root);
+  return providers[provider] || PROVIDER_HOSTS[provider] || null;
+}
+
+function estimateCostUsd(provider, model, usage, root) {
+  const { rates } = loadRegistryProvidersAndRates(root);
+  const regRate = rates[`${provider}:${model}`];
+  if (regRate) {
+    const hit = usage.prompt_cache_hit_tokens ?? 0;
+    const miss = usage.prompt_cache_miss_tokens ?? (usage.prompt_tokens ?? 0) - hit;
+    const out = usage.completion_tokens ?? 0;
+    if (hit > 0 && regRate.cache > 0) {
+      return hit * regRate.cache + miss * regRate.input + out * regRate.output;
+    }
+    return (usage.prompt_tokens ?? 0) * regRate.input + out * regRate.output;
+  }
   if (provider === 'deepseek') {
     const p = PRICING.deepseek;
     const hit = usage.prompt_cache_hit_tokens ?? 0;
@@ -103,14 +159,16 @@ function loadEnvKeyOptional(name, root) {
   }
 }
 
-// The Decisions API call (typesafe/jev-1.14) - a typed choice/score/noul output directly,
-// without a run through chat/completions (a different request shape: questions+state, not messages).
-// openrouter.ai/docs/api/api-reference/alphadecisions/submit-a-decisions-request
-function callDecisions({ apiKey, model, questions, state, timeoutMs }) {
+// The Decisions / System One API call (typesafe:jev-latest or openrouter:typesafe/jev-1.14) -
+// a typed choice/score/noul output directly, without a run through chat/completions.
+function callDecisions({ provider = 'openrouter', apiKey, model, questions, state, timeoutMs }) {
   const body = JSON.stringify({ model, questions, state });
+  const endpoint = provider === 'typesafe'
+    ? { hostname: 'api.typesafe.ai', path: '/v1/systemone' }
+    : { hostname: 'openrouter.ai', path: '/api/alpha/decisions' };
   const options = {
-    hostname: 'openrouter.ai',
-    path: '/api/alpha/decisions',
+    hostname: endpoint.hostname,
+    path: endpoint.path,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -193,7 +251,11 @@ function callChatCompletions({ provider, apiKey, model, system, prompt, maxToken
   }
   const body = JSON.stringify(payload);
 
-  const { hostname, path: apiPath } = PROVIDER_HOSTS[provider];
+  const hostInfo = resolveProviderHost(provider);
+  if (!hostInfo) {
+    throw new Error(msg('extbridge.unknown_provider', { provider }));
+  }
+  const { hostname, path: apiPath } = hostInfo;
   const options = {
     hostname,
     path: apiPath,
@@ -257,7 +319,8 @@ async function main() {
     console.error(msg('extbridge.need_prompt'));
     process.exit(1);
   }
-  if (!PROVIDER_HOSTS[args.provider]) {
+  const hostInfo = resolveProviderHost(args.provider);
+  if (!hostInfo) {
     console.error(msg('extbridge.unknown_provider', { provider: args.provider }));
     process.exit(1);
   }
@@ -267,7 +330,7 @@ async function main() {
   }
   const prompt = scrubOutgoing(args.prompt || fs.readFileSync(args.promptFile, 'utf8'));
   const system = args.system ? scrubOutgoing(args.system) : undefined;
-  const apiKey = loadEnvKey(PROVIDER_HOSTS[args.provider].envKey);
+  const apiKey = loadEnvKey(hostInfo.envKey);
 
   const t0 = Date.now();
   const result = await callChatCompletions({
@@ -318,4 +381,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { loadEnvKey, loadEnvKeyOptional, callChatCompletions, callDecisions, estimateCostUsd, PRICING, scrubOutgoing };
+module.exports = { loadEnvKey, loadEnvKeyOptional, loadRegistryProvidersAndRates, resolveProviderHost, callChatCompletions, callDecisions, estimateCostUsd, PRICING, scrubOutgoing };

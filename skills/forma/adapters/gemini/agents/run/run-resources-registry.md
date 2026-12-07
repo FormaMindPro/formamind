@@ -1,7 +1,7 @@
 ---
 name: run-resources-registry
 description: Run — edits the resources registry tooling: project/config/resources.rules.json (classes by path, extensions, draft/skip rules) and the scanner/describer script .claude/scripts/resources.cjs (sort, inventory, describe; no model, no network), verifies by the script's own run
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .claude/scripts/resources.cjs *), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(node -e *), run_command(git diff *), run_command(git status *)

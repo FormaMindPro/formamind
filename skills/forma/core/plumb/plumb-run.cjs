@@ -44,7 +44,7 @@ const { loadEnvKeyOptional, callDecisions, estimateCostUsd } = requireSibling('e
 // file, never an in-memory default.
 const PROJECT_FILE = 'project/config/PROJECT.md';
 
-function readModel(root) {
+function readModelTarget(root) {
   let md;
   try {
     md = fs.readFileSync(path.join(root, 'project', 'config', 'PROJECT.md'), 'utf8');
@@ -52,9 +52,27 @@ function readModel(root) {
     throw new Error(`no external executor address: ${PROJECT_FILE} is unreadable (${e.code || e.message})`);
   }
   const row = md.split(/\r?\n/).find((l) => l.includes('routes.plumb_model'));
-  const m = row && /`(?:openrouter:)?([\w.-]+\/[\w.:-]+)`/.exec(row.split('-->').slice(1).join('-->'));
+  const cell = row ? row.split('-->').slice(1).join('-->') : '';
+  const m = /`(?:([a-z0-9-]+):([\w.-]+(?:\/[\w.:-]+)?)|([\w.-]+\/[\w.:-]+))`/.exec(cell);
   if (!m) throw new Error(`no external executor address: ${PROJECT_FILE} has no readable routes.plumb_model key`);
-  return m[1];
+  const provider = m[1] || 'openrouter';
+  const model = m[2] || m[3];
+  const envByProvider = {
+    typesafe: 'TYPESAFE_API_KEY',
+    subq: 'SUBQ_API_KEY',
+    deepseek: 'DEEPSEEK_API_KEY',
+    openrouter: 'OPENROUTER_API_KEY',
+  };
+  return {
+    provider,
+    model,
+    address: m[1] ? `${m[1]}:${model}` : model,
+    envKey: envByProvider[provider] || 'OPENROUTER_API_KEY',
+  };
+}
+
+function readModel(root) {
+  return readModelTarget(root).model;
 }
 const DEFAULT_ROLES_REL = '.claude/agents/run';
 
@@ -87,17 +105,45 @@ function resolveRolesDir(a) {
   return path.join(a.root, ...DEFAULT_ROLES_REL.split('/'));
 }
 
-function buildCatalog(roleDir) {
-  const roles = [];
-  for (const f of fs.readdirSync(roleDir).filter((n) => n.endsWith('.md')).sort()) {
-    const md = fs.readFileSync(path.join(roleDir, f), 'utf8');
+function readRolesFromDir(dir, byName) {
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.md')).sort()) {
     const name = f.replace(/\.md$/, '');
+    if (byName.has(name)) continue;
+    const md = fs.readFileSync(path.join(dir, f), 'utf8');
     const desc = (/^description:\s*(.+)$/m.exec(md) || [])[1] || '';
     const take = (/## When to take\s+([\s\S]*?)\n## /.exec(md) || [])[1] || '';
     const tdn = (/## Takes \/ does not take\s+([\s\S]*?)\n## /.exec(md) || [])[1] || '';
-    roles.push({ name, text: `${desc}\n${take.trim()}\n${tdn.trim()}`.trim() });
+    byName.set(name, { name, text: `${desc}\n${take.trim()}\n${tdn.trim()}`.trim() });
   }
-  return roles;
+}
+
+function extensionRunDirs(root) {
+  const dirs = [];
+  const ext = path.join(root, 'project', 'extensions');
+  let level1 = [];
+  try { level1 = fs.readdirSync(ext, { withFileTypes: true }); } catch { return dirs; }
+  for (const d1 of level1) {
+    if (!d1.isDirectory()) continue;
+    const direct = path.join(ext, d1.name, 'agents', 'run');
+    if (fs.existsSync(direct)) dirs.push(direct);
+    let level2 = [];
+    try { level2 = fs.readdirSync(path.join(ext, d1.name), { withFileTypes: true }); } catch { level2 = []; }
+    for (const d2 of level2) {
+      if (!d2.isDirectory()) continue;
+      const nested = path.join(ext, d1.name, d2.name, 'agents', 'run');
+      if (fs.existsSync(nested)) dirs.push(nested);
+    }
+  }
+  return dirs.sort();
+}
+
+function buildCatalog(roleDir, extraDirs = []) {
+  const byName = new Map();
+  readRolesFromDir(roleDir, byName);
+  for (const dir of extraDirs) {
+    try { readRolesFromDir(dir, byName); } catch { /* ignore unreadable extension dir */ }
+  }
+  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // The thresholds from PROJECT.md (the "Plumb" table row), the executor's set: jev - the text after "jev:",
@@ -209,19 +255,20 @@ async function main() {
     process.exit(1);
   }
 
-  let model;
+  let target;
   try {
-    model = readModel(a.root);
+    target = readModelTarget(a.root);
   } catch (e) {
     console.error(e.message);
     process.exit(2);
   }
+  const model = target.model;
   if (a.dry) {
-    emit({ dry: true, model }, a.out);
+    emit({ dry: true, model: target.model, provider: target.provider, address: target.address }, a.out);
     return;
   }
 
-  const apiKey = loadEnvKeyOptional('OPENROUTER_API_KEY', a.root);
+  const apiKey = loadEnvKeyOptional(target.envKey, a.root);
   if (!apiKey) return fallback('no-key', null, a.out);
 
   let md;
@@ -254,7 +301,7 @@ async function main() {
 
   let roles;
   try {
-    roles = buildCatalog(rolesDir);
+    roles = buildCatalog(rolesDir, a.rolesDir ? [] : extensionRunDirs(a.root));
   } catch (e) {
     console.error(`cannot read roles dir ${rolesDir}: ${e.message}`);
     process.exit(1);
@@ -310,7 +357,7 @@ async function main() {
   const t0 = Date.now();
   let res;
   try {
-    res = await callDecisions({ apiKey, model, questions, state });
+    res = await callDecisions({ provider: target.provider, apiKey, model: target.model, questions, state });
   } catch (e) {
     return fallback('bridge-error', { report: { message: e.message } }, a.out);
   }
@@ -346,7 +393,7 @@ async function main() {
   const costUsd =
     typeof usage.cost === 'number'
       ? usage.cost
-      : estimateCostUsd('openrouter', model, { prompt_tokens: usage.input_tokens, completion_tokens: usage.output_tokens });
+      : estimateCostUsd(target.provider, target.model, { prompt_tokens: usage.input_tokens, completion_tokens: usage.output_tokens });
 
   const result = {
     choice,
@@ -354,7 +401,7 @@ async function main() {
     noul,
     meta: {
       executor: 'jev',
-      model_requested: model,
+      model_requested: target.address,
       model_served: res.model || null,
       id: res.id || null,
       usage: { prompt_tokens: usage.input_tokens ?? null, completion_tokens: usage.output_tokens ?? null },
@@ -377,7 +424,7 @@ async function main() {
   emit(result, a.out);
 }
 
-module.exports = { readThresholds, plumbLine, readModel };
+module.exports = { readThresholds, plumbLine, readModel, readModelTarget };
 
 if (require.main === module) {
   main().catch((e) => {

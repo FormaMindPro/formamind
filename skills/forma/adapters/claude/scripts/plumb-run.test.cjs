@@ -8,7 +8,7 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..', '..');
 const driver = process.env.PLUMB_RUN ? path.resolve(process.env.PLUMB_RUN) : path.join(root, '.forma', 'plumb', 'plumb-run.cjs');
-const { readThresholds, plumbLine, readModel } = require(driver);
+const { readThresholds, plumbLine, readModel, readModelTarget } = require(driver);
 
 assert.strictEqual(typeof readThresholds, 'function', 'readThresholds exported');
 assert.strictEqual(typeof plumbLine, 'function', 'plumbLine exported');
@@ -56,13 +56,22 @@ assert.ok(!/\u043d\u0435 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u044b/
 
 // Model name comes from PROJECT.md (routes.plumb_model); a missing or address-less file is a refusal, not a constant.
 assert.strictEqual(typeof readModel, 'function', 'readModel exported');
+assert.strictEqual(typeof readModelTarget, 'function', 'readModelTarget exported');
 const projectMd = fs.readFileSync(path.join(root, 'project', 'config', 'PROJECT.md'), 'utf8');
-const wantModel = /routes\.plumb_model -->[^|]*\|[^`]*`(?:openrouter:)?([\w.-]+\/[\w.:-]+)`/.exec(projectMd)[1];
+const wantMatch = /routes\.plumb_model -->[^|]*\|[^`]*`(?:([a-z0-9-]+):([\w.-]+(?:\/[\w.:-]+)?)|([\w.-]+\/[\w.:-]+))`/.exec(projectMd);
+const wantModel = wantMatch[2] || wantMatch[3];
 assert.strictEqual(readModel(root), wantModel);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plumb-model-'));
 fs.mkdirSync(path.join(tmp, 'project', 'config'), { recursive: true });
 fs.writeFileSync(path.join(tmp, 'project', 'config', 'PROJECT.md'), '| x <!-- k:routes.plumb_model --> | model `acme/test-9.9`; |\n');
 assert.strictEqual(readModel(tmp), 'acme/test-9.9');
+fs.writeFileSync(path.join(tmp, 'project', 'config', 'PROJECT.md'), '| x <!-- k:routes.plumb_model --> | model `typesafe:jev-latest`; |\n');
+assert.deepStrictEqual(readModelTarget(tmp), {
+  provider: 'typesafe',
+  model: 'jev-latest',
+  address: 'typesafe:jev-latest',
+  envKey: 'TYPESAFE_API_KEY',
+});
 fs.rmSync(tmp, { recursive: true, force: true });
 assert.throws(() => readModel(path.join(os.tmpdir(), 'no-such-root-xyz')), /PROJECT\.md/);
 

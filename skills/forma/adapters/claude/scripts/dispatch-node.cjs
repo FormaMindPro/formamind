@@ -50,7 +50,7 @@ const { spawnSync } = require('child_process');
 
 const { MARKERS, NODES, build } = require('./dispatch-prompt.cjs');
 const { modelUnit, unitAddress, exactAddress, readSnapshot, spec } = require('./dispatch-address.cjs');
-const { loadEnvKeyOptional, callChatCompletions, scrubOutgoing } = require('./external-model-bridge.cjs');
+const { loadEnvKeyOptional, loadRegistryProvidersAndRates, callChatCompletions, scrubOutgoing } = require('./external-model-bridge.cjs');
 // The route gate (AGENTS.md section 2): installed layout (.claude/scripts -> .forma/rules) first, then the
 // protocol source (.forma/protocol/skills/forma/core/rules); the same dual-path rule the other core readers use.
 const ROUTE_GUARD = [
@@ -370,8 +370,16 @@ function buildCliCommand({ model, prompt, cliBin, cliFlavor, effort }) {
   };
 }
 
-function parseBridgeTarget(model) {
+function parseBridgeTarget(model, root) {
   const m = String(model || '');
+  const { providers } = loadRegistryProvidersAndRates(root);
+  for (const [id, p] of Object.entries(providers)) {
+    for (const pref of p.prefixes || []) {
+      if (m.startsWith(pref)) {
+        return { provider: id, model: m.slice(pref.length), envKey: p.envKey };
+      }
+    }
+  }
   if (m.startsWith('openrouter:')) {
     return { provider: 'openrouter', model: m.slice('openrouter:'.length), envKey: 'OPENROUTER_API_KEY' };
   }
@@ -652,7 +660,7 @@ async function dispatchNode(opts) {
       transportResult = { executed: false, command: cliSpec.command, args: cliSpec.args, timeoutMs };
     }
   } else if (selected.transport === 'bridge') {
-    const target = parseBridgeTarget(selected.model);
+    const target = parseBridgeTarget(selected.model, root);
     let scrubbedPrompt;
     try {
       scrubbedPrompt = scrubOutgoing(prompt);

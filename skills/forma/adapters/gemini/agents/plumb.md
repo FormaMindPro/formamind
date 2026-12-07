@@ -1,7 +1,7 @@
 ---
 name: plumb
 description: Plumb, local executor — measures role fit for a cleaned task (choice, score, noul), returns JSON only
-model: gemini-3.8-flash
+model: gemini-4-hydrogen
 effort: low
 tools: Read
 omitClaudeMd: true

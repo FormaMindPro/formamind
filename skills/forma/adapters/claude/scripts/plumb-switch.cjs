@@ -17,7 +17,8 @@ const msg = (code, params) => i18n.message(code, params, 'ru');
 function hasKey(root) {
   const envPath = path.join(root, '.env');
   if (!fs.existsSync(envPath)) return false;
-  const m = /^OPENROUTER_API_KEY=(.*)$/m.exec(fs.readFileSync(envPath, 'utf8'));
+  const env = fs.readFileSync(envPath, 'utf8');
+  const m = /^(?:TYPESAFE_API_KEY|OPENROUTER_API_KEY)=(.*)$/m.exec(env);
   return !!(m && m[1].trim());
 }
 
