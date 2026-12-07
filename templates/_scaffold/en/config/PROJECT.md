@@ -65,9 +65,9 @@ Spend in tokens and elapsed time are statistics, not thresholds: they are writte
 | `over-4` (batch acceptance) | |
 | `Run` parallelism in a wave | |
 | Dispatcher | |
-| Plumb `plumb` (AGENTS.md §2, "The Plumb") <!-- k:routes.plumb --> | `haiku` (default; `haiku` \| `jev`). Profile `.claude/agents/plumb-haiku.md`; scrubbing — `.claude/scripts/plumb-scrub.cjs`; `jev` — only after measurement (`plumb-measure.cjs`). Thresholds (starting, separate per executor, revised by `Core` only through a stop with a report): see the rows below |
-| Plumb haiku: leader threshold, % <!-- k:plumb.haiku.leader --> | 80 |
-| Plumb haiku: gap threshold, pp <!-- k:plumb.haiku.gap --> | 40 |
+| Plumb `plumb`, selector `local` (AGENTS.md §2, "The Plumb") <!-- k:routes.plumb --> | `local` (default; `local` \| `jev`). The engine's local fallback — the weakest and cheapest executor able to make the measurement (the engine's `plumb.md` profile, e.g. Claude `.claude/agents/plumb.md`); `jev` — an external executor when access exists, only after measurement (`plumb-measure.cjs`). The chain by default: `jev` when accessible, otherwise the local fallback of the engine. Scrubbing — `.claude/scripts/plumb-scrub.cjs`. Thresholds (starting, separate per executor, revised by `Core` only through a stop with a report): see the rows below |
+| Plumb local: leader threshold, % <!-- k:plumb.local.leader --> | 80 |
+| Plumb local: gap threshold, pp <!-- k:plumb.local.gap --> | 40 |
 | Plumb jev: leader threshold, % <!-- k:plumb.jev.leader --> | 80 |
 | Plumb jev: gap threshold, pp <!-- k:plumb.jev.gap --> | 40 |
 | Plumb jev: leader noul threshold, % <!-- k:plumb.jev.noul --> | 0.75 |

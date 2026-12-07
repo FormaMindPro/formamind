@@ -29,6 +29,10 @@ const MANDATORY = {
 };
 const MATRIX_REL = '.forma/rules/guard-matrix.json';
 const ENGINES_REL = '.forma/engines.json';
+// The engine's zone directory: a project installs one engine set or another, and the matrix ships with
+// every row of the five adapters. Evidence is judged where the zone exists - an absent zone is an
+// engine this project did not install, not a dead address.
+const ZONES = { claude: '.claude', gemini: '.agents', zcode: '.zcode', dsh: '.dsh', qoder: '.qoder' };
 const EVIDENCE_FIXTURE = 'evidence-fixture.txt';
 
 function readJson(file) {
@@ -149,11 +153,11 @@ function shapeProblems(matrix, dormant) {
 function evidenceProblems(root, matrix) {
   const problems = [];
   const engines = matrix && matrix.engines && typeof matrix.engines === 'object' ? matrix.engines : {};
-  const zones = { claude: '.claude', gemini: '.agents', zcode: '.zcode', dsh: '.dsh', qoder: '.qoder' };
   for (const engine of Object.keys(engines)) {
-    // Evidence is an address in the project; an engine that is not installed here has no zone to
-    // hold it, so its cells are quiet (a fresh claude-only install must not fail on gemini paths).
-    if (zones[engine] && !fs.existsSync(path.join(root, zones[engine]))) continue;
+    // An engine whose zone directory is not on disk was not installed into this project: its evidence
+    // paths are not dead, they are simply not this project's files (the matrix is the shared canon).
+    const zone = ZONES[engine];
+    if (zone && !fs.existsSync(path.join(root, zone))) continue;
     const cells = engines[engine] && engines[engine].cells && typeof engines[engine].cells === 'object' ? engines[engine].cells : {};
     for (const id of Object.keys(cells)) {
       const cell = cells[id];
@@ -250,6 +254,8 @@ function selftest() {
   const write = (data) => fs.writeFileSync(path.join(sandbox, MATRIX_REL), JSON.stringify(data));
   try {
     fs.mkdirSync(path.join(sandbox, '.forma', 'rules'), { recursive: true });
+    // Every engine zone is an installed one: the evidence rigs below need a zone to judge against.
+    for (const zone of Object.values(ZONES)) fs.mkdirSync(path.join(sandbox, zone), { recursive: true });
     fs.writeFileSync(path.join(sandbox, EVIDENCE_FIXTURE), 'fixture\n');
     fs.writeFileSync(path.join(sandbox, ENGINES_REL), JSON.stringify({
       schema: 'forma-engines@1',
@@ -279,6 +285,11 @@ function selftest() {
     bad = copy();
     bad.engines.dsh.cells.deletion.evidence = ['no-such-evidence.txt'];
     expect('a dead evidence path is a problem', matrixProblems(sandbox, bad), 'evidence path does not exist');
+
+    // An engine the project did not install has no zone on disk: its shipped evidence is not judged.
+    fs.rmSync(path.join(sandbox, ZONES.dsh), { recursive: true, force: true });
+    clean('an uninstalled zone is not a dead evidence address', matrixProblems(sandbox, bad));
+    fs.mkdirSync(path.join(sandbox, ZONES.dsh), { recursive: true });
 
     bad = copy();
     bad.functions = bad.functions.filter((entry) => entry.id !== 'clean-zone');

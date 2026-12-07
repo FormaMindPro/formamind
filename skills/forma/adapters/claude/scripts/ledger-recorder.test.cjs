@@ -59,9 +59,9 @@ const ev = { agent_id: 'aaa111', agent_type: 'run-text', agent_transcript_path: 
 const rows = () => fs.readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 const histLines = (f) => fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.includes('`aaa111`'));
 
-it('nodes: kit->Kit, run-*->Run, plumb-haiku and plumb-glmflash->Plumb, anything else as is', () => {
-  assert.deepEqual(['kit', 'spec', 'core', 'intent', 'run-text', 'run', 'plumb-haiku', 'plumb-glmflash', 'other'].map(nodeOf),
-    ['Kit', 'Spec', 'Core', 'Intent', 'Run', 'Run', 'Plumb', 'Plumb', 'other']);
+it('nodes: kit->Kit, run-*->Run, plumb->Plumb, anything else as is', () => {
+  assert.deepEqual(['kit', 'spec', 'core', 'intent', 'run-text', 'run', 'plumb', 'other'].map(nodeOf),
+    ['Kit', 'Spec', 'Core', 'Intent', 'Run', 'Run', 'Plumb', 'other']);
 });
 
 it('the ledger record: totals without duplicate steps, T by the first/last record, cards', () => {

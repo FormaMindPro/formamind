@@ -6,6 +6,8 @@
     ".agents",
     ".codex",
     ".zcode",
+    ".dsh",
+    ".qoder",
     ".devtool",
     ".forma",
     "manual",
@@ -20,13 +22,22 @@
     "gemini-8.md",
     "CODEX-8.md",
     "claude-8.md",
-    "zcode-8.md"
+    "zcode-8.md",
+    "dsh-8.md",
+    "qoder-8.md"
+  ],
+  "writeProtectedFiles": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GOAL.md"
   ],
   "protectedPatterns": [
     "^\\.claude(/|\\\\|$)",
     "^\\.agents(/|\\\\|$)",
     "^\\.codex(/|\\\\|$)",
     "^\\.zcode(/|\\\\|$)",
+    "^\\.dsh(/|\\\\|$)",
+    "^\\.qoder(/|\\\\|$)",
     "^\\.devtool(/|\\\\|$)",
     "^\\.forma(/|\\\\|$)",
     "(^|/|\\\\)VARS(/|\\\\|$)",
@@ -37,6 +48,8 @@
     "(^|/|\\\\)gemini-8\\.md$",
     "(^|/|\\\\)CODEX-8\\.md$",
     "(^|/|\\\\)claude-8\\.md$",
-    "(^|/|\\\\)zcode-8\\.md$"
+    "(^|/|\\\\)zcode-8\\.md$",
+    "(^|/|\\\\)dsh-8\\.md$",
+    "(^|/|\\\\)qoder-8\\.md$"
   ]
 }

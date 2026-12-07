@@ -84,17 +84,13 @@ const NORMALIZERS_BEFORE_PATHS = [
 const TOOL_EQUIVALENCE = [
   ['SendMessage', 'task_append'], // continue the live call of a node by its id
 ];
-// Role equivalence as data: a source-engine role with no pair in the mirror, because the mirror engine carries its own
-// analogue under another name. Each row is [source role, mirror analogue]; the generator skips the source role.
-const ROLE_EQUIVALENCE = [
-  ['plumb-haiku', 'plumb-gemini'], // the Plumb's built-in executor, one per engine
-];
+// Role equivalence was needed while the local executor was named after each engine's own small model.
+// The executor now has one profile name (`plumb.md`, the model lives in its frontmatter) in every zone,
+// so a source role always has a same-named pair in the mirror and no table is kept.
 const toolRules = (table = TOOL_EQUIVALENCE) => table.flatMap(([canon, ...names]) => names.map((n) => [new RegExp(`\\b${roots.escapeRe(n)}\\b`, 'g'), canon]));
 
 const AGENT_NORMALIZERS = [
   [/\b[A-Za-z]+-8\.md/g, 'ENGINE_RULES.md'], // §8 of any engine is `<engine>-8.md`; named without a path it needs no adapter to be read
-  [/\bplumb-glmflash\b/g, 'plumb-haiku'], // the Plumb's built-in executor is named after each engine's own small model (plumb-gemini, plumb-glmflash)
-  [/\bPlumb on `?(?:gemini-3\.8-flash(?: \(low\))?|glm-5\.3-flash|glm-4-flash|haiku)`?(?: or OpenRouter `?jev`?|\/`?jev`?)/g, 'Plumb on haiku/jev'],
   [/agents\/on-demand\//g, 'AGENTS_DIR/on-demand/'],
   [/\bagents\//g, 'AGENTS_DIR/'],
   [/(\b(intent|spec|kit|run|core)\.md\b)/g, 'AGENTS_DIR/$1'],
@@ -230,4 +226,4 @@ function driftDetails(results) {
   return lines;
 }
 
-module.exports = { RULE, compareRoles, comparePair, normalizeText, ownRolesOf, toolRules, TOOL_EQUIVALENCE, ROLE_EQUIVALENCE,parityTable, driftDetails };
+module.exports = { RULE, compareRoles, comparePair, normalizeText, ownRolesOf, toolRules, TOOL_EQUIVALENCE,parityTable, driftDetails };

@@ -41,7 +41,7 @@
 | 6 | Узлы (основные промпты) | extractor | `adapters/claude/agents/extractor.md` | 16 | 891 | ~223 | — |
 | 7 | Узлы (основные промпты) | intent | `adapters/claude/agents/intent.md` | 165 | 22154 | ~5539 | `AGENTS.md`, `GLOSSARY.md`, `GOAL.md`, `LEVERS.md`, `NAMES.md`, `PROJECT.md`, `PROTOCOL.md`, `auto-graphs.sh`, `build-kit-graphs.cjs`, `card-and-board.md` (+29) |
 | 8 | Узлы (основные промпты) | kit | `adapters/claude/agents/kit.md` | 259 | 27417 | ~6854 | `-bridge.cjs`, `AGENTS.md`, `CHANGELOG.md`, `CONFIG.md`, `PROJECT.md`, `PROTOCOL.md`, `README.md`, `SETUP.md`, `apply-json-pointer.cjs`, `build-done-cards-graph.cjs` (+38) |
-| 9 | Узлы (основные промпты) | plumb-haiku | `adapters/claude/agents/plumb-haiku.md` | 32 | 2219 | ~555 | — |
+| 9 | Узлы (основные промпты) | plumb | `adapters/claude/agents/plumb.md` | 32 | 2219 | ~555 | — |
 | 10 | Узлы (основные промпты) | run | `adapters/claude/agents/run.md` | 117 | 11186 | ~2797 | `AGENTS.md`, `PROJECT.md`, `PROTOCOL.md`, `README.md`, `card-and-board.md`, `card-move.cjs`, `credentials.md`, `degraded-mode.md`, `external-model-bridge.cjs`, `intent-housekeeping.md` (+5) |
 | 11 | Узлы (основные промпты) | spec | `adapters/claude/agents/spec.md` | 139 | 15447 | ~3862 | `AGENTS.md`, `CONFIG.md`, `GOAL.md`, `PROJECT.md`, `PROTOCOL.md`, `ROADMAP.md`, `VALUE.md`, `card-and-board.md`, `claude-8.md`, `degraded-mode.md` (+15) |
 | 12 | Доп. правила (on-demand) | Общее | `adapters/claude/agents/on-demand/card-and-board.md` | 178 | 21943 | ~5486 | `AGENTS.md`, `CHANGELOG.md`, `ECONOMY.md`, `GLOSSARY.md`, `GOAL.md`, `PROJECT.md`, `ROUTES.md`, `SKILL.md`, `card-move.cjs`, `card-session-spend.cjs` (+19) |

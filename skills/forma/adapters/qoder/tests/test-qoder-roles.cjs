@@ -101,7 +101,7 @@ it('the five node roles carry the adapter nodeModels, a run craft carries Run, a
   const fm = frontmatterOf('run/' + craft);
   assert.equal(fm.model, a.nodeModels.Run.model, 'run/' + craft + ' does not carry Run model');
   assert.equal(fm.effort, a.nodeModels.Run.effort, 'run/' + craft + ' does not carry Run effort');
-  const plumb = frontmatterOf('plumb-haiku.md');
+  const plumb = frontmatterOf('plumb.md');
   assert.equal(plumb.model, 'qwen-3.8-flash', 'the Plumb executor does not carry the cheapest family model');
   assert.equal(plumb.effort, 'low', 'the Plumb executor does not carry the low effort');
 });

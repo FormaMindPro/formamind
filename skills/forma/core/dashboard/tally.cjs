@@ -27,7 +27,7 @@ const fs = require('fs');
 const path = require('path');
 const economy = require('./economy.cjs');
 const { walk } = require('./lib/fs.cjs');
-const { frontmatterBlock } = require('./lib/card.cjs');
+const { frontmatterBlock, zone } = require('./lib/card.cjs');
 const engines = require('./lib/engines.cjs');
 const { toEnglish, SPEND_SOURCE, CLAIM_RE, CACHE_UNKNOWN_RE, TOKENS_UNKNOWN_RE, ID_UNKNOWN_RE, toInt, outTokens, dedupKey } = require('./spend-line.cjs');
 
@@ -42,6 +42,23 @@ const logMsg = (key, params) => coreMessage(key, params, 'en');
 //      and demanding them would silently lose the whole attempt instead of one field.
 // The groups are spend-line.cjs's; only the `^-` anchor and the description after the dash are added here.
 const LINE_RE = new RegExp('^-\\s*' + SPEND_SOURCE + '—\\s*(.*)$', 'i');
+
+// The catalog delta of a Kit call (AGENTS.md section 2, "The Plumb"; card-and-board.md, "History"):
+//   `Kit`, YYYY-MM-DD: role created: <role> — <profile path>.
+//   `Kit`, YYYY-MM-DD: role extended: <role> — <what changed>, <profile path>.
+// The counter reads the recorded facts; it does not judge whether a delta was due - the board gate does.
+const ROLE_MARKER_RE = /^\s*-\s*`[^`]+`,\s*\d{4}-\d{2}-\d{2}:\s*role (created|extended):\s*([A-Za-z0-9._-]+)/i;
+
+/** The role deltas of one card's History: `[{ kind, role }]`. */
+function rolesOf(text) {
+  const history = zone(text, 'history') || '';
+  const out = [];
+  for (const line of history.split(/\r?\n/)) {
+    const m = ROLE_MARKER_RE.exec(line);
+    if (m) out.push({ kind: m[1].toLowerCase(), role: m[2] });
+  }
+  return out;
+}
 
 // An external service counts in its own unit (Magnific - credits, another - minutes).
 // The parsing does not know service names: it takes any "N <unit> (<service>/<operation>)".
@@ -131,7 +148,8 @@ function newTallyState() {
   // Cards where an attempt was recorded by anyone. Apart from `files` per node: a sum
   // by nodes counts one card as many times as there were nodes in it,
   // and the coverage would come out inflated.
-  return { byNode: {}, records: [], engineFiles: {}, unparsed: [], filesWithAttempt: new Set() };
+  return { byNode: {}, records: [], engineFiles: {}, unparsed: [], filesWithAttempt: new Set(),
+    roles: { created: 0, extended: 0 }, rolesByCard: {} };
 }
 
 function absorb(st, file, res) {
@@ -211,11 +229,17 @@ function summarizeEngines(records, engineFiles) {
 function tallyFiles(files, seenIds, engine, canon) {
   const st = newTallyState();
   for (const file of files) {
-    fs.readFileSync(file, 'utf8').split(/\r?\n/).forEach((raw, i) => {
+    const text = fs.readFileSync(file, 'utf8');
+    text.split(/\r?\n/).forEach((raw, i) => {
       const res = readLine(raw, file, engine, seenIds, canon);
       if (res.unparsed) res.lineNo = i + 1;
       absorb(st, file, res);
     });
+    const deltas = rolesOf(text);
+    if (deltas.length) {
+      st.rolesByCard[path.basename(file)] = deltas;
+      for (const d of deltas) st.roles[d.kind] += 1;
+    }
   }
   const { nodesOut, total } = summarizeNodes(st.byNode);
   return {
@@ -223,6 +247,9 @@ function tallyFiles(files, seenIds, engine, canon) {
     cardsWithAttempt: st.filesWithAttempt.size,
     byNode: nodesOut,
     byEngine: summarizeEngines(st.records, st.engineFiles),
+    rolesCreated: st.roles.created,
+    rolesExtended: st.roles.extended,
+    rolesByCard: st.rolesByCard,
     total,
     unparsed: st.unparsed,
   };

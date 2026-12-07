@@ -148,7 +148,7 @@ test('PROJECT.md: every field the code reads carries its anchor; anchorise is id
   const md = fs.readFileSync(path.join(ROOT, 'project', 'config', 'PROJECT.md'), 'utf8');
   for (const key of ['language', 'template', 'name', 'source', 'status', 'epics', 'thresholds', 'attempts', 'volume', 'routes', 'tooling', 'references',
     'routes.enabled', 'routes.kit_cap', 'routes.small_task', 'routes.over2', 'routes.over4', 'routes.parallel', 'routes.dispatcher', 'routes.plumb',
-    'routes.plumb_model', 'routes.default_epic', 'plumb.haiku.leader', 'plumb.haiku.gap', 'plumb.jev.leader', 'plumb.jev.gap', 'plumb.jev.noul',
+    'routes.plumb_model', 'routes.default_epic', 'plumb.local.leader', 'plumb.local.gap', 'plumb.jev.leader', 'plumb.jev.gap', 'plumb.jev.noul',
     'plumb.jev.clarity', 'cycle_cache']) {
     assert.ok(md.includes(i18n.anchor(key)), `PROJECT.md: no anchor ${key}`);
   }
@@ -156,10 +156,10 @@ test('PROJECT.md: every field the code reads carries its anchor; anchorise is id
 });
 
 test('anchorise puts anchors on a legacy routes table (every language)', () => {
-  const legacy = '**\u041c\u0430\u0440\u0448\u0440\u0443\u0442\u044b**\n\n| \u041f\u043e\u043b\u0435 | \u0417\u043d\u0430\u0447\u0435\u043d\u0438\u0435 |\n|---|---|\n| \u0414\u0438\u0441\u043f\u0435\u0442\u0447\u0435\u0440 | |\n| Plumb haiku: \u043f\u043e\u0440\u043e\u0433 \u043b\u0438\u0434\u0435\u0440\u0430, % | 60 |\n| Plumb `plumb` (x) | `jev` |\n';
+  const legacy = '**\u041c\u0430\u0440\u0448\u0440\u0443\u0442\u044b**\n\n| \u041f\u043e\u043b\u0435 | \u0417\u043d\u0430\u0447\u0435\u043d\u0438\u0435 |\n|---|---|\n| \u0414\u0438\u0441\u043f\u0435\u0442\u0447\u0435\u0440 | |\n| Plumb local: \u043f\u043e\u0440\u043e\u0433 \u043b\u0438\u0434\u0435\u0440\u0430, % | 60 |\n| Plumb `plumb` (x) | `jev` |\n';
   const out = i18n.anchorise(legacy);
-  for (const key of ['routes', 'routes.dispatcher', 'plumb.haiku.leader', 'routes.plumb']) assert.ok(out.includes(i18n.anchor(key)), key);
-  assert.equal(i18n.rowNumber(out, 'plumb.haiku.leader'), 60);
+  for (const key of ['routes', 'routes.dispatcher', 'plumb.local.leader', 'routes.plumb']) assert.ok(out.includes(i18n.anchor(key)), key);
+  assert.equal(i18n.rowNumber(out, 'plumb.local.leader'), 60);
 });
 
 test('writers: a new card on a Russian project gets English zone headings and kind', () => {

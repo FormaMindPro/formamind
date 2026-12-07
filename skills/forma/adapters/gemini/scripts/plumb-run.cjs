@@ -16,7 +16,7 @@ const sharedPlumb = path.join(root, '.forma', 'plumb', 'plumb-run.cjs');
 const geminiRolesDir = path.join(root, '.agents', 'plugins', 'forma', 'agents', 'run');
 
 if (!fs.existsSync(sharedPlumb)) {
-  console.error(`[plumb-gemini error] shared driver not found at ${sharedPlumb}`);
+  console.error(`[plumb error] shared driver not found at ${sharedPlumb}`);
   process.exit(1);
 }
 

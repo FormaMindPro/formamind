@@ -152,7 +152,7 @@ function textLinks(rel, text, resolve, agentNames, out, unresolved) {
         out.push({ from: rel, to: 'area:' + a.prefix, area: a, type, evidence: line.trim().slice(0, 140) });
       }
     }
-    // spawning a node by name: `plumb-haiku`, `run-script` in a line about an agent invocation
+    // spawning a node by name: `plumb`, `run-script` in a line about an agent invocation
     if (isMd && AGENT_CTX.test(line)) {
       for (const [name, file] of agentNames) {
         if (file !== rel && new RegExp('`' + name.replace(/[-]/g, '\\-') + '`').test(line)) out.push({ from: rel, to: file, type: 'spawns', evidence: line.trim().slice(0, 140) });

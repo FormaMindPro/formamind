@@ -78,7 +78,7 @@ function nodeModelOf(rel) {
   if (r === 'kit.md') return NODE_MODELS.Kit;
   if (r === 'run.md' || r.startsWith('run/')) return NODE_MODELS.Run;
   if (r === 'core.md') return NODE_MODELS.Core;
-  if (r === 'plumb-haiku.md') return PLUMB_MODEL;
+  if (r === 'plumb.md') return PLUMB_MODEL;
   if (r === 'extractor.md') return EXTRACTOR_MODEL;
   if (r === 'asset-describer-haiku.md') return ASSET_MODEL;
   return null;

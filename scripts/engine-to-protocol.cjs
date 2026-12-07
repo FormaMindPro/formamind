@@ -126,6 +126,10 @@ const MAP = [
   ['.forma/plumb', 'core/plumb'],   // the Plumb: plumb-run.cjs and neighbours
   ['.forma/rules', 'core/rules'],   // the guards' rulebook: guard-delete.cjs and the protected-paths registry
   ['.forma/engines.json', 'core/engines.json'],   // the registry of sleeping engines
+  // The single prober the dashboard's capability-probe delegates to: without it the installed
+  // dashboard cannot load, so its file must be in the template (the rest of .forma/verify is the
+  // install verifier and stays paired, not mapped, by the repair gate's CARRY_PAIRS).
+  ['.forma/verify/probe-capabilities.cjs', 'core/verify/probe-capabilities.cjs'],
   // the Claude adapter (the Claude transcript readers live in the project's .forma/dashboard but belong to the adapter)
   ['.claude/forma-adapter.cjs', 'adapters/claude/forma-adapter.cjs'],   // the core-adapter boundary: `dashboard/lib/engines.cjs`
   ['.claude/permission-levels.json', 'adapters/claude/permission-levels.json'],   // access levels: read by permissions-level.cjs

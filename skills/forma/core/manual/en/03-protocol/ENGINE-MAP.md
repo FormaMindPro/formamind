@@ -50,7 +50,7 @@ Not law, but a node reads or obeys them, so they are part of the engine.
 | Source | Where | What it holds |
 |---|---|---|
 | Run profiles | `.claude/agents/run/*.md` | the catalog of executors: a «takes / does not take» line each; read by the Plumb and by `Kit`. Template profiles ship with the protocol; a project's own profiles come from `project/extensions/` |
-| Service agents | `plumb-haiku.md`, `extractor.md`, `asset-describer-haiku.md` | the built-in Plumb executor, a text extractor, an image describer |
+| Service agents | `plumb.md`, `extractor.md`, `asset-describer-haiku.md` | the built-in Plumb executor, a text extractor, an image describer |
 | Skills | `.claude/skills/` | `human-register`, `skill-authoring`, `graph-build`, `grilling`, `forma-grill-with-ui`, `project-knowledge` and product skills; the roles name them |
 | Project profile | `project/config/PROJECT.md` | thresholds, routes, Plumb executor and its thresholds, external services, project epics — settings, not rules |
 | Credentials | `project/VARS/credentials.md`, `.env` | access, by prohibition 15 |

@@ -135,3 +135,38 @@ test('scanTraces catches measurement chronicle and variable-length card codes', 
   });
   assert.deepEqual([...new Set(scanTraces(dir).map((x) => x.file))].sort(), ['a.cjs', 'b.cjs', 'c.cjs']);
 });
+
+// The card's fixtures (project/cards/card-519/fixtures): the honest twin proves the fix is byte-honest, the damaged
+// twin proves the scanner sees the swallowed space. A standalone protocol clone has no card folder - the inline twins
+// stand in, so npm test stays green outside the project.
+const CARD_FIXTURES = path.resolve(__dirname, '..', '..', '..', 'project', 'cards', 'card-519', 'fixtures');
+const HONEST_TWIN = '# honest twin\n\nTwo  spaces  inside  prose  stay.\n  indented block line (two leading spaces)\nGuard  :  value  ?  yes  !  ok\nRun `node .claude/scripts/sync-engines.cjs` then `node .forma/board/check-ready.cjs`.\nStart `bash .claude/hooks/check-ready.sh` first and keep trailing  \n';
+const DAMAGED_TWIN = '# damaged twin\n\nTwo spaces inside prose stay.\n indented block line (two leading spaces)\nGuard: value? yes! ok\nRun `node.claude/scripts/sync-engines.cjs` then `node.forma/board/check-ready.cjs`.\nStart `bash.claude/hooks/check-ready.sh` first and keep trailing\nGates: Bash(.forma/board/checks/index.cjs) refused.\nArtifact docs/card-move.cjs.devtool/features/x.md stayed.\n';
+function twin(name, inline) {
+  try { return fs.readFileSync(path.join(CARD_FIXTURES, name), 'utf8'); } catch { return inline; }
+}
+
+test('the honest twin is byte-identical after fixTraces: space runs and trailing spaces stay', () => {
+  const honest = twin('honest.md', HONEST_TWIN);
+  const dir = repoWith({ 'honest.md': honest });
+  assert.equal(fixTraces(dir), 0);
+  assert.equal(fs.readFileSync(path.join(dir, 'honest.md'), 'utf8'), honest);
+  assert.deepEqual(scanCorruption(dir), []);
+});
+
+test('the damaged twin is caught at the swallowed space, the honest twin is not', () => {
+  const damaged = twin('damaged.md', DAMAGED_TWIN);
+  const dir = repoWith({ 'damaged.md': damaged });
+  const hits = scanCorruption(dir).filter((h) => h.rule === 'glued-path');
+  assert.ok(hits.length >= 4, 'the glued paths were not caught');
+  for (const sample of ['node.claude/', 'node.forma/', 'Bash(.forma/', '.cjs.devtool/']) {
+    assert.ok(hits.some((h) => h.text.includes(sample)), sample);
+  }
+  const clean = repoWith({ 'honest.md': twin('honest.md', HONEST_TWIN) });
+  assert.deepEqual(scanCorruption(clean), []);
+});
+
+test('no glued path in the protocol clone itself', () => {
+  const bad = scanCorruption(path.join(__dirname, '..')).filter((h) => h.rule === 'glued-path');
+  assert.deepEqual(bad.map((b) => `${b.file}:${b.line} ${b.text}`), []);
+});

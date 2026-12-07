@@ -41,7 +41,7 @@ Detailed map of how textual rules (`AGENTS.md`, node roles and `on-demand` instr
 | 6 | Nodes (main prompts) | extractor | `adapters/claude/agents/extractor.md` | 16 | 891 | ~223 | — |
 | 7 | Nodes (main prompts) | intent | `adapters/claude/agents/intent.md` | 165 | 22154 | ~5539 | `AGENTS.md`, `GLOSSARY.md`, `GOAL.md`, `LEVERS.md`, `NAMES.md`, `PROJECT.md`, `PROTOCOL.md`, `auto-graphs.sh`, `build-kit-graphs.cjs`, `card-and-board.md` (+29) |
 | 8 | Nodes (main prompts) | kit | `adapters/claude/agents/kit.md` | 259 | 27417 | ~6854 | `-bridge.cjs`, `AGENTS.md`, `CHANGELOG.md`, `CONFIG.md`, `PROJECT.md`, `PROTOCOL.md`, `README.md`, `SETUP.md`, `apply-json-pointer.cjs`, `build-done-cards-graph.cjs` (+38) |
-| 9 | Nodes (main prompts) | plumb-haiku | `adapters/claude/agents/plumb-haiku.md` | 32 | 2219 | ~555 | — |
+| 9 | Nodes (main prompts) | plumb | `adapters/claude/agents/plumb.md` | 32 | 2219 | ~555 | — |
 | 10 | Nodes (main prompts) | run | `adapters/claude/agents/run.md` | 117 | 11186 | ~2797 | `AGENTS.md`, `PROJECT.md`, `PROTOCOL.md`, `README.md`, `card-and-board.md`, `card-move.cjs`, `credentials.md`, `degraded-mode.md`, `external-model-bridge.cjs`, `intent-housekeeping.md` (+5) |
 | 11 | Nodes (main prompts) | spec | `adapters/claude/agents/spec.md` | 139 | 15447 | ~3862 | `AGENTS.md`, `CONFIG.md`, `GOAL.md`, `PROJECT.md`, `PROTOCOL.md`, `ROADMAP.md`, `VALUE.md`, `card-and-board.md`, `claude-8.md`, `degraded-mode.md` (+15) |
 | 12 | Extra rules (on-demand) | Shared | `adapters/claude/agents/on-demand/card-and-board.md` | 178 | 21943 | ~5486 | `AGENTS.md`, `CHANGELOG.md`, `ECONOMY.md`, `GLOSSARY.md`, `GOAL.md`, `PROJECT.md`, `ROUTES.md`, `SKILL.md`, `card-move.cjs`, `card-session-spend.cjs` (+19) |

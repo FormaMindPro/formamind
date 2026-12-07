@@ -78,9 +78,7 @@ At closing — and only there — read `.claude/agents/on-demand/core-balance.md
 
 ## Stop
 
-**A second identical failed cycle check in a row is a stop and a report to the human, not a third fix.**
-
-What counts is repetition of the **diagnosis**, not of failure. Not reached via a different node — the first fix worked and opened up the next layer: fix it and open the next cycle the normal way.
+**A second identical failed cycle check in a row is a stop and a report to the human, not a third fix** (`core-repeat-diagnosis.cjs`). What counts is repetition of the **diagnosis**, not of failure: not reached via a different node — the first fix worked and opened the next layer, so fix it and open the next cycle normally.
 
 You lay four things in front of the human: the end-image, the thing itself, the named node, what was fixed the first time and why it didn't work.
 

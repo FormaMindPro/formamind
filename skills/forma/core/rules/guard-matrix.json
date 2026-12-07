@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Guard matrix: engine x guard function. platform = held by the platform (a live hook or the host tool guard); ready = the guard exists but its live wiring is not registered yet (the note names the address); discipline = the engine law holds it by awareness only; absent = not held at all; dormant = the engine is dormant in .forma/engines.json.",
+  "description": "Guard matrix: engine x guard function (D9). platform = held by the platform (a live hook or the host tool guard); ready = the guard exists but its live wiring is not registered yet (the note names the address); discipline = the engine law holds it by awareness only; absent = not held at all; dormant = the engine is dormant in .forma/engines.json.",
   "functions": [
     { "id": "deletion", "required": true },
     { "id": "write-law" },
@@ -48,7 +48,7 @@
         },
         "kit-scope": {
           "state": "ready",
-          "note": "the guard .claude/hooks/guard-kit-scope.cjs exists but .claude/settings.json does not wire it; registering the ready Claude guards remains open.",
+          "note": "the guard .claude/hooks/guard-kit-scope.cjs exists but .claude/settings.json does not wire it; registering the ready Claude guards is D11, outside this slice.",
           "evidence": [
             ".claude/hooks/guard-kit-scope.cjs",
             ".claude/rules/claude-8.md"
@@ -56,7 +56,7 @@
         },
         "credentials": {
           "state": "ready",
-          "note": ".claude/hooks/check-credentials.sh exists but .claude/settings.json does not wire it; registering the ready Claude guards remains open.",
+          "note": ".claude/hooks/check-credentials.sh exists but .claude/settings.json does not wire it; registering the ready Claude guards is D11, outside this slice.",
           "evidence": [
             ".claude/hooks/check-credentials.sh",
             ".claude/rules/claude-8.md"
@@ -64,7 +64,7 @@
         },
         "clean-zone": {
           "state": "ready",
-          "note": ".claude/hooks/check-clean-zone.sh exists but .claude/settings.json does not wire it; registering the ready Claude guards remains open.",
+          "note": ".claude/hooks/check-clean-zone.sh exists but .claude/settings.json does not wire it; registering the ready Claude guards is D11, outside this slice.",
           "evidence": [
             ".claude/hooks/check-clean-zone.sh",
             ".claude/rules/claude-8.md"

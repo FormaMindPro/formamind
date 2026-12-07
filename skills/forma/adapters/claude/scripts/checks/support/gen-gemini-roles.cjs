@@ -9,7 +9,6 @@
 const fs = require('fs');
 const path = require('path');
 const roots = require('./engine-roots.cjs');
-const { ROLE_EQUIVALENCE } = require('./role-parity.cjs');
 
 // The source - the engine in whose folder this script lies; the sink - the mirror engine (by the adapter's id).
 // Both engines' roles and skills folders come from the `sources` of their adapters (engines.cjs); no adapter - no mirror, an empty plan.
@@ -29,8 +28,6 @@ function ctxOf(root) {
   // of path substitutions. On-demand (no frontmatter) gets only the substitution of its own folder.
   const onDemand = [
     [re(`${R}/on-demand/`), `${rel}/on-demand/`],
-    [/Plumb on `haiku` or OpenRouter `jev`/g, 'Plumb on `gemini-3.8-flash (low)` or OpenRouter `jev`'],
-    [/Plumb on `haiku`\/`jev`/g, 'Plumb on `gemini-3.8-flash (low)`/`jev`'],
   ];
   const roleTransforms = [
     ...onDemand,
@@ -103,10 +100,8 @@ function listRoleFiles(root, ctx) {
   const top = fs.readdirSync(base).filter((f) => f.endsWith('.md') && !isProjectRole(base, f));
   const runDir = path.join(base, 'run');
   const run = fs.existsSync(runDir) ? fs.readdirSync(runDir).filter((f) => f.endsWith('.md')).map((f) => path.join('run', f)).filter((rel) => !isProjectRole(base, rel)) : [];
-  // A role the mirror carries under another name (equivalence table) has no pair by design: skipped.
-  const skip = new Set(ROLE_EQUIVALENCE.map(([src]) => src + '.md'));
-  const topPaired = top.filter((f) => !skip.has(f));
-  return [...topPaired, ...run];
+  // Every top role has a same-named pair in the mirror (the Plumb profile is `plumb.md` in both zones).
+  return [...top, ...run];
 }
 
 /** The list of on-demand files (relative to the source's roles-directory `on-demand/`). */

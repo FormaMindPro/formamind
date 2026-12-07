@@ -41,6 +41,8 @@ The reason for the route — and for any change of it — is a line in `## Histo
 
 **The stage of the route is written, not guessed.** Whoever moves the card along its route — the same moment §7 has it sync `status` and `assignee` — appends `` `Node`, YYYY-MM-DD: stage <key> — <what>. ``, key from a closed list: `card` (the task is being written) · `approve` (awaits the human's "yes") · `kit` (kitting) · `exec` (execution) · `check` (`Intent`'s check) · `accept` (awaits the human's acceptance) · `close` (awaits `Core`). On `accept` and `close` the caller may add `--session-spend <NNN>` to `card-move.cjs`: the same call then appends `Intent`'s own spend line (`card-session-spend.cjs <NNN>`, `spend-line.md`) before the stage line — one call instead of two. The last stage line is where the card stands; a stage the route lacks is not written. The key part (`route`, `why`, `stage` and the codes) is English in every language, like a spend line (§3). `sync-engines --check` reports a missing reason, an unknown code or key, and a last stage that contradicts the status.
 
+**A role delta is a line in `## History`** — the mandatory part of a below-threshold kit and of every `Kit` call except a return and a `route-4` tooling card: `` `Kit`, YYYY-MM-DD: role created: <role> — <profile path>. `` or `` `Kit`, YYYY-MM-DD: role extended: <role> — <what changed>, <profile path>. `` The `<role>` is the profile name in the run-role catalog (`<zone>/agents/run/<role>.md`, or `project/extensions/<template|custom>/<engine>/agents/run/<role>.md`); the `Role:` unit of the kit names it. A `Kit` call that left no such line, a marker whose `<role>.md` is absent from the catalog, and a below-threshold `## Kit` written by `Spec` are board findings (`kit-role-delta.cjs`). The line is `Kit`'s, never `Spec`'s — on `route-6` `Spec` writes the kit without a delta, `Kit` is not called.
+
 Required of cards created from the day the rule entered the project (`.forma/living/checks.json`) on.
 
 **A `work` card whose result is read by someone other than the human** — a node, a script, the next card — names that consumer and the form it needs in the criterion. Otherwise the result passes its own check and fails where it is used.
@@ -99,7 +101,7 @@ Prohibition 16 names the clean zones this keeps clean; the release check (`check
 | Zone | Written by | Note |
 | --- | --- | --- |
 | `## Task` | `Spec` | the five fields, nothing added beyond them |
-| `## Kit` | `Kit`, or `Spec` when a ready `Run` profile from the catalog fits a routine card | details — `kit.md`, "Task kitting"; the ready-profile route — `route-choice.md` |
+| `## Kit` | `Kit`, or `Spec` on `route-6` when a fitting catalog role exists | details — `kit.md`, "Task kitting"; the fitting-role route — `route-choice.md`; the below-threshold delta — `kit-role-delta.cjs` |
 | `## History` | `Spec`, `Kit`, `Intent`; for an external-model attempt, the calling node | each appends a line on their own event — **never overwrites someone else's, only adds** |
 | `## Result` | `Run`, once done | what actually came out: what was created or changed, how it was confirmed — not a timeline |
 

@@ -531,22 +531,22 @@
         "over-4"
       ]
     },
-    "plumb.haiku.leader": {
+    "plumb.local.leader": {
       "match": "prefix",
       "en": [
-        "Plumb haiku: leader threshold, %"
+        "Plumb local: leader threshold, %"
       ],
       "ru": [
-        "Plumb haiku: порог лидера, %"
+        "Plumb local: порог лидера, %"
       ]
     },
-    "plumb.haiku.gap": {
+    "plumb.local.gap": {
       "match": "prefix",
       "en": [
-        "Plumb haiku: gap threshold, pp"
+        "Plumb local: gap threshold, pp"
       ],
       "ru": [
-        "Plumb haiku: порог отрыва от второго, п.п."
+        "Plumb local: порог отрыва от второго, п.п."
       ]
     },
     "plumb.jev.leader": {

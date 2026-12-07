@@ -13,6 +13,8 @@
  *           checks take from the runner (say, `ctx.info` - the facts that are not violations)
  */
 
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const rules = require('./rules.cjs');
@@ -45,11 +47,65 @@ function validateChecks(checks) {
   return problems;
 }
 
-/** Running a test file as an integrity check: `null` - passed, otherwise a line with the exit code and the output's tail. */
-function runTestFile(root, rel) {
-  const r = spawnSync(process.execPath, [path.join(root, rel)], { cwd: root, encoding: 'utf8', windowsHide: true });
-  const tail = (r.stderr || r.stdout || '').trim().split(String.fromCharCode(10)).pop().trim();
-  return r.status === 0 ? null : ruMsg('checks.test_failed', { file: rel, code: r.status, tail: tail.slice(0, 160) });
+// A test file is not expected to run longer than a few seconds; the slowest one in the suite was measured
+// at 6.4 s. The cap only turns a hung child into a named finding, it does not make a slow test pass.
+const TEST_TIMEOUT_MS = 120000;
+
+/** The last non-empty line of the captured output, shortened for a single finding line; no output - an empty string. */
+function lastLine(text) {
+  const lines = String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.length ? lines[lines.length - 1].slice(0, 160) : '';
+}
+
+/**
+ * Runs a test file with its stdout and stderr redirected to files, not to pipes. A sandboxed host can deny
+ * the named pipes a piped spawn needs (spawnSync then returns status null with error EPERM), while regular
+ * files in the platform temp directory stay writable. The child's real status and error are kept either way.
+ */
+function captureTest(root, file, timeout) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-check-'));
+  const outPath = path.join(dir, 'stdout.txt');
+  const errPath = path.join(dir, 'stderr.txt');
+  let outFd = null;
+  let errFd = null;
+  try {
+    outFd = fs.openSync(outPath, 'w');
+    errFd = fs.openSync(errPath, 'w');
+    const r = spawnSync(process.execPath, [file], {
+      cwd: root, stdio: ['ignore', outFd, errFd], timeout, windowsHide: true,
+    });
+    fs.closeSync(outFd);
+    outFd = null;
+    fs.closeSync(errFd);
+    errFd = null;
+    return { r, out: fs.readFileSync(outPath, 'utf8'), err: fs.readFileSync(errPath, 'utf8') };
+  } finally {
+    if (outFd !== null) fs.closeSync(outFd);
+    if (errFd !== null) fs.closeSync(errFd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Running a test file as an integrity check: `null` - passed, otherwise a line naming the real reason. */
+function runTestFile(root, rel, timeoutMs = TEST_TIMEOUT_MS) {
+  const file = path.join(root, rel);
+  let captured;
+  try {
+    captured = captureTest(root, file, timeoutMs);
+  } catch (e) {
+    const code = (e && e.code) || 'EUNKNOWN';
+    const text = `${code}: ${(e && e.message) || e}`.slice(0, 200);
+    return ruMsg('checks.test_spawn_error', { file: rel, error: text });
+  }
+  const { r, out, err } = captured;
+  const tail = lastLine(err || out);
+  if (r.error) {
+    if (r.error.code === 'ETIMEDOUT') return ruMsg('checks.test_timeout', { file: rel, ms: timeoutMs, tail });
+    return ruMsg('checks.test_spawn_error', { file: rel, error: `${(r.error.code || 'EUNKNOWN')}: ${r.error.message}`.slice(0, 200) });
+  }
+  if (r.status === 0) return null;
+  if (r.status === null) return ruMsg('checks.test_no_status', { file: rel, signal: r.signal || 'unknown' });
+  return ruMsg('checks.test_failed', { file: rel, code: r.status, tail });
 }
 
 module.exports = { runChecks, validateChecks, runTestFile };

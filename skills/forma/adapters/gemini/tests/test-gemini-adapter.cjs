@@ -194,9 +194,9 @@ it('the generator skips project-layer roles (frontmatter layer: project)', () =>
 });
 
 // 3a. The Gemini platform roles and profiles
-it('plumb-gemini.md exists and holds the measurement JSON contract (choice, score, noul)', () => {
-  const plumbPath = path.join(root, '.agents', 'plugins', 'forma', 'agents', 'plumb-gemini.md');
-  assert.ok(fs.existsSync(plumbPath), 'plumb-gemini.md must exist');
+it('plumb.md exists and holds the measurement JSON contract (choice, score, noul)', () => {
+  const plumbPath = path.join(root, '.agents', 'plugins', 'forma', 'agents', 'plumb.md');
+  assert.ok(fs.existsSync(plumbPath), 'plumb.md must exist');
   const txt = fs.readFileSync(plumbPath, 'utf8');
   assert.match(txt, /"choice":\s*\{\s*"role"/, 'the choice field must be there');
   assert.match(txt, /"score":\s*\{\s*"clarity"/, 'the score field must be there');

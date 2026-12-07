@@ -56,8 +56,9 @@ const TEMPLATES = {
   Kit: [
     '{marker}',
     'Card address: {card}',
-    'Read the card in full. Fill the six kit units; check paths exist before handoff.',
-    'Return: one line — marker, card address, the kit summary and the board move you made.'
+    'Read the card in full. A below-threshold Plumb reading belongs to Kit: create or extend the role in the catalog, leave `role created: <role>` / `role extended: <role>` in ## History and re-test it with the same call. A below-threshold ## Kit written by Spec is a breach, not a kit.',
+    'Fill the six kit units; check paths exist before handoff.',
+    'Return: one line — marker, card address, the role delta and the board move you made.'
   ].join('\n'),
   Run: [
     '{marker}',

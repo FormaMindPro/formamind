@@ -3,6 +3,35 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.54] - 2026-12-07
+### Fixed
+- `fixTraces` no longer normalizes whitespace: it removes only card and measurement traces, so a trace-free
+  file stays byte-identical - trailing spaces and code spacing included - and a whitespace-mangled tree cannot
+  pass as "fixed"; the damage the earlier run left behind is recognised instead of hidden.
+- the release check's corruption scan catches a word glued straight onto an engine-zone path: a swallowed space
+  before `.claude`, `.forma`, `.devtool`, `.dsh`, `.agents`, `.zcode`, `.qoder` or `.codex` is reported as
+  damage, while the honest clean tree still scores zero.
+- the protocol template is de-identified again: the carried capability prober, the dashboard probe wrapper,
+  the DSH bundle readme and the guard matrix no longer name project cards or task slices.
+- the fresh install: the prober module is mapped into the template and the prober's directory is created on
+  demand, and the guard matrix no longer treats a zone the project did not install as a dead evidence address.
+- the Codex adapter doc and the role text speak `plumb: local | jev` and `fallback: local` - the old vendor
+  suffix is gone from the shipped text.
+- the board checks index registers `kit-role-delta` and `plumb-name-gate`, the ledger parity keys a call by
+  `conversationId || id`, and the stale prober creates its directory first.
+### Added
+- `test/roundtrip-install.test.cjs`: a fresh `init` in `--lang ru` and `--lang en` is compared byte-for-byte
+  with the template canon (law, rules, scripts, gates, roles, skills, install files); a missing or rewritten
+  file is a red address, and a damaged copy proves the corruption scan - the test runs under
+  `test-runner.cjs roundtrip-install`.
+- `test/release-check.test.cjs` fixtures: the honest file stays byte-identical after `fixTraces`, traces are
+  removed while whitespace and code survive, and the corruption scan is red on the damaged sample, zero on the
+  honest one.
+### Changed
+- the Kit-role law work is carried into the protocol template again and without damage: the role profiles
+  (`plumb.md`), the `PROJECT.md` scaffolds naming `plumb: local | jev` with `plumb.local.leader/gap` 80/40,
+  and the `run-protocol-law` role join the shipped canon.
+
 ## [0.0.53] - 2026-12-06
 ### Fixed
 - the installer writes a manifest row for a dormant engine's zone left on disk: adding the DeepSeek Harness

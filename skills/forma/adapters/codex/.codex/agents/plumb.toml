@@ -1,5 +1,5 @@
 name = "plumb"
-description = "Plumb helper: returns typed role-fit readings for a cleaned task and supplied catalog; decides nothing."
+description = "Plumb helper, the engine's local fallback: returns typed role-fit readings for a cleaned task and supplied catalog; decides nothing."
 model = "gpt-5.6-luna"
 model_reasoning_effort = "low"
 sandbox_mode = "read-only"

@@ -67,7 +67,7 @@ Card anatomy — four zones, who writes what — is shared knowledge, `AGENTS.md
 
 ### Role routing — the Plumb
 
-After slicing, every card goes through the Plumb before `Kit` (`AGENTS.md` §2, "The Plumb"). The reading is obtained for you by the caller (how — §8, `zcode-8.md`); you read it and decide.
+Every card goes through the Plumb before `Kit` (`AGENTS.md` §2); the caller reads it for you read-only (`dispatch-node.cjs`; how — §8, `zcode-8.md`), you decide.
 
 1. **Scrubbing comes first, for the engine's local executor** — `node .claude/scripts/plumb-scrub.cjs <card>` builds the input from the five `## Task` fields only (prohibition 17). A refusal means the engine's in-family lightweight fallback, not a send; a secret-like residue means the card goes to the human. For the project-named executor there is no separate step: the driver scrubs the task and the catalog itself, and a refusal comes back as the driver's fallback marker.
 2. **The executor** is the one named by the `plumb` setting in `PROJECT.md` — the engine's local executor or the project-named executor; it gets the scrubbed task and the role catalog (`agents/run/`, each profile's «takes / does not take») and returns `choice`, `score`, `noul` — *choice*: which role is closest, with a probability for each; *score*: how clearly the task is stated; *noul*: whether the leading role takes this task, yes/no as a probability. For the project-named executor the caller runs `node .forma/plumb/plumb-run.cjs <card> --write` — the driver sends the scrubbed task and catalog to the external service the project names, through the bridge, one call, strict JSON. A fallback marker from that call (no key, a bridge error, a scrub refusal) means the caller runs the engine's in-family lightweight fallback instead and the reading is recorded as that fallback's, with the reason named — never recorded as a project-named executor reading that didn't happen.
@@ -79,6 +79,11 @@ After slicing, every card goes through the Plumb before `Kit` (`AGENTS.md` §2, 
    - below either threshold → leave `## Kit` empty for `Kit`, whose job is to create the role.
    - clarity low → restate the card once yourself, call again; still low → to `Intent`/human with the unclear point named (prohibition 2). Never split a card to raise a percentage.
 4. **Write the line** into `## History` (`card-and-board.md`): role, percent, gap, clarity, executor, outcome. For a project-named executor reading the driver has already appended it (`--write`); do not write it twice. For the engine's local executor, including a fallback from the project-named one, you write it (the driver writes nothing on a fallback).
+
+**Two rules that are law, not advice** (`AGENTS.md` §2, §6):
+
+- **Never write `## Kit` below the threshold.** The kit there is `Kit`'s: leave the zone empty and hand the card on; `Kit` creates or extends the role, records `role created: <role>` / `role extended: <role>` in `## History` and re-tests it with the same Plumb call. A below-threshold `## Kit` written by `Spec` is a board finding (`kit-role-delta.cjs`).
+- **On `route-6` you write the kit and hand straight to `Run`; `Kit` is not called.** The role marker is `Kit`'s line, never invented by `Spec`; the fitting-role branch ends with the kit and the reading, nothing else.
 
 How sure the Plumb can be is how clear your card is: a precise task is what lets `Kit` build an exact role and `Run` start without overcoming anything.
 

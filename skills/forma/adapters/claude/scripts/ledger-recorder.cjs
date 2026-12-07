@@ -45,9 +45,9 @@ const { claudeUsage, splitForBatch, batchShare } = require('./claude-economy.cjs
 const ENGINE_TAG = 'claude-code';
 const DEFAULT_ROOT = path.resolve(__dirname, '..', '..');
 
-const NODE_BY_TYPE = { kit: 'Kit', spec: 'Spec', core: 'Core', intent: 'Intent', 'plumb-haiku': 'Plumb', 'plumb-glmflash': 'Plumb' };
-/** agent_type -> the node name in a line: kit->Kit, spec->Spec, core->Core, intent->Intent, run*->Run, plumb-haiku and
- *  plumb-glmflash->Plumb (the built-in Plumb executor is named after its engine's small model); anything else - as is. */
+const NODE_BY_TYPE = { kit: 'Kit', spec: 'Spec', core: 'Core', intent: 'Intent', plumb: 'Plumb' };
+/** agent_type -> the node name in a line: kit->Kit, spec->Spec, core->Core, intent->Intent, run*->Run, plumb->Plumb
+ *  (the Plumb executor has one profile name in every engine zone); anything else - as is. */
 function nodeOf(agentType) {
   const t = String(agentType || '').trim();
   if (!t) return 'unknown';

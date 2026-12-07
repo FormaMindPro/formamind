@@ -19,15 +19,15 @@ assert.ok(jev, 'jev thresholds read');
 assert.deepStrictEqual(jev, { leader: 80, gap: 40, noul: 0.75, clarity: 3 });
 for (const v of Object.values(jev)) assert.notStrictEqual(v, null);
 
-// haiku: leader and gap only; noul and clarity may be null.
-const haiku = readThresholds(root, 'haiku');
-assert.ok(haiku, 'haiku thresholds read');
-assert.strictEqual(haiku.leader, 80);
-assert.strictEqual(haiku.gap, 40);
-assert.ok(haiku.noul == null && haiku.clarity == null);
+// local: leader and gap only; noul and clarity may be null.
+const local = readThresholds(root, 'local');
+assert.ok(local, 'local thresholds read');
+assert.strictEqual(local.leader, 80);
+assert.strictEqual(local.gap, 40);
+assert.ok(local.noul == null && local.clarity == null);
 
 // Legacy form (thresholds as text inside the Plumb row): three spellings of the gap key give one value.
-const legacy = (key) => '| Plumb `plumb` | `jev`. haiku: \u043b\u0438\u0434\u0435\u0440 ≥ 60 %, ' + key + ' ≥ 20 \u043f.\u043f.; jev: \u043b\u0438\u0434\u0435\u0440 ≥ 70 %, ' + key + ' ≥ 20 \u043f.\u043f., noul \u043b\u0438\u0434\u0435\u0440\u0430 ≥ 70 %, \u044f\u0441\u043d\u043e\u0441\u0442\u044c ≥ 3 \u0438\u0437 4 |\n';
+const legacy = (key) => '| Plumb `plumb` | `jev`. local: \u043b\u0438\u0434\u0435\u0440 ≥ 60 %, ' + key + ' ≥ 20 \u043f.\u043f.; jev: \u043b\u0438\u0434\u0435\u0440 ≥ 70 %, ' + key + ' ≥ 20 \u043f.\u043f., noul \u043b\u0438\u0434\u0435\u0440\u0430 ≥ 70 %, \u044f\u0441\u043d\u043e\u0441\u0442\u044c ≥ 3 \u0438\u0437 4 |\n';
 for (const key of ['\u043e\u0442\u0440\u044b\u0432 \u043e\u0442 \u0432\u0442\u043e\u0440\u043e\u0433\u043e', '\u0437\u0430\u0437\u043e\u0440', 'gap']) { // the ru keys are the legacy spellings the driver parses (data)
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plumbrow-'));
   fs.mkdirSync(path.join(tmp, 'project', 'config'), { recursive: true });

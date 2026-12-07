@@ -5,7 +5,7 @@
       "about": "читает и запускает узлы; любая правка файла и любой Bash вне списка — с вопросом",
       "allow": [
         "Read", "Glob", "Grep", "SendMessage",
-        "Agent(kit)", "Agent(run)", "Agent(spec)", "Agent(core)", "Agent(intent)", "Agent(plumb-haiku)",
+        "Agent(kit)", "Agent(run)", "Agent(spec)", "Agent(core)", "Agent(intent)", "Agent(plumb)",
         "Agent(run-text)", "Agent(run-mechanical)", "Agent(run-script)", "Agent(run-python)",
         "Agent(run-site-php)", "Agent(run-site-build)", "Agent(run-site-upload)", "Agent(run-visual-check)",
         "Agent(run-image)", "Agent(run-image-audit)", "Agent(run-image-series)", "Agent(run-pillow-translate)", "Agent(run-vector)",

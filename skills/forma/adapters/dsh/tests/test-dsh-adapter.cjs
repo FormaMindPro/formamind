@@ -13,7 +13,12 @@
  *  d) §8: the file and its sections, no wrapper over AGENTS.md, no root wrapper file;
  *  e) clean zones over the zone's own files: no absolute drive paths, card numbers, project/domain
  *     traces, brand names of other engines;
- *  f) `node .forma/dashboard/lib/engines.cjs check dsh` exits 0.
+ *  f) `node .forma/dashboard/lib/engines.cjs check dsh` exits 0;
+ *  g) the spend formatter on an empty ledger: one "unknown" line, never zeros;
+ *  h) the isolation record: the adapter claims no worktree, the writer records the channels only
+ *     ("mode":"subagent", never "full"), and the record on disk equals the writer's shape.
+ *  i) the delivered skills canon: the copies under the native project skills root (`.dsh/skills`)
+ *     equal the canon (`.forma/skills`) byte for byte, so a child session sees the protocol skills.
  *
  * The agent mirror (`.dsh/agents`) is out of the clean-zone scan on purpose: it is a mirror of the
  * shared protocol roles, so an inherited trace is the protocol layer's to remove, not the mirror's.
@@ -122,7 +127,7 @@ function adapterContract() {
     ok(typeof caps[key] === 'boolean', 'adapter.capabilities.' + key, 'a boolean', typeof caps[key]);
   }
   ok(caps.subagents === true && caps.sendMessage === true, 'adapter.capabilities', 'subagents and sendMessage true', JSON.stringify(caps));
-  ok(caps.hooks === false && caps.mcp === false, 'adapter.capabilities', 'hooks and mcp false (the host has neither)', JSON.stringify(caps));
+  ok(caps.hooks === false && caps.mcp === true, 'adapter.capabilities', 'hooks false, mcp true (the host profile carries the MCP server)', JSON.stringify(caps));
 
   const expectedModels = {
     Intent: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'max' },
@@ -306,7 +311,58 @@ function spendContract() {
   }
 }
 
-// h) the delivered skills canon ------------------------------------------------------------------
+// h) the isolation record ------------------------------------------------------------------------
+
+function isolationRecordContract(adapter) {
+  const writer = path.join(ROOT, '.forma', 'dashboard', 'lib', 'capability-probe.cjs');
+  ok(fs.existsSync(writer), '.forma/dashboard/lib/capability-probe.cjs', 'the capability probe writer', 'file missing');
+  if (!fs.existsSync(writer) || !adapter) return;
+  const { probeOf, promisedWorktree, readProbe } = require(writer);
+
+  // The zone declares no worktree, and the writer records the channels - the only half delivered.
+  ok(promisedWorktree(adapter) === false, '.dsh/forma-adapter.cjs', 'no worktree promise', 'isolation.worktree is true');
+  const probe = probeOf(adapter, null, ROOT);
+  const iso = probe.isolation;
+  ok(probe.capabilities.subagents === true, 'probe .dsh capabilities.subagents', 'true', String(probe.capabilities.subagents));
+  ok(probe.capabilities.sendMessage === true, 'probe .dsh capabilities.sendMessage', 'true', String(probe.capabilities.sendMessage));
+  ok(iso.promised === true, 'probe .dsh isolation.promised', 'true - the channels are promised', String(iso.promised));
+  ok(iso.available === true, 'probe .dsh isolation.available', 'true - the channels are available', String(iso.available));
+  ok(iso.worktree === false, 'probe .dsh isolation.worktree', 'false - no worktree in this host', String(iso.worktree));
+  ok(iso.mode !== 'full', 'probe .dsh isolation.mode', 'not "full" while the worktree is absent', JSON.stringify(iso.mode));
+  ok(iso.mode === (iso.worktree ? 'full' : 'subagent'), 'probe .dsh isolation.mode', 'the mode of what is delivered', JSON.stringify(iso.mode));
+  ok(typeof iso.gap === 'string' && /worktree/.test(iso.gap), 'probe .dsh isolation.gap', 'a note naming the worktree gap', JSON.stringify(iso.gap));
+
+  // The record on disk is the writer's shape, not a hand-edited claim.
+  const record = readProbe(ROOT, '.dsh');
+  ok(record !== null, '.dsh/.state/capabilities.json', 'the written probe', 'missing or unreadable');
+  if (record) {
+    const canon = (o) => JSON.stringify(Object.keys(o || {}).sort().reduce((acc, k) => (acc[k] = o[k], acc), {}));
+    const disk = canon(record.isolation);
+    const want = canon(JSON.parse(JSON.stringify(iso)));
+    ok(disk === want, '.dsh/.state/capabilities.json isolation', want, disk);
+    ok(record.capabilities && record.capabilities.subagents === true && record.capabilities.sendMessage === true,
+      '.dsh/.state/capabilities.json capabilities', 'subagents and sendMessage true', JSON.stringify(record.capabilities));
+    const raw = fs.readFileSync(path.join(ROOT, '.dsh', '.state', 'capabilities.json'), 'utf8');
+    ok(!/"mode"\s*:\s*"full"/.test(raw), '.dsh/.state/capabilities.json', 'no "mode":"full" literally', 'the literal claim found');
+  }
+
+  // A declaration alone does not buy "full": the project must also host a worktree. A fixture zone
+  // claims one under a root where git cannot resolve a commit - the writer keeps the honest shape.
+  const missingRoot = path.join(os.tmpdir(), 'dsh-no-repo-' + process.pid + '-' + Date.now());
+  const claimed = probeOf({ dir: '.fixture', id: 'fixture', capabilities: { subagents: true, sendMessage: true }, isolation: { worktree: true } }, null, missingRoot);
+  ok(claimed.isolation.worktree === false, 'fixture isolation.worktree', 'false - no commit to branch from', String(claimed.isolation.worktree));
+  ok(claimed.isolation.mode === 'subagent', 'fixture isolation.mode', '"subagent"', JSON.stringify(claimed.isolation.mode));
+  ok(typeof claimed.isolation.gap === 'string' && claimed.isolation.gap.length > 0, 'fixture isolation.gap', 'the gap recorded', JSON.stringify(claimed.isolation.gap));
+  const degraded = probeOf({ dir: '.fixture2', id: 'fixture2', capabilities: { subagents: false, sendMessage: false } }, null, missingRoot);
+  ok(degraded.isolation.mode === 'degraded', 'fixture2 isolation.mode', '"degraded"', JSON.stringify(degraded.isolation.mode));
+  ok(degraded.isolation.gap === undefined, 'fixture2 isolation.gap', 'no gap without promised channels', JSON.stringify(degraded.isolation.gap));
+  // A stale record claiming "full" is repaired by the next probe, not carried over.
+  const legacy = probeOf({ dir: '.fixture3', id: 'fixture3', capabilities: { subagents: true, sendMessage: true } },
+    { isolation: { promised: true, available: true, mode: 'full' } }, null);
+  ok(legacy.isolation.mode === 'subagent', 'fixture3 isolation.mode', '"subagent" - a stale "full" is not carried over', JSON.stringify(legacy.isolation.mode));
+}
+
+// i) the delivered skills canon ------------------------------------------------------------------
 // The host scans `.dsh/skills` as the native project skills root; the installer lays the protocol
 // canon (`.forma/skills`) there, and the workspace copies are delivered from the same canon. The
 // copies are not the source of truth, so this contract compares the two byte for byte rather than
@@ -367,6 +423,7 @@ rulesContract();
 cleanZoneContract();
 dashboardContract();
 spendContract();
+isolationRecordContract(adapter);
 deliveryContract();
 
 if (failures.length) {

@@ -40,6 +40,9 @@ function readLedger(root, adapter) {
   for (const rl of text.split(/\r?\n/).filter(Boolean)) {
     try {
       const item = JSON.parse(rl);
+      // an adapter's journal names the call either `conversationId` (a chat) or `id` (`dsh-<session>-<turn>-<step>`)
+      const { id } = item;
+      item.conversationId = item.conversationId || id;
       if (item.conversationId && !String(item.conversationId).includes('unknown')) calls.push(item);
     } catch {}
   }

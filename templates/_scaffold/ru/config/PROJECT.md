@@ -65,9 +65,9 @@
 | `over-4` (пакетная приёмка) | |
 | Параллелизм `Run` в волне | |
 | Диспетчер | |
-| Отвес Plumb `plumb` (AGENTS.md §2, «Отвес Plumb») <!-- k:routes.plumb --> | `haiku` (по умолчанию; `haiku` \| `jev`). Профиль `.claude/agents/plumb-haiku.md`; скраббинг — `.claude/scripts/plumb-scrub.cjs`; `jev` — только после замера (`plumb-measure.cjs`). Пороги (стартовые, раздельные по исполнителям, пересматриваются `Core` только через останов с докладом): см. строки ниже |
-| Plumb haiku: порог лидера, % <!-- k:plumb.haiku.leader --> | 80 |
-| Plumb haiku: порог отрыва от второго, п.п. <!-- k:plumb.haiku.gap --> | 40 |
+| Отвес Plumb `plumb`, селектор `local` (AGENTS.md §2, «Отвес Plumb») <!-- k:routes.plumb --> | `local` (по умолчанию; `local` \| `jev`). Локальный запасной движка — самый слабый и дешёвый исполнитель, способный выполнить измерение (профиль `plumb.md` движка, например Claude — `.claude/agents/plumb.md`); `jev` — внешний исполнитель при доступе, только после замера (`plumb-measure.cjs`). Цепочка по умолчанию: `jev` при доступе, без доступа — локальный запасной движка. Скраббинг — `.claude/scripts/plumb-scrub.cjs`. Пороги (стартовые, раздельные по исполнителям, пересматриваются `Core` только через останов с докладом): см. строки ниже |
+| Plumb local: порог лидера, % <!-- k:plumb.local.leader --> | 80 |
+| Plumb local: порог отрыва от второго, п.п. <!-- k:plumb.local.gap --> | 40 |
 | Plumb jev: порог лидера, % <!-- k:plumb.jev.leader --> | 80 |
 | Plumb jev: порог отрыва от второго, п.п. <!-- k:plumb.jev.gap --> | 40 |
 | Plumb jev: порог noul лидера, % <!-- k:plumb.jev.noul --> | 0.75 |

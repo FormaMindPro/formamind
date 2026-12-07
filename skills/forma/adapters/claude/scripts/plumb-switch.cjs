@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// An action on the human's command "connect Jev": switches the Plumb's executor from haiku to
+// An action on the human's command "connect Jev": switches the Plumb's executor from local to
 // the external deciding model. It does not call Jev itself - only checks the condition and edits PROJECT.md.
 //
 // Usage: node .claude/scripts/plumb-switch.cjs [--root DIR]
@@ -25,10 +25,10 @@ function switchProjectMd(root) {
   const file = path.join(root, 'project', 'config', 'PROJECT.md');
   const before = fs.readFileSync(file, 'utf8');
   // Only the selector word in the Plumb `plumb` row is changed (by any label of routes.plumb, ru or en);
-  // the thresholds and the rest of the same cell's text (they belong to haiku) are not touched -
+  // the thresholds and the rest of the same cell's text (they belong to the local executor) are not touched -
   // the prohibition on setting the Jev thresholds of one's own accord.
   const after = before.replace(
-    new RegExp('(\\|\\s*(?:' + i18n.alt('routes.plumb') + ') `plumb`[^|]*\\|\\s*)`haiku`'),
+    new RegExp('(\\|\\s*(?:' + i18n.alt('routes.plumb') + ')[^|]*?`plumb`[^|]*\\|\\s*)`local`'),
     '$1`jev`'
   );
   if (after === before) {

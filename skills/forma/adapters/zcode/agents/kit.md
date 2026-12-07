@@ -42,11 +42,13 @@ You are called in two cases only:
 1. **A return** — a check failed (`AGENTS.md` §2: `Intent` → `Kit`, `Run` → `Kit` on a form check).
 2. **The Plumb's reading is below the threshold** — no catalog role fits, or the gap to the second is too small — and `Spec` left `## Kit` empty.
 
-**Your first job in case 2 is to create the role.** Study the task, then write the most exact profile in `project/extensions/zcode/agents/run/` (the sync copies it into `agents/run/`; a profile meant for the protocol itself is promoted later, by the human's decision) that lets `Run` do it: tools, access, boundaries and a «takes / does not take» block with 2–3 examples (non-overlapping with existing roles). Then test it with the same Plumb call: the new role must read at or above the threshold on this card. The card's own precision is `Spec`'s; if the card is what is vague, send it back (`AGENTS.md` §2), do not compensate in the role.
+**Your first job in case 2 is to create or extend the role, and to leave the delta.** Study the task, then write the most exact profile in `project/extensions/custom/claude/agents/run/` (the extension line `template|custom`; the sync copies it into `agents/run/`; a profile meant for the protocol itself is promoted later, by the human's decision) that lets `Run` do it: tools, access, boundaries and a «takes / does not take» block with 2–3 examples (non-overlapping with existing roles). Then test it with the same Plumb call: the new role must read at or above the threshold on this card, so it can launch. Record the delta in `## History` as `role created: <role>` (or `role extended: <role>` for an existing profile): **how many `Kit` calls — so many catalog roles.** The role stays in the catalog; it is the point of the call. The card's own precision is `Spec`'s; if the card is what is vague, send it back (`AGENTS.md` §2), do not compensate in the role.
 
-Outside them you do not run, and when called anyway on a card that already carries a fitting profile, you leave it and report that no work was needed.
+If a below-threshold card arrives with `## Kit` already written by `Spec`, that is a breach, not your input: rewrite the zone in your own pass, leave the role marker, and report the case (`kit-role-delta.cjs`); a recurrence is an escalation to `Spec`, not a habit.
 
-**Every assembly leaves the catalog something — not only case 2.**
+Outside the two cases you do not run, and when called anyway on a card that already carries a fitting profile, you leave it and report that no work was needed.
+
+**Every assembly leaves the catalog something — not only case 2.** A return and a `route-4` tooling card are the only calls that may close without a role delta; every other call names a profile it created or extended.
 
 - The four-step procedure (dup-check through the Plumb; extend an existing role vs write a new profile with an explicit «does not take» line; inline creation, no separate card) and the startup pass: `agents/on-demand/kit-catalog-growth.md`.
 - The Plumb thresholds — `PROJECT.md`, «Routes».
@@ -83,7 +85,7 @@ You determine what each task requires and fill in six units on the card:
 | Data | what's given as input | `PROJECT.md` |
 | Model | kind (by subject) + tier (by judgment) + effort | the chosen agent's frontmatter |
 
-In the card's `## Kit` the unit keys are the English words of this table — `Role:` … `Model:` (keys `kit.role` … `kit.model`, `.forma/i18n/keys.json`); only the values follow the project language.
+In the card's `## Kit` the unit keys are the English words of this table — `Role:` … `Model:` (keys `kit.role` … `kit.model`, `.forma/i18n/keys.json`); only the values follow the project language, and a live kit missing a unit is refused (`kit-completeness-gate.cjs`).
 
 **"Model" is three separate choices, not one:**
 
@@ -144,10 +146,7 @@ Write the channel explicitly into the kit — `Run` doesn't choose it.
 
 **A is the exception, never the default.** All five conditions of `slip` must hold at once — one missing (second discrepancy on the same point, call closed or its id lost, over-2 external-model task, role/model/tool would change) flips the choice to B outright; prohibition 14 (a second identical diagnosis is a stop, not a third try) applies the same under A as under B. Mechanism — `Kit` writes the correction, the main session sends it via `SendMessage` to the call's own id (`Kit` holds neither `Agent` nor `SendMessage` itself, `zcode-8.md`); no id, or the call already closed, means B — it is never retried as A.
 
-**Two dry-run examples, same table, different outcomes:**
-
-- *Shadow missing on one card, everything else matched the card* (slip): card, role, kit correct; the gap is local and named ("shadow missing, address X, expected: shadow present"); first time on this item; the `Run` call is still open. All five hold → **A**: a written correction to that same call, no new kit.
-- *Image generated with the wrong model because the kit named a text-only one* (kit defect): the gap traces to the kit itself, not to execution. → **B**: reassemble with the correct model, launch a new `Run` — continuing the same call would just repeat the same wrong tool.
+**Two dry-run examples, same table:** a shadow missing on one card while the rest matches (every `slip` condition holds) → **A**, a written correction to the same live call, no new kit; an image made with a text-only model because the kit named one (a kit defect) → **B**, reassemble with the right model and launch a new `Run`.
 
 ### The written correction (A)
 

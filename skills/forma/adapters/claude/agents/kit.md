@@ -43,11 +43,13 @@ You are called in two cases only:
 1. **A return** — a check failed (`AGENTS.md` §2: `Intent` → `Kit`, `Run` → `Kit` on a form check).
 2. **The Plumb's reading is below the threshold** — no catalog role fits, or the gap to the second is too small — and `Spec` left `## Kit` empty.
 
-**Your first job in case 2 is to create the role.** Study the task, then write the most exact profile in `project/extensions/claude/agents/run/` (the sync copies it into `.claude/agents/run/`; a profile meant for the protocol itself is promoted later, by the human's decision) that lets `Run` do it: tools, access, boundaries and a «takes / does not take» block with 2–3 examples (non-overlapping with existing roles). Then test it with the same Plumb call: the new role must read at or above the threshold on this card. The card's own precision is `Spec`'s; if the card is what is vague, send it back (`AGENTS.md` §2), do not compensate in the role.
+**Your first job in case 2 is to create or extend the role, and to leave the delta.** Study the task, then write the most exact profile in `project/extensions/custom/claude/agents/run/` (the extension line `template|custom`; the sync copies it into `.claude/agents/run/`; a profile meant for the protocol itself is promoted later, by the human's decision) that lets `Run` do it: tools, access, boundaries and a «takes / does not take» block with 2–3 examples (non-overlapping with existing roles). Then test it with the same Plumb call: the new role must read at or above the threshold on this card, so it can launch. Record the delta in `## History` as `role created: <role>` (or `role extended: <role>` for an existing profile): **how many `Kit` calls — so many catalog roles.** The role stays in the catalog; it is the point of the call. The card's own precision is `Spec`'s; if the card is what is vague, send it back (`AGENTS.md` §2), do not compensate in the role.
 
-Outside them you do not run, and when called anyway on a card that already carries a fitting profile, you leave it and report that no work was needed.
+If a below-threshold card arrives with `## Kit` already written by `Spec`, that is a breach, not your input: rewrite the zone in your own pass, leave the role marker, and report the case (`kit-role-delta.cjs`); a recurrence is an escalation to `Spec`, not a habit.
 
-**Every assembly leaves the catalog something — not only case 2.**
+Outside the two cases you do not run, and when called anyway on a card that already carries a fitting profile, you leave it and report that no work was needed.
+
+**Every assembly leaves the catalog something — not only case 2.** A return and a `route-4` tooling card are the only calls that may close without a role delta; every other call names a profile it created or extended.
 
 - The four-step procedure (dup-check through the Plumb; extend an existing role vs write a new profile with an explicit «does not take» line; inline creation, no separate card) and the startup pass: `.claude/agents/on-demand/kit-catalog-growth.md`.
 - The Plumb thresholds — `PROJECT.md`, «Routes».

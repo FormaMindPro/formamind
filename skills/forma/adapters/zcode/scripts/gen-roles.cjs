@@ -34,13 +34,9 @@ const DST = path.join(ROOT, '.zcode', 'agents');
  */
 
 /**
- * The built-in Plumb executor's name - by the zone's small model, each engine has its own
- * (Gemini - `plumb-gemini`, its own file). The body's source is one, hence the renaming map:
- * the mirror file, the `name:` field and the mentions in the roles' bodies. The driver's wired
- * fallback tag and the value of the `plumb` setting in PROJECT.md are not touched - that is the
- * setting's vocabulary, not an agent's name.
+ * The Plumb's local executor has one profile name in every zone (`plumb.md`), so the mirror keeps the
+ * source's file name and `name:` field as they are - there is no per-engine executor rename any more.
  */
-const EXECUTOR_RENAME = { 'plumb-haiku': 'plumb-glmflash' };
 
 /**
  * The model of a mirror is resolved per role, never kept as a constant:
@@ -206,7 +202,6 @@ function resolveModels() {
 const MODELS = resolveModels();
 
 const BODY_TRANSFORMS = [
-  [/\bplumb-haiku\b/g, EXECUTOR_RENAME['plumb-haiku']],
   [/\.claude\/agents\/on-demand\//g, 'agents/on-demand/'],
   [/\.claude\/agents\/run\//g, 'agents/run/'],
   [/\.claude\/agents\/(?=[,`\s)]|$)/g, 'agents/'],
@@ -291,7 +286,7 @@ function myFrontmatter(srcFm, rel) {
   const f = parseFrontmatter(srcFm);
   const isRun = rel === 'run.md' || rel.startsWith('run/');
   const lines = ['---'];
-  if (f.name) lines.push(`name: ${EXECUTOR_RENAME[f.name] || f.name}`);
+  if (f.name) lines.push(`name: ${f.name}`);
   if (f.description) lines.push(`description: ${f.description}`);
   const model = MODELS.modelOf(rel);
   const effort = MODELS.effortOf(rel) || (isRun ? RUN_EFFORT : MY_EFFORT);
@@ -347,7 +342,7 @@ function generate() {
     const { fm, body } = splitFrontmatter(src);
     const text = myFrontmatter(fm || '', rel) + transformBody(body, rel);
     const stem = rel.replace(/\.md$/, '');
-    const dstRel = EXECUTOR_RENAME[stem] ? `${EXECUTOR_RENAME[stem]}.md` : rel;
+    const dstRel = rel;
     if (printPaths) { paths.push(dstRel); continue; } // destinations only, nothing written
     const dst = path.join(DST, ...dstRel.split('/'));
     if (fs.existsSync(dst) && fs.readFileSync(dst, 'utf8') === text) continue;
@@ -358,20 +353,14 @@ function generate() {
       written.push(rel);
     }
   }
-  const expected = new Set(files.map((rel) => {
-    const stem = rel.replace(/\.md$/, '');
-    return (EXECUTOR_RENAME[stem] ? `${EXECUTOR_RENAME[stem]}.md` : rel);
-  }));
+  const expected = new Set(files.map((rel) => rel));
   // A file the project owns arrives from project/extensions/<engine>/ and is not stale: only a file
   // with neither a source role nor a project-extension source is a leftover of a removed role.
   const owned = (rel) => ['template', 'custom', ''].some((layer) => {
     const base = layer ? path.join(ROOT, 'project', 'extensions', layer, 'zcode', 'agents') : path.join(ROOT, 'project', 'extensions', 'zcode', 'agents');
     return fs.existsSync(path.join(base, ...rel.split('/')));
   });
-  const projectDsts = new Set(projectRels.map((rel) => {
-    const stem = rel.replace(/\.md$/, '');
-    return (EXECUTOR_RENAME[stem] ? `${EXECUTOR_RENAME[stem]}.md` : rel);
-  }));
+  const projectDsts = new Set(projectRels.map((rel) => rel));
   const stale = printPaths ? [] : listRoleFiles(DST).filter((rel) => !owned(rel) && (projectDsts.has(rel) || !expected.has(rel)));
   if (!printPaths && !process.argv.includes('--check')) {
     for (const rel of stale) fs.rmSync(path.join(DST, ...rel.split('/')), { force: true });

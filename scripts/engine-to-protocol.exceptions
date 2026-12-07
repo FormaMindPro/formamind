@@ -35,7 +35,7 @@ mask ^\.zcode/agents/ ^effort:
 skip ^\.codex/config\.toml$
 skip ^\.codex/README\.md$
 skip ^\.codex/CLAUDE-COMPAT\.md$
-skip ^\.codex/tests/verify-config\.ps1$
+skip ^\.dsh/tests(/|$)
 # производный манифест: собирается sync-codex --apply в каждом проекте
 skip ^\.codex/generated-skill-mirror\.json$
 # Codex: строка о MCP-серверах в CODEX-8 — в проекте конкретные, в шаблоне нейтральная
@@ -43,7 +43,7 @@ mask .codex/CODEX-8.md ^Project MCP servers
 # Gemini intent: строка о создании карточек — в проекте называет его эпик, в шаблоне нейтральная
 mask .agents/plugins/forma/agents/intent.md ^2\. \*\*Cards are created only
 # проверка паритета требует MCP-серверы проекта-источника; в шаблоне их нет — файл не переносится
-skip ^\.codex/tests/verify-parity\.ps1$
+skip ^\.dsh/tests(/|$)
 # скрипты этого проекта (сайт, переводы) — в шаблон протокола не идут
 skip ^\.claude/scripts/site\.cjs$
 skip ^\.claude/scripts/site-php\.cjs$
@@ -65,3 +65,25 @@ skip ^\.forma/engines\.json$
 # не поставляется файлом: имена эпиков — данные проекта (запрет 16), шаблон несёт только общую часть
 skip ^\.forma/i18n/registers\.json$
 skip (^|/)\.repo-check-state$
+
+# `isolation` пришло в SHAPE из живого проекта, а референсный Claude-адаптер его не объявляет:
+# поле необязательное (возможность зоны, как `cost`) — шаблон несёт его в OPTIONAL_FIELDS, и
+# строка помечена маской, чтобы перенос не возвращал обязательность обратно
+mask ^\.forma/dashboard/lib/engines\.cjs ^\s*const OPTIONAL_FIELDS =
+
+# DSH: живой проект перенёс движок в отдельный плагин `.dsh/forma-mind` (продукт карточки 498) и
+# оставил в `.dsh/forma-engine` только шим. В объём 519 миграция плагина не входит: шаблон
+# поставляет самодостаточный движок HEAD, поэтому суб-дерево, профиль проверки и тесты плагина
+# переносом не покрываются. Исключения временные — до отдельной карточки миграции плагина;
+# молча расширять их нельзя.
+skip ^\.dsh/forma-engine(/|$)
+skip ^\.dsh/verify-profile\.cjs$
+skip ^\.dsh/tests(/|$)
+
+# guard-matrix: полный статус движка в живом проекте (forwards evidence), в шаблоне - HEAD-бандл:
+# четыре строки evidence указывают на .dsh/forma-engine; обе стороны маскируются как де-идентификация
+mask ^\.forma/rules/guard-matrix\.json forma-(mind|engine)
+
+# engine-map-snapshot - runtime-артефакт живого дашборда (перегенерируется после сборки графа):
+# шаблон строит свою карту сам, перенос импортировал бы состояние живых зон
+skip ^\.forma/dashboard/data/engine-map-snapshot\.json$

@@ -18,6 +18,20 @@ const tr = (code, params) => i18n.message(code, params, 'ru');
 
 const REGISTRY_PATH = path.join(__dirname, 'protected-paths.json');
 
+// The registry-less fallback: it may not be shorter than the registry. The parity of the two
+// lists (roots and file names) is what keeps a lost or unreadable registry from opening a zone;
+// the unified test `.forma/rules/guard-delete.test.cjs` holds the parity.
+const FALLBACK_PROTECTED = {
+  roots: ['.claude', '.agents', '.codex', '.zcode', '.dsh', '.qoder', '.devtool', '.forma', 'manual', 'living', 'VARS'],
+  files: ['AGENTS.md', 'CLAUDE.md', 'PROJECT.md', 'GOAL.md', 'gemini-8.md', 'CODEX-8.md', 'claude-8.md', 'zcode-8.md', 'dsh-8.md', 'qoder-8.md'],
+};
+
+const FALLBACK_PATTERNS = [
+  '^\\.(claude|agents|codex|zcode|dsh|qoder|devtool|forma)(/|\\\\|$)',
+  '(^|/|\\\\)(AGENTS|CLAUDE|PROJECT|GOAL)\\.md$',
+  '(^|/|\\\\)(gemini-8|CODEX-8|claude-8|zcode-8|dsh-8|qoder-8)\\.md$',
+];
+
 function loadProtectedConfig() {
   try {
     if (fs.existsSync(REGISTRY_PATH)) {
@@ -25,9 +39,9 @@ function loadProtectedConfig() {
     }
   } catch {}
   return {
-    protectedRoots: ['.claude', '.agents', '.codex', '.devtool', '.forma', 'VARS'],
-    protectedFiles: ['AGENTS.md', 'CLAUDE.md', 'PROJECT.md', 'GOAL.md', 'gemini-8.md', 'CODEX-8.md'],
-    protectedPatterns: ['^\\.(claude|agents|codex|devtool|forma)(/|\\\\|$)', '(^|/|\\\\)AGENTS\\.md$'],
+    protectedRoots: FALLBACK_PROTECTED.roots.slice(),
+    protectedFiles: FALLBACK_PROTECTED.files.slice(),
+    protectedPatterns: FALLBACK_PATTERNS.slice(),
   };
 }
 
@@ -193,6 +207,7 @@ function runGuard({ toolName, args, root }) {
 }
 
 module.exports = {
+  FALLBACK_PROTECTED,
   isProtectedPath,
   isUnlockActive,
   unlockDeletion,

@@ -35,4 +35,6 @@ module.exports = [
   require('./check-register.cjs'),
   require('./kit-completeness-gate.cjs'),
   require('./kit-diff-gate.cjs'),
+  require('./kit-role-delta.cjs'),
+  require('./plumb-name-gate.cjs'),
 ];

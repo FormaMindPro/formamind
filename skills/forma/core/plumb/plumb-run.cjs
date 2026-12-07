@@ -3,9 +3,9 @@
 // The external executor's Plumb driver (plumb: jev, OpenRouter Decisions API). The model address is a
 // project value: it comes only from project/config/PROJECT.md, the routes.plumb_model key.
 // A scrubbed card + a roles catalog -> the bridge (external-model-bridge.cjs, Decisions API) ->
-// strict JSON {choice, score, noul}. It does not call haiku itself (the script has no Agent tool) -
-// with a missing key, a bridge error or a scrub refusal it prints {fallback:"haiku", reason:...}
-// and exits with code 0: the caller (the main session) then calls plumb-haiku itself. An unreadable or
+// strict JSON {choice, score, noul}. It does not call the local executor itself (the script has no Agent tool) -
+// with a missing key, a bridge error or a scrub refusal it prints {fallback:"local", reason:...}
+// and exits with code 0: the caller (the main session) then calls the plumb profile itself. An unreadable or
 // address-less project/config/PROJECT.md is not that case: refusal, exit code 2, the file named on
 // stderr, an empty stdout - no in-memory default.
 //
@@ -15,13 +15,13 @@
 //
 // --write: on a jev answer it appends one Plumb line to the end of the card's "## History / ## History" zone
 // (role, confidence, gap, clarity, noul, executor, the verdict against the PROJECT.md thresholds, the spend in
-// its own unit: tokens, ms, USD) and prints the same JSON. With {fallback:haiku} no line is written.
+// its own unit: tokens, ms, USD) and prints the same JSON. With {fallback:local} no line is written.
 //
 // Roles catalog: --roles-dir (the path as is) or the engine adapter's runRolesDir --engine
 // (.forma/dashboard/lib/engines.cjs, sourcesOf; the ID is id, engine, spendTag or the adapter folder's name).
 // Without arguments - the Claude catalog (.claude/agents/run).
 //
-// The output contract is the same as plumb-haiku.md's: {choice, score, noul}, plus meta (not part of the
+// The output contract is the same as plumb.md's: {choice, score, noul}, plus meta (not part of the
 // contract, only for the spend line): usage, cost_usd, duration_ms, id, model_served, roles_dir, roles.
 
 const fs = require('fs');
@@ -101,14 +101,14 @@ function buildCatalog(roleDir) {
 }
 
 // The thresholds from PROJECT.md (the "Plumb" table row), the executor's set: jev - the text after "jev:",
-// haiku - before "jev:". The keys are English (leader, gap, noul, clarity); local words are aliases.
+// local - before "jev:". The keys are English (leader, gap, noul, clarity); local words are aliases.
 // leader/gap are percents, clarity is 0..4; noul may be written as a fraction 0..1 (0.75) or a percent
-// (75) - the comparison normalizes it to a fraction. For haiku, noul and clarity may be null.
+// (75) - the comparison normalizes it to a fraction. For local, noul and clarity may be null.
 function readThresholds(root, executor) {
   try {
     const md = fs.readFileSync(path.join(root, 'project', 'config', 'PROJECT.md'), 'utf8');
     // The thresholds as separate table rows by the plumb.<executor>.<threshold> keys.
-    const who = executor === 'haiku' ? 'haiku' : 'jev';
+    const who = executor === 'local' ? 'local' : 'jev';
     const byRow = { leader: null, gap: null, noul: null, clarity: null };
     for (const f of Object.keys(byRow)) byRow[f] = i18n.rowNumber(md, `plumb.${who}.${f}`);
     const needed = who === 'jev' ? Object.values(byRow) : [byRow.leader, byRow.gap];
@@ -198,7 +198,7 @@ function emit(obj, outFile) {
 }
 
 function fallback(reason, extra, outFile) {
-  emit({ fallback: 'haiku', reason, ...(extra || {}) }, outFile);
+  emit({ fallback: 'local', reason, ...(extra || {}) }, outFile);
   process.exit(0);
 }
 

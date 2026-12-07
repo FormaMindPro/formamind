@@ -42,9 +42,9 @@ const ANCHORED = [
   '| noul <!-- k:plumb.jev.noul --> | 0.75 |',
   '| Clarity <!-- k:plumb.jev.clarity --> | 3 |',
 ].join('\n');
-const HAIKU_ROWS = [
-  '| Leader <!-- k:plumb.haiku.leader --> | 60 |',
-  '| Gap <!-- k:plumb.haiku.gap --> | 20 |',
+const LOCAL_ROWS = [
+  '| Leader <!-- k:plumb.local.leader --> | 60 |',
+  '| Gap <!-- k:plumb.local.gap --> | 20 |',
 ].join('\n');
 
 let fx, driver;
@@ -81,12 +81,12 @@ test('plumb-run: the live row spelling parses - the list comma after a decimal d
   });
 });
 
-test('plumb-run: anchored threshold rows win, haiku reads leader and gap only', () => {
+test('plumb-run: anchored threshold rows win, local reads leader and gap only', () => {
   withMd(ANCHORED + '\n', (root) => {
     assert.deepStrictEqual(driver.readThresholds(root, 'jev'), { leader: 80, gap: 40, noul: 0.75, clarity: 3 });
   });
-  withMd(HAIKU_ROWS + '\n', (root) => {
-    assert.deepStrictEqual(driver.readThresholds(root, 'haiku'), { leader: 60, gap: 20, noul: null, clarity: null });
+  withMd(LOCAL_ROWS + '\n', (root) => {
+    assert.deepStrictEqual(driver.readThresholds(root, 'local'), { leader: 60, gap: 20, noul: null, clarity: null });
   });
 });
 

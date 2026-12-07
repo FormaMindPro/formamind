@@ -40,6 +40,9 @@ const NODES = ['intent', 'spec', 'kit', 'run', 'core'];
 const NODE_OF = { 'intent.md': 'intent', 'spec.md': 'spec', 'kit.md': 'kit', 'core.md': 'core' };
 const FALLBACK_NODE = 'run';
 const EFFORTS = ['low', 'medium', 'high', 'max', 'xhigh'];
+// The Plumb's local executor is not one of the five nodes and not the Run declaration: its address is the
+// zone's own fact (the cheap measurable executor), kept here rather than read from the adapter's nodeModels.
+const PLUMB_MODEL = { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' };
 
 /** The five node declarations from the zone adapter; a broken declaration is a loud refusal. */
 function loadNodeModels() {
@@ -64,6 +67,7 @@ function loadNodeModels() {
     }
     models[node] = { model: row.model.trim(), effort: row.effort };
   }
+  models.plumb = { model: PLUMB_MODEL.model, effort: PLUMB_MODEL.effort };
   return models;
 }
 
@@ -72,6 +76,7 @@ function nodeOf(rel) {
   const relPosix = rel.split(path.sep).join('/');
   const base = path.posix.basename(relPosix);
   if (NODE_OF[base]) return NODE_OF[base];
+  if (base === 'plumb.md') return 'plumb';
   if (relPosix === 'run.md' || relPosix.indexOf('run/') === 0) return 'run';
   return FALLBACK_NODE;
 }

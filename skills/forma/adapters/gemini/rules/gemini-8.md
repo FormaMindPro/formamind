@@ -20,7 +20,7 @@ Antigravity operates in two distinct session modes depending on platform startup
      - `Kit`: `model: gemini-4-hydrogen`, write tools enabled;
      - `Run`: `model: gemini-4-hydrogen`, write tools enabled (base template in `agents/run.md`, specific task profiles registered on demand from `agents/run/*.md` per the wave matrix);
      - `Core`: `model: gemini-4-hydrogen`, read-only tools;
-     - `plumb-gemini`: `model: gemini-3.8-flash`, read-only tools, no project context, returns JSON only;
+     - `plumb`: `model: gemini-3.8-flash`, read-only tools, no project context, returns JSON only;
      - `extractor`: `model: gemini-3.8-flash`, read/write tools only — registered only when a graph build needs model extraction (`kit.md`, "Graphs");
      - `asset-describer`: `model: gemini-flash-lite`, read-only tools, no project context, returns JSON only.
    * **Execution & Default Routing:** By default in Mode 2, `Intent` delegates all tasks along the route to isolated subagents via `invoke_subagent`. Independent tasks run in parallel waves to prevent main session stall. Prohibitions 1 (independent confirmation) and 7 (clean context) are physically guaranteed.
@@ -45,17 +45,17 @@ In Mode 2, Antigravity provides a native mechanism to continue a subagent:
 
 ### The Plumb (Contract 8: constructive)
 
-* **Built-in executor:** subagent on the small model (`.agents/plugins/forma/agents/plumb-gemini.md`: `gemini-3.8-flash`, read-only tools, no project context, returns JSON only).
+* **Local executor:** subagent on the small model (`.agents/plugins/forma/agents/plumb.md`: `gemini-3.8-flash`, read-only tools, no project context, returns JSON only) — one profile name in every zone, the zone's model lives in its frontmatter.
 * **Who calls it:** if `Spec` runs in an isolated subagent without subagent-invocation capability, the main session (`Intent`) runs the Plumb for `Spec`: `Spec` returns the sliced cards, the main session cleans the task using the shared script (`node .claude/scripts/plumb-scrub.cjs <card>`), invokes the executor, and hands the reading back to `Spec` to decide and record. In Mode 1 (single-agent session), `Intent`/`Spec` runs the cleanup script and executes the reading directly.
 * **Scrubbing:** fail-closed via `node .claude/scripts/plumb-scrub.cjs <card>`. Do not copy the script. On refusal or secret-like residue, the call is blocked from any external model and falls back to the in-family built-in executor (or stops to the human if unscrubbable secrets remain).
-* **Fallback:** on any error, missing API key for an external executor, or scrubbing refusal, execution falls back immediately to the built-in Gemini executor. The fallback reason is recorded in the card's `## History`.
-* **External executor:** configured in `PROJECT.md`, «Маршруты», called over HTTPS with key from `.env` using scrubbed output only; the external executor adds its own unit count before the dash in spend accounting. **Selector:** read `plumb: haiku | jev` from `PROJECT.md`; `haiku` resolves to the built-in `gemini-3.8-flash` executor. For `jev` execution is handled via `node .forma/plumb/plumb-run.cjs <card> --engine gemini` (OpenRouter Decisions API `typesafe/jev-1.14`) with roles directory `.agents/plugins/forma/agents/run`.
+* **Fallback:** on any error, missing API key for an external executor, or scrubbing refusal, execution falls back immediately to the local executor (`plumb`). The fallback reason is recorded in the card's `## History`.
+* **External executor:** configured in `PROJECT.md`, «Маршруты», called over HTTPS with key from `.env` using scrubbed output only; the external executor adds its own unit count before the dash in spend accounting. **Selector:** read `plumb: local | jev` from `PROJECT.md`; `local` resolves to the local executor `plumb` (`gemini-3.8-flash`). For `jev` execution is handled via `node .forma/plumb/plumb-run.cjs <card> --engine gemini` (OpenRouter Decisions API `typesafe/jev-1.14`) with roles directory `.agents/plugins/forma/agents/run`.
 * **Spend and history line:** the Plumb spend line is written by `Spec` (or by the caller on its behalf) with engine tag `gemini:`, e.g.:
   `` `Plumb`, YYYY-MM-DD: attempt, N tokens (R cache-read), T s, `<id>` — gemini: role <name>, N % (gap G, clarity C), <executor>, <fits / below threshold / returned>. ``
 
 ## Models per node
 
-The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/forma-adapter.cjs`; the declaration is what a default change edits, and this table is its declared view. Which model each node runs on is an engine matter, not a rule of the protocol — the five pairs in §1 hold whoever executes them. Roles outside the five nodes (`plumb-gemini`, `extractor`, `asset-describer`) stay in this table as the zone's own view; `node .claude/scripts/check-node-defaults.cjs` reconciles the five nodes only. <!-- k:gemini.node_defaults -->
+The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/forma-adapter.cjs`; the declaration is what a default change edits, and this table is its declared view. Which model each node runs on is an engine matter, not a rule of the protocol — the five pairs in §1 hold whoever executes them. Roles outside the five nodes (`plumb`, `extractor`, `asset-describer`) stay in this table as the zone's own view; `node .claude/scripts/check-node-defaults.cjs` reconciles the five nodes only. <!-- k:gemini.node_defaults -->
 
 | Node | Model | Effort |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/f
 | `Kit` | `gemini-4-hydrogen` | `medium` |
 | `Run` | `gemini-4-hydrogen` | `low` |
 | `Core` | `gemini-4-hydrogen` | `medium` |
-| `plumb-gemini` | `gemini-3.8-flash` | `low` |
+| `plumb` | `gemini-3.8-flash` | `low` |
 | `extractor` | `gemini-3.8-flash` | `low` |
 | `asset-describer` | `gemini-flash-lite` | `low` |
 
@@ -99,7 +99,7 @@ The main Antigravity session runs as `Intent`: before its first reply it reads `
 ## Preflight Verification (Contract 9: constructive)
 
 The installation and wiring of the Gemini adapter is verified **by construction**:
-* Registered in `.forma/install-manifest.json` with profile `.agents/verify-profile.cjs` and expected hooks (`guard-delete.cjs`, `guard-core-cycle.cjs`, `guard-subagent-card.cjs`, `unlock-delete.cjs`, `names-context.cjs`, `post-invocation.cjs`).
+* Registered in `.forma/install-manifest.json` with profile `.agents/verify-profile.cjs` and `expect.hooks` — a boolean: the profile walks the hooks wired in `.agents/hooks.json` (`guard-delete.cjs`, `guard-core-cycle.cjs`, `guard-subagent-card.cjs`, `unlock-delete.cjs`, `names-context.cjs`, `post-invocation.cjs`).
 * The installer (`bin/forma.cjs`, `installGemini`) merges `.agents/hooks.json` on install/update (`mergeGeminiHooks`), so existing projects receive `forma-names-context` and future hooks without overwriting custom project hook definitions.
 * Verified by running `node .forma/verify/verify-install.cjs` and `node .agents/tests/test-gemini-adapter.cjs`.
 

@@ -410,7 +410,7 @@ module.exports = {
     testsDir: '.zcode/tests',
     mcpConfigs: [],
   },
-  capabilities: { subagents: true, sendMessage: true, hooks: true, mcp: true },
+  capabilities: { subagents: true, sendMessage: true, hooks: true, mcp: false },
   nodeModels: {
     Intent: { model: 'GLM-5.3-Flash', effort: 'high' },
     Spec: { model: 'GLM-5.3-Flash', effort: 'high' },

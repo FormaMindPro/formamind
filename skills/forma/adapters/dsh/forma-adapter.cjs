@@ -10,8 +10,15 @@
  *
  * What only this engine knows:
  *  - capabilities: the host can call subagents (`subagent`) and steer or continue them
- *    (`send_message`), so the mode is full; it has no file hooks (the protocol reactions are carried
- *    by the forma-engine plugin) and no native MCP configuration under `.dsh`, so both are false.
+ *    (`send_message`), so a parallel node gets its own context; it has no file hooks (the protocol
+ *    reactions are carried by the forma-engine plugin), so hooks are false. MCP is live: the host
+ *    profile bundle `@deepseek-ai/dsh-mcp-client` carries the `vibeforma` server and the journal
+ *    shows `mcp__vibeforma__*` calls. The MCP configuration belongs to the host profile, not to the
+ *    zone - `sources.mcpConfigs` stays empty by fact, and the probe takes the host-level evidence.
+ *  - isolation: the channels only. The isolation contract also asks for a git worktree per parallel
+ *    agent; this host has no worktree tooling and the project has no commit a worktree could branch
+ *    from, so `worktree` is false and the probe records the gap - the mode stays "subagent", never
+ *    "full".
  *  - nodeModels: the five node defaults - a human decision (see `.dsh/rules/dsh-8.md`,
  *    "Models per node"); this table is the edit point, not an aggregate table elsewhere.
  *  - sources: every path is relative to the project root, so the zone travels into any Forma project.
@@ -88,7 +95,13 @@ module.exports = {
     testsDir: '.dsh/tests',
     mcpConfigs: [],
   },
-  capabilities: { subagents: true, sendMessage: true, hooks: false, mcp: false },
+  capabilities: { subagents: true, sendMessage: true, hooks: false, mcp: true },
+  // The second half of the isolation contract (a worktree per parallel agent) is declared absent, and
+  // the gap says so: separate context only. The probe keeps the channels promised and available.
+  isolation: {
+    worktree: false,
+    gap: 'worktree is not available in this host: separate context only (subagent)',
+  },
   nodeModels: {
     Intent: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'max' },
     Spec: { model: 'opencode-go/deepseek-v4-pro', effort: 'high' },

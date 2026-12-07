@@ -8,7 +8,7 @@ The zone is checked like this: `node .dsh/tests/test-dsh-adapter.cjs` (adapter s
 
 The host reads `AGENTS.md` itself: at start it collects candidate files from the project root down to the session working directory - `AGENTS.md`, then `CLAUDE.md` when the first is absent; the depth runs from general to particular; the files are laid into one request, a duplicate is not repeated. The budget is 65 536 bytes per project chain. The host does not expand `@path` imports or `.claude/rules/`: inside the text of `AGENTS.md` they stay text.
 
-`.dsh/rules/dsh-8.md` is neither a wrapper over `AGENTS.md` nor its copy: the `forma-engine` plugin delivers this file as the engine instruction, while sections 1-7 are delivered by the host itself. There must be no root `CLAUDE.md` in the project - it shadows the native reading and becomes a second copy; `sync-engines --check` reports it.
+`.dsh/rules/dsh-8.md` is neither a wrapper over `AGENTS.md` nor its copy: the `forma-mind` plugin delivers this file as the engine instruction, while sections 1-7 are delivered by the host itself. There must be no root `CLAUDE.md` in the project - it shadows the native reading and becomes a second copy; `sync-engines --check` reports it.
 
 ## Isolation of nodes (Contract 2)
 
@@ -22,18 +22,18 @@ The engine can invoke separate agents: the `subagent` tool creates a child sessi
 
 ## Main session = `Intent` (§1) (Contract 3)
 
-The main session is always `Intent`, whoever launched the engine. On the `agent.created` event the `forma-engine` plugin delivers it `intent.md` and `intent-session-start.md`: the start gates (two thresholds and the nine goals), the backlog digest and, before the gates, one line about a newer installed version when the project check reports one - that line is not cut by the start budget. The same event adds one line about the RAM disk: mounted, provisioned or degraded to the platform temp directory. On the same event it raises the project dashboard by `.forma/dashboard/ensure-running.js`: the raise is a detached process that outlives the session, it happens once per main session, a child session never raises it, and a failed raise leaves one line in `.dsh/.state/dashboard.log` instead of surfacing. The other four nodes the main session calls itself, handing them the formulation of the task rather than its own conversation.
+The main session is always `Intent`, whoever launched the engine. On the `agent.created` event the `forma-mind` plugin delivers it `intent.md` and `intent-session-start.md`: the start gates (two thresholds and the nine goals), the backlog digest and, before the gates, one line about a newer installed version when the project check reports one - that line is not cut by the start budget. The same event adds one line about the RAM disk: mounted, provisioned or degraded to the platform temp directory. On the same event it raises the project dashboard by `.forma/dashboard/ensure-running.js`: the raise is a detached process that outlives the session, it happens once per main session, a child session never raises it, and a failed raise leaves one line in `.dsh/.state/dashboard.log` instead of surfacing. The other four nodes the main session calls itself, handing them the formulation of the task rather than its own conversation.
 
 ## Host facts (verified on the installed DSH build)
 
-- The host has no file hooks: an event reaction "after a tool" does not exist. The role of hooks is carried by the protocol plugin (`forma-engine`), which listens to session events.
-- The plugin is installed into the host profile through `plugin_manager install_bundle`; the profile is `desktop`. The engine's native bundles live in the zone - `.dsh/forma-engine/`.
+- The host has no file hooks: an event reaction "after a tool" does not exist. The role of hooks is carried by the protocol plugin (`forma-mind`), which listens to session events.
+- The plugin is installed into the host profile through `plugin_manager install_bundle`; the profile is `desktop`. The engine's native bundles live in the zone - `.dsh/forma-mind/`.
 - Sessions are zstd-JSONL: `~/.dsh/sessions/<workspace-key>/<session-id>/session.v4.jsonl.zstd`. A step record is available to the plugin inside the process (`session/event`), so the spend line appears in the ledger right after the answer.
 - The CLI is `dsh` from the installation (`resources/runtime/cli/bin/dsh.cmd`); it also runs probe sessions.
 - `.dsh/skills` is the native project skills root (priority 100); on install the installer lays the protocol canon there (`.forma/skills`), so a child session sees the protocol skills without a plugin.
 - `AGENTS.md` is read natively; its candidates and budget are in "Root rules" above.
 - Agent tools: `subagent`, `send_message`, `list_agents` (continuation is in "Isolation of nodes").
-- The Host bundle `@formamindpro/dsh-forma` carries the protocol automation: it delivers these rules, the deletion guard and the spend ledger. The installer only lays the bundle down in the zone; installing it into a profile is the human's step, never the installer's.
+- The Host bundle `@formamindpro/dsh-forma-mind` carries the protocol automation: it delivers these rules, the deletion guard and the spend ledger. The installer only lays the bundle down in the zone; installing it into a profile is the human's step, never the installer's.
 
 ## Continuation of the same `Run` (Contract 4)
 
@@ -50,7 +50,7 @@ The spend line in `## History` is written by the caller right after the return: 
 The ledger record itself carries no card number: `--card NNN` resolves the card through the spend lines in `## History` of its board card (`.devtool/features/card-NNN-*.md`, including `done/`), keeping the calls those lines name; a card with no such line selects nothing, never the whole ledger.
 ## Deletion guard (§1, §2) (Contract 6)
 
-The `forma-engine` plugin puts a guard on the tools that delete files and consults `.forma/rules/protected-paths.json`: a protected deletion is refused with the path and the reason. The code phrase "Отключи сенсорику" lifts the guard for one action and once - not for a session and not "until I say otherwise". A write guard covers the root law only - `AGENTS.md`, `CLAUDE.md`, `GOAL.md`; `PROJECT.md` (node defaults and routes) and `.dsh/rules/dsh-8.md` are written by the normal route, with ordinary file tools.
+The `forma-mind` plugin puts a guard on the tools that delete files and consults `.forma/rules/protected-paths.json`: a protected deletion is refused with the path and the reason. The code phrase "Отключи сенсорику" lifts the guard for one action and once - not for a session and not "until I say otherwise". A write guard covers the root law only - `AGENTS.md`, `CLAUDE.md`, `GOAL.md`; `PROJECT.md` (node defaults and routes) and `.dsh/rules/dsh-8.md` are written by the normal route, with ordinary file tools.
 
 ## The board and the card path (Contract 7)
 
@@ -58,7 +58,7 @@ The board is `.devtool/features/`; moving cards, budgets and the `status`/`assig
 
 ## The Plumb (Contract 8)
 
-The external executor, the selection and the threshold come from `PROJECT.md`. Dispatching is as for the other engines, but the call goes out as a sub-agent: a separate child session receives the task and returns the result, and `Spec` decides. Another engine does not speak for `Plumb`.
+The external executor, the selection and the threshold come from `PROJECT.md`. The local executor of this zone is the sub-agent profile `plumb` (`.dsh/agents/plumb.md`, its launchable address `opencode-go/deepseek-v4.1-flash$low` - a fact of the zone, kept by `gen-roles.cjs` beside the node defaults, not a registry row); the selector is `plumb: local | jev`, and on `jev` the main session runs `node .forma/plumb/plumb-run.cjs <card> --engine dsh --write` (its fallback prints `{"fallback":"local",...}` and the reading is then made by the local profile). Dispatching is as for the other engines, but the call goes out as a sub-agent: a separate child session receives the task and returns the result, and `Spec` decides. Another engine does not speak for `Plumb`.
 
 ## Preflight verification (Contract 9)
 

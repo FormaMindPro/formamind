@@ -4,7 +4,7 @@ The measure between slicing and execution. One language for the five nodes; not 
 
 ## Why
 
-`Spec`, `Kit` and `Run` read the same card in three dialects. The gap is paid for by `Run` (redone work) and by `Kit` (a kitting pass on every card). The Plumb reads the card once, against the catalog of `Run` roles, and says how well they fit — a number, not an opinion — so a fitting card goes straight to `Run`, and `Kit` is called only to create the role that is missing.
+`Spec`, `Kit` and `Run` read the same card in three dialects. The gap is paid for by `Run` (redone work) and by `Kit` (a kitting pass on every card). The Plumb reads the card once, against the catalog of `Run` roles, and says how well they fit — a number, not an opinion — so a fitting card goes straight to `Run` (`route-6`), and `Kit` is called only to create or extend the role that is missing and to leave the catalog delta.
 
 ## What it answers
 
@@ -23,14 +23,14 @@ A decision model that writes no text and explains nothing. Three typed readings,
 | Reading | Goes to |
 |---|---|
 | fits | `Run`, role written into `## Kit` (`why: plumb`) |
-| below threshold / small gap | `Kit` — creates the exact role, re-tested by the same call |
+| below threshold / small gap | `Kit` — creates or extends the exact role, leaves the `role created: <role>` / `role extended: <role>` marker, re-tested by the same call |
 | low clarity | `Spec`, once — restate, never split to raise a percentage |
 
 ## Executors
 
-Set by `plumb` in `PROJECT.md`. Two kinds of executor: **the engine's local executor** — inside the model family, nothing leaves it; **the project-named executor** — an external decision service behind the scrubbing script, whose address and channel are project data, the `plumb` line in `PROJECT.md`. A missing key, a bridge error or a scrubbing refusal falls back to the engine's in-family lightweight fallback, the reason going into the card's history.
+Set by `plumb` in `PROJECT.md`: the `local | jev` selector. Two kinds of executor: **the engine's local executor** — the name `plumb`, the profile `plumb.md` in the engine's zone, the model in the profile's `model:` field (for DSH — `opencode-go/deepseek-v4.1-flash$low`) — inside the model family, nothing leaves it; **the project-named executor**, the name `jev` — an external decision service behind the scrubbing script, whose address and channel are project data, the `plumb` line in `PROJECT.md`. A missing key, a bridge error or a scrubbing refusal falls back to the local executor `plumb`: the driver prints the `{"fallback":"local"}` marker instead of calling out, the reason going into the card's history.
 
-**The project-named executor.** The driver `.forma/plumb/plumb-run.cjs` scrubs the task and the role catalog (`--engine <id>` takes `runRolesDir` of that engine's adapter, `--roles-dir <path>` a folder; default — the engine's own catalog), then sends, through the bridge, a typed `questions`+`state` request — not `chat/completions` — to the decision service the `plumb` setting names: the driver reads the model address and the channel from `PROJECT.md`, they never enter the shared text. The model answers `choice`/`score`/`noul` directly, one call. On a missing key, a bridge error or a scrub refusal the driver prints a fallback marker instead of calling out; the caller then runs the engine's local executor and records that attempt as such, the reason named — never as a project-named executor reading that didn't happen. The one-time switch `plumb-switch.cjs` flips only the `plumb` selector in `PROJECT.md`; it stops without writing anything when the key is absent, and never sets the cycle's call limit or the executor's own thresholds — the human sets both.
+**The project-named executor.** The driver `.forma/plumb/plumb-run.cjs` scrubs the task and the role catalog (`--engine <id>` takes `runRolesDir` of that engine's adapter, `--roles-dir <path>` a folder; default — the engine's own catalog), then sends, through the bridge, a typed `questions`+`state` request — not `chat/completions` — to the decision service `jev` the `plumb` setting names: the driver reads the model address and the channel from `PROJECT.md`, they never enter the shared text. The model answers `choice`/`score`/`noul` directly, one call. On a missing key, a bridge error or a scrub refusal the driver prints the `{"fallback":"local"}` marker instead of calling out; the caller then runs the local executor `plumb` and records that attempt as such, the reason named — never as a project-named executor reading that didn't happen. The one-time switch `plumb-switch.cjs` flips only the `plumb` selector in `PROJECT.md` (`local` ↔ `jev`); it stops without writing anything when the key is absent, and never sets the cycle's call limit or the executor's own thresholds — the human sets both.
 
 ## Scrubbing (prohibition 17)
 
@@ -42,7 +42,7 @@ A script, not a model, fail-closed: only the five `## Task` fields; values from 
 2. The scrubbing script builds the input from those fields only. Refused → in-family executor; secret-like residue → the card goes to the human.
 3. The executor reads the scrubbed task and the role catalog (each profile's «takes / does not take») and returns `choice`, `score`, `noul`.
 4. `Spec` compares with the thresholds, writes the role into `## Kit` or leaves it empty, and the call's spend line (with the reading) into `## History`.
-5. Fits → `Run`. Below → `Kit` creates or corrects the role and re-tests it with the same call. Low clarity → `Spec` restates once.
+5. Fits → `Run`. Below → `Kit` creates or corrects the role, leaves the `role created: <role>` / `role extended: <role>` marker in `## History`, and re-tests it with the same call. Low clarity → `Spec` restates once.
 
 ## Measuring an executor
 
@@ -57,7 +57,7 @@ The script only prepares and scores; the engine's own executor does the reading,
 
 | Setting | Meaning |
 |---|---|
-| `plumb` | executor selector: the engine's local executor (default, in-family) or the project-named executor — an external decision service; the model address and the channel sit on this same line |
+| `plumb` | executor selector: `local` — the engine's local executor (default, in-family) or `jev` — the project-named executor, an external decision service; the model address and the channel sit on this same line |
 | thresholds | leading probability, gap to the second, noul of the leader, clarity — separate per executor, revised by `Core` only through a stop with a report |
 | external model | provider, model, key name in `.env`, the masked site domain, the cycle's call limit (in calls, never dollars) |
 
@@ -67,7 +67,7 @@ The script only prepares and scores; the engine's own executor does the reading,
 |---|---|
 | `plumb-scrub.cjs` | scrubs a card's task; `--site` adds hosts to mask; exits 2 on a refusal; test: `plumb-scrub.test.cjs` |
 | `plumb-measure.cjs` | `prepare` builds a batch from closed cards (role used = ground truth), `score` compares an executor's answers to it |
-| the local executor's profile in an engine's zone (`.claude/agents/`, `.zcode/agents/`) | the built-in executor, a subagent with the `Read` tool only; the profile's name and model are the zone's setting and never enter the shared text |
+| the local executor's profile `plumb.md` in an engine's zone (`.claude/agents/`, `.zcode/agents/`, `.dsh/agents/`) | the built-in executor, a subagent with the `Read` tool only; the profile's name is `plumb.md`, the model sits in its `model:` field (for DSH — `opencode-go/deepseek-v4.1-flash$low`, effort `low`) and never enters the shared text |
 | `.forma/plumb/plumb-run.cjs` | the project-named executor's driver (shared zone): scrub the task and the catalog of `--roles-dir` / `runRolesDir` of `--engine` (default: the engine's own catalog) → a typed request to the external decision service through the bridge → `{choice, score, noul}`, or a fallback marker on a missing key / bridge error / scrub refusal |
 | `plumb-switch.cjs` | flips the `plumb` selector in `PROJECT.md`; stops without writing when the key is absent; never sets the call limit or the executor's thresholds |
 

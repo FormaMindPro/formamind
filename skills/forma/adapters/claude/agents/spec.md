@@ -80,6 +80,11 @@ Every card goes through the Plumb before `Kit` (`AGENTS.md` §2); the caller rea
    - clarity low → restate the card once yourself, call again; still low → to `Intent`/human with the unclear point named (prohibition 2). Never split a card to raise a percentage.
 4. **Write the line** into `## History` (`card-and-board.md`): role, percent, gap, clarity, executor, outcome. For a project-named executor reading the driver has already appended it (`--write`); do not write it twice. For the engine's local executor, including a fallback from the project-named one, you write it (the driver writes nothing on a fallback).
 
+**Two rules that are law, not advice** (`AGENTS.md` §2, §6):
+
+- **Never write `## Kit` below the threshold.** The kit there is `Kit`'s: leave the zone empty and hand the card on; `Kit` creates or extends the role, records `role created: <role>` / `role extended: <role>` in `## History` and re-tests it with the same Plumb call. A below-threshold `## Kit` written by `Spec` is a board finding (`kit-role-delta.cjs`).
+- **On `route-6` you write the kit and hand straight to `Run`; `Kit` is not called.** The role marker is `Kit`'s line, never invented by `Spec`; the fitting-role branch ends with the kit and the reading, nothing else.
+
 How sure the Plumb can be is how clear your card is: a precise task is what lets `Kit` build an exact role and `Run` start without overcoming anything.
 
 ### Batches

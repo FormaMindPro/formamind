@@ -53,8 +53,8 @@ Intent (cycle presentation)
 | Event | Where | Who sends it |
 | --- | --- | --- |
 | End-image unfit: the criterion allows more than one reading, the segment isn't separated from the whole | `Intent`, before slicing | `Spec` |
-| Role fit confirmed: leading role at or above the threshold, gap to the second at or above its threshold | `Run`, role written into `## Kit` | `Spec`, on `Plumb`'s reading |
-| Role fit below the threshold, or the gap too small | `Kit`, to create or correct the role | `Spec` |
+| Role fit confirmed: leading role at or above the threshold, gap to the second at or above its threshold | `Run`, role and kit written into `## Kit` by `Spec`; `Kit` is not called (`route-6`) | `Spec`, on `Plumb`'s reading |
+| Role fit below the threshold, or the gap too small | `Kit`, to create or extend the role and leave the `role created` / `role extended` marker (`route-5`/`route-7`) | `Spec` |
 | Plumb reads the task itself as unclear (low clarity) | `Spec`, once | `Spec` |
 | Missing form field | `Kit` | `Run` |
 | Check failed, discrepancy is an execution slip (first time on this criterion item, `Run` still alive) | the same `Run`, continued | `Kit` |
@@ -75,12 +75,19 @@ Intent (cycle presentation)
 
 - **No direct return to `Run`, ever** — `Kit` reassembles the assignment; the one exception is a written correction to the same live `Run` on an execution slip (`kit.md`), counted as an attempt (`guard-route-transition.cjs`).
 - **Don't fix what isn't yours.** A defect outside your own work goes back per the table; working around it substitutes something similar for what's needed (`guard-kit-scope.cjs`).
+- **A below-threshold kit belongs to `Kit`.** `Spec` leaves `## Kit` empty when the Plumb reading is below the threshold; a `## Kit` written by `Spec` there, and a `Kit` call that left no catalog role, are board findings (`kit-role-delta.cjs`).
 - **Name an unclarity at your own node**, not further down: here it costs one question, downstream it costs redone work.
 - **An exhausted budget reads as a slicing failure.** Only `Core` can overturn that, by examining the stop.
 - **The cycle is judged by `Core`**, not by whoever opened it, not by the human: `Intent`'s task check and the human's acceptance of the outward thing don't stand in for the verdict — comparing the cycle against the end-image is `Core`'s, last, on the cycle's cards together (§7).
 - **The short route, `Intent → human → Kit → Intent` (`route-4`):** `Spec` is replaced, not skipped; the human's approval of the card's five fields is its condition of validity (§7).
 
-**The Plumb** gives readings (role fit, task clarity); `Spec` decides by the thresholds in `PROJECT.md`; `Kit` is called only below the threshold or on a return, and leaves the catalog a role. Details — `spec.md`; `Core`'s divergences — `core.md`; the external executor passes prohibition 17.
+**The Plumb** gives readings (role fit, task clarity); `Spec` decides by the thresholds in `PROJECT.md`, and the two outcomes are law:
+
+- **A fitting role is `route-6`, and `Kit` is not called.** `Spec` writes the kit into `## Kit` and hands the card straight to `Run`.
+- **No fitting role, or below the threshold, is `route-5`/`route-7`, and `Kit`'s job is the role.** `Kit` creates or extends the role, saves it in the catalog (`project/extensions/custom/<engine>/agents/run/`, the extension line `template|custom`) and re-tests it with the same Plumb call; the role has to clear the threshold, so the next card of the kind goes the kitted way.
+- **Every `Kit` call except a return and a `route-4` tooling card leaves a catalog delta** — a `role created: <role>` or `role extended: <role>` line in `## History`; a below-threshold reading with a `## Kit` written by anyone but `Kit` is a board finding (`kit-role-delta.cjs`).
+
+Details — `spec.md`; `Core`'s divergences — `core.md`; the external executor passes prohibition 17.
 
 **Node defaults live in the engine zone** — the zone's config predefines its nodes, and the human edits a default there; the project's node-defaults table is an aggregate for reading, never the edit point. Switching engines switches the defaults; reconciliation names the drift.
 
@@ -165,7 +172,7 @@ Phrased affirmatively — what must hold, not what's forbidden. Numbering is fix
 
 ## 6. Card and form check
 
-A card is five fields (kind | what it delivers | readiness criterion | attempt budget | where it goes next), one goal label, one `route-N` label, four zones (Task, Kit, History, Result), six `## Kit` units (`kit-completeness-gate.cjs`), a `card-NNN` code. **Before creating, editing or checking a card, read `card-and-board.md`** — fields, labels, route reasons, stage lines, kinds, zones.
+A card is five fields (kind | what it delivers | readiness criterion | attempt budget | where it goes next), one goal label, one `route-N` label, four zones (Task, Kit, History, Result), six `## Kit` units (`kit-completeness-gate.cjs`), a `card-NNN` code. **`## Kit` is filled by `Kit`** — on a return or on a below-threshold card — **or by `Spec` on `route-6`**; the role delta is a mandatory part of a below-threshold kit — a `role created: <role>` or `role extended: <role>` line in `## History` and the profile in the catalog (`kit-role-delta.cjs`); a below-threshold kit written by anyone but `Kit` is a finding. **Before creating, editing or checking a card, read `card-and-board.md`** — fields, labels, route reasons, stage lines, kinds, zones.
 
 The readiness criterion is two parts — **gate and verdict**: machine `check:` clauses judged by `check-ready.cjs`, and what the command cannot decide, left to judgment. A card does not close without a green gate — or, for a red one, an `exception:` line in History; the convention — `card-and-board.md`.
 

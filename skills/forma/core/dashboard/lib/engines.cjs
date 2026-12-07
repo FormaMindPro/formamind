@@ -54,6 +54,8 @@
  *                          packageManifest (a string), mcpConfigs (a list) } (`sourcesOf`)
  *   capabilities           { subagents, sendMessage, hooks, mcp } -        the "degraded" mode
  *                          booleans; subagents: true gives the "full" mode  (`modeOf`)
+ *   isolation              { worktree, gap } - the worktree half of the      no worktree claim: the
+ *                          isolation contract and the gap it cannot close   probe records channels only
  *   nodeModels             { Node: { model, effort } } for the five nodes  no table
  *   writeZones             the list of paths the engine writes to: its own folder  writes only into its own folder
  *                          and the cards (.devtool/features)               (the `check` check)
@@ -85,7 +87,7 @@ const TRANSCRIPT_FIELDS = ['findSubagent', 'stepOf', 'mainSessions', 'mainStepOf
  * provider report, and a project whose provider has none simply gets no cost block. The strict
  * "the whole shape is declared" check (the adapters' tests) skips this group as well.
  */
-const OPTIONAL_FIELDS = ['cost'];
+const OPTIONAL_FIELDS = ['cost', 'isolation'];
 
 /** The type of every shape field; `validateAdapter` checks it. */
 const SHAPE = {
@@ -115,6 +117,7 @@ const SHAPE = {
   spendTag: 'string',
   sources: 'object',
   capabilities: 'object',
+  isolation: 'object',
   nodeModels: 'object',
   writeZones: 'array',
 };

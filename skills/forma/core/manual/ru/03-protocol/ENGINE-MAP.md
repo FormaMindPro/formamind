@@ -50,7 +50,7 @@
 | Источник | Где | Что содержит |
 |---|---|---|
 | Профили Run | `.claude/agents/run/*.md` | каталог исполнителей: строка «берёт / не берёт» у каждого; читают Plumb и `Kit`. Шаблонные профили идут с протоколом; свои профили проекта приходят из `project/extensions/` |
-| Служебные агенты | `plumb-haiku.md`, `extractor.md`, `asset-describer-haiku.md` | встроенный исполнитель Plumb, извлекатель текста, описатель изображений |
+| Служебные агенты | `plumb.md`, `extractor.md`, `asset-describer-haiku.md` | встроенный исполнитель Plumb, извлекатель текста, описатель изображений |
 | Скиллы | `.claude/skills/` | `human-register`, `skill-authoring`, `graph-build`, `grilling`, `forma-grill-with-ui`, `project-knowledge` и продуктовые скиллы; роли их называют |
 | Профиль проекта | `project/config/PROJECT.md` | пороги, маршруты, исполнитель Plumb и его пороги, внешние сервисы, эпики проекта — настройки, не правила |
 | Доступы | `project/VARS/credentials.md`, `.env` | доступы по запрету 15 |

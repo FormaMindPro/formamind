@@ -23,6 +23,11 @@ const RULES = [
   { id: 'mid-path', re: new RegExp(String.raw`[A-Za-z0-9_-]/\.forma/(${DIRS})\b`), why: tr('rel.why_mid_path') },
   { id: 'double-root', re: /\.forma\/protocol\/\.forma\//, why: tr('rel.why_double_root') },
   { id: 'prose', re: new RegExp(String.raw`\.forma/(${DIRS})(?::|'s|/(?:tools|blocks|connectors)\b)`), why: tr('rel.why_prose_path') },
+  // A swallowed space: a word or a command glued straight onto an engine zone path ("node.claude/scripts",
+  // "in.forma/dashboard", "Bash(.forma/board"). The zone must be followed by "/" - a property access such as
+  // "engines.dsh" or a URL such as "code.claude.com/docs" is not a path; a JSON "\n.claude/..." is an escaped
+  // newline, not a glue. The dishonest output of the old fixTraces lost exactly that space.
+  { id: 'glued-path', re: /(?<!\\)[A-Za-z0-9_)\]]\(?\.(?:claude|forma|devtool|dsh|agents|zcode|qoder|codex)\//, why: 'glued path: a space was swallowed before the engine zone' },
 ];
 // Project traces. Test stubs and schema examples - card-001...009, card-099, goal-00...09 - are not traces.
 const TRACES = [
@@ -89,17 +94,13 @@ function fixTraces(dir) {
     if (/^(?:test\/|CHANGELOG\.md$)/.test(rel)) continue;
     const full = path.join(dir, rel);
     let text; try { text = fs.readFileSync(full, 'utf8'); } catch { continue; }
-    const updated = text.split(/\r?\n/).map((line) => {
-      const cleaned = line
-        .replace(cardParen, '')
-        .replace(measuredParen, '')
-        .replace(cardColon, '')
-        .replace(measuredBare, '')
-        .replace(/ {2,}/g, ' ')
-        .replace(/ +([.,:;!?])/g, '$1')
-        .replace(/\s+$/, '');
-      return cleaned;
-    }).join(text.includes('\r\n') ? '\r\n' : '\n');
+    // Only the trace spans themselves are removed: a byte that is not a trace stays as it is, including the
+    // run of spaces inside a line and the trailing spaces of a line (the honest file proves it).
+    const updated = text.split(/\r?\n/).map((line) => line
+      .replace(cardParen, '')
+      .replace(measuredParen, '')
+      .replace(cardColon, '')
+      .replace(measuredBare, '')).join(text.includes('\r\n') ? '\r\n' : '\n');
     if (updated !== text) {
       fs.writeFileSync(full, updated, 'utf8');
       fixedFiles += 1;

@@ -133,7 +133,7 @@ const SECTION_ROWS = {
   template: ['name', 'source', 'status'],
   thresholds: ['attempts', 'volume'],
   routes: ['routes.enabled', 'routes.kit_cap', 'routes.small_task', 'routes.over2', 'routes.over4', 'routes.parallel', 'routes.dispatcher',
-    'plumb.haiku.leader', 'plumb.haiku.gap', 'plumb.jev.leader', 'plumb.jev.gap', 'plumb.jev.noul', 'plumb.jev.clarity', 'routes.plumb',
+    'plumb.local.leader', 'plumb.local.gap', 'plumb.jev.leader', 'plumb.jev.gap', 'plumb.jev.noul', 'plumb.jev.clarity', 'routes.plumb',
     'routes.plumb_model', 'routes.default_epic'],
 };
 const SECTIONS = ['language', 'template', 'thresholds', 'epics', 'services', 'tooling', 'references', 'release', 'routes'];
