@@ -70,6 +70,20 @@ npx formamind@latest init --dir Novamira --template forma-wordpress-novamira --l
 
 The wizard asks the remaining questions; flags already given are not asked again.
 
+**Update an installed project** — the same command without questions:
+
+```
+npx formamind@latest init --yes
+```
+
+An update without `--engines` reinstalls every engine the project's install manifest records; `project/` is left untouched. Explicitly, with all engines and English documents:
+
+```
+npx --yes formamind@latest init --engines "claude,zcode,gemini,dsh" --lang en --yes
+```
+
+A pinned version — `npx formamind@0.0.55 init --yes`; every recorded component in one explicit run — `--all`. The full update matrix — [Version and updates](#version-and-updates). Other ways — offline tarball, git clone, the Claude Code plugin and the DSH profile step: [Installation](#installation).
+
 Pick the line for your case — every flag combines with the others:
 
 | What you install | Command |
@@ -93,14 +107,6 @@ npx formamind@latest init --engines "claude,gemini,zcode,dsh" --lang en --templa
 ```
 
 `--engines` takes `claude,gemini,zcode,dsh`; `claude` is always the core, `codex` is dormant. `--template none` is the default. `--dir` is created and defaults to the current folder. Without `--yes` and without a terminal the menu is not shown — defaults for anything missing.
-
-**Update an installed engine** — the same command without questions:
-
-```
-npx formamind@latest init --yes
-```
-
-An update without `--engines` reinstalls every engine the project's install manifest records, not `claude` alone; every recorded component in one explicit run — `--all`. The full update matrix — [Version and updates](#version-and-updates). Other ways — offline tarball, git clone, the Claude Code plugin and the DSH profile step: [Installation](#installation).
 
 ## From the author
 
