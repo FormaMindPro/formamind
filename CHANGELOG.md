@@ -3,6 +3,13 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.61] - 2026-12-08
+### Added
+- **Automated resource registry & graph pipeline (`resources.cjs auto`):** added `auto [--no-vision] [--n N]` running `sort -> inventory -> describe` (0 tokens), optional vision captioning via `service_roles["asset-describer"]` (free `opencode/subq-savant-1.4-free` CLI first, automatic fallback to `opencode-go/hy4-flash` bridge via `external-model-bridge.cjs` with `imagePaths` base64 support, or local `batch.json` hint for `flash_lite`), and `build-kit-graphs.cjs --only resources`.
+- **Automatic board & graph triggers:** wired lightweight `resources.cjs auto --no-vision` into `new-card.cjs`, `card-move.cjs` (`--to intent`), and `auto-graphs.cjs`, and full `resources.cjs auto` into `card-move.cjs` (`--to accept`, `--to core-close`).
+- **Kit & Run resource graph rules (`kit.md`, `run.md`):** documented across all engine adapters that `Spec` only slices, while `Kit` and `Run` query `graph-query.cjs find <key> --type asset` / `--graph central` to reuse existing assets and prompts and register new ones via `resources.cjs register`.
+- **Cross-engine `archivist` parity:** added `archivist.md` (`SubQ Savant 1.4` documentation audit role) across `claude`, `qoder`, and `zcode` adapters alongside `gemini`.
+
 ## [0.0.60] - 2026-12-08
 ### Added
 - **Manual section `10. Project template` (`10-template/README.md`, EN + RU):** documents `_scaffold`, companion template plugins, template versioning in `PROJECT.md`, and `ENGINE-8-TEMPLATE.md`.

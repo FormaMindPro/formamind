@@ -4,8 +4,9 @@
 // A neutral name: a bridge to any OpenAI-compatible provider (DeepSeek, OpenRouter).
 //
 // Usage:
-//   node .claude/scripts/external-model-bridge.cjs --prompt-file <path> [--provider deepseek|openrouter] [--model ...] [--max-tokens 8192] [--out <path>]
+//   node .claude/scripts/external-model-bridge.cjs --prompt-file <path> [--provider deepseek|openrouter|opencode-go] [--model ...] [--max-tokens 8192] [--out <path>]
 //   node .claude/scripts/external-model-bridge.cjs --prompt "<text>" ...
+//   --images <path1,path2>  - local images sent as image_url base64 parts alongside the prompt (multimodal)
 //
 // Prohibition 17 (AGENTS.md §5): only the scrubbed leaves. The CLI path scrubs --prompt/--prompt-file
 // and --system by the same module as the Plumb (plumb-scrub.cjs): the values from .env and VARS/ -> [[name]],
@@ -29,6 +30,7 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const crypto = require('crypto');
 const { parseKnown } = require('../../.forma/dashboard/lib/cli.cjs');
 const i18n = require('../../.forma/i18n/index.cjs');
 const msg = (code, params) => i18n.message(code, params, 'ru');
@@ -87,6 +89,10 @@ function loadRegistryProvidersAndRates(root) {
         cache: Number(row.rates.cache || 0) / 1e6,
         output: Number(row.rates.output || 0) / 1e6,
       };
+      // The address prefix can differ from the engine (opencode-go/hy4-flash, engine opencode):
+      // the caller names the provider by the address, so the rate answers under both keys.
+      const prefix = addr.includes(':') ? addr.slice(0, addr.indexOf(':')) : (addr.includes('/') ? addr.slice(0, addr.indexOf('/')) : '');
+      if (prefix && prefix !== eng) rates[`${prefix}:${bare}`] = rates[`${eng}:${bare}`];
     }
     return { providers, rates };
   } catch {
@@ -213,7 +219,7 @@ function parseArgs(argv) {
   const int = (v) => parseInt(v, 10);
   const args = parseKnown(argv, {
     '--prompt-file': 'promptFile', '--prompt': 'prompt', '--provider': 'provider', '--model': 'model',
-    '--max-tokens': ['maxTokens', int], '--out': 'out', '--system': 'system',
+    '--max-tokens': ['maxTokens', int], '--out': 'out', '--system': 'system', '--images': 'images',
     '--reasoning-effort': 'reasoningEffort', '--reasoning-max-tokens': ['reasoningMaxTokens', int],
   }, { provider: DEFAULT_PROVIDER, model: DEFAULT_MODEL, maxTokens: 8192 });
   // switched to deepseek by the flag but did not name a model explicitly - its default is substituted,
@@ -232,12 +238,25 @@ function parseArgs(argv) {
 const PROVIDER_HOSTS = {
   deepseek: { hostname: 'api.deepseek.com', path: '/chat/completions', envKey: 'DEEPSEEK_API_KEY' },
   openrouter: { hostname: 'openrouter.ai', path: '/api/v1/chat/completions', envKey: 'OPENROUTER_API_KEY' },
+  // OpenCode Go: the same API base as the adapter's go-cost.cjs (https://opencode.ai/inference/go/v1).
+  'opencode-go': { hostname: 'opencode.ai', path: '/inference/go/v1/chat/completions', envKey: 'OPENCODE_API_KEY' },
 };
 
-function callChatCompletions({ provider, apiKey, model, system, prompt, maxTokens, reasoningEffort, reasoningMaxTokens }) {
+// A local image as an OpenAI-compatible image_url part (base64 data URL). The images are prepared
+// asset copies (resources.cjs prepare); the outgoing text is scrubbed as usual (prohibition 17).
+function imagePart(f) {
+  const ext = path.extname(f).slice(1).toLowerCase();
+  const mime = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }[ext] || 'application/octet-stream';
+  return { type: 'image_url', image_url: { url: `data:${mime};base64,` + fs.readFileSync(f).toString('base64') } };
+}
+
+function callChatCompletions({ provider, apiKey, model, system, prompt, imagePaths, maxTokens, reasoningEffort, reasoningMaxTokens }) {
   const messages = [];
   if (system) messages.push({ role: 'system', content: system });
-  messages.push({ role: 'user', content: prompt });
+  const content = imagePaths && imagePaths.length
+    ? [{ type: 'text', text: prompt }, ...imagePaths.map(imagePart)]
+    : prompt;
+  messages.push({ role: 'user', content });
 
   const payload = {
     model,
@@ -245,9 +264,11 @@ function callChatCompletions({ provider, apiKey, model, system, prompt, maxToken
     max_tokens: maxTokens,
     stream: false,
   };
-  // OpenRouter: the reasoning budget limited separately from the visible output (openrouter.ai/docs/use-cases/reasoning-tokens)
-  if (provider === 'openrouter' && (reasoningEffort || reasoningMaxTokens)) {
-    payload.reasoning = reasoningEffort ? { effort: reasoningEffort } : { max_tokens: reasoningMaxTokens };
+  // OpenRouter: the reasoning budget limited separately from the visible output (openrouter.ai/docs/use-cases/reasoning-tokens).
+  // The other OpenAI-compatible providers (OpenCode Go) take the flat reasoning_effort field.
+  if (reasoningEffort || reasoningMaxTokens) {
+    if (provider === 'openrouter') payload.reasoning = reasoningEffort ? { effort: reasoningEffort } : { max_tokens: reasoningMaxTokens };
+    else if (reasoningEffort) payload.reasoning_effort = reasoningEffort;
   }
   const body = JSON.stringify(payload);
 
@@ -256,16 +277,15 @@ function callChatCompletions({ provider, apiKey, model, system, prompt, maxToken
     throw new Error(msg('extbridge.unknown_provider', { provider }));
   }
   const { hostname, path: apiPath } = hostInfo;
-  const options = {
-    hostname,
-    path: apiPath,
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Length': Buffer.byteLength(body),
-    },
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+    'Content-Length': Buffer.byteLength(body),
   };
+  // OpenCode Go routes by session: the x-opencode-session header is mandatory
+  // (opencode.ai/docs/console/go/#where-can-i-use-it); a fresh id per call.
+  if (provider === 'opencode-go') headers['x-opencode-session'] = 'forma-' + crypto.randomUUID();
+  const options = { hostname, path: apiPath, method: 'POST', headers };
 
   // A timeout over the whole request - without it a hung connection (a drop on the provider's side,
   // the network) hangs forever, neither success nor error ever arrives (
@@ -330,6 +350,13 @@ async function main() {
   }
   const prompt = scrubOutgoing(args.prompt || fs.readFileSync(args.promptFile, 'utf8'));
   const system = args.system ? scrubOutgoing(args.system) : undefined;
+  const imagePaths = args.images ? String(args.images).split(',').map((s) => s.trim()).filter(Boolean).map((f) => path.resolve(f)) : [];
+  for (const f of imagePaths) {
+    if (!fs.existsSync(f)) {
+      console.error(msg('extbridge.image_not_found', { file: f }));
+      process.exit(1);
+    }
+  }
   const apiKey = loadEnvKey(hostInfo.envKey);
 
   const t0 = Date.now();
@@ -339,6 +366,7 @@ async function main() {
     model: args.model,
     system,
     prompt,
+    imagePaths,
     maxTokens: args.maxTokens,
     reasoningEffort: args.reasoningEffort,
     reasoningMaxTokens: args.reasoningMaxTokens,

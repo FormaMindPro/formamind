@@ -215,6 +215,17 @@ function refreshDashboardCache() {
   } catch {}
 }
 
+// The resources registry refresh at a handover: a detached quiet pass of resources.cjs auto
+// (--no-vision on the check, the full pass on accept/core-close); a missing script or a failure
+// never breaks the move.
+function autoResources(extraArgs) {
+  try {
+    const script = path.join(ROOT, '.claude', 'scripts', 'resources.cjs');
+    if (!fs.existsSync(script)) return;
+    require('child_process').spawn(process.execPath, [script, 'auto', ...extraArgs], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {}
+}
+
 // HEAD exists: a repository before its first commit has no git history for the git-based scans.
 function gitHeadExists() {
   try {
@@ -516,6 +527,7 @@ if (to === 'core-close') {
     throw e;
   }
   for (const p of plan) console.log(msg('board.card-move.closed_ok', { cid: p.cid }));
+  autoResources([]);
   process.exit(0);
 }
 
@@ -902,6 +914,8 @@ console.log(path.relative(ROOT, target).replace(/\\/g, '/'));
 // 6b. The dashboard cache invalidation / recalculation at a card update
 refreshDashboardCache();
 console.log(`ok: ${cardId} → ${t.status}/${assignee} · stage ${t.stage}`);
+if (to === 'intent') autoResources(['--no-vision']);
+else if (to === 'accept') autoResources([]);
 
 if (to === 'close') {
   const epic = fm.epic;

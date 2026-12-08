@@ -335,8 +335,8 @@ const mine = out.split('\n').filter(l => l.includes(id));
 if (mine.length) { console.error(mine.join('\n')); process.exit(1); }
 console.log(`ok: ${epic} · ${goal} · ${status}/${assignee}`);
 
-// 7. Auto-update board task graph
-if (!flag('no-graph')) updateBoardGraph(ROOT);
+// 7. Auto-update board task graph and the resources registry (a quiet background pass, never breaks the creation)
+if (!flag('no-graph')) { updateBoardGraph(ROOT); autoResources(ROOT, ['--no-vision']); }
 
 // --- Helpers: duplicate check and graph update ---
 function checkDuplicates(targetTitle, root) {
@@ -383,6 +383,16 @@ function checkDuplicates(targetTitle, root) {
     }
   }
   return hits.sort((a, b) => b.matchCount - a.matchCount).slice(0, 4);
+}
+
+// The resources registry refresh: a detached quiet pass of resources.cjs auto; a missing script
+// (an install without the adapter) or a failure never breaks the card creation.
+function autoResources(root, extraArgs) {
+  try {
+    const script = path.join(root, '.claude', 'scripts', 'resources.cjs');
+    if (!fs.existsSync(script)) return;
+    require('child_process').spawn(process.execPath, [script, 'auto', ...extraArgs], { cwd: root, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {}
 }
 
 function updateBoardGraph(root) {

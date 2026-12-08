@@ -48,6 +48,12 @@ async function worker() {
     for (;;) {
       while (now() - mtime(STAMP) < DEBOUNCE_MS) { fs.utimesSync(LOCK, new Date(), new Date()); await sleep(POLL_MS); }
       const started = now();
+      // The resources registry first (a quiet no-vision pass); its failure never blocks the graphs.
+      const resScript = path.join(__dirname, 'resources.cjs');
+      if (fs.existsSync(resScript)) {
+        const ra = spawnSync(process.execPath, [resScript, 'auto', '--no-vision'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+        if (ra.status !== 0) log('resources auto fail code=' + ra.status + ' ' + String(ra.stderr || '').split('\n')[0]);
+      }
       const r = spawnSync(process.execPath, [path.join(__dirname, 'build-kit-graphs.cjs')], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
       log(r.status === 0 ? `ok ${Math.round((now() - started) / 1000)}s` : `fail code=${r.status} ${String(r.stderr || '').split('\n')[0]}`);
       if (mtime(STAMP) <= started) break;        // no edits happened during the build - done
