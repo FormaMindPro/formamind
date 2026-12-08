@@ -32,11 +32,12 @@ const DEFAULT_ENV_KEYS = [
   'TYPESAFE_API_KEY',
   'SUBQ_API_KEY',
   'TOKENATOR_API_KEY',
+  'OPENCODE_API_KEY',
 ];
 
 function usage(msg) {
   if (msg) console.error(msg);
-  console.error('usage: node .claude/scripts/resource-scanner.cjs --scan [--write] [--json] [--root <dir>] [--registry <file>] [--date YYYY-MM-DD] | --self-test');
+  console.error('usage: node .claude/scripts/resource-scanner.cjs --scan [--write] [--scan-system] [--json] [--root <dir>] [--registry <file>] [--date YYYY-MM-DD] | --self-test');
   process.exit(1);
 }
 
@@ -44,6 +45,7 @@ function parseArgs(argv) {
   const a = {
     scan: false,
     write: false,
+    scanSystem: false,
     json: false,
     selfTest: false,
     root: null,
@@ -54,6 +56,7 @@ function parseArgs(argv) {
     const v = argv[i];
     if (v === '--scan') a.scan = true;
     else if (v === '--write') a.write = true;
+    else if (v === '--scan-system') a.scanSystem = true;
     else if (v === '--json') a.json = true;
     else if (v === '--self-test') a.selfTest = true;
     else if (v === '--root') a.root = argv[++i];
@@ -85,6 +88,9 @@ function readJson(file) {
  */
 function scanEnvKeys(envFile, trackedKeys) {
   const presentSet = new Set();
+  const extraApiKeys = [];
+  const declaredResources = {};
+  let systemScanAllowed = false;
   if (fs.existsSync(envFile)) {
     const lines = fs.readFileSync(envFile, 'utf8').split(/\r?\n/);
     for (const raw of lines) {
@@ -94,14 +100,28 @@ function scanEnvKeys(envFile, trackedKeys) {
       if (eq <= 0) continue;
       const name = line.slice(0, eq).trim();
       const val = line.slice(eq + 1).trim();
-      if (name && val.length > 0) presentSet.add(name);
+      if (!name) continue;
+      if (name === 'FORMA_ALLOW_SYSTEM_SCAN') {
+        systemScanAllowed = /^(1|true|yes)$/i.test(val);
+        continue;
+      }
+      if (name.startsWith('FORMA_RES_')) {
+        const resId = name.slice('FORMA_RES_'.length).toLowerCase().replace(/_/g, '-');
+        const active = val.length > 0 && !/^(0|false|off|disabled|no)$/i.test(val);
+        declaredResources[resId] = { envVar: name, plan: active ? val : null, active };
+        continue;
+      }
+      if (val.length > 0) {
+        presentSet.add(name);
+        if (/_API_KEY$/i.test(name) && !trackedKeys.includes(name)) extraApiKeys.push(name);
+      }
     }
   }
   const result = {};
-  for (const key of trackedKeys) {
+  for (const key of [...trackedKeys, ...extraApiKeys]) {
     result[key] = presentSet.has(key);
   }
-  return result;
+  return { envKeys: result, declaredResources, systemScanAllowed };
 }
 
 function scanSnapshots(root) {
@@ -191,13 +211,14 @@ function runScript(scriptAbs, args, cwd) {
   };
 }
 
-function scanAll(root, registryFile, dateStr) {
+function scanAll(root, registryFile, dateStr, opts = {}) {
   const registry = readJson(registryFile);
   if (!registry || typeof registry !== 'object') {
     return { error: 'registry absent or unreadable: ' + registryFile, code: 2 };
   }
-  const cli = scanCliEngines(root, registry);
-  const envKeys = scanEnvKeys(path.join(root, '.env'), DEFAULT_ENV_KEYS);
+  const envData = scanEnvKeys(path.join(root, '.env'), DEFAULT_ENV_KEYS);
+  const allowSystemScan = Boolean(opts.scanSystem) || envData.systemScanAllowed;
+  const cli = allowSystemScan ? scanCliEngines(root, registry) : { error: null, engines: {}, skipped: true };
   const snapshots = scanSnapshots(root);
   const goCost = scanGoCost(root);
   return {
@@ -205,8 +226,11 @@ function scanAll(root, registryFile, dateStr) {
     code: 0,
     date: dateStr,
     registryFile,
+    systemScanAllowed: allowSystemScan,
     cli: cli.engines,
-    envKeys,
+    cliSkipped: Boolean(cli.skipped),
+    envKeys: envData.envKeys,
+    declaredResources: envData.declaredResources,
     snapshots,
     goCost,
     registry,
@@ -214,12 +238,14 @@ function scanAll(root, registryFile, dateStr) {
 }
 
 function writeUpdates(root, scanResult) {
-  const { registry, registryFile, date, cli, envKeys, snapshots, goCost } = scanResult;
+  const { registry, registryFile, date, cli, envKeys, declaredResources, systemScanAllowed, snapshots, goCost } = scanResult;
   if (!registry.registry || typeof registry.registry !== 'object') registry.registry = {};
   registry.registry.updated = date;
   registry.registry.resources = {
     scanned: date,
+    system_scan_allowed: Boolean(systemScanAllowed),
     env_keys: envKeys,
+    declared_resources: declaredResources,
     go_cost: goCost,
     snapshots: snapshots.map((s) => ({ file: s.file, date: s.date, entries: s.entries })),
     cli_found: Object.entries(cli)
@@ -252,19 +278,27 @@ function writeUpdates(root, scanResult) {
 }
 
 function printHuman(scanResult, writeRes) {
-  console.log(`resource-scanner: date ${scanResult.date}`);
+  console.log(`resource-scanner: date ${scanResult.date} (systemScan=${scanResult.systemScanAllowed ? 'allowed' : 'project-local'})`);
   const cliEntries = Object.entries(scanResult.cli);
-  const foundCount = cliEntries.filter(([, v]) => v.found).length;
-  console.log(`  cli: ${foundCount}/${cliEntries.length} engines found`);
-  for (const [id, info] of cliEntries) {
-    if (info.probed) {
-      console.log(`    ${id}: ${info.found ? `${info.version} (${info.layer})` : 'not found'}`);
-    } else {
-      console.log(`    ${id}: skipped (${info.note})`);
+  if (scanResult.cliSkipped) {
+    console.log('  cli: skipped (project-local safe mode; pass --scan-system or set FORMA_ALLOW_SYSTEM_SCAN=1 to probe OS PATH)');
+  } else {
+    const foundCount = cliEntries.filter(([, v]) => v.found).length;
+    console.log(`  cli: ${foundCount}/${cliEntries.length} engines found`);
+    for (const [id, info] of cliEntries) {
+      if (info.probed) {
+        console.log(`    ${id}: ${info.found ? `${info.version} (${info.layer})` : 'not found'}`);
+      } else {
+        console.log(`    ${id}: skipped (${info.note})`);
+      }
     }
   }
   const envEntries = Object.entries(scanResult.envKeys);
   console.log('  env_keys (names only): ' + envEntries.map(([k, ok]) => `${k}=${ok ? 'present' : 'absent'}`).join(', '));
+  const resEntries = Object.entries(scanResult.declaredResources || {});
+  if (resEntries.length) {
+    console.log('  declared_resources (.env FORMA_RES_*): ' + resEntries.map(([k, v]) => `${k}=${v.active ? v.plan : 'absent'}`).join(', '));
+  }
   console.log(`  snapshots: ${scanResult.snapshots.length} file(s)`);
   for (const s of scanResult.snapshots) {
     console.log(`    ${s.file}: date ${s.date}, entries ${s.entries}`);
@@ -312,7 +346,7 @@ function selfTest() {
 
     fs.writeFileSync(
       path.join(dir, '.env'),
-      `OPENROUTER_API_KEY=${secretMarker}\nJEV_API_KEY=\n`,
+      `OPENROUTER_API_KEY=${secretMarker}\nJEV_API_KEY=\nFORMA_RES_QWEN_CLI=qwen-subscription\nFORMA_RES_CLAUDE_CLI=\n`,
       'utf8'
     );
     fs.writeFileSync(
@@ -343,8 +377,11 @@ function selfTest() {
 
     const scanRes = scanAll(dir, regFile, 'fixture-date');
     check('scan succeeds', scanRes.code === 0, scanRes.error);
+    check('system scan disabled by default', scanRes.cliSkipped === true && scanRes.systemScanAllowed === false);
     check('env key present detected by name', scanRes.envKeys.OPENROUTER_API_KEY === true);
     check('empty env key detected as absent', scanRes.envKeys.JEV_API_KEY === false);
+    check('declared resource active detected', scanRes.declaredResources['qwen-cli'] && scanRes.declaredResources['qwen-cli'].active === true);
+    check('declared resource empty detected as absent', scanRes.declaredResources['claude-cli'] && scanRes.declaredResources['claude-cli'].active === false);
     check('snapshot detected', scanRes.snapshots.length === 1 && scanRes.snapshots[0].entries === 1);
     check('go-cost cache detected', scanRes.goCost.present === true && scanRes.goCost.models === 1);
 
@@ -377,7 +414,7 @@ function main() {
     : path.join(root, 'project', 'config', 'models.json');
   const dateStr = args.date || todayIso();
 
-  const scanRes = scanAll(root, registryFile, dateStr);
+  const scanRes = scanAll(root, registryFile, dateStr, { scanSystem: args.scanSystem });
   if (scanRes.error) {
     console.error(scanRes.error);
     process.exit(scanRes.code || 2);
@@ -389,8 +426,11 @@ function main() {
   if (args.json) {
     const out = {
       date: scanRes.date,
+      systemScanAllowed: scanRes.systemScanAllowed,
       cli: scanRes.cli,
+      cliSkipped: scanRes.cliSkipped,
       envKeys: scanRes.envKeys,
+      declaredResources: scanRes.declaredResources,
       snapshots: scanRes.snapshots,
       goCost: scanRes.goCost,
       written: Boolean(args.write),

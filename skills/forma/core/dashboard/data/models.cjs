@@ -17,6 +17,34 @@ function readEnvPresence(root) {
   return out;
 }
 
+function readEnvDeclaredResources(root) {
+  const items = [];
+  let systemScanAllowed = false;
+  try {
+    const p = path.join(root, '.env');
+    if (!fs.existsSync(p)) return { systemScanAllowed, items };
+    const text = fs.readFileSync(p, 'utf8');
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      const m = line.match(/^([A-Z0-9_]+)\s*=(.*)$/);
+      if (!m) continue;
+      const key = m[1];
+      const val = m[2].trim();
+      if (key === 'FORMA_ALLOW_SYSTEM_SCAN') {
+        systemScanAllowed = /^(1|true|yes)$/i.test(val);
+        continue;
+      }
+      if (key.startsWith('FORMA_RES_')) {
+        const id = key.slice('FORMA_RES_'.length).toLowerCase().replace(/_/g, '-');
+        const active = val.length > 0 && !/^(0|false|off|disabled|no)$/i.test(val);
+        items.push({ id, envVar: key, plan: active ? val : null, active });
+      }
+    }
+  } catch { /* ignore */ }
+  return { systemScanAllowed, items };
+}
+
 function readGoCostRates(root) {
   const out = {};
   try {
@@ -77,6 +105,7 @@ function buildModels(root) {
   }
   const apiProvidersMap = raw.api_providers && typeof raw.api_providers === 'object' ? raw.api_providers : {};
   const envPresence = readEnvPresence(root);
+  const envDeclared = readEnvDeclaredResources(root);
   const goRates = readGoCostRates(root);
   const dormantSet = readDormantSet(root);
 
@@ -207,6 +236,8 @@ function buildModels(root) {
     present: true,
     updated: raw.registry && raw.registry.updated ? raw.registry.updated : null,
     apiProviders,
+    declaredResources: envDeclared.items,
+    systemScanAllowed: envDeclared.systemScanAllowed,
     serviceRoles: Array.isArray(raw.service_roles) ? raw.service_roles : [],
     taskProfiles: Array.isArray(raw.task_profiles) ? raw.task_profiles : [],
     harnesses,

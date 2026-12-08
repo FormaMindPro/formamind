@@ -225,10 +225,26 @@ function modelsHtml(cat) {
       </section>`
     : '';
 
+  const declaredList = cat.declaredResources || [];
+  const declaredRows = declaredList.length
+    ? declaredList.map(dr => {
+        const badge = dr.active
+          ? `<span class="tag" style="background:var(--ok-bg,#e6f4ea);color:var(--ok-fg,#137333)">${t('models.declared.active')}${dr.plan ? ': ' + esc(dr.plan) : ''}</span>`
+          : `<span class="tag">${t('models.declared.absent')}</span>`;
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--bd,rgba(128,128,128,0.15))">
+          <div><b>${esc(dr.id)}</b><div class="mono dim" style="font-size:11px">${esc(dr.envVar)}</div></div>
+          <div>${badge}</div>
+        </div>`;
+      }).join('')
+    : `<p class="dim" style="font-size:13px">${t('models.declared.empty')}</p>`;
+  const scanNote = `<div class="dim" style="font-size:12px;margin-top:8px">${t('models.declared.scanMode')}: <b>${cat.systemScanAllowed ? t('models.declared.scanAllowed') : t('models.declared.scanLocal')}</b></div>`;
+  const declaredHtml = `<section class="e-card" style="margin-bottom:16px"><h3>${t('models.declared.title')}</h3>${declaredRows}${scanNote}</section>`;
+
   return `${kpiHtml}
   ${policyHtml}
   ${modelsHarnessesSectionHtml(cat)}
   ${serviceRolesHtml}
+  ${declaredHtml}
   <div class="grid2" style="margin-bottom:16px">
     <section class="e-card"><h3>${t('models.providers.title')}</h3>${providersHtml}</section>
     <section class="e-card"><h3>${t('models.profiles.title')}</h3>${profilesHtml}</section>
