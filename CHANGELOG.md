@@ -3,6 +3,18 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.58] - 2026-12-08
+### Added
+- **Models & Roles dashboard tabs:** added `data/models.cjs`, `web/js/models.js`, `data/roles.cjs`, `web/js/roles.js` with harness onboard `nodeModels` switcher, service roles outside the 5 nodes (`plumb`, `extractor`, `asset-describer`), default model selection priority banner, API provider key status, and task profiles.
+- **Technical documentation privacy gate:** added `.forma/dashboard/checks/docs-privacy.cjs` scanning `project/docs/` and `.forma/manual/` against live `.env` / `credentials.md` secrets (via `plumb-scrub.cjs`) and common API/private key patterns without printing secret values.
+- **Manual section `01-analytics` (EN + RU):** added `providers-and-models.md`, `subq.md`, and `typesafe.md` documenting API provider registration, default model selection priority, TypeSafe AI (`/v1/systemone`), and SubQ AI (`SubQ Savant 1.4` 4M context + `SubQ Snap 1.3`).
+- **Universal engine discovery & availability:** added `engine-presence.cjs --discover` / `--init` and `model-catalog.cjs --available`.
+
+### Changed
+- **Plumb external executor (`plumb-run.cjs`, `external-model-bridge.cjs`, `plumb-switch.cjs`):** added direct TypeSafe AI `/v1/systemone` (`TYPESAFE_API_KEY`) and SubQ support alongside OpenRouter, reading provider/model/envKey dynamically from `project/config/PROJECT.md` (`routes.plumb_model`).
+- **Gemini adapter defaults:** set `gemini-4-hydrogen` across all five nodes (`Intent` and `Core` at `medium`, `Spec`, `Kit`, and `Run` at `low`); updated `plumb` to `gemini-4-hydrogen` (`low`) and `extractor` to `gemini-flash-lite` (`low`).
+- **Live dashboard config sync:** `serve.js` now watches `project/config/{models.json,PROJECT.md}`, `.env`, `.forma/engines.json`, and `*/forma-adapter.cjs`; `data/models.cjs` invalidates `require.cache` before reading adapter `nodeModels`.
+
 ## [0.0.57] - 2026-12-08
 ### Added
 - `AGENTS.md` §1 defines the **Minimal Core** (five invariants under every route), §3 formalizes the external CLI spend format (`unknown tokens` / `unknown s` or ledger-captured values), §5 unifies the threshold for small mechanical work (`route-0`, `route-4`, short mechanical exception), and §6 states that role/adapter mirrors are generated from the canonical source.
