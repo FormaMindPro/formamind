@@ -57,5 +57,187 @@
         "zai/GLM-5.3-Flash"
       ]
     }
-  ]
+  ],
+  "harness_presets": {
+    "zcode": {
+      "active_preset": "default",
+      "presets": {
+        "default": {
+          "label": "1. По умолчанию",
+          "nodes": {
+            "Intent": "glm-5.3-flash (medium)",
+            "Spec": "glm-5.3-flash (high)",
+            "Kit": "glm-5.3-flash (medium)",
+            "Run": "glm-5.3-flash (low)",
+            "Core": "glm-5.3-flash (high)"
+          }
+        },
+        "tier2": {
+          "label": "2. Вариант 2 (настраивается в проекте по подключённым ресурсам)",
+          "nodes": {
+            "Intent": "<из моделей проекта>",
+            "Spec": "<из моделей проекта>",
+            "Kit": "<из моделей проекта>",
+            "Run": "<из моделей проекта>",
+            "Core": "<из моделей проекта>"
+          }
+        },
+        "tier3": {
+          "label": "3. Вариант 3 (резерв / альтернативные модели проекта)",
+          "nodes": {
+            "Intent": "<из моделей проекта>",
+            "Spec": "<из моделей проекта>",
+            "Kit": "<из моделей проекта>",
+            "Run": "<из моделей проекта>",
+            "Core": "<из моделей проекта>"
+          }
+        },
+        "custom": {
+          "label": "Кастомный (кастомный выбор модели под задачу (## Kit -> - Model:))",
+          "nodes": {
+            "Intent": "UI / adapter default",
+            "Spec": "## Kit -> - Model:",
+            "Kit": "zone adapter / ## Kit",
+            "Run": "## Kit -> - Model:",
+            "Core": "UI / adapter default"
+          }
+        }
+      }
+    },
+    "gemini": {
+      "active_preset": "default",
+      "presets": {
+        "default": {
+          "label": "1. По умолчанию (Hydrogen)",
+          "nodes": {
+            "Intent": "gemini-4-hydrogen (medium)",
+            "Spec": "gemini-4-hydrogen (high)",
+            "Kit": "gemini-4-hydrogen (medium)",
+            "Run": "gemini-4-hydrogen (low)",
+            "Core": "gemini-4-hydrogen (high)"
+          }
+        },
+        "tier2": {
+          "label": "2. Вариант 2 (настраивается в проекте по подключённым ресурсам)",
+          "nodes": {
+            "Intent": "<из моделей проекта>",
+            "Spec": "<из моделей проекта>",
+            "Kit": "<из моделей проекта>",
+            "Run": "<из моделей проекта>",
+            "Core": "<из моделей проекта>"
+          }
+        },
+        "tier3": {
+          "label": "3. Вариант 3 (резерв / альтернативные модели проекта)",
+          "nodes": {
+            "Intent": "<из моделей проекта>",
+            "Spec": "<из моделей проекта>",
+            "Kit": "<из моделей проекта>",
+            "Run": "<из моделей проекта>",
+            "Core": "<из моделей проекта>"
+          }
+        },
+        "custom": {
+          "label": "Кастомный (кастомный выбор модели под задачу (## Kit -> - Model:))",
+          "nodes": {
+            "Intent": "UI / adapter default",
+            "Spec": "## Kit -> - Model:",
+            "Kit": "zone adapter / ## Kit",
+            "Run": "## Kit -> - Model:",
+            "Core": "UI / adapter default"
+          }
+        }
+      }
+    },
+    "dsh": {
+      "active_preset": "default",
+      "presets": {
+        "default": {
+          "label": "1. По умолчанию (DeepSeek)",
+          "nodes": {
+            "Intent": "deepseek-chat (medium)",
+            "Spec": "deepseek-reasoner (high)",
+            "Kit": "deepseek-chat (medium)",
+            "Run": "deepseek-chat (medium)",
+            "Core": "deepseek-reasoner (high)"
+          }
+        },
+        "tier2": {
+          "label": "2. Вариант 2 (настраивается в проекте по подключённым ресурсам)",
+          "nodes": {
+            "Intent": "<из моделей проекта>",
+            "Spec": "<из моделей проекта>",
+            "Kit": "<из моделей проекта>",
+            "Run": "<из моделей проекта>",
+            "Core": "<из моделей проекта>"
+          }
+        },
+        "tier3": {
+          "label": "3. Вариант 3 (резерв / альтернативные модели проекта)",
+          "nodes": {
+            "Intent": "<из моделей проекта>",
+            "Spec": "<из моделей проекта>",
+            "Kit": "<из моделей проекта>",
+            "Run": "<из моделей проекта>",
+            "Core": "<из моделей проекта>"
+          }
+        },
+        "custom": {
+          "label": "Кастомный (кастомный выбор модели под задачу (## Kit -> - Model:))",
+          "nodes": {
+            "Intent": "UI / adapter default",
+            "Spec": "## Kit -> - Model:",
+            "Kit": "zone adapter / ## Kit",
+            "Run": "## Kit -> - Model:",
+            "Core": "UI / adapter default"
+          }
+        }
+      }
+    },
+    "claude": {
+      "active_preset": "default",
+      "presets": {
+        "default": {
+          "label": "1. По умолчанию (Claude)",
+          "nodes": {
+            "Intent": "claude-sonnet-5-5 (medium)",
+            "Spec": "claude-sonnet-5-5 (medium)",
+            "Kit": "claude-sonnet-5-5 (medium)",
+            "Run": "claude-haiku-5-5 (medium)",
+            "Core": "claude-sonnet-5-5 (medium)"
+          }
+        },
+        "tier2": {
+          "label": "2. Вариант 2 (настраивается в проекте по подключённым ресурсам)",
+          "nodes": {
+            "Intent": "<из моделей проекта>",
+            "Spec": "<из моделей проекта>",
+            "Kit": "<из моделей проекта>",
+            "Run": "<из моделей проекта>",
+            "Core": "<из моделей проекта>"
+          }
+        },
+        "tier3": {
+          "label": "3. Вариант 3 (резерв / альтернативные модели проекта)",
+          "nodes": {
+            "Intent": "<из моделей проекта>",
+            "Spec": "<из моделей проекта>",
+            "Kit": "<из моделей проекта>",
+            "Run": "<из моделей проекта>",
+            "Core": "<из моделей проекта>"
+          }
+        },
+        "custom": {
+          "label": "Кастомный (кастомный выбор модели под задачу (## Kit -> - Model:))",
+          "nodes": {
+            "Intent": "UI / adapter default",
+            "Spec": "## Kit -> - Model:",
+            "Kit": "zone adapter / ## Kit",
+            "Run": "## Kit -> - Model:",
+            "Core": "UI / adapter default"
+          }
+        }
+      }
+    }
+  }
 }

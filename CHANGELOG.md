@@ -3,6 +3,17 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.60] - 2026-12-08
+### Added
+- **Manual section `10. Project template` (`10-template/README.md`, EN + RU):** documents `_scaffold`, companion template plugins, template versioning in `PROJECT.md`, and `ENGINE-8-TEMPLATE.md`.
+- **10-section `project/docs/` layout & Epic 2 instructions (`intent-documentation.md`, `02-structure/README.md`, `_scaffold/{en,ru}/docs/`):** aligns `project/docs/` with the ten manual areas (`01-analytics/` through `10-template/`), each with its own `_toc.json` and `README.md`, driven by closed-cycle `## Result` zones.
+- **Epic formation prompts & rules (Epics 1–9):** added structured formation prompts and rules to `intent-goal-opening.md` and all 18 `_scaffold/{en,ru}/goals/goal-*/GOAL.md` templates (multi-agent/multi-model analytics, experience-growing documentation, engine/route efficiency, source resources, project balance boundaries, interview style, production segments, competence/audience rules, and product end-image feeding section 10).
+- **4-preset operating tiers & `FORMA_RES_*` resources:** added `harness_presets` (`default`, `tier2`, `tier3`, `custom`) with a 5x4 matrix in the **Models** dashboard, project-configurable scaffold presets in `_scaffold/{en,ru}/config/models.json`, safe-by-default `resource-scanner.cjs` reading `FORMA_RES_*`, and `archivist` service role on SubQ Savant 1.4.
+
+### Changed
+- **Dashboard navigation & docs tree:** moved **Roles**, **Models**, and **Engine Map** inside **Settings** sub-navigation; removed the top-level **Form** (`nodes`) tab; preserved user open/close state of Documentation TOC groups across SSE rebuilds (`docs.js`).
+- **Node defaults (`gemini`):** updated `gemini` adapter/rule defaults to `gemini-4-hydrogen` (`medium` for `Intent`/`Kit`, `high` for `Spec`/`Core`, `low` for `Run`).
+
 ## [0.0.59] - 2026-12-08
 ### Added
 - **Root hygiene & documentation privacy in board checks (`.forma/board/checks/index.cjs`):** moved `root-clean.cjs` (with `--fix` cleanup) and `docs-privacy.cjs` into the board check registry so `card-move.cjs`, card hooks, `sync-engines --check`, and `Core` cycle closing all enforce a clean root and secret-free documentation automatically.

@@ -14,6 +14,10 @@ One of the project's nine main goals — all nine run in parallel (`intent-goal-
 
 **Formed by**: `Intent` derives the stages from the result image, the human adds details.
 
+**Epic formulation**: production segments and directions of project assembly, fixed in epic 2.
+
+**Formation prompt**: decompose the end-image into buildable parts (subgoals `goal-NN`), name each part's production segment — stack, roles, runners, board — and fix the whole map in epic 2 (`ROADMAP.md`), so every later card finds its place through it.
+
 **Default image**: the final product; its parts are the subgoals `goal-NN`.
 
 **Image in this project**: *(`Intent` will propose from the brief; empty before the brief)*

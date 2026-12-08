@@ -144,6 +144,82 @@ The five core defaults (`analytics`, `protocol`, `balance`, `discussion`, `compe
 
 **Who confirms: never the one who did the work** (prohibition 1). A card done by `Kit` or `Run` — `Intent` or the human confirms; a card done by `Intent` itself — only the human. **A goal is closed by the human** (prohibition 8): `Core` gives the verdict where it is in the route (`analytics`, `balance`, `channels`), `Intent` elsewhere, and the human accepts it. A main goal closes once its subgoals are closed and its own verdict is in.
 
+## Epic formation prompts and rules (Epics 1–9)
+
+All nine main goals are shaped from the Epic-9 interview ("How goals are formed" above); the nine blocks below are the formation instructions `Intent` applies to each epic when opening or revising a goal. Each `GOAL.md` in the project templates (`templates/_scaffold/<lang>/goals/`) carries the same prompt in its language, so an opened goal always reads its own formation instruction. A prompt is applied to the answers of the interview — it is what turns one conversation into the nine goal images; copying the default image without applying the prompt is the epic-6 work lost.
+
+### 1 `analytics` — Project analytics
+
+The project's reality is multi-agent and multi-model: different models, subscriptions, runners and agents work in parallel, each with its own price and fitness.
+
+**Formation prompt:** from the Epic-9 end-image, name what this project will spend: which model kinds, subscriptions and channels, which agents and runners produce which parts, what a cycle is expected to cost, and where saving opens (cache, batching, cheaper roles for mechanical work); economics is recorded by fact, never set in advance.
+
+**Rule:** the core default seeds the image; `Spec` chooses a model by fitness, price class only at equal fitness (`AGENTS.md` §3); `Core` reads the trend, `Intent` holds "cheap".
+
+### 2 `structure` — Project structure
+
+Project documentation and structure that grows by the project's own experience and knowledge — the main resource the next projects inherit from this one.
+
+**Formation prompt:** name the documentation by which the product can be used, administered and rebuilt — user, administrator, technical — lay `ROADMAP.md` and the `project/docs/` sections, and arrange that every closed cycle leaves its experience and knowledge into them.
+
+**Rule:** `Intent` proposes from the brief, the human adds and confirms; sections follow the product's areas, laid out when the goal opens, not while writing; documentation covers the project, so it lives in goals of its own.
+
+### 3 `protocol` — Project protocol
+
+The efficiency of the engine itself: managing its competencies and routes for this project.
+
+**Formation prompt:** given the expected work shape of the Epic-9 end-image, name the routes and overlays (`route-0`…`route-8`, `over-1`…`over-4`) this project prefers, which node and engine defaults fit it, and what the protocol itself will need building or repairing along the way.
+
+**Rule:** the core default seeds the image; a route is still chosen per card (`route-choice.md`); protocol findings open in this lane.
+
+### 4 `resources` — Project resources
+
+Source materials put onto the structure: images, content, research, examples, articles, developments, instructions, rules, prompts, references.
+
+**Formation prompt:** from the desire behind Epic 9, inventory what the project starts with and what must be gathered: assets, mockups, texts, research, examples, articles, code, access, references — each with its address in `brief/reference.md` or `project/`.
+
+**Rule:** formed by the human; `Intent` asks and records, never drafts; the interviews themselves live in epic 6.
+
+### 5 `balance` — Form balance
+
+The project's borders — what may and may not be done — and the balance of the five nodes that keeps the product undistorted.
+
+**Formation prompt:** name the project's borders in the human's own words — hard rules, frames, exclusions — and how the five nodes balance in this domain: who here would overreach first, and what keeps each in its share.
+
+**Rule:** the core default; the human names nothing unless they set a frame; the thresholds live in `PROJECT.md`; `Core` writes the finding, `Intent` routes it by domain.
+
+### 6 `discussion` — Discussion of affairs
+
+Formed interviews and the style of `Intent`'s dialogue, through which source data is extracted from the human's desire.
+
+**Formation prompt:** fix how dialogue runs in this project: rounds across the frontier, the five quality questions, the interview surface (`forma-grill-with-ui` where reachable, `grilling` otherwise), how incoming corrections and tasks become cards, and what is never asked of the human directly.
+
+**Rule:** every interview lives in this epic; `Intent` runs it alone, outside the production route; all nine goals are formed from what these interviews record.
+
+### 7 `channels` — Production channels
+
+The production segments and assembly directions: the pipelines that build each part of the Epic-9 product.
+
+**Formation prompt:** decompose the end-image into buildable parts (subgoals `goal-NN`), name each part's production segment — stack, roles, runners, board — and fix the whole map in epic 2 (`ROADMAP.md`), so every later card finds its place through it.
+
+**Rule:** `Intent` derives the stages from the result image, the human adds detail; kind 7's subgoals are the parts of the product; the full route (`route-7`) is the default here.
+
+### 8 `competencies` — Competence segments
+
+The rules that form competencies and roles: what knowledge and experience the product applies, and for whom the product is needed.
+
+**Formation prompt:** name the capabilities the Epic-9 result demands and match them against the catalog and `project/experience/`: which roles exist, which `Kit` must kit, what here becomes a reusable role passing into future project templates; and who the product serves — recorded when the beneficiary diverges from whoever states the goal.
+
+**Rule:** the core default seeds the image; forming roles is `Kit`'s main task and counts as a task and as reaching a goal (`kit-catalog-growth.md`, `kit-experience.md`).
+
+### 9 `results` — Goal achievement
+
+The final image of the product and the end result — every project starts here and ends here, and at the close it opens into the template (manual section 10).
+
+**Formation prompt:** ask the five quality questions until the end-image and the arrival criterion come out — the criterion two independent readers answer the same way; at the close, name what this result hands on: which structure, references, roles and documentation enter the project template as the starting point of the next project.
+
+**Rule:** formed by the human alone; the interview record stays in `brief/`, the image in `GOAL.md`; `GOAL.md` holds unchanged until the human confirms the goal reached (prohibition 8); an addendum lives beside the goal, not inside it.
+
 ## Record
 
 You write `GOAL.md`:

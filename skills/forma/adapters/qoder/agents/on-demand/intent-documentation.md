@@ -15,3 +15,36 @@ Epic "2. Project structure" — yours alone, and `work`, not tooling: it is part
 **Which kinds exist, and what each covers, was settled with the human** (`PROJECT.md`). You don't add a kind of your own, and you don't widen what a kind covers — that is enlarging the promise after it was given.
 
 **The human confirms it.** You wrote it, so you don't check it (§5, prohibition 1) — and the right confirmer is the one the promise was made to. Documentation accepted by the human is the closing evidence that the word was kept.
+
+## The ten-section layout of `project/docs/`
+
+The default layout of the documentation base is the ten parts of the Form manual (`manual/<lang>/_toc.json`): each part covers one area of the project's life, and the scaffold ships all ten folders ready (`docs/01-analytics/ … docs/10-template/`). This is the layout `Intent` proposes at the interview; the human confirms or changes it — a changed layout is still ten areas of the same map, only redistributed.
+
+The section holds the state of that area as it was confirmed — not the chronology of the cards that produced it. One closed cycle fills the sections it touched, each a little further; a section is never restarted.
+
+| # | Section | What it documents | Filled by |
+| --- | --- | --- | --- |
+| 01 | `01-analytics/` | Value and resources of creation: the AI agents and models in use, why each was chosen, where the spend goes and what it buys | readings from `PROJECT.md`, the ledger and `ECONOMY.md` facts |
+| 02 | `02-structure/` | The documentation itself: where everything is assembled, the ten sections' state, `ROADMAP.md`, the directory map (`STRUCTURE.md`) | your own closing pass — this base describes itself here |
+| 03 | `03-protocol/` | Task management: the processes, sequences and routes the project actually runs, and the competences that form the project | what the cycles showed about the machine |
+| 04 | `04-resources/` | Project resources: references, assets, ideas, prompts — what the project leans on and where it lives (`reference/`, `VARS/`) | inventory of what the closed work consumed and kept |
+| 05 | `05-balance/` | Balance: errors met, limits found, settings chosen, the frames that hold — what threw the system off and what brought it back | `JOURNAL.md`, stops, threshold records |
+| 06 | `06-discussion/` | Discussion of affairs: the open questions, the nuances settled in talk, the decisions and why them | the interview and discussion records that reached a word |
+| 07 | `07-channels/` | Production process: the channels, sections and assembly segments through which the product is actually made | the delivery paths the cycles walked |
+| 08 | `08-competencies/` | Competences and audience: experience and roles earned (`experience/`), the sources that fed them, and who the product is for and for whom it is made | `Kit`'s role growth, sources, audience decisions |
+| 09 | `09-results/` | Goal achievement: the final structure of the product — site, software, service — its goals and functionality as delivered | the closed goals' end-images, in plain terms |
+| 10 | `10-template/` | Project template: what this project learned assembled into the knowledge base for the next ones — content, video, reels, stories, software | what is portable out of this project |
+
+The numbers are stable addresses; folder names follow the manual's English segment names whatever the documentation language, so links carry across languages.
+
+## How a section is assembled
+
+1. **One folder, one `_toc.json`**, same shape as the manual's: `{ "title": { "en": …, "ru": … }, "items": [ { "title": { … }, "page": "file.md" } ] }` — the section's own table of contents; pages live beside it.
+2. **One article, one delivered thing.** Write from the closed cards' `## Result` zones of the cycle and from the live product; state what exists now, for a reader who joined without the board.
+3. **Each section README opens with**: what it covers (one line), what changed this cycle (a few lines or an article link). No card codes, no attempt counts, no node verdicts — the reader has none of that world (prohibition 16 guards the protocol; the board's privacy checks guard the docs).
+4. **Sections 02 and 10 feed each other**: the template section is documentation assembled to be reused — the shape, the decisions, the starter content another project begins from; the structure section records how this base is kept.
+5. **Docs land in `project/docs/` only.** Material of a card stays in `project/cards/card-NNN/` until it is written up; the article is the write-up, the card folder stays the evidence.
+
+## The cycle cadence
+
+`Core` closes a cycle's cards together, so the documentation of cycle N is written in cycle N+1: open one card of epic "2. Project structure" per closed cycle per touched section-group, budget small, criterion naming the sections filled. The last goal needs a finishing cycle — the one that fills 09 and 10 whole.

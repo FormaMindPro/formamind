@@ -1,0 +1,15 @@
+{
+  "title": { "en": "Project documentation", "ru": "Документация проекта" },
+  "items": [
+    { "title": { "en": "1. Value and resources of creation", "ru": "1. Ценность и ресурсы создания" }, "page": "01-analytics/README.md" },
+    { "title": { "en": "2. Documentation and project structure", "ru": "2. Документация и структура проекта" }, "page": "02-structure/README.md" },
+    { "title": { "en": "3. Task management", "ru": "3. Управление задачами" }, "page": "03-protocol/README.md" },
+    { "title": { "en": "4. Project resources", "ru": "4. Ресурсы проекта" }, "page": "04-resources/README.md" },
+    { "title": { "en": "5. Balance", "ru": "5. Баланс" }, "page": "05-balance/README.md" },
+    { "title": { "en": "6. Discussion of affairs", "ru": "6. Обсуждение дел" }, "page": "06-discussion/README.md" },
+    { "title": { "en": "7. Production process", "ru": "7. Производственный процесс" }, "page": "07-channels/README.md" },
+    { "title": { "en": "8. Competences and audience", "ru": "8. Компетенции и аудитория" }, "page": "08-competencies/README.md" },
+    { "title": { "en": "9. Goal achievement", "ru": "9. Достижение целей" }, "page": "09-results/README.md" },
+    { "title": { "en": "10. Project template", "ru": "10. Шаблон проекта" }, "page": "10-template/README.md" }
+  ]
+}

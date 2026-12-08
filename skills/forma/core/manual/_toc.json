@@ -36,6 +36,7 @@
     { "title": { "en": "6. Discussion of affairs", "ru": "6. Обсуждение дел" }, "page": "06-discussion/README.md" },
     { "title": { "en": "7. Production channels", "ru": "7. Каналы производства" }, "page": "07-channels/README.md" },
     { "title": { "en": "8. Competence segments", "ru": "8. Сегменты компетенций" }, "page": "08-competencies/README.md" },
-    { "title": { "en": "9. Goal achievement", "ru": "9. Достижение целей" }, "page": "09-results/README.md" }
+    { "title": { "en": "9. Goal achievement", "ru": "9. Достижение целей" }, "page": "09-results/README.md" },
+    { "title": { "en": "10. Project template", "ru": "10. Шаблон проектов" }, "page": "10-template/README.md" }
   ]
 }

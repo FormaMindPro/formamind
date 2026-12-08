@@ -2,7 +2,7 @@
 // The state (book/language/page/search) lives in `docsState` and survives an SSE rebuild: the panel's
 // contents are redrawn on every update, the human's selection is not.
 
-const docsState = { book: null, lang: null, page: null, q: '' };
+const docsState = { book: null, lang: null, page: null, q: '', open: {} };
 
 function docsTitleText(title, lang) {
   if (title && typeof title === 'object') return title.key ? t(title.key) : (title[lang] || title.ru || title.en || '');
@@ -23,10 +23,19 @@ function docsFirstPage(toc) {
   return null;
 }
 
+function docsHasPage(item, page) {
+  return !!item.items && item.items.some((x) => x.page === page || docsHasPage(x, page));
+}
+
+// A group is open only by the human's choice (docsState.open); until then - only the group holding the current page.
 function docsTocHtml(items, lang, current) {
   return `<ul class="doc-toc">${items.map((item) => {
     const t = docsTitleText(item.title, lang);
-    if (item.items) return `<li class="doc-toc-group"><details open><summary>${esc(t)}</summary>${docsTocHtml(item.items, lang, current)}</details></li>`;
+    if (item.items) {
+      const key = docsState.book + '|' + (item.title && item.title.en ? item.title.en : t);
+      const isOpen = key in docsState.open ? docsState.open[key] : docsHasPage(item, current);
+      return `<li class="doc-toc-group"><details data-toc="${esc(key)}"${isOpen ? ' open' : ''}><summary>${esc(t)}</summary>${docsTocHtml(item.items, lang, current)}</details></li>`;
+    }
     const on = item.page === current ? ' on' : '';
     return `<li><a href="#" class="doc-link${on}" data-page="${esc(item.page)}">${esc(t)}</a></li>`;
   }).join('')}</ul>`;
@@ -94,6 +103,11 @@ function docsBind() {
     const p = e.target.closest('[data-page]');
     if (p) { e.preventDefault(); docsState.page = p.dataset.page; return docsRerender(); }
   });
+  // `toggle` does not bubble - captured; the human's open/close is remembered across rebuilds.
+  el.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (d.dataset && d.dataset.toc) docsState.open[d.dataset.toc] = d.open;
+  }, true);
   el.addEventListener('input', (e) => {
     if (e.target.classList.contains('doc-search')) { docsState.q = e.target.value; docsRerender(); }
   });

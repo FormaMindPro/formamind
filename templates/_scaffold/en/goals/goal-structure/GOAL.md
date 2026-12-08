@@ -14,6 +14,10 @@ One of the project's nine main goals — all nine run in parallel (`intent-goal-
 
 **Formed by**: `Intent` proposes from the brief, the human adds and confirms.
 
+**Epic formulation**: project structure and documentation that grows by experience and knowledge — the main resource for the next projects.
+
+**Formation prompt**: name the documentation by which the product can be used, administered and rebuilt — user, administrator, technical — lay `ROADMAP.md` and the `project/docs/` sections, and arrange that every closed cycle leaves its experience and knowledge into them.
+
 **Default image**: the structure of the product's documentation for the human — user, administrator, technical; simple or multi-level.
 
 **Image in this project**: *(`Intent` will propose from the brief; empty before the brief)*

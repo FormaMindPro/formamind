@@ -14,6 +14,10 @@ One of the project's nine main goals — all nine run in parallel (`intent-goal-
 
 **Formed by**: **the human**.
 
+**Epic formulation**: the final image of the product and the end result, with the exit into section 10 of the template.
+
+**Formation prompt**: ask the five quality questions until the end-image and the arrival criterion come out — the criterion two independent readers answer the same way; at the close, name what this result hands on: which structure, references, roles and documentation enter the project template as the starting point of the next project.
+
 **Default image**: how the human tests the result — one phrase is enough.
 
 **Image in this project**: *(waits for the human — only they formulate it)*
