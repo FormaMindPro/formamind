@@ -10,6 +10,7 @@ module.exports = [
   require('./rules-size.cjs'),
   require('../../../.forma/dashboard/checks/manual-languages.cjs'),
   require('../../../.forma/dashboard/checks/docs-privacy.cjs'),
+  require('../../../.forma/dashboard/checks/root-clean.cjs'),
   require('../../../.forma/dashboard/checks/locale-parity.cjs'),
   ...require('../../../.forma/board/checks/index.cjs'),
   require('./engine-impersonal.cjs'),
