@@ -44,41 +44,48 @@ function modelsHarnessCardHtml(h) {
     : `<span class="tag" style="opacity:0.75">${statusLabel}</span>`;
 
   let bodyHtml = '';
-  if (h.nodeModels) {
-    const nodesOrder = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
+  const nodesOrder = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
+  if (h.presets && h.presets.presets) {
+    const order = ['default', 'tier2', 'tier3', 'custom'];
+    const activeKey = h.presets.active_preset || 'default';
+    const thCols = order.map(k => {
+      const p = h.presets.presets[k] || {};
+      const isOn = activeKey === k;
+      const badge = isOn ? ` <span class="tag" style="background:var(--ok-bg,#e6f4ea);color:var(--ok-fg,#137333);font-weight:600">${t('models.presets.active')}</span>` : '';
+      const bg = isOn ? 'background:rgba(19,115,51,0.08);' : '';
+      return `<th style="${bg}text-align:left;vertical-align:top">
+        <div>${t('models.presets.' + k)}${badge}</div>
+        <div class="dim" style="font-size:11px;font-weight:400">${esc(p.label || '')}</div>
+      </th>`;
+    }).join('');
+    const rows = nodesOrder.map(n => {
+      const cells = order.map(k => {
+        const p = h.presets.presets[k] || {};
+        const val = (p.nodes && p.nodes[n]) || (h.nodeModels && h.nodeModels[n] ? `${h.nodeModels[n].model} (${h.nodeModels[n].effort || '-'})` : '-');
+        const isOn = activeKey === k;
+        const bg = isOn ? 'background:rgba(19,115,51,0.06);font-weight:600;' : '';
+        return `<td class="mono" style="font-size:12px;${bg}">${esc(val)}</td>`;
+      }).join('');
+      return `<tr><td style="width:72px"><b>${esc(n)}</b></td>${cells}</tr>`;
+    }).join('');
+    bodyHtml = `<div style="overflow-x:auto;margin-top:8px">
+      <table class="tbl" style="width:100%">
+        <thead><tr><th style="width:72px">${t('econ.th.node')}</th>${thCols}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  } else if (h.nodeModels) {
     const rows = nodesOrder.filter(n => h.nodeModels[n]).map(n => {
       const nm = h.nodeModels[n];
-      const rb = h.roleBindings && h.roleBindings[n.toLowerCase()];
-      const opts = rb && Array.isArray(rb.options) && rb.options.length > 1
-        ? `<div class="dim" style="font-size:11px;margin-top:2px">${t('models.harness.options')}: ${rb.options.map(o => esc(o.model)).join(', ')}</div>`
-        : '';
       return `<tr>
-        <td style="width:70px"><b>${esc(n)}</b></td>
-        <td class="mono" style="font-size:12px">${esc(nm.model)}${opts}</td>
-        <td style="width:80px"><span class="tag">${esc(nm.effort || '—')}</span></td>
+        <td style="width:72px"><b>${esc(n)}</b></td>
+        <td class="mono" style="font-size:12px">${esc(nm.model)}</td>
+        <td style="width:80px"><span class="tag">${esc(nm.effort || '-')}</span></td>
       </tr>`;
     }).join('');
     bodyHtml = `<table class="tbl" style="width:100%;margin-top:8px"><tbody>${rows}</tbody></table>`;
   } else {
     bodyHtml = `<p class="dim" style="font-size:13px;margin-top:8px">${t('models.harness.externalNote')}</p>`;
-  }
-
-  let presetsHtml = '';
-  if (h.presets && h.presets.presets) {
-    const order = ['default', 'tier2', 'tier3', 'custom'];
-    const pRows = order.filter(k => h.presets.presets[k]).map(k => {
-      const p = h.presets.presets[k];
-      const isOn = h.presets.active_preset === k;
-      const badge = isOn ? ` <span class="tag" style="background:var(--ok-bg,#e6f4ea);color:var(--ok-fg,#137333);font-weight:600">${t('models.presets.active')}</span>` : '';
-      return `<tr>
-        <td style="width:130px;white-space:nowrap"><b>${t('models.presets.' + k)}</b>${badge}</td>
-        <td style="font-size:12px"><b>${esc(p.label || '')}</b><div class="dim" style="font-size:11px">${esc(p.summary || '')}</div></td>
-      </tr>`;
-    }).join('');
-    presetsHtml = `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--bd,rgba(128,128,128,0.15))">
-      <div class="dim" style="font-size:11px;font-weight:600;margin-bottom:4px">${t('models.presets.title')}</div>
-      <table class="tbl" style="width:100%"><tbody>${pRows}</tbody></table>
-    </div>`;
   }
 
   return `<div class="e-card" style="padding:14px">
@@ -93,7 +100,6 @@ function modelsHarnessCardHtml(h) {
       </div>
     </div>
     ${bodyHtml}
-    ${presetsHtml}
   </div>`;
 }
 
@@ -107,7 +113,7 @@ function modelsHarnessesSectionHtml(cat) {
   const shown = modelsFilterState.harness === 'all'
     ? harnesses
     : harnesses.filter(h => h.id === modelsFilterState.harness);
-  const gridStyle = shown.length > 1 ? 'display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:12px;margin-top:12px' : 'margin-top:12px';
+  const gridStyle = 'display:flex;flex-direction:column;gap:14px;margin-top:12px';
   return `<section class="e-card" style="margin-bottom:16px">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
       <h3 style="margin:0">${t('models.harness.title')}</h3>
