@@ -3,6 +3,13 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.63] - 2026-12-08
+### Fixed
+- **Subagent card guard (`adapters/gemini/hooks/guard-subagent-card.cjs`, `i18n/messages/{en,ru}.json`):** updated the denial prompt when `invoke_subagent` is called without a card reference to instruct opening or naming a card first.
+
+### Changed
+- **Protocol source English-only cleanup:** translated remaining Russian comments and metadata strings to English across dashboard stylesheets (`base.css`, `panels.css`), `forma-grill-with-ui/page.html` (and its `claude` / `codex` adapter mirrors, keeping `ru` UI dictionary entries intact), `.env.example` templates, `adapters/gemini/plugin.json`, and `dashboard/graphify.config.json`.
+
 ## [0.0.62] - 2026-12-08
 ### Added
 - **Standalone DSH (`DeepSeek Harness`) agent catalog (`adapters/dsh/agents/`):** shipped 66 DSH-native role files (`intent`, `spec`, `kit`, `run`, `core`, `plumb`, `archivist`, `on-demand/`, `run/`) with `.dsh/` paths and `dsh` `nodeModels` frontmatter directly in the DSH adapter, matching `claude`, `gemini`, `qoder`, and `zcode`.
