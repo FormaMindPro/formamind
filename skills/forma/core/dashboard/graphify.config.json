@@ -6,6 +6,6 @@
       "history-accumulation",
       "off"
     ],
-    "_threshold_meaning": "число новых событий (закрытых карточек + строк History) с момента последнего запуска /graphify, накопление которых ставит граф в очередь на пересборку"
+    "_threshold_meaning": "number of new events (closed cards + History lines) since the last /graphify run, whose accumulation queues the graph for a rebuild"
   }
 }

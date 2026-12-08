@@ -101,7 +101,7 @@
   .item { display: grid; grid-template-columns: 30px 1fr auto; gap: 0 8px; align-items: baseline; padding: 8px 20px; cursor: pointer; }
   .item:hover { background: var(--hover); }
   .item.selected { background: var(--panel); box-shadow: inset 3px 0 0 var(--accent); }
-  /* Имя вопроса — метка, а не текст: в четыре строки его читать незачем. */
+  /* A question name is a label, not text: reading it across four lines serves nobody. */
   .item .id { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .item .t { font-size: 14px; }
   /* Only Decide carefully and Your call rows carry a word; Skim and Check rows carry no mark. */
@@ -116,7 +116,7 @@
   #visual { grid-row: 3; grid-column: 1 / 3; display: none; grid-template-rows: auto 1fr; min-height: 0; background: var(--panel); }
   body.visualize #visual { display: grid; } body.visualize nav, body.visualize main { display: none; }
   #visual-strip { display: flex; align-items: center; flex-wrap: nowrap; gap: 14px; padding: 8px 24px; border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); background: var(--bg); }
-  /* Полоса — всегда одна строка: кнопки не переносятся, уступает длинная подпись (усечение, полный текст в title). */
+  /* The strip is always a single line: buttons do not wrap, a long caption gives way (truncated, full text in title). */
   #visual-strip > * { flex: none; }
   #visual-strip .kind { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; white-space: nowrap; }
   #visual-strip .ver { color: var(--ink-3); flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -124,7 +124,7 @@
   #visual-stale { color: var(--stage); font-size: 12px; white-space: nowrap; }
   #visual-strip .right { margin-left: auto; display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; color: var(--stage); white-space: nowrap; }
   #visual-strip a { color: var(--ink-3); text-decoration: none; font-size: 13px; white-space: nowrap; } #visual-strip a:hover { color: var(--accent); }
-  /* Во всё окно: визуал забирает и колонку обратной связи. Обратное — режим общения. */
+  /* Full window: the visual takes the feedback column too. The opposite of it is the conversation mode. */
   body.visualize.visual-wide #visual { grid-column: 1 / -1; }
   body.visualize.visual-wide aside { display: none; }
   #visual-strip .wide { color: var(--ink-3); text-decoration: none; font-size: 13px; cursor: pointer; }
@@ -178,8 +178,8 @@
   .multi-hint + .opts { margin-top: 8px; }
   .why { margin: 14px 0 0; font-size: 14px; color: var(--ink-2); white-space: pre-line; } .why b { color: var(--accent); font-weight: 600; }
   .why.lean b { color: var(--taste); } .note-taste { margin: 10px 0 0; font-size: 13px; color: var(--taste); }
-  /* Поле ответа растёт под текст: диктуя длинно, человек не должен терять из
-     виду собственные слова. Предел — чтобы карточка не уезжала целиком. */
+  /* The answer field grows with the text: dictating at length, a person must not lose sight of
+     their own words. The cap is there so the card never scrolls away whole. */
   .answer-row textarea { min-height: 76px; max-height: 45vh; overflow-y: auto; }
   .staged-line { margin-top: 10px; font-size: 14px; color: var(--stage); } .staged-line a { color: var(--ink-3); font-size: 12px; margin-left: 8px; }
   .pending-line { margin-top: 10px; font-size: 14px; color: var(--stage); display: flex; align-items: center; gap: 8px; }
@@ -236,7 +236,7 @@
   .mic-meter { display: none; align-items: flex-end; gap: 3px; height: 20px; align-self: center; }
   .mic-meter.on { display: inline-flex; }
   .mic-meter span { display: block; width: 3px; height: 4px; border-radius: 2px; background: var(--accent); transition: height .08s ease-out; }
-  /* Голос: недоступность видна, а не спрятана; работа видна кольцом и подчёркнутым полем. */
+  /* Voice: unavailability is shown rather than hidden; work shows as a ring and an underlined field. */
   .mic-btn[disabled] { opacity: .45; cursor: not-allowed; }
   .mic-btn.working { position: relative; color: var(--accent); }
   .mic-btn.working::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--accent); animation: spin .9s linear infinite; }
@@ -360,11 +360,11 @@
 <script>
 "use strict";
 
-// ---- i18n: словари и выбор языка — по образцу дашборда ----
-// Страница — один файл, а её сервер не отдаёт статику, поэтому словари едут внутри неё;
-// рядом лежат канонические locales/en.json и locales/ru.json с теми же данными — тест
-// сверяет встроенную копию с файлами и парность en/ru. Язык: сохранённый выбор
-// (localStorage "forma.lang", как в дашборде), иначе язык клиента; переключатель — select#lang.
+// ---- i18n: dictionaries and language choice, following the dashboard pattern ----
+// The page is one file and its server does not serve statics, so the dictionaries travel inside it;
+// the canonical locales/en.json and locales/ru.json lie next to it with the same data - a test
+// compares the embedded copy against those files and the en/ru pairing. Language: the saved choice
+// (localStorage "forma.lang", as in the dashboard), otherwise the client language; the switch is select#lang.
 const DICTS = {
   "en": {
     "_meta.name": "English",
@@ -776,7 +776,7 @@ function tr(key, vars) {
   }
   return String(text).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] !== undefined ? vars[k] : m));
 }
-// Строки интерфейса: пересобираются при смене языка; render() читает только T — как раньше.
+// Interface strings: rebuilt on a language change; render() reads only T - as before.
 let T = null;
 function rebuildT() {
   T = {
@@ -837,8 +837,8 @@ function rebuildT() {
     stagedReopen: tr("stagedReopen"),
     stagedAccept: (o) => tr("stagedAccept", { o }),
     stagedOption: (o) => tr("stagedOption", { o }),
-    // Показываем текст целиком: обрезка прятала бы то, что человек уже надиктовал,
-    // и потерю части снова было бы не видно.
+    // The text is shown whole: trimming would hide what a person has already dictated,
+    // and losing a part of it would again be invisible.
     stagedText: (t) => tr("stagedText", { t }),
     stagedTextParts: (n) => tr("stagedTextParts", { n }),
     clear: tr("clear"),
@@ -966,7 +966,7 @@ function rebuildT() {
   };
 }
 rebuildT();
-// Разметка: узлы с data-i18n получают текст, с data-i18n-title — title; язык документа идёт за выбором.
+// Markup: nodes with data-i18n receive text, ones with data-i18n-title receive title; the document language follows the choice.
 function applyI18n() {
   document.querySelectorAll("[data-i18n]").forEach((n) => { n.textContent = tr(n.dataset.i18n); });
   document.querySelectorAll("[data-i18n-title]").forEach((n) => { n.title = tr(n.dataset.i18nTitle); });
@@ -974,7 +974,7 @@ function applyI18n() {
   document.querySelectorAll("[data-i18n-tip]").forEach((n) => { n.dataset.tip = tr(n.dataset.i18nTip); });
   document.documentElement.lang = LANG;
 }
-// Переключатель языка — как в дашборде: select#lang, имена языков из _meta.name словарей.
+// The language switch works like the dashboard one: select#lang, language names from the dictionaries' _meta.name.
 function renderLang() {
   const sel = $("lang");
   if (!sel) return;
@@ -1020,27 +1020,27 @@ const md = (s) => {
     .replace(/\0CODE(\d+)\0/g, (m, n) => codes[Number(n)] ?? m);
 };
 // ---- markdown END ----
-// Агент работает прямо сейчас — столько ждём, прежде чем отпустить форму.
+// The agent is working right now - this long we wait before releasing the form.
 const WORKING_GRACE_MS = 20 * 1000;
-// Отправлено, но агент ещё не забрал. Здесь ждать нечего: запись уже на диске,
-// и держать человека дольше пары секунд значит показывать ему его же законченное
-// дело как незаконченное.
+// Sent, but the agent has not picked it up yet. There is nothing to wait for here: the record is already on disk,
+// and holding a person longer than a couple of seconds means showing them their own finished
+// work as if it were unfinished.
 const SENT_GRACE_MS = 2 * 1000;
-// Завершение отправлено, агент не забрал. Дольше этого молчать нельзя: человек
-// уже не понимает, идёт работа или всё встало.
+// The finish was sent, the agent has not taken it. Silence past this point is not allowed: a person
+// can no longer tell whether the work is going or everything has stalled.
 const FINISH_STALE_MS = 45 * 1000;
-// Потолок на приложенный файл. Столько же стоит на сервере — здесь он для того,
-// чтобы человек узнал об отказе сразу, а не после минуты заливки.
+// The ceiling for an attached file. The server holds the same number - here it is so that
+// a person learns of the refusal at once, not after a minute of uploading.
 const MAX_ATTACH = 10 * 1024 * 1024;const DRAW_GRACE_MS = 10 * 60 * 1000; // a background draw older than this is treated as stuck: Regenerate comes back
 const DRAW_STUCK_NOTE = T.drawStuck;
 const GONE_AFTER_MS = 3000;
 const CHECK = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.4l2.6 2.6L14 7.4" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const MIC_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3z" fill="currentColor"/><path d="M19 11a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.07A7 7 0 0 0 19 11z" fill="currentColor"/></svg>';
 
-// ---- голосовой ввод: VibeForma (локально, через сервер этой страницы) или браузер ----
-// Браузерный движок — Web Speech API: он есть в Chrome/Edge, в остальных его нет.
-// VibeForma спрашивается через собственный сервер страницы: ключ остаётся там, страница его не видит.
-// «Авто» предпочитает локальный движок и откатывается на браузерный.
+// ---- voice input: VibeForma (locally, through this page's server) or the browser ----
+// The browser engine is the Web Speech API: Chrome/Edge have it, the others do not.
+// VibeForma is asked through the page's own server: the key stays there, the page never sees it.
+// "Auto" prefers the local engine and falls back to the browser one.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const MIC_BARS = 4;
 const VOICE_KEY = "forma.voice";
@@ -1054,14 +1054,14 @@ try {
   voicePref = localStorage.getItem(VOICE_KEY) || "auto";
   voiceDevice = localStorage.getItem(VOICE_DEVICE_KEY) || "";
 } catch {}
-let activeMic = null;  // { recognition } — только браузерный движок
-let voiceRec = null;   // запись: поток, анализатор, куски, кнопка, поле
-let voiceStarting = false;      // ждём разрешение на микрофон
-let stoppedWhileStarting = false;  // остановили, пока ждали разрешение
+let activeMic = null;  // { recognition } - the browser engine only
+let voiceRec = null;   // a recording: stream, analyser, chunks, button, field
+let voiceStarting = false;      // waiting for the microphone permission
+let stoppedWhileStarting = false;  // stopped while the permission was still pending
 let voiceNoteTimer = 0;
 
-// Кнопка рисуется всегда: молча исчезать она больше не может. Недоступность видна
-// по disabled и подсказке — человек понимает, почему молчит микрофон.
+// The button is drawn always: silently disappearing is no longer something it may do. Unavailability is visible
+// through disabled and the tooltip - a person understands why the microphone stays quiet.
 const micButtonHtml = (btnId, meterId) =>
   `<button id="${btnId}" type="button" class="mic-btn" title="${T.micStart}">${MIC_ICON}</button><span class="mic-meter" id="${meterId}">${"<span></span>".repeat(MIC_BARS)}</span>`;
 
@@ -1163,8 +1163,8 @@ function appendVoiceText(ta, text, onCommit) {
   onCommit(ta.value);
 }
 
-// WAV 16 кГц моно: ровно то, что принимает VibeForma. Ресемплинг линейный —
-// для речи этого достаточно, а зависимостей не добавляет.
+// WAV 16 kHz mono: exactly what VibeForma accepts. The resampling is linear -
+// for speech that is enough, and it adds no dependencies.
 function encodeWav(chunks, rate) {
   let total = 0; for (const c of chunks) total += c.length;
   const all = new Float32Array(total); let o = 0;
@@ -1191,9 +1191,9 @@ function encodeWav(chunks, rate) {
   return new Blob([buf], { type: "audio/wav" });
 }
 
-// Линейный ресемплинг годится как запасной путь, но на 48 → 16 кГц он заводит
-// высокие частоты в речевой диапазон. Браузерный офлайн-рендер делает это с
-// фильтром — им и пользуемся, когда он есть.
+// Linear resampling is fine as a fallback path, but at 48 to 16 kHz it drags
+// high frequencies into the speech range. The browser's offline render does this with
+// a filter - that is what we use whenever it is available.
 async function toWav(chunks, rate) {
   if (rate === VOICE_RATE) return encodeWav(chunks, VOICE_RATE);
   const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -1226,8 +1226,8 @@ function peakOf(chunks) {
   return peak;
 }
 
-// Список микрофонов — после первого разрешения, когда браузер отдаёт имена.
-// Пока он один, выбирать нечего и список скрыт.
+// The microphone list comes after the first permission, once the browser gives out names.
+// While there is only one, there is nothing to choose and the list stays hidden.
 function listVoiceDevices() {
   navigator.mediaDevices.enumerateDevices().then((list) => {
     const inputs = list.filter((d) => d.kind === "audioinput");
@@ -1292,7 +1292,7 @@ async function startVoice(btn, ta, meterId, onCommit) {
   if (voiceDevice) audio.deviceId = { exact: voiceDevice };
   try { stream = await navigator.mediaDevices.getUserMedia({ audio }); }
   catch {
-    // Выбранный микрофон мог исчезнуть: один откат на системный по умолчанию.
+    // The chosen microphone may have disappeared: one fallback to the system default.
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } }); }
     catch { voiceStarting = false; voiceNote(T.voiceDenied, true); return; }
     voiceDevice = "";
@@ -1309,7 +1309,7 @@ async function startVoice(btn, ta, meterId, onCommit) {
   src.connect(analyser);
   const proc = ctx.createScriptProcessor(4096, 1, 1);
   const mute = ctx.createGain();
-  mute.gain.value = 0;   // процессор должен быть подключён; в колонки звук не идёт
+  mute.gain.value = 0;   // the processor has to stay connected; no sound goes to the speakers
   const chunks = [];
   proc.onaudioprocess = (e) => { if (voiceRec) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
   src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
@@ -1317,8 +1317,8 @@ async function startVoice(btn, ta, meterId, onCommit) {
   const track = stream.getAudioTracks()[0] || {};
   const label = track.label || T.voiceDeviceUnnamed;
   const rate = ctx.sampleRate;
-  // Видно, что именно слушает браузер: другой микрофон и узкая полоса — частая
-  // причина каши вместо слов. В консоли остаётся та же строка для разбора.
+  // It is visible what exactly the browser is listening to: another microphone and a narrow band are a common
+  // reason for mush instead of words. The console keeps the same line for diagnosis.
   console.info("[voice]", engine, "|", label, "|", rate, "Hz");
   const info = `${label} · ${Math.round(rate / 100) / 10} kHz`;
   const narrow = rate <= 8000 ? " · " + T.voiceNarrow : "";
@@ -1349,7 +1349,7 @@ async function stopVoice(cancel) {
   r.btn.classList.remove("recording"); r.btn.title = T.micStart;
   if (cancel || r.engine !== "vibe") { refreshVoiceUi(); return; }
   const peak = peakOf(r.chunks);
-  // Тишина в Whisper рождает выдуманный текст; честнее сказать, что не слышно.
+  // Silence handed to Whisper breeds invented text; it is honest to say that nothing was heard.
   if (peak < 0.004) { voiceNote(T.voiceQuiet, true); refreshVoiceUi(); return; }
   const live = $(r.ta.id) || r.ta;
   r.btn.classList.add("working"); r.btn.title = T.voiceWorking;
@@ -1472,9 +1472,9 @@ function onState() {
 // ---- staging ----
 const st = (id) => (local.staged[id] = local.staged[id] || {});
 const prune = (id) => { const s = local.staged[id]; if (s && !s.answer && !s.defer && !s.reopen && !(s.thread && s.thread.length)) delete local.staged[id]; };
-// Текст к тексту дописывается, а не затирает: длинный ответ диктуют частями, и
-// вторая часть молча съедала первую. Вариант поверх варианта по-прежнему заменяет
-// — там человек меняет выбор, а не продолжает мысль.
+// Text is appended to text, never overwritten: a long answer is dictated in parts, and
+// the second part used to silently eat the first. An option over an option still replaces
+// it - there a person changes a choice rather than continuing a thought.
 function stageAnswer(id, answer) {
   const s = st(id);
   if (answer.kind === "text" && s.answer && s.answer.kind === "text" && s.answer.text) {
@@ -1516,8 +1516,8 @@ const isVisualizing = () => pendingOfType("visualize").length > 0 || (!!drawing(
 // the grilling is done.
 const useSubagent = () => local.subagent !== false;
 const isFinishing = () => pendingOfType("finish").length > 0;
-// Не просто «завершение в полёте», а когда именно оно ушло: без этого нечем
-// отличить «только что» от «давно и, кажется, некому».
+// Not simply "a finish in flight", but exactly when it went out: without this there is nothing to
+// tell "just now" apart from "a long time ago, and apparently nobody is coming".
 const finishPending = () => local.pending.find((p) => p.actions.some((a) => a.type === "finish")) || null;
 const allSettled = () => qs().length > 0 && !qs().some(isOpen);
 // No agent is listening: sends are still accepted, but only queue until one resumes. Not shown
@@ -1567,7 +1567,7 @@ function sendState(needStaged = true) {
     return { disabled: false, why: T.agentBusyWarn(fmtMs(ms)) };
   }
   const lp = lastPending();
-  if (lp) { // отправлено, агент ещё не забрал — отпускаем через SENT_GRACE_MS
+  if (lp) { // sent, the agent has not picked it up - we let go after SENT_GRACE_MS
     const ms = Date.now() - Date.parse(lp.at || 0);
     if (!(ms > SENT_GRACE_MS)) return { disabled: true, why: "" };
     return { disabled: false, why: T.sendWaitingWarn(lp.seq, fmtMs(ms)) };
@@ -1595,8 +1595,8 @@ async function finishNow() {
   const j = await post(actions);
   if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
 }
-// Файл уходит по одному, отдельным запросом: так видно, какой именно не дошёл,
-// и большой документ не тянет за собой на дно остальные.
+// A file goes out alone, as its own request: that way it is visible which exact one never arrived,
+// and one large document does not drag the rest down with it.
 async function attach(qid, files) {
   const why = $("attach-why");
   for (const f of files) {
@@ -1706,9 +1706,9 @@ function renderVisualizeButton() {
   const gate = sendState(false); b.disabled = gate.disabled; b.textContent = T.visualize;
   b.title = gate.disabled && gate.why ? gate.why : drawStuck() ? DRAW_STUCK_NOTE : T.visualizeHint;
 }
-// Полный визуал / режим общения. Состояние помнится между перезагрузками —
-// человек, раскрывший картину ради мелких деталей, не хочет раскрывать её заново
-// после каждого раунда. Хранилище может быть недоступно: тогда режим просто узкий.
+// Full visual / conversation mode. The state is remembered across reloads -
+// a person who opened the picture for small details does not want to open it again
+// after every round. Storage may be unavailable: then the mode is simply narrow.
 function isWide() { return document.body.classList.contains("visual-wide"); }
 function setWide(on) {
   document.body.classList.toggle("visual-wide", !!on);
@@ -1931,7 +1931,7 @@ function renderFooter() {
   else if (isFinishing()) {
     const fp = finishPending();
     const ms = fp ? Date.now() - Date.parse(fp.at || 0) : 0;
-    // Кружок значит «идёт прямо сейчас», а идёт оно не у нас. Отправка состоялась — галочка.
+    // A spinner means "running right now", and it runs not on our side. A send that landed gets a check mark.
     fa.innerHTML = ms > FINISH_STALE_MS
       ? `<span class="confirm">${T.finishStale(fp.seq, fmtMs(ms))}</span>`
       : `<button id="finish" type="button" disabled><span class="spin"></span>${T.finishing}</button>`;

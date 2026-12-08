@@ -1,4 +1,4 @@
-/* Панели Интервью · Цепь · Экономика · Борт · Структура · Движок · Графы — стили рабочего дашборда, только внутри .lx. */
+/* Interview / Chain / Economy / Board / Structure / Engine / Graphs panels - work dashboard styles, inside .lx only. */
 @scope (.lx) {
 :scope{
     --bg:#EEF1F6;
@@ -38,13 +38,13 @@
   :scope{font-size:16px; line-height:normal; display:block;
     color:var(--ink);
     font-family:"IBM Plex Sans", system-ui, -apple-system, sans-serif;
-    /* Отступ растёт вместе с экраном: на телефоне поля не съедают содержимое,
-       на большом мониторе доска не липнет к краям. */
+    /* Padding grows with the screen: on a phone the fields do not eat the content,
+       on a large monitor the board does not stick to the edges. */
     margin:0; padding-inline:clamp(16px, 2.2vw, 44px); padding-block:32px 64px;
     -webkit-font-smoothing:antialiased;
   }
-  /* Потолок высокий, но он есть: без него строка текста на сверхшироком мониторе
-     становится нечитаемой — глаз теряет начало следующей. */
+  /* The cap is high, but it exists: without it a line of text on an ultrawide monitor
+     becomes unreadable - the eye loses the start of the next one. */
   .wrap{width:100%; max-width:1760px; margin:0 auto; display:flex; flex-direction:column; gap:28px;}
   .mono{font-family:"IBM Plex Mono", ui-monospace, monospace; font-variant-numeric:tabular-nums;}
 
@@ -82,13 +82,13 @@
   .node-row-dialog .node-name{font-size:12px; line-height:1.2;}
   .node-empty{font-size:12.5px; color:var(--ink-faint); font-style:italic;}
 
-  /* auto-fill, а не auto-fit: при двух эпиках колонки не растягиваются на весь
-     экран, а держат человеческую ширину. Больше эпиков — больше столбцов. */
+  /* auto-fill, not auto-fit: with two epics the columns do not stretch across the whole
+     screen, they keep a human width. More epics - more columns. */
   .epics{display:grid; grid-template-columns:repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap:16px; align-items:start;}
-  /* --- Экономика ------------------------------------------------------------ */
-  /* Покрытие — не украшение и не сноска. При записи по девятой части работы
-     любая цифра без него вводит в заблуждение, поэтому оно стоит первым блоком
-     и оформлено заметнее самих величин. */
+  /* --- Economy ------------------------------------------------------------- */
+  /* Coverage is neither an ornament nor a footnote. When only a ninth of the work is
+     recorded, any figure without it misleads, which is why it stands as the first block
+     and is styled more visibly than the values themselves. */
   .cov{background:var(--surface); border:1px solid var(--border); border-left:3px solid var(--accent);
        border-radius:12px; padding:16px 18px; box-shadow:var(--shadow); margin:18px 0;}
   .cov h3{margin:0 0 6px; font-size:14px;}
@@ -105,16 +105,16 @@
   .etable .n{font-family:"IBM Plex Mono",monospace; text-align:right; white-space:nowrap;}
   .etable .dim{color:var(--ink-faint);}
   .etable .ttl{max-width:min(560px, 26vw); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-  /* Подпись строки без переноса — иначе на узкой карточке длинная фраза («Карточек с
-     записью») забирает всю ширину таблицы автолэйаутом, и значения колонок уходят
-     за край вовсе, вместо того чтобы просто быть доступны прокруткой. */
+  /* A row caption that never wraps - otherwise, on a narrow card, a long phrase ("Cards with
+     a record") takes the entire table width through the auto layout, and the column values
+     go off the edge altogether, instead of simply being reachable by scrolling. */
   .etable .elbl{white-space:nowrap;}
   .ebox{background:var(--surface); border:1px solid var(--border); border-radius:12px;
         padding:16px 8px 8px; box-shadow:var(--shadow); margin:18px 0; overflow-x:auto;}
   .ebox > h3{margin:0 10px 4px; font-size:14px;}
   .ebox > .hint{margin:0 10px 12px; font-size:12px; color:var(--ink-soft); line-height:1.5;}
-  /* Отсутствие данных показывается как отсутствие, а не как ноль: ноль — это измеренная
-     величина, а здесь величина не измерялась вовсе. Разница решает, куда смотреть. */
+  /* Absent data is shown as absent, not as zero: zero is a measured
+     value, and here nothing was measured at all. The difference decides where to look. */
   .nodata{background:var(--surface-soft); border:1px dashed var(--border); border-radius:10px;
           padding:14px 16px; font-size:13px; color:var(--ink-soft); line-height:1.55;}
   .nodata b{color:var(--ink);}
@@ -132,10 +132,10 @@
   .days .d:hover{opacity:1;}
   .days-ax{display:flex; justify-content:space-between; padding:6px 10px 0; font-size:11px; color:var(--ink-faint);}
 
-  /* --- Экономика: пять уровней ------------------------------------------------
-     Шапка — тег движка + достоверность; уровень 1 — плитки (переиспользует .tiles/.tile);
-     уровни 2-4 — сетка auto-fit .erow (не фиксированные колонки — поэтому телефон не
-     получает горизонтальную прокрутку ни на одной ширине); уровень 4-5 свёрнуты в <details>. */
+  /* --- Economy: five levels --------------------------------------------------
+     Header - engine tag plus reliability; level 1 - tiles (reuses .tiles/.tile);
+     levels 2-4 - an auto-fit .erow grid (not fixed columns, which is why a phone
+     gets no horizontal scroll at any width); levels 4-5 are collapsed into <details>. */
   .e-topbar{display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center;
     background:var(--surface); border:1px solid var(--border); border-radius:10px;
     padding:10px 14px; font-size:13px; box-shadow:var(--shadow);}
@@ -153,15 +153,15 @@
   .erow-2{grid-template-columns:repeat(auto-fit, minmax(min(320px, 100%), 1fr));}
   .erow-3{grid-template-columns:repeat(auto-fit, minmax(min(260px, 100%), 1fr));}
   .erow-6{grid-template-columns:repeat(auto-fit, minmax(min(190px, 100%), 1fr));}
-  /* Блоки уровня 3 приносят свою карточку (.nodes-card/.e-card) — внутри сетки
-     им не нужен внешний отступ margin, его уже даёт gap. */
+  /* Level 3 blocks bring their own card (.nodes-card/.e-card) - inside a grid
+     they need no outer margin, the gap already provides it. */
   .erow > .nodes-card, .erow > .e-card, .erow > .ebox{margin:0; height:100%;}
 
   .e-card{background:var(--surface); border:1px solid var(--border); border-radius:12px;
     padding:16px 18px; box-shadow:var(--shadow);}
   .e-card h3{margin:0 0 10px; font-size:14px;}
 
-  /* Плитки движков в сводке: чистый SVG + CSS, цвета — токены дашборда. */
+  /* Engine tiles in the summary: plain SVG + CSS, colors are dashboard tokens. */
   .sum-strip{display:flex; flex-wrap:wrap; gap:6px 22px; align-items:baseline; padding:8px 14px; font-size:13px;
     background:var(--surface-soft); border:1px solid var(--border); border-radius:10px;}
   .sum-tiles{display:grid; gap:14px; grid-template-columns:repeat(auto-fill, minmax(min(280px, 100%), 1fr));}
@@ -197,7 +197,7 @@
   .sb-val{font-size:11px; color:var(--ink-soft); text-align:right; min-width:48px;}
   .st-note, .st-closed{font-size:11.5px;}
 
-  /* Плитка-герой и плитка-предупреждение — модификаторы существующей .tile, без новых токенов. */
+  /* The hero tile and the warning tile are modifiers of the existing .tile, without new tokens. */
   .tile.kpi .delta{font-size:12px; font-weight:500; display:inline-block; margin-top:2px;}
   .tile.kpi .delta.good{color:var(--st-done);}
   .tile.kpi .delta.bad{color:var(--st-progress);}
@@ -215,7 +215,7 @@
   .stack{display:flex; height:28px; border-radius:6px; overflow:hidden; font-size:11.5px; color:#fff;}
   .stack span{display:flex; align-items:center; padding-left:8px; white-space:nowrap;}
 
-  /* Уровни 4-5: свёртываемые карточки — тише и мельче, чем уровни 1-3. */
+  /* Levels 4-5: collapsible cards - quieter and smaller than levels 1-3. */
   .e-acc{background:var(--surface); border:1px solid var(--border); border-radius:12px;
     box-shadow:var(--shadow); overflow:hidden;}
   .e-acc > summary{cursor:pointer; padding:14px 16px; font-size:13px; font-weight:600;
@@ -226,24 +226,24 @@
   .e-acc[open] > summary::before{transform:rotate(90deg);}
   .e-acc-body{padding:0 16px 16px; overflow-x:auto;}
   .e-acc-body .e-card{box-shadow:none; border:none; padding:0;}
-  /* Переиспользованные блоки приносят собственную рамку/фон (.money/.config-card/
-     .nodes-card/.ebox) — внутри уже оформленного .e-acc это вторая рамка подряд,
-     снимаем её здесь же, один раз для всех уровней 3-5, где они вложены в .e-acc. */
+  /* Reused blocks bring their own border/background (.money/.config-card/
+     .nodes-card/.ebox) - inside the already styled .e-acc that is a second border in a row,
+     removed here as well, once for all of levels 3-5 where they are nested inside .e-acc. */
   .e-acc-body .money, .e-acc-body .config-card, .e-acc-body .nodes-card, .e-acc-body .ebox{
     border:none; box-shadow:none; background:transparent; padding:0; border-radius:0;
   }
   .e-acc-body .config-card h2, .e-acc-body .nodes-card h2{padding-left:0; margin-left:0;}
   .e-acc-body .money{gap:10px;}
-  /* Когда в одном `.e-acc-body` подряд два переиспользованных блока (сервисы + деньги) —
-     отступ между ними, но не перед первым. */
+  /* When one `.e-acc-body` holds two reused blocks in a row (services + money) -
+     the gap goes between them, not before the first one. */
   .e-acc-body > .money:not(:first-child), .e-acc-body > .config-card:not(:first-child){margin-top:18px;}
   .erow-6 .e-acc > summary{font-size:12.5px;}
-  /* Короткая метка вместо второго заголовка, когда несколько переиспользованных
-     блоков собраны под одним summary — различает их без повтора слов заголовка. */
+  /* A short label instead of a second heading, when several reused
+     blocks are gathered under one summary - it tells them apart without repeating the heading words. */
   .e-sub-lbl{font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--ink-faint); font-weight:600; margin:0 0 8px;}
 
-  /* Подсказка `.hint`, свёрнутая в «?»: плиткой текста уровни 3-4 не занимает,
-     разворачивается по клику. На уровне 5 этой обёрткой не пользуемся. */
+  /* A `.hint` collapsed into "?": it takes no text tile on levels 3-4,
+     and expands on click. Level 5 does not use this wrapper. */
   .hint-fold{margin:0 0 10px;}
   .hint-fold > summary{cursor:pointer; display:inline-flex; align-items:center; justify-content:center;
     width:18px; height:18px; border-radius:50%; border:1px solid var(--border); color:var(--ink-faint);
@@ -253,27 +253,27 @@
   .hint-fold[open] > summary{color:var(--accent); border-color:var(--accent);}
   .hint-fold .hint{margin:8px 0 0;}
 
-  /* Широкие таблицы (маршруты, топ-5 карточек, сравнение движков) скроллятся в
-     своём контейнере, а не раздвигают карточку и страницу; первые колонки видны
-     без прокрутки, остальные — вправо по скроллу. */
+  /* Wide tables (routes, top-5 cards, engine comparison) scroll inside
+     their own container instead of pushing the card and the page apart; the first columns stay
+     visible without scrolling, the rest are reached by scrolling right. */
   .etable-scroll{overflow-x:auto; margin:0 -2px;}
   .etable-scroll > .etable{width:auto;}
 
   .stack-legend{margin-top:8px;}
 
-  /* Эпики и плитки теперь сами складываются по ширине — здесь остаётся только
-     то, что сеткой не решается. */
+  /* Epics and tiles now fold by width on their own - all that remains here is
+     what a grid cannot solve. */
   @media (max-width:760px){ .etable .ttl{max-width:160px;} }
 
-  /* Что на узком экране широко по существу — прокручивается само, не унося страницу.
-     Панель вкладок это уже умеет (см. .tabbar выше). */
+  /* Whatever is inherently wide on a narrow screen scrolls by itself, without carrying the page away.
+     The tab panel already does this (see .tabbar above). */
   .config-table{display:block; overflow-x:auto; max-width:100%;}
-  /* Числа набраны моноширинным и не переносились: строка «2 410 467 ток. · 20 зах.»
-     распирала карточку узла. Переносим по разделителю, а не внутри числа. */
+  /* Numbers are set monospaced and used not to wrap: a line like "2 410 467 tok. 20 calls"
+     stretched the node card apart. Wrapping happens at the separator, not inside a number. */
   @media (max-width:560px){
     .node-figures, .card-tags{white-space:normal; text-align:left;}
     .card-tags{flex-wrap:wrap; row-gap:2px; min-width:0;}
-    /* Дорожка auto растёт под содержимое и не даёт ему сжаться — снимаем пол. */
+    /* An auto track grows for its content and will not let it shrink - so the floor comes off. */
     .node-row{grid-template-columns:70px minmax(0,1fr) minmax(0,auto);}
   }
 
@@ -318,9 +318,9 @@
   .load-error{border:1px solid #B0402E55; background:var(--surface); border-radius:12px; padding:16px 18px; font-size:13.5px; color:var(--ink-soft);}
   .load-error code{font-family:"IBM Plex Mono",monospace; background:var(--surface-soft); padding:1px 5px; border-radius:4px;}
 
-  /* Вкладки прокручиваются сами, а не растягивают страницу: на узком экране семь
-     кнопок в строку не помещаются, и без этого вся страница получала горизонтальную
-     прокрутку — вместе с текстом, который читать боком. */
+  /* Tabs scroll by themselves instead of stretching the page: on a narrow screen seven
+     buttons do not fit in a row, and without this the whole page got a horizontal
+     scroll - together with the text that then had to be read sideways. */
   .tabbar{display:flex; gap:4px; border-bottom:1px solid var(--border); margin-bottom:4px;
           overflow-x:auto; scrollbar-width:none; -ms-overflow-style:none;}
   .tabbar::-webkit-scrollbar{display:none;}
@@ -329,8 +329,8 @@
   .tab-btn:hover{color:var(--ink);}
   .tab-btn.active{color:var(--accent); border-bottom-color:var(--accent);}
   #chain h2{margin:0 0 10px; font-size:13px; font-weight:600; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.04em;}
-  /* Борт — три яруса. Вердикт окрашен тремя цветами, и третий (не знаем) намеренно
-     нейтрально-серый: он не обвинение и не оправдание, он отсутствие сведений. */
+  /* The board is three tiers. The verdict is painted with three colors, and the third (unknown) is
+     deliberately neutral gray: it is neither an accusation nor an acquittal, it is missing information. */
   .bort-tier{margin:0 0 30px;}
   .bort-tier > h2{margin:0 0 4px; font-size:15px; font-weight:600;}
   .bort-tier > .hint{margin:0 0 14px; font-size:12.5px; color:var(--ink-soft); line-height:1.55; max-width:80ch;}
@@ -386,10 +386,10 @@
   .tab-panel{display:none;}
   .tab-panel.active{display:block;}
 
-  /* --- Документация: две книги по _toc.json ---
-     Переключатели (книга, EN/RU) — тот же стиль вкладок, что и верхняя панель
-     дашборда (`.tab`/`.tab.on`, base.css); здесь продублирован под токены .lx,
-     потому что @scope(body) to (.lx) не пускает исходное правило внутрь панели. */
+  /* --- Documentation: two books over _toc.json ---
+     The switches (book, EN/RU) use the same tab style as the upper dashboard
+     panel (`.tab`/`.tab.on`, base.css); repeated here for the .lx tokens,
+     because @scope(body) to (.lx) does not let the original rule into the panel. */
   .doc-books{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:14px;}
   .doc-books .tab{padding:6px 14px; border-radius:8px 8px 0 0; border:1px solid var(--border); border-bottom:none; background:var(--surface-soft); color:var(--ink-soft); cursor:pointer; font-weight:600; font-size:13px;}
   .doc-books .tab.on{background:var(--surface); color:var(--ink); box-shadow:inset 0 3px 0 var(--accent);}
@@ -412,9 +412,9 @@
   .doc-crumbs{font-size:12px; color:var(--ink-soft); margin-bottom:10px;}
   .doc-article{max-width:900px;}
 
-  /* --- Форма: карточка узла/роли --- */
+  /* --- Form: a node/role card --- */
   .forma-h{font-size:13px; font-weight:600; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.04em; margin:22px 0 10px;}
-  /* маркерная полоса среза: узлы и роли Run различаются цветом заголовка и левой кромки карточек */
+  /* section stripe marker: Run nodes and Run roles differ by card heading and left edge color */
   .forma-sec{--sec:var(--accent,#b8741a);}
   .forma-sec--run{--sec:#2f7f9a;}
   .forma-sec .forma-h{display:flex; align-items:center; gap:10px; color:var(--sec);}
@@ -436,8 +436,8 @@
   #interview .pos.sent .pos-state{color:var(--st-done); border-color:rgba(46,158,91,.35);
     background:rgba(46,158,91,.10);}
 
-  /* Адрес живого интервью виден прямо на доске: сессия умирает вместе со своим
-     процессом, и молчащая кнопка выглядела бы так же, как исправная. */
+  /* The address of a live interview is visible right on the board: a session dies together with its
+     process, and a button saying nothing would look the same as a working one. */
   #interview .sess{font-family:ui-monospace,Consolas,monospace; font-size:10.5px; line-height:1.5;
     display:inline-block; margin-left:10px;}
   #interview .sess.live{color:var(--st-done); text-decoration:none;
@@ -475,8 +475,8 @@
   #interview .sess.dead{color:var(--ink-faint);}
   #interview .pos-open{display:flex; align-items:center; flex-wrap:wrap; gap:4px 0;}
 
-  /* Скелет пяти позиций: состояния фронтира. Позиция, которой ещё нельзя задать
-     вопрос, видна и подписана — закрытая молча читалась бы как сломанная. */
+  /* Skeleton of the five positions: the states of the frontier. A position that cannot yet be asked a
+     question is shown and labelled - silently closed, it would read as broken. */
   #interview .pos.available{border-color:var(--border); border-style:solid;}
   #interview .pos.available .pos-state{color:var(--ink-soft); border-color:var(--border);}
   #interview .pos.blocked{border-style:dashed; opacity:.62;}
@@ -497,8 +497,8 @@
   #interview .layer.done{color:var(--ink-soft);}
   #interview .layer.done .lk{border-color:rgba(46,158,91,.4); color:var(--st-done);}
 
-  /* ---------- НОВОЕ: живая картина интервью (q1 D, q2 B, q3 B, q4 C, q5 C, q6 C, q7 B) ---------- */
-  /* Догадка — пометка на отдельном узле, не на области (q4 C) */
+  /* ---------- NEW: the live interview picture (q1 D, q2 B, q3 B, q4 C, q5 C, q6 C, q7 B) ---------- */
+  /* A guess is a mark on a separate node, not on a region (q4 C) */
   #interview .guess-mark{font-family:ui-monospace,Consolas,monospace; font-size:9.5px; letter-spacing:.04em;
     color:var(--accent); background:var(--accent-soft); border-radius:20px; padding:1px 6px; flex:none;}
   #interview .acts{display:inline-flex; gap:3px; margin-left:2px; flex:none;}
@@ -532,7 +532,7 @@
   #interview .col-title{font-family:ui-monospace,Consolas,monospace; font-size:10.5px; letter-spacing:.08em;
     text-transform:uppercase; color:var(--ink-faint); margin:0 0 12px;}
 
-  /* пять позиций */
+  /* five positions */
   #interview .pos{border:1px solid var(--border-soft); border-radius:8px; background:var(--surface);
     padding:10px 12px; margin-bottom:8px; cursor:pointer; transition:border-color .15s, background .15s;}
   #interview .pos:hover{border-color:var(--border);}
@@ -554,13 +554,13 @@
   #interview .pos.empty{border-style:dashed;}
   #interview .pos.empty .pos-name{color:var(--ink-faint);}
   #interview .pos.empty .pos-text{color:var(--ink-faint); font-style:italic;}
-  /* q4 C: домысел внутри позиции помечен так же, как узел-догадка */
+  /* q4 C: a guess inside a position is marked the same way as a guess node */
   #interview .pos-guess{display:flex; align-items:flex-start; gap:7px; margin:8px 0 0;
     border:1px dotted var(--accent); border-radius:6px; padding:6px 8px; background:transparent;}
   #interview .pos-guess p{margin:0; font-size:12.5px; color:var(--ink-soft); line-height:1.5; flex:1; min-width:0;}
   #interview .pos-guess .guess-mark{margin-top:1px;}
 
-  /* дерево предмета */
+  /* subject tree */
   #interview .tree{font-size:13px;}
   #interview .tree ul{list-style:none; margin:0; padding:0 0 0 20px; position:relative;}
   #interview .tree > ul{padding-left:0;}
@@ -575,7 +575,7 @@
   #interview .node.part{border-color:rgba(46,158,91,.35);}
   #interview .node.fn{color:var(--ink-soft); font-size:12.5px;}
   #interview .node.pending{border-style:dashed; color:var(--ink-faint); background:transparent;}
-  /* q4 C: узел-догадка — пунктир, приглушённый тон, ярлык */
+  /* q4 C: a guess node - dashed outline, muted tone, a badge */
   #interview .node.guess{border-style:dotted; border-color:var(--accent); color:var(--ink-soft); background:transparent;}
   #interview .node.guess .tag{color:var(--accent);}
   #interview .node.said{border-color:var(--border);}
@@ -586,7 +586,7 @@
   #interview .tree-foot{font-size:12px; color:var(--ink-faint); line-height:1.6; margin:14px 0 0; border-top:1px dashed var(--border); padding-top:10px;}
   #interview .live-foot{padding:11px 18px; border-top:1px solid var(--border-soft); font-size:12.5px; color:var(--ink-soft);
     display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
-  /* q6 C + q7 B: тихая полоска — куда уйдут неподтверждённые догадки */
+  /* q6 C + q7 B: a quiet strip - where unconfirmed guesses end up */
   #interview .unconf{padding:9px 18px; border-top:1px dashed var(--border); background:var(--surface-soft);
     font-family:ui-monospace,Consolas,monospace; font-size:11px; color:var(--ink-faint);
     display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
@@ -601,7 +601,7 @@
 #graphs .side-tab:hover, #nodes .side-tab:hover{color:var(--ink)}
 #graphs .side-tab.on, #nodes .side-tab.on{background:var(--surface);color:var(--ink);box-shadow:inset 0 3px 0 var(--accent)}
 
-/* --- Дашборд: первая вкладка, общий вид доски (контейнер панели — #dash, см. index.html) --- */
+/* --- Dashboard: the first tab, the overall board view (panel container is #dash, see index.html) --- */
 #dash{display:flex;flex-direction:column;gap:16px;max-width:100%}
 #dash .grid2{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:start}
 @media (max-width:900px){#dash .grid2{grid-template-columns:1fr}}

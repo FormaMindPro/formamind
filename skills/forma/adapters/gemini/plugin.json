@@ -1,7 +1,7 @@
 {
   "name": "forma",
   "version": "0.1.1",
-  "description": "Пятиузловой протокол управления проектом для Gemini / Antigravity (Intent, Spec, Kit, Run, Core)",
+  "description": "Five-node project management protocol for Gemini / Antigravity (Intent, Spec, Kit, Run, Core)",
   "author": "FormaMindPro",
   "keywords": [
     "forma",
