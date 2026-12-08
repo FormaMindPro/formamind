@@ -63,6 +63,24 @@ function modelsHarnessCardHtml(h) {
     bodyHtml = `<p class="dim" style="font-size:13px;margin-top:8px">${t('models.harness.externalNote')}</p>`;
   }
 
+  let presetsHtml = '';
+  if (h.presets && h.presets.presets) {
+    const order = ['default', 'tier2', 'tier3', 'custom'];
+    const pRows = order.filter(k => h.presets.presets[k]).map(k => {
+      const p = h.presets.presets[k];
+      const isOn = h.presets.active_preset === k;
+      const badge = isOn ? ` <span class="tag" style="background:var(--ok-bg,#e6f4ea);color:var(--ok-fg,#137333);font-weight:600">${t('models.presets.active')}</span>` : '';
+      return `<tr>
+        <td style="width:130px;white-space:nowrap"><b>${t('models.presets.' + k)}</b>${badge}</td>
+        <td style="font-size:12px"><b>${esc(p.label || '')}</b><div class="dim" style="font-size:11px">${esc(p.summary || '')}</div></td>
+      </tr>`;
+    }).join('');
+    presetsHtml = `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--bd,rgba(128,128,128,0.15))">
+      <div class="dim" style="font-size:11px;font-weight:600;margin-bottom:4px">${t('models.presets.title')}</div>
+      <table class="tbl" style="width:100%"><tbody>${pRows}</tbody></table>
+    </div>`;
+  }
+
   return `<div class="e-card" style="padding:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <div>
@@ -75,6 +93,7 @@ function modelsHarnessCardHtml(h) {
       </div>
     </div>
     ${bodyHtml}
+    ${presetsHtml}
   </div>`;
 }
 

@@ -215,10 +215,12 @@ function buildModels(root) {
     },
   ];
 
+  const harnessPresetsMap = raw.harness_presets && typeof raw.harness_presets === 'object' ? raw.harness_presets : {};
   const harnesses = harnessSpecs.map((h) => {
     const owned = models.filter((m) => h.engines.includes(m.engine));
     const nodeModels = h.adapterFile ? readAdapterNodeModels(root, h.adapterFile) : null;
     const rb = h.rbKey && rbEngines[h.rbKey] ? rbEngines[h.rbKey] : null;
+    const presetSpec = harnessPresetsMap[h.id] || null;
     return {
       id: h.id,
       title: h.title,
@@ -227,6 +229,7 @@ function buildModels(root) {
       engines: h.engines,
       nodeModels,
       roleBindings: rb,
+      presets: presetSpec,
       modelsTotal: owned.length,
       modelsReady: owned.filter((m) => m.ready).length,
     };
