@@ -188,6 +188,8 @@ The readiness criterion is two parts — **gate and verdict**: machine `check:` 
 
 **Material born of a card** — records, prototypes, images, evidence, an external model's output — lives only in `project/cards/card-NNN/`, never outside the card's folder (`card-materials.cjs`).
 
+**Workspace directory map and root hygiene (`project/config/STRUCTURE.md`):** deliverables, subprojects, and repositories are declared in `project/config/STRUCTURE.md`; runner scratch scripts, temporary logs, and probes live only in `project/cards/card-NNN/work/` (gitignored), never in the repository root (`root-clean.cjs`). Documentation under `project/docs/` and `.forma/manual/` must pass `docs-privacy.cjs` without secrets or private keys.
+
 ---
 
 ## 7. Board

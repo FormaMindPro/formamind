@@ -3,6 +3,15 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.59] - 2026-12-08
+### Added
+- **Root hygiene & documentation privacy in board checks (`.forma/board/checks/index.cjs`):** moved `root-clean.cjs` (with `--fix` cleanup) and `docs-privacy.cjs` into the board check registry so `card-move.cjs`, card hooks, `sync-engines --check`, and `Core` cycle closing all enforce a clean root and secret-free documentation automatically.
+- **Default `STRUCTURE.md` in `_scaffold/{en,ru}/config/`:** fresh `forma init` projects now receive `project/config/STRUCTURE.md` documenting deliverables, `project/cards/card-NNN/work/` runner scratch isolation, and root hygiene rules; referenced in `AGENTS.md` §6.
+- **Dashboard `.env` auto-detection:** `data/models.cjs` automatically surfaces any `*_API_KEY` from `.env` in the **Models** tab alongside registered `api_providers`.
+
+### Changed
+- **Claude adapter defaults:** set `Intent`, `Spec`, `Kit`, and `Core` to `claude-sonnet-5-5` (`medium`) and `Run` to `claude-haiku-5-5` (`medium`) across `forma-adapter.cjs`, `claude-8.md`, and node agent frontmatters.
+
 ## [0.0.58] - 2026-12-08
 ### Added
 - **Models & Roles dashboard tabs:** added `data/models.cjs`, `web/js/models.js`, `data/roles.cjs`, `web/js/roles.js` with harness onboard `nodeModels` switcher, service roles outside the 5 nodes (`plumb`, `extractor`, `asset-describer`), default model selection priority banner, API provider key status, and task profiles.
