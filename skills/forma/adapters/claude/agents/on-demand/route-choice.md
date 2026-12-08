@@ -13,7 +13,7 @@ You orchestrate execution based on **project economy (faster and cheaper)** and 
   - **Quick & Direct:** `route-0` (`Intent` itself — the edit shorter than its card, still carded) and `route-1` (a copy of `Intent`).
   - **Unknown Stack / Critical:** `route-7` (full five-node discipline with multi-stage checks).
   - **Batching:** `over-4` (batch acceptance up to 10 cards) or `over-3` (pilot trial card before full batch).
-- **Subagent Selection:** A subagent's model is chosen by fitness — its kind, level and strength from the registry (`AGENTS.md` §3); the price class decides only at equal fitness. The address is the card's `Model` unit; an empty unit takes the node's row in `PROJECT.md`, "Node defaults" (`k:routes.node_defaults`), for the engine executing that model. The project-named external executor (`over-2`) serves mechanics checked by fact.
+- **Subagent Selection:** `Intent` hands active runtime settings (`harness_presets.<engine>.active_preset` in `project/config/models.json`, declared `.env` resources `FORMA_RES_*` / `*_API_KEY` via `node .claude/scripts/resource-scanner.cjs --scan`, and `project/config/STRUCTURE.md` with runner scratch in `project/cards/card-NNN/work/`) to `Spec`. Model selection follows fitness — `kind`, `level`, `strengths`, `task_profiles`, and `harness_presets` (`AGENTS.md` §3); at equal fitness, active subscriptions and free models take priority over metered APIs. An empty `Model` unit takes the active preset / `PROJECT.md`, "Node defaults" (`k:routes.node_defaults`). The project-named external executor (`over-2`) serves mechanics checked by fact.
 
 ## The rule
 
