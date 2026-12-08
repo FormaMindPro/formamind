@@ -11,7 +11,7 @@
 </head>
 <body>
 <header>
-  <h1><span id="proj"></span></h1><nav class="tabs"><span class="tab on" data-view="dash" data-i18n="tab.dashboard">Dashboard</span><span class="tab" data-view=".forma/board" data-i18n="tab.board">Kanban</span><span class="tab" data-view="interview" data-i18n="tab.interview">Interview</span><span class="tab" data-view="nodes" data-i18n="tab.nodes">Form</span><span class="tab" data-view="roles" data-i18n="tab.roles">Roles</span><span class="tab" data-view="models" data-i18n="tab.models">Models</span><span class="tab" data-view="docs" data-i18n="tab.docs">Documentation</span><span class="tab" data-view="economy" data-i18n="tab.economy">Economy</span><span class="tab" data-view="graphs" data-i18n="tab.graphs">Graphs</span><span class="tab" data-view="forma-engine" data-i18n="tab.formaEngine">&lt;/&gt; Engine Map</span><span class="tab" data-view="settings" data-i18n="tab.settings">Settings</span></nav>
+  <h1><span id="proj"></span></h1><nav class="tabs"><span class="tab on" data-view="dash" data-i18n="tab.dashboard">Dashboard</span><span class="tab" data-view=".forma/board" data-i18n="tab.board">Kanban</span><span class="tab" data-view="interview" data-i18n="tab.interview">Interview</span><span class="tab" data-view="nodes" data-i18n="tab.nodes">Form</span><span class="tab" data-view="docs" data-i18n="tab.docs">Documentation</span><span class="tab" data-view="economy" data-i18n="tab.economy">Economy</span><span class="tab" data-view="graphs" data-i18n="tab.graphs">Graphs</span><span class="tab" data-view="forma-engine" data-i18n="tab.formaEngine">&lt;/&gt; Engine Map</span><span class="tab" data-view="settings" data-i18n="tab.settings">Settings</span></nav>
   <select id="lang" class="lang" aria-label="Language"></select>
   <span class="meta" id="gen"></span>
 </header>
@@ -59,8 +59,6 @@
 </div>
 <div id="view-interview" class="lx" hidden><div class="wrap"><div id="interview"></div></div></div>
 <div id="view-nodes" class="lx" hidden><div class="wrap"><div id="nodes"></div></div></div>
-<div id="view-roles" class="lx" hidden><div class="wrap"><div id="roles"></div></div></div>
-<div id="view-models" class="lx" hidden><div class="wrap"><div id="models"></div></div></div>
 <div id="view-docs" class="lx" hidden><div class="wrap"><div id="docs"></div></div></div>
 <div id="view-economy" class="lx" hidden><div class="wrap"><div id="economy"></div></div></div>
 <div id="view-graphs" class="lx" hidden><div class="wrap"><div id="graphs"></div></div></div>
@@ -72,12 +70,16 @@
     <span class="chip" data-stab="engine" data-i18n="set.tab.engine">Engine</span>
     <span class="chip" data-stab="structure" data-i18n="set.tab.structure">Structure</span>
     <span class="chip" data-stab="schema" data-i18n="set.tab.schema">Engine structure</span>
+    <span class="chip" data-stab="roles" data-i18n="tab.roles">Roles</span>
+    <span class="chip" data-stab="models" data-i18n="tab.models">Models</span>
   </nav>
   <div id="view-law"></div>
   <div id="view-project" class="lx" hidden><div class="wrap"><div id="project"></div></div></div>
   <div id="view-engine" class="lx" hidden><div class="wrap"><div id="engine"></div></div></div>
   <div id="view-structure" class="lx" hidden><div class="wrap"><div id="structure"></div></div></div>
   <div id="view-schema" class="lx" hidden><div class="wrap"><div id="schema"></div></div></div>
+  <div id="view-roles" class="lx" hidden><div class="wrap"><div id="roles"></div></div></div>
+  <div id="view-models" class="lx" hidden><div class="wrap"><div id="models"></div></div></div>
 </div>
 <dialog id="dlg"></dialog>
 <script src="web/js/i18n.js"></script>

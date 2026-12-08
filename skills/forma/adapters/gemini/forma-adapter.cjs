@@ -316,10 +316,10 @@ module.exports = {
   capabilities: { subagents: true, sendMessage: true, hooks: true, mcp: true },
   nodeModels: {
     Intent: { model: 'gemini-4-hydrogen', effort: 'medium' },
-    Spec: { model: 'gemini-4-hydrogen', effort: 'low' },
-    Kit: { model: 'gemini-4-hydrogen', effort: 'low' },
+    Spec: { model: 'gemini-4-hydrogen', effort: 'high' },
+    Kit: { model: 'gemini-4-hydrogen', effort: 'medium' },
     Run: { model: 'gemini-4-hydrogen', effort: 'low' },
-    Core: { model: 'gemini-4-hydrogen', effort: 'medium' },
+    Core: { model: 'gemini-4-hydrogen', effort: 'high' },
   },
   writeZones: ['.agents', '.devtool/features'],
   rolesDir: '.agents/plugins/forma/agents',

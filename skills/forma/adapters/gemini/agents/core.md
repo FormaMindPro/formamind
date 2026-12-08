@@ -3,7 +3,7 @@ name: core
 description: Core — thresholds, cycle verdict, node diagnosis, balance trend
 model: gemini-4-hydrogen
 tier: standard
-effort: medium
+effort: high
 tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/card-move.cjs *), Bash(node .claude/scripts/graph-query.cjs *)
 ---
 

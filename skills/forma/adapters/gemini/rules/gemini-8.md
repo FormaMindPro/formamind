@@ -60,10 +60,10 @@ The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/f
 | Node | Model | Effort |
 | --- | --- | --- |
 | `Intent` | `gemini-4-hydrogen` | `medium` |
-| `Spec` | `gemini-4-hydrogen` | `low` |
-| `Kit` | `gemini-4-hydrogen` | `low` |
+| `Spec` | `gemini-4-hydrogen` | `high` |
+| `Kit` | `gemini-4-hydrogen` | `medium` |
 | `Run` | `gemini-4-hydrogen` | `low` |
-| `Core` | `gemini-4-hydrogen` | `medium` |
+| `Core` | `gemini-4-hydrogen` | `high` |
 | `plumb` | `gemini-4-hydrogen` | `low` |
 | `extractor` | `gemini-flash-lite` | `low` |
 | `archivist` | `opencode/subq-savant-1.4` | `low` |
