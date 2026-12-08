@@ -48,7 +48,7 @@ process.stdin.on('end', () => {
           decision = {
             decision: 'deny',
             reason: msg('hook.subagent_no_card', {},
-              'Blocked invoke_subagent (AGENTS.md §6): every subagent call must be tied to a card. Name the card (for example: "Card: card-NNN" or "card-NNN") in the Prompt parameter.'),
+              'Blocked invoke_subagent (AGENTS.md §6): every subagent call (including browser, research, etc.) must be tied to its own card to record the work. If a card already exists, pass "Card: card-NNN" (or "card-NNN") in Prompt or Role and retry. If no card exists yet, ask the user whether to open a task to continue and what to name it, create the card, and retry with its number.'),
           };
         }
 

@@ -438,7 +438,7 @@
   "board.card-move.stage_no_other_flags": "--stage без --to: флаги расхода и секций не принимаются",
   "board.card-move.need_card_stage": "нужна <card> — карточка, в которую пишется строка этапа",
   "board.card-move.stage_need_node": "--stage без --to нужен --node <Узел> — чья это строка",
-  "hook.subagent_no_card": "Блокировка invoke_subagent (AGENTS.md §6): любой вызов субагента должен быть привязан к карточке. Укажите номер карточки (например: \"Card: card-NNN\" или \"card-NNN\") в параметре Prompt.",
+  "hook.subagent_no_card": "Блокировка invoke_subagent (AGENTS.md §6): любой вызов субагента (включая браузер, исследование и т.д.) должен быть привязан к собственной карточке, чтобы фиксировать выполнение работы. Если карточка уже есть — укажите \"Card: card-NNN\" (или \"card-NNN\") в параметре Prompt или Role и повторите вызов. Если карточки ещё нет — предложите пользователю открыть задачу для продолжения работы и спросите, как её назвать, создайте карточку и повторите вызов с её номером.",
   "hook.subagent_role_uncataloged": "[guard-subagent-card warning] Роль \"{role}\" не соответствует каталогу .agents/plugins/forma/agents/run/ (рекомендуется: run-site-php, run-image и т.д.).",
   "spend.session-economy.dir_missing": "Каталог стенограмм не найден — ведомость не собрана.",
   "spend.session-economy.parsed": "разобрано {parsed} из {total}, остальные из кэша ({cached})",

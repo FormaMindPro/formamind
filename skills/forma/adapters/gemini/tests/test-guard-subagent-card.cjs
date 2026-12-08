@@ -34,6 +34,7 @@ it('blocks invoke_subagent without a card number', () => {
   });
   assert.equal(res.decision, 'deny');
   assert.match(res.reason, /AGENTS\.md §6/);
+  assert.match(res.reason, /ask the user|\u043f\u0440\u0435\u0434\u043b\u043e\u0436\u0438\u0442\u0435/i);
 });
 
 it('allows invoke_subagent with a card-NNN given in the Prompt', () => {
