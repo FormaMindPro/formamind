@@ -37,4 +37,6 @@ module.exports = [
   require('./kit-diff-gate.cjs'),
   require('./kit-role-delta.cjs'),
   require('./plumb-name-gate.cjs'),
+  require('./docs-privacy.cjs'),
+  require('./root-clean.cjs'),
 ];
