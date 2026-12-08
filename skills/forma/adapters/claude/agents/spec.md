@@ -1,9 +1,9 @@
 ---
 name: spec
 description: Spec — slicing into tasks, one qualification per card
-model: claude-haiku-5-5
+model: claude-sonnet-5-5
 tier: standard
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/new-card.cjs *), Bash(node .claude/scripts/graph-query.cjs *)
 ---
 

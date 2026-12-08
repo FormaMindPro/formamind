@@ -23,10 +23,10 @@ The five nodes' defaults are declared by the zone — `nodeModels` of `.claude/f
 
 | Node | Model | Effort |
 | --- | --- | --- |
-| `Intent` | `claude-haiku-5-5` | `max` |
-| `Spec` | `claude-haiku-5-5` | `high` |
-| `Kit` | `claude-haiku-5-5` | `high` |
-| `Run` | `claude-haiku-5-5` | `low` |
-| `Core` | `claude-sonnet-5-5` | `low` |
+| `Intent` | `claude-sonnet-5-5` | `medium` |
+| `Spec` | `claude-sonnet-5-5` | `medium` |
+| `Kit` | `claude-sonnet-5-5` | `medium` |
+| `Run` | `claude-haiku-5-5` | `medium` |
+| `Core` | `claude-sonnet-5-5` | `medium` |
 
 **Delivery.** Claude Code reads `AGENTS.md` (§1–7) and this file itself: with no `CLAUDE.md` in the root, both arrive as project instructions; a root `CLAUDE.md` would shadow that reading, and `sync-engines --check` reports it as a breach. Where native reading fails (older than v2.1.277, Bedrock, telemetry disabled), register the fallback `.claude/hooks/load-engine-section.sh` (`startup|resume|clear`) in `.claude/settings.json`; registered while native reading works, it delivers §8 twice.

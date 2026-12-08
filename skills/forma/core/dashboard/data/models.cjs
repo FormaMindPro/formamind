@@ -124,6 +124,19 @@ function buildModels(root) {
     envReady: Boolean(envPresence[p.env_key]),
     defaultModel: p.default_model || null,
   }));
+  const knownEnvKeys = new Set(apiProviders.map((p) => p.envKey).filter(Boolean));
+  for (const [k, ready] of Object.entries(envPresence)) {
+    if (!/_API_KEY$/i.test(k) || knownEnvKeys.has(k)) continue;
+    const base = k.replace(/_API_KEY$/i, '');
+    apiProviders.push({
+      id: base.toLowerCase(),
+      title: base + ' API (.env)',
+      hostname: 'auto-detected',
+      envKey: k,
+      envReady: Boolean(ready),
+      defaultModel: null,
+    });
+  }
 
   const harnessSpecs = [
     {
