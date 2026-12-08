@@ -8,8 +8,9 @@
  *  a) the adapter contract: fields and types, capabilities, the five node declarations, writeZones,
  *     sources that exist on disk (its shape is also judged by the dashboard gate below);
  *  b) parseUsage: no data -> null, real data -> the four counters, never zeros by guess;
- *  c) the role mirror: `gen-roles --check` is green and the mirror carries a model in every
- *     frontmatter, with the five node roles on their declared addresses;
+ *  c) the role catalog: autonomous - `gen-roles --check` and `lint-agent-keys` are green without
+ *     any other engine zone installed; every role carries a model in its frontmatter, with the five
+ *     node roles on their declared addresses;
  *  d) §8: the file and its sections, no wrapper over AGENTS.md, no root wrapper file;
  *  e) clean zones over the zone's own files: no absolute drive paths, card numbers, project/domain
  *     traces, brand names of other engines;
@@ -20,8 +21,9 @@
  *  i) the delivered skills canon: the copies under the native project skills root (`.dsh/skills`)
  *     equal the canon (`.forma/skills`) byte for byte, so a child session sees the protocol skills.
  *
- * The agent mirror (`.dsh/agents`) is out of the clean-zone scan on purpose: it is a mirror of the
- * shared protocol roles, so an inherited trace is the protocol layer's to remove, not the mirror's.
+ * The agent catalog (`.dsh/agents`) is out of the clean-zone scan on purpose: the shipped catalog is
+ * the protocol layer's own clean file set, and the live zone may also hold project-extension roles -
+ * an inherited trace is the protocol layer's to remove, not the zone's.
  * The foreign product directories under `.dsh` are other waves' files and are not scanned either.
  */
 
@@ -178,7 +180,7 @@ function usageContract(adapter) {
   ok(probe !== null && probe.tokens_out === 7, 'parseUsage(probe step)', 'tokens_out 7', JSON.stringify(probe));
 }
 
-// c) the role mirror ----------------------------------------------------------------------------
+// c) the role catalog ---------------------------------------------------------------------------
 
 function mirrorContract(adapter) {
   const gen = path.join(ROOT, '.dsh', 'scripts', 'gen-roles.cjs');
@@ -186,6 +188,17 @@ function mirrorContract(adapter) {
   if (fs.existsSync(gen)) {
     const result = runNode([gen, '--check']);
     ok(result.status === 0, 'gen-roles --check', 'exit 0', 'exit ' + result.status + ': ' + (result.stderr || '').trim().slice(0, 300));
+    // The installer's hygiene pass joins the --print-paths lines with the mirror target: relative only.
+    const plan = runNode([gen, '--print-paths']);
+    const lines = (plan.stdout || '').split(/\r?\n/).filter(Boolean);
+    ok(plan.status === 0 && lines.length > 0, 'gen-roles --print-paths', 'exit 0 and a non-empty plan', 'exit ' + plan.status + ': ' + (plan.stderr || '').trim().slice(0, 200));
+    ok(lines.every((l) => !l.startsWith('.dsh/') && !path.isAbsolute(l)), 'gen-roles --print-paths', 'paths relative to .dsh/agents', 'a full path in the plan');
+  }
+  const lint = path.join(ROOT, '.dsh', 'scripts', 'lint-agent-keys.cjs');
+  ok(fs.existsSync(lint), '.dsh/scripts/lint-agent-keys.cjs', 'the frontmatter lint', 'file missing');
+  if (fs.existsSync(lint)) {
+    const result = runNode([lint]);
+    ok(result.status === 0, 'lint-agent-keys', 'exit 0', 'exit ' + result.status + ': ' + (result.stderr || '').trim().slice(0, 300));
   }
 
   const mirrorDir = path.join(ROOT, '.dsh', 'agents');

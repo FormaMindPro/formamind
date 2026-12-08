@@ -173,13 +173,15 @@ const MAP = [
   ['.qoder/engine/scripts', 'adapters/qoder/scripts'],
   ['.qoder/engine/agents', 'adapters/qoder/agents'],
   ['.qoder/tests', 'adapters/qoder/tests'],
-  // DeepSeek Harness: the adapter and the native host bundle. `.dsh/agents` is a generated role
-  // mirror (gen-roles from .claude/agents) and never travels; `.dsh/.ledger` is runtime data.
+  // DeepSeek Harness: the adapter, the standalone role catalog and the native host bundle.
+  // `.dsh/agents` is the zone's own catalog (the frontmatter model/effort lines are project state,
+  // masked by the exceptions); `.dsh/.ledger` is runtime data.
   ['.dsh/forma-adapter.cjs', 'adapters/dsh/forma-adapter.cjs'],
   ['.dsh/verify-profile.cjs', 'adapters/dsh/verify-profile.cjs'],
   ['.dsh/rules', 'adapters/dsh/rules'],
   ['.dsh/scripts', 'adapters/dsh/scripts'],
   ['.dsh/tests', 'adapters/dsh/tests'],
+  ['.dsh/agents', 'adapters/dsh/agents'],
   ['.dsh/skills/.gitkeep', 'adapters/dsh/skills/.gitkeep'],
   ['.dsh/forma-engine', 'adapters/dsh/bundle'],   // the native host bundle, installed into the DSH profile
 ].filter(([p]) => !(CODEX_ASLEEP && p === '.codex'));

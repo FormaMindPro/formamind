@@ -2,30 +2,37 @@
 'use strict';
 
 /**
- * gen-roles.cjs - the role mirror of the DSH zone.
+ * gen-roles.cjs - the role catalog of the DSH zone.
  *
- * The reference is `.claude/agents` (recursively); the mirror is `.dsh/agents`. Every role file is
- * rewritten for this zone:
- *  - the frontmatter keeps its keys; `model` gets the node's launchable address from the zone
- *    adapter's `nodeModels` (`<provider>/<model>$<effort>`), `effort` gets the node's declared level;
- *    a role file without a frontmatter gets one with these two keys (its source carries no keys);
- *  - the body paths move to this zone: `.claude/agents/` -> `agents/`, `.claude/skills/` ->
- *    `.dsh/skills/`, `.claude/rules/claude-8.md` -> `.dsh/rules/dsh-8.md`, `claude-8.md` ->
- *    `dsh-8.md`, `CLAUDE.md` -> `AGENTS.md`. Shared core paths (`.claude/scripts/`, `.forma/`,
- *    `project/extensions/`) are a dependency by name and stay as they are.
+ * The zone is autonomous: its catalog is `.dsh/agents` itself, shipped by the installer
+ * (`adapters/dsh/agents/` in the protocol). The default pass syncs the catalog in place - every role
+ * file keeps its body and its frontmatter keys, while `model` gets the node's launchable address from
+ * the zone adapter's `nodeModels` (`<provider>/<model>$<effort>`) and `effort` gets the node's declared
+ * level; a role file without a frontmatter gets one with these two keys. No other zone is read, so the
+ * pass works with or without a `.claude/agents` reference installed.
+ *
+ * `--from-claude` is the optional regeneration from the shared reference `.claude/agents` (recursively):
+ * every role file is rewritten for this zone - the frontmatter as above, and the body paths move to
+ * this zone: `.claude/agents/` -> `agents/`, `.claude/skills/` -> `.dsh/skills/`,
+ * `.claude/rules/claude-8.md` -> `.dsh/rules/dsh-8.md`, `claude-8.md` -> `dsh-8.md`, `CLAUDE.md` ->
+ * `AGENTS.md`. Shared core paths (`.claude/scripts/`, `.forma/`, `project/extensions/`) are a dependency
+ * by name and stay as they are. Only this explicit flag requires the reference directory; its absence
+ * is a refusal (exit 2), never a silent fallback.
  *
  * A role outside the five nodes carries the Run declaration - the zone's light model; the model
  * registry row for this engine is the protocol layer's (see `.dsh/rules/dsh-8.md`), so the generator
  * never reads an absent registry row and never invents a value.
  *
- * A source role with `layer: project` is not mirrored: project-extensions own their roles.
+ * A role with `layer: project` is left to its project extension: the autonomous pass neither syncs nor
+ * removes it, and the `--from-claude` pass does not mirror it.
  *
- *   node .dsh/scripts/gen-roles.cjs              write the mirror (changed files only, stale removed)
- *   node .dsh/scripts/gen-roles.cjs --check      write nothing; exit 1 when the mirror drifts
- *   node .dsh/scripts/gen-roles.cjs --print-paths print the mirror's relative paths
+ *   node .dsh/scripts/gen-roles.cjs               sync the catalog's frontmatter (changed files only)
+ *   node .dsh/scripts/gen-roles.cjs --check       write nothing; exit 1 when the catalog drifts
+ *   node .dsh/scripts/gen-roles.cjs --print-paths print the catalog's paths, relative to .dsh/agents/
+ *   node .dsh/scripts/gen-roles.cjs --from-claude regenerate from .claude/agents (stale removed)
  *
- * Exit codes: 0 - in sync / written; 1 - drift (--check) or a write error; 2 - a missing reference
- * directory or a broken adapter declaration.
+ * Exit codes: 0 - in sync / written; 1 - drift (--check) or a write error; 2 - a missing catalog (or a
+ * missing reference under --from-claude) or a broken adapter declaration.
  */
 
 const fs = require('fs');
@@ -96,7 +103,7 @@ function splitFrontmatter(text) {
 const KEY_LINE_RE = /^([A-Za-z][A-Za-z0-9_-]*):/;
 
 /**
- * The mirror's frontmatter: the source's keys in their order, with `model` and `effort` replaced by
+ * The catalog's frontmatter: the source's keys in their order, with `model` and `effort` replaced by
  * the node declarations (`effort` follows `model`); a file without a frontmatter gets `model` and
  * `effort` only - no invented name or description.
  */
@@ -127,7 +134,7 @@ function buildFrontmatter(sourceFrontmatter, node, models) {
   return out.join('\n');
 }
 
-/** The body's path rewrites: this zone's own directories and the law file's name. */
+/** The body's path rewrites for the --from-claude pass: this zone's own directories and the law file's name. */
 const BODY_TRANSFORMS = [
   [/\.claude\/agents\/on-demand\//g, 'agents/on-demand/'],
   [/\.claude\/agents\/run\//g, 'agents/run/'],
@@ -144,26 +151,26 @@ function transformBody(body) {
   return out;
 }
 
-/** Every reference role file, recursively, as project-relative posix paths under `.claude/agents`. */
+/** Every role file under a directory, recursively, as relative posix paths. */
 function listRoleFiles(dir, relBase) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
     const abs = path.join(dir, entry.name);
     const rel = relBase ? relBase + '/' + entry.name : entry.name;
     if (entry.isDirectory()) out.push(...listRoleFiles(abs, rel));
-    else if (entry.isFile() && /\.md$/.test(entry.name)) out.push(rel);
+    else if (entry.isFile() && /\.md$/.test(entry.name)) out.push(rel.split(path.sep).join('/'));
   }
   return out;
 }
 
-/** A source role with `layer: project` - owned by a project extension, not mirrored. */
+/** A role with `layer: project` - owned by a project extension, left as it is. */
 function isProjectRole(text) {
   const { frontmatter } = splitFrontmatter(text);
   return frontmatter != null && /^layer:\s*project\s*$/m.test(frontmatter);
 }
 
-/** The expected mirror: relative path -> content. */
-function buildExpected(models) {
+/** The expected catalog under --from-claude: relative path -> content, rewritten from the reference. */
+function buildExpectedFromClaude(models) {
   const expected = new Map();
   const skipped = [];
   for (const rel of listRoleFiles(SRC_DIR, '')) {
@@ -175,74 +182,55 @@ function buildExpected(models) {
     const { frontmatter, body } = splitFrontmatter(source);
     const node = nodeOf(rel);
     const content = '---\n' + buildFrontmatter(frontmatter, node, models) + '\n---\n' + transformBody(body);
-    expected.set(rel.split(path.sep).join('/'), content);
+    expected.set(rel, content);
   }
   return { expected, skipped };
 }
 
-/** The mirror's .md files, recursively, as relative posix paths. */
-function listMirrorFiles(dir, relBase) {
-  if (!fs.existsSync(dir)) return [];
-  const out = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    const abs = path.join(dir, entry.name);
-    const rel = relBase ? relBase + '/' + entry.name : entry.name;
-    if (entry.isDirectory()) out.push(...listMirrorFiles(abs, rel));
-    else if (entry.isFile() && /\.md$/.test(entry.name)) out.push(rel.split(path.sep).join('/'));
+/**
+ * The expected catalog in the autonomous pass: every role file of `.dsh/agents` keeps its body, its
+ * frontmatter synced to the zone adapter's declarations. Project roles are left to their extension.
+ */
+function buildExpectedAutonomous(models) {
+  const expected = new Map();
+  const skipped = [];
+  for (const rel of listRoleFiles(DST_DIR, '')) {
+    const source = fs.readFileSync(path.join(DST_DIR, rel), 'utf8');
+    if (isProjectRole(source)) {
+      skipped.push(rel);
+      continue;
+    }
+    const { frontmatter, body } = splitFrontmatter(source);
+    const node = nodeOf(rel);
+    const content = '---\n' + buildFrontmatter(frontmatter, node, models) + '\n---\n' + body;
+    expected.set(rel, content);
   }
-  return out;
+  return { expected, skipped };
 }
 
-function main(argv) {
-  const check = argv.indexOf('--check') !== -1;
-  const printPaths = argv.indexOf('--print-paths') !== -1;
-
-  if (!fs.existsSync(SRC_DIR)) {
-    process.stderr.write('gen-roles: the reference directory is missing: '.concat(path.relative(ROOT, SRC_DIR), '\n'));
-    return 2;
-  }
-
-  let models;
-  try {
-    models = loadNodeModels();
-  } catch (e) {
-    process.stderr.write(e.message + '\n');
-    return 2;
-  }
-
-  const { expected, skipped } = buildExpected(models);
-
-  if (printPaths) {
-    for (const rel of [...expected.keys()].sort()) process.stdout.write('.dsh/agents/' + rel + '\n');
-    return 0;
-  }
-
-  const mirror = listMirrorFiles(DST_DIR, '');
-
-  if (check) {
-    const problems = [];
-    for (const rel of [...expected.keys()].sort()) {
-      const abs = path.join(DST_DIR, rel);
-      if (!fs.existsSync(abs)) {
-        problems.push(path.relative(ROOT, abs).split(path.sep).join('/') + ': missing');
-        continue;
-      }
-      if (fs.readFileSync(abs, 'utf8') !== expected.get(rel)) {
-        problems.push(path.relative(ROOT, abs).split(path.sep).join('/') + ': drifted from .claude/agents/' + rel);
-      }
+/** The --check verdict: drift against the expected catalog; stale files only under --from-claude. */
+function checkProblems(expected, mirror, fromClaude) {
+  const problems = [];
+  for (const rel of [...expected.keys()].sort()) {
+    const abs = path.join(DST_DIR, rel);
+    if (!fs.existsSync(abs)) {
+      problems.push('.dsh/agents/' + rel + ': missing');
+      continue;
     }
+    if (fs.readFileSync(abs, 'utf8') !== expected.get(rel)) {
+      problems.push('.dsh/agents/' + rel + ': drifted from ' + (fromClaude ? '.claude/agents/' + rel : 'the nodeModels declaration'));
+    }
+  }
+  if (fromClaude) {
     for (const rel of mirror) {
       if (!expected.has(rel)) problems.push('.dsh/agents/' + rel + ': stale, no reference in .claude/agents/' + rel);
     }
-    if (problems.length) {
-      for (const p of problems) process.stderr.write(p + '\n');
-      process.stderr.write('gen-roles: ' + problems.length + ' role(s) out of sync with .claude/agents\n');
-      return 1;
-    }
-    process.stdout.write('gen-roles: ' + expected.size + ' role(s) in sync with .claude/agents\n');
-    return 0;
   }
+  return problems;
+}
 
+/** The write pass: changed files only; stale removal belongs to the --from-claude reference alone. */
+function writeCatalog(expected, mirror, fromClaude) {
   let written = 0;
   for (const [rel, content] of expected) {
     const abs = path.join(DST_DIR, rel.split('/').join(path.sep));
@@ -258,15 +246,65 @@ function main(argv) {
       written++;
     }
   }
-
   let removed = 0;
-  for (const rel of mirror) {
-    if (expected.has(rel)) continue;
-    fs.unlinkSync(path.join(DST_DIR, rel.split('/').join(path.sep)));
-    removed++;
+  if (fromClaude) {
+    for (const rel of mirror) {
+      if (expected.has(rel)) continue;
+      fs.unlinkSync(path.join(DST_DIR, rel.split('/').join(path.sep)));
+      removed++;
+    }
+  }
+  return { written, removed };
+}
+
+function main(argv) {
+  const check = argv.indexOf('--check') !== -1;
+  const printPaths = argv.indexOf('--print-paths') !== -1;
+  const fromClaude = argv.indexOf('--from-claude') !== -1;
+
+  let models;
+  try {
+    models = loadNodeModels();
+  } catch (e) {
+    process.stderr.write(e.message + '\n');
+    return 2;
   }
 
-  process.stdout.write('gen-roles: ' + expected.size + ' role(s) in .dsh/agents (' + written + ' written, ' + removed + ' stale removed'
+  if (fromClaude && !fs.existsSync(SRC_DIR)) {
+    process.stderr.write('gen-roles: --from-claude needs the reference directory: ' + path.relative(ROOT, SRC_DIR) + '\n');
+    return 2;
+  }
+  if (!fromClaude && !fs.existsSync(DST_DIR)) {
+    process.stderr.write('gen-roles: the role catalog is missing: ' + path.relative(ROOT, DST_DIR) + ' (install the DSH adapter)\n');
+    return 2;
+  }
+
+  const { expected, skipped } = fromClaude ? buildExpectedFromClaude(models) : buildExpectedAutonomous(models);
+
+  if (printPaths) {
+    // Relative to .dsh/agents/: the installer's hygiene pass joins these with the mirror target.
+    const paths = fromClaude ? [...expected.keys()] : listRoleFiles(DST_DIR, '');
+    for (const rel of paths.sort()) process.stdout.write(rel + '\n');
+    return 0;
+  }
+
+  const mirror = listRoleFiles(DST_DIR, '');
+  const referenceName = fromClaude ? '.claude/agents' : 'the zone adapter';
+
+  if (check) {
+    const problems = checkProblems(expected, mirror, fromClaude);
+    if (problems.length) {
+      for (const p of problems) process.stderr.write(p + '\n');
+      process.stderr.write('gen-roles: ' + problems.length + ' role(s) out of sync with ' + referenceName + '\n');
+      return 1;
+    }
+    process.stdout.write('gen-roles: ' + expected.size + ' role(s) in sync with ' + referenceName + '\n');
+    return 0;
+  }
+
+  const { written, removed } = writeCatalog(expected, mirror, fromClaude);
+  process.stdout.write('gen-roles: ' + expected.size + ' role(s) in .dsh/agents (' + written + ' written'
+    + (fromClaude ? ', ' + removed + ' stale removed' : '')
     + (skipped.length ? '; ' + skipped.length + ' project role(s) left to their extension' : '') + ')\n');
   return 0;
 }

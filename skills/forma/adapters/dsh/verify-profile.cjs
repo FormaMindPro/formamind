@@ -11,8 +11,9 @@
  *   node .dsh/verify-profile.cjs --check [--json]
  *
  * Without the manifest (it arrives with the protocol layer), the fallback expectation lists this
- * zone's own files - the same list the installer would record. The mirror check runs
- * `gen-roles.cjs --check`; the behaviour check runs the zone test; nothing here writes the profile.
+ * zone's own files - the same list the installer would record. The catalog check runs
+ * `gen-roles.cjs --check` (autonomous: the catalog syncs with the zone adapter, no other engine zone
+ * is required); the behaviour check runs the zone test; nothing here writes the profile.
  */
 
 const fs = require('fs');
@@ -33,13 +34,14 @@ const DEFAULT_EXPECT = {
     '.dsh/scripts/spend.cjs',
     '.dsh/tests/test-dsh-adapter.cjs',
     '.dsh/verify-profile.cjs',
+    '.dsh/agents/intent.md',
+    '.dsh/agents/on-demand/intent-session-start.md',
     '.dsh/skills/.gitkeep',
     '.dsh/forma-engine/package.json',
     '.dsh/forma-engine/index.js',
     '.dsh/forma-engine/cordis.patch.yml',
     '.dsh/forma-engine/lib/start.mjs',
   ],
-  mirrorFrom: '.claude/agents',
 };
 
 function walkFiles(dir, out) {
@@ -104,17 +106,17 @@ function checkFiles(ctx, expect, out) {
   }
 }
 
-function checkMirror(ctx, expect, out) {
+function checkMirror(ctx, out) {
   const script = path.join(ctx.root, '.dsh', 'scripts', 'gen-roles.cjs');
   if (!fs.existsSync(script)) {
-    out.push(ctx.finding('.dsh/agents - the role mirror', 'gen-roles.cjs from the installer', 'gen-roles.cjs is missing'));
+    out.push(ctx.finding('.dsh/agents - the role catalog', 'gen-roles.cjs from the installer', 'gen-roles.cjs is missing'));
     return;
   }
   const result = runNode([script, '--check']);
   if (result.status !== 0) {
     out.push(ctx.finding(
-      '.dsh/agents - the role mirror',
-      'in sync with ' + (expect.mirrorFrom || '.claude/agents') + ' (gen-roles --check)',
+      '.dsh/agents - the role catalog',
+      'in sync with the zone adapter (gen-roles --check)',
       'exit ' + result.status + ': ' + (firstLines(result.stderr || result.stdout, 3) || 'no output'),
     ));
   }
@@ -166,7 +168,7 @@ function check(ctx) {
       : { address, expected, found }),
   };
   checkFiles(local, expect, out);
-  checkMirror(local, expect, out);
+  checkMirror(local, out);
   checkReferences(local, out);
   checkBehavior(local, out);
   return out;

@@ -3,6 +3,13 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.62] - 2026-12-08
+### Added
+- **Standalone DSH (`DeepSeek Harness`) agent catalog (`adapters/dsh/agents/`):** shipped 66 DSH-native role files (`intent`, `spec`, `kit`, `run`, `core`, `plumb`, `archivist`, `on-demand/`, `run/`) with `.dsh/` paths and `dsh` `nodeModels` frontmatter directly in the DSH adapter, matching `claude`, `gemini`, `qoder`, and `zcode`.
+
+### Changed
+- **Autonomous DSH role generator & installer (`gen-roles.cjs`, `bin/forma.cjs`, `engine-to-protocol.cjs`, `verify-profile.cjs`, `test-dsh-adapter.cjs`):** `gen-roles.cjs` now operates autonomously in-place on `.dsh/agents/` (`--from-claude` kept optional, `--print-paths` emits target-relative paths); `installDsh` copies `adapters/dsh/agents/` directly without requiring `.claude/agents/`; updated `engine-map-snapshot.json` (`1315` files) and installer lifecycle tests.
+
 ## [0.0.61] - 2026-12-08
 ### Added
 - **Automated resource registry & graph pipeline (`resources.cjs auto`):** added `auto [--no-vision] [--n N]` running `sort -> inventory -> describe` (0 tokens), optional vision captioning via `service_roles["asset-describer"]` (free `opencode/subq-savant-1.4-free` CLI first, automatic fallback to `opencode-go/hy4-flash` bridge via `external-model-bridge.cjs` with `imagePaths` base64 support, or local `batch.json` hint for `flash_lite`), and `build-kit-graphs.cjs --only resources`.

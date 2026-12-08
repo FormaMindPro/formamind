@@ -787,16 +787,21 @@ function installQoder(root) {
   return out
 }
 
-// DSH (DeepSeek Harness): the adapter, its §8, scripts, tests and the native host bundle. Roles are not
-// shipped: they are generated from .claude/agents by the shipped gen-roles script, like the zcode and qoder
-// catalogs. The bundle (.dsh/forma-engine) is the host's plugin package and is laid down once — on update a
+// DSH (DeepSeek Harness): the adapter, its §8, scripts, tests, the standalone role catalog and the native
+// host bundle. The catalog (adapters/dsh/agents) ships with the release and needs no other engine zone;
+// when the .claude/agents reference is installed, the shipped gen-roles script refreshes the catalog from
+// it (--from-claude), otherwise it syncs the catalog's frontmatter with the zone adapter autonomously.
+// The bundle (.dsh/forma-engine) is the host's plugin package and is laid down once — on update a
 // local edit or a node_modules tree there survives, and the kept files stay registered as owned so the
 // foreign-file cleaner does not archive them. The installer never touches a DSH profile: installing the
 // bundle into the profile is the human's step, printed with the check commands at the end.
 function rebuildDshRoles(root, why) {
-  const r = spawnSync(process.execPath, [path.join(root, '.dsh', 'scripts', 'gen-roles.cjs')], { encoding: 'utf8' })
+  const fromClaude = fs.existsSync(path.join(root, '.claude', 'agents'))
+  const args = [path.join(root, '.dsh', 'scripts', 'gen-roles.cjs')]
+  if (fromClaude) args.push('--from-claude')
+  const r = spawnSync(process.execPath, args, { encoding: 'utf8' })
   return r.status === 0
-    ? '  gen-roles: role mirror rebuilt from .claude/agents' + (why ? ` — ${why}` : '')
+    ? '  gen-roles: role catalog synced' + (fromClaude ? ' from .claude/agents' : ' with the zone adapter') + (why ? ` — ${why}` : '')
     : '  ! gen-roles exited with code ' + r.status + ': ' + ((r.stdout || '') + (r.stderr || '')).trim().split(/\r?\n/).slice(-3).join(' | ')
 }
 function installDsh(root) {
@@ -807,6 +812,7 @@ function installDsh(root) {
   copyTree(path.join(A, 'rules'), path.join(D, 'rules'))
   copyTree(path.join(A, 'scripts'), path.join(D, 'scripts'))
   copyTree(path.join(A, 'tests'), path.join(D, 'tests'))
+  copyTree(path.join(A, 'agents'), path.join(D, 'agents')) // the standalone role catalog: DSH needs no other engine zone
   copyFile(path.join(A, 'skills', '.gitkeep'), path.join(D, 'skills', '.gitkeep')) // the native skills root exists before a project adds its own
   copyTree(path.join(CORE, 'skills'), path.join(D, 'skills')) // the canon is laid into the native root, a project's own skills stay untouched
   // The bundle is release-owned: an update refreshes the shipped files (a fixed guard or ledger must reach
@@ -816,10 +822,9 @@ function installDsh(root) {
   // Every shipped bundle file is registered as owned, so the foreign-file cleaner never moves it out.
   claimBundle(path.join(A, 'bundle'), path.join(D, 'forma-engine'))
   const extras = bundleExtras(path.join(A, 'bundle'), path.join(D, 'forma-engine'))
-  const out = ['DeepSeek Harness: .dsh/rules, .dsh/scripts, .dsh/tests, .dsh/forma-engine (host bundle) - installed']
+  const out = ['DeepSeek Harness: .dsh/rules, .dsh/scripts, .dsh/tests, .dsh/agents, .dsh/forma-engine (host bundle) - installed']
   if (extras.length) out.push(`  ! .dsh/forma-engine has ${extras.length} local file(s) the release does not ship - kept as they are (node_modules and local edits stay); first: ${extras.slice(0, 3).join(', ')}`)
-  if (fs.existsSync(path.join(root, '.claude', 'agents'))) out.push(rebuildDshRoles(root))
-  else out.push('  ! .claude/agents not found - roles are not generated; install Claude Code, then run: node .dsh/scripts/gen-roles.cjs')
+  out.push(rebuildDshRoles(root))
   out.push('  checks: node .forma/dashboard/lib/engines.cjs check dsh; node .dsh/tests/test-dsh-adapter.cjs; node .dsh/verify-profile.cjs --check')
   out.push('  plugin: install the host bundle into the DSH profile - plugin_manager install_bundle ' + path.join(root, '.dsh', 'forma-engine'))
   return out
@@ -930,16 +935,17 @@ function rebuildCodexRoles(root, why) {
     ? '  codex roles: mirror rebuilt from .claude/agents' + (why ? ` — ${why}` : '')
     : '  ! sync-codex exited with code ' + r.status + ': ' + ((r.stdout || '') + (r.stderr || '')).trim().split(/\r?\n/).slice(-3).join(' | ')
 }
-// Every installed role mirror reads .claude/agents. An update may narrow --engines while the other
-// zones stay on disk, and the template writes run roles after the engines step: the reference is the
-// disk, so every installed zone's generator runs after the template. A write pass also removes a stale
-// mirror file whose source role is gone (.dsh, .qoder, .zcode) and the gemini cleaner does the same.
+// The claude-bound role mirrors read .claude/agents; the DSH catalog is autonomous and syncs with or
+// without that reference. An update may narrow --engines while the other zones stay on disk, and the
+// template writes run roles after the engines step: the reference is the disk, so every installed
+// zone's generator runs after the template. A write pass also removes a stale mirror file whose source
+// role is gone (.dsh under --from-claude, .qoder, .zcode) and the gemini cleaner does the same.
 function rebuildMirrors(root, why) {
   const out = []
+  if (fs.existsSync(path.join(root, '.dsh', 'scripts', 'gen-roles.cjs'))) out.push(rebuildDshRoles(root, why))
   if (!fs.existsSync(path.join(root, '.claude', 'agents'))) return out
   if (fs.existsSync(path.join(root, '.zcode', 'scripts', 'gen-roles.cjs'))) out.push(rebuildZcodeRoles(root, why))
   if (fs.existsSync(path.join(root, '.qoder', 'engine', 'scripts', 'gen-roles.cjs'))) out.push(rebuildQoderRoles(root, why))
-  if (fs.existsSync(path.join(root, '.dsh', 'scripts', 'gen-roles.cjs'))) out.push(rebuildDshRoles(root, why))
   const ggen = path.join(root, '.claude', 'scripts', 'checks', 'support', 'gen-gemini-roles.cjs')
   if (fs.existsSync(ggen) && fs.existsSync(path.join(root, '.agents', 'forma-adapter.cjs'))) out.push(rebuildGeminiRoles(root, ggen, why))
   if (fs.existsSync(path.join(root, '.codex', 'scripts', 'sync-codex.cjs'))) out.push(rebuildCodexRoles(root, why))
@@ -1057,8 +1063,10 @@ function qoderExpect() {
     ],
   }
 }
-// DSH: the installed adapter files, the host bundle laid down in the zone and where the role mirror is
-// generated from. The bundle is checked by its entry points only — its lib/ is the plugin's own business.
+// DSH: the installed adapter files, the standalone role catalog and the host bundle laid down in the
+// zone. The catalog ships with the release and syncs with the zone adapter autonomously; .claude/agents
+// is an optional refresh reference, not a requirement. The bundle is checked by its entry points only —
+// its lib/ is the plugin's own business.
 function dshExpect() {
   return {
     files: [
@@ -1069,6 +1077,8 @@ function dshExpect() {
       '.dsh/scripts/spend.cjs',
       '.dsh/tests/test-dsh-adapter.cjs',
       '.dsh/verify-profile.cjs',
+      '.dsh/agents/intent.md',
+      '.dsh/agents/on-demand/intent-session-start.md',
       '.dsh/skills/.gitkeep',
       '.dsh/skills/human-register/SKILL.md',
       '.dsh/forma-engine/package.json',
@@ -1076,7 +1086,6 @@ function dshExpect() {
       '.dsh/forma-engine/cordis.patch.yml',
       '.dsh/forma-engine/lib/start.mjs',
     ],
-    mirrorFrom: '.claude/agents',
   }
 }
 function manifestRow(id) {

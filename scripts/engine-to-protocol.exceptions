@@ -31,6 +31,13 @@ mask ^\.zcode/agents/ ^model:
 mask ^\.zcode/agents/ ^tier:
 mask ^\.zcode/agents/ ^effort:
 
+# DSH zone: the role catalog is standalone (shipped by the adapter), but its frontmatter model/effort
+# lines are project state - the zone adapter's nodeModels decision, synced by gen-roles in place.
+# The template carries the shipped values; the difference is lawful, masked like the zcode mirror's.
+mask ^\.dsh/agents/ ^model:
+mask ^\.dsh/agents/ ^effort:
+mask ^\.dsh/agents/ ^tier:
+
 # Codex: MCP-серверы конкретного проекта — шаблон держит только общие настройки
 skip ^\.codex/config\.toml$
 skip ^\.codex/README\.md$
