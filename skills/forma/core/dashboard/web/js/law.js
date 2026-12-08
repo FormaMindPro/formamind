@@ -81,7 +81,7 @@ function lawRender(L, anchor) {
   if (anchor) { const a = document.getElementById(anchor); if (a) { a.closest('details')?.setAttribute('open', ''); a.scrollIntoView({ block: 'start' }); } }
 }
 // The "Settings" tab - a container holding the "Law", "Engine", "Bort", "Structure" sub-tabs (carried over as they are).
-const SETTINGS_TABS = ['law', 'project', 'engine', 'structure', 'schema', 'roles', 'models'];
+const SETTINGS_TABS = ['law', 'project', 'engine', 'structure', 'schema', 'roles', 'models', 'forma-engine'];
 function settingsSetTab(tab) {
   SETTINGS_TABS.forEach(t => { const el = document.getElementById('view-' + t); if (el) el.hidden = t !== tab; });
   document.querySelectorAll('#settings-nav .chip').forEach(c => c.classList.toggle('on', c.dataset.stab === tab));
