@@ -3,6 +3,16 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.67] - 2026-12-09
+### Added
+- **Broker resource helper (`adapters/*/agents/broker.md`, `i18n/messages/{en,ru}.json`, `spec.md`, `kit.md`):** added the fifth auxiliary helper `broker` (`omitClaudeMd: true`, low-effort cheap model) in the `Spec` zone across all five engine adapters, zone rules/generators (`gemini-8.md`, `zcode-8.md`, `gen-roles.cjs`), and i18n (`gpa.delegate.broker`, `gpa.display.broker`).
+
+### Fixed
+- **Route-6 Spec-to-Run handover (`core/rules/guard-route-transition.cjs`, `core/board/card-move.cjs`, `test/route-transition-guard.test.cjs`):** allowed `Spec` to hand a `route-6` card with a filled `## Kit` straight to `Run` without passing through `Kit`.
+
+### Changed
+- **Remove `haiku` outside the Claude zone (`adapters/{gemini,dsh,qoder,zcode}/`, `i18n/`, `templates/`, `bin/forma.cjs`):** renamed `asset-describer-haiku` to `asset-describer` (and removed the duplicate in Gemini in favor of `asset-describer-gemini`), updated generators, i18n keys, scaffold/WordPress presets, and tests while keeping `haiku` exclusively in the Claude adapter.
+
 ## [0.0.66] - 2026-12-09
 ### Fixed
 - **ZCode adapter test resilience on legacy/minimal `PROJECT.md` (`adapters/zcode/tests/test-zcode-adapter.cjs`):** added fallback `PROJECT.md` (with `k:routes.node_defaults`) and `models.json` fixtures for `probeProject()`, binding tests, and `engineSettings`, plus an early return in the live `spec.md` check when `models.json` is absent.
