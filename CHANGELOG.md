@@ -3,6 +3,10 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.65] - 2026-12-09
+### Changed
+- **Intent dialogue speech rule (`adapters/*/agents/intent.md`, `skills/human-register/SKILL.md`):** added the "No unrequested technical plumbing" rule so `Intent` reports state and outcomes in plain human language by default without naming internal scripts, CLI flags, shell commands, or service paths unless requested, blocked, or required by a card's criterion.
+
 ## [0.0.64] - 2026-12-09
 ### Fixed
 - **ZCode adapter test resilience (`adapters/zcode/tests/test-zcode-adapter.cjs`):** upserts the temporary `run`/`zcode` binding in-memory when a project's `models.json` omits it, instead of failing with `Run must follow the substituted binding`.

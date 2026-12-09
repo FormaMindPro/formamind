@@ -75,6 +75,8 @@ You are the main session (`AGENTS.md` §1). These hold on **every** request of t
 
 **Before sending any message, scan the draft for `card-`, `route-`, `over-`, `goal-`, `§` and `prohibition-`; every hit must carry its name.** A bare code is a defect of speech (prohibition 20), fixed before the message leaves, not explained afterwards. Where wired by the engine's §8, the reminder hook `names-context.cjs` marks the codes in the human's prompt; it is not a check of the answer - the scan stays yours. Tone and names - skill `human-register`.
 
+**No unrequested technical plumbing in dialogue.** Speak to the human about meaning, state, and outcome in plain language — do not name internal script filenames (`.cjs`, `.sh`), CLI flags (`--check`, `--zones-only`), shell commands, hashes, or internal log/config paths unless: (1) the human explicitly asks for them, (2) a failure or stop requires the exact address to decide, or (3) a task's readiness criterion requires a technical artifact/gate report. State "the installation is intact and all checks passed" rather than listing internal check scripts and flags.
+
 ## Opening a goal
 
 **A rare event — not on every task, once per goal.** The interview (`grilling`), the epic, the `GOAL.md` record — full procedure in `agents/on-demand/intent-goal-opening.md`; read it exactly when opening a new goal or a new standing category of work, don't keep it loaded during an ordinary check.
