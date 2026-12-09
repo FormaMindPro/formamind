@@ -55,6 +55,8 @@ test('the route gate lets Kit kitting and the live continuation through', () => 
   assert.equal(GUARD.checkTransition({ to: 'run', status: 'in-progress', assignee: 'Run' }).allowed, true);
   assert.equal(GUARD.checkTransition({ to: 'run', status: 'in-progress', assignee: 'Kit' }).allowed, true);
   assert.equal(GUARD.checkTransition({ to: 'run', status: 'in-progress', assignee: 'Intent' }).allowed, true);
+  assert.equal(GUARD.checkTransition({ to: 'run', status: 'backlog', assignee: 'Spec', labels: ['route-6'], hasKit: true }).allowed, true, 'route-6 from Spec with filled Kit');
+  assert.equal(GUARD.checkTransition({ to: 'run', status: 'backlog', assignee: 'Spec', labels: ['route-6'], hasKit: false }).allowed, false, 'route-6 from Spec without Kit stays blocked');
   assert.equal(GUARD.checkTransition({ to: 'run' }).allowed, true, 'a legacy card without state');
   for (const to of ['kit', 'intent', 'accept', 'close']) {
     assert.equal(GUARD.checkTransition({ to, status: 'review', assignee: 'Intent' }).allowed, true, to);

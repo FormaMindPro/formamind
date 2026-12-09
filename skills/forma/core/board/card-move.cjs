@@ -740,9 +740,10 @@ const originalText = text;
 const fm = parseFrontmatter(text);
 
 // 1a. The route gate (AGENTS.md section 2, prohibition 12): no direct return to `run` bypassing `Kit`.
-// Legal from the kitting state (Kit holds the card) and from execution (in-progress, the same live call);
+// Legal from the kitting state (Kit holds the card), from `Spec` on `route-6` with a filled Kit, and from execution (in-progress, the same live call);
 // a card that left execution is reassembled by Kit first. A legacy card without state is not judged.
-const routeGate = checkTransition({ to, status: fm.status, assignee: fm.assignee });
+const hasKit = Boolean((kitBody != null ? kitBody : zoneText(text, 'kit') || '').trim());
+const routeGate = checkTransition({ to, status: fm.status, assignee: fm.assignee, labels: labelsOf(text), hasKit });
 if (!routeGate.allowed) die(routeGate.reason);
 
 // 1a-bis. The epic's cycle volume at the handover to execution (§3, `k:volume`): while the epic already holds

@@ -49,7 +49,7 @@ function normalize(value) {
  *     -> { allowed: false, reason: '...' }
  *   to other targets - always allowed (the gate concerns the return to `Run` only).
  */
-function checkTransition({ to, status, assignee } = {}) {
+function checkTransition({ to, status, assignee, labels, hasKit } = {}) {
   if (to !== 'run') return { allowed: true };
   const s = normalize(status);
   const a = normalize(assignee);
@@ -57,6 +57,10 @@ function checkTransition({ to, status, assignee } = {}) {
   if (!s && !a) return { allowed: true, legacy: true };
   // The kitting state: `Kit` holds the reassembled card and hands it to execution.
   if (a === 'Kit') return { allowed: true };
+  // route-6 ("by the pattern"): `Spec` wrote the kit and hands straight to `Run` without `Kit`.
+  if (s === 'backlog' && a === 'Spec' && Array.isArray(labels) && labels.includes('route-6') && hasKit) {
+    return { allowed: true, route6: true };
+  }
   // The execution state: the same live call continues (the written-correction exception).
   if (s === 'in-progress' && EXECUTORS.includes(a)) return { allowed: true, continuation: a === 'Run' };
   return {
