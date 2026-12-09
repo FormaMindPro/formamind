@@ -33,6 +33,8 @@ const SETTINGS = path.join('.claude', 'settings.json')
 const HOOK_FILES = ['.claude/settings.json', '.qoder/settings.json', '.agents/hooks.json', '.zcode/config.json']
 // the engine folders the installer writes into; nothing outside them is ever scanned
 const ENGINE_ROOTS = ['.claude', '.zcode', '.qoder', '.agents', '.codex', '.dsh']
+// retired engine folders from earlier protocol versions: cleaned on update when present
+const RETIRED_ENGINE_ROOTS = ['.kimi', '.minimax']
 // never moved, wherever they sit: the engines' merged settings, the project layer and the environment file
 const PROTECTED_NAMES = new Set(['settings.json', 'config.toml', 'project-layer.txt', '.env'])
 // run-time state, not anyone's work: never scanned even inside a managed subfolder
@@ -198,6 +200,23 @@ function cleanEngineFiles(root, opts = {}) {
       if (expected.has(rel)) continue
       settle(rel)
     }
+  }
+
+  // wave 3: retired engine zones from earlier releases (.kimi, .minimax)
+  const retiredRoots = opts.retiredRoots || RETIRED_ENGINE_ROOTS
+  for (const retired of retiredRoots) {
+    const retiredDir = path.join(root, retired)
+    if (!fs.existsSync(retiredDir)) continue
+    for (const rel of zoneFiles(root, retired)) settle(rel)
+    try {
+      const prune = (dir) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (e.isDirectory()) prune(path.join(dir, e.name))
+        }
+        if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir)
+      }
+      prune(retiredDir)
+    } catch { /* non-empty or locked dir stays */ }
   }
 
   // hook registrations pointing at archived files are cut out of every engine's wiring file; the JSON that

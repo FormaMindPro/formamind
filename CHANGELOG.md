@@ -3,6 +3,13 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.64] - 2026-12-09
+### Fixed
+- **ZCode adapter test resilience (`adapters/zcode/tests/test-zcode-adapter.cjs`):** upserts the temporary `run`/`zcode` binding in-memory when a project's `models.json` omits it, instead of failing with `Run must follow the substituted binding`.
+
+### Changed
+- **Retired engine folder cleanup (`scripts/layout/clean-engine-files.cjs`):** `cleanEngineFiles` now settles and removes leftover retired engine zones (`.kimi`, `.minimax`) on update, archiving any non-manifest files into `project/source/engine-archive-<stamp>/`.
+
 ## [0.0.63] - 2026-12-08
 ### Fixed
 - **Subagent card guard (`adapters/gemini/hooks/guard-subagent-card.cjs`, `i18n/messages/{en,ru}.json`):** updated the denial prompt when `invoke_subagent` is called without a card reference to instruct opening or naming a card first.

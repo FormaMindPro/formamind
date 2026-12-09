@@ -238,7 +238,9 @@ const bareOf = (address) => String(address).split('/').pop().toLowerCase();
 
 it('the weight and the nodes follow the registry binding of the role', () => {
   const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
-  for (const b of reg.bindings) if (b.role === 'run' && b.engine === 'zcode') b.candidates = ['probe/Probe-Model-One'];
+  const runBinding = reg.bindings.find((b) => b.role === 'run' && b.engine === 'zcode');
+  if (runBinding) runBinding.candidates = ['probe/Probe-Model-One'];
+  else reg.bindings.push({ role: 'run', engine: 'zcode', candidates: ['probe/Probe-Model-One'] });
   const bound = (role) => bareOf(reg.bindings.find((b) => b.role === role && b.engine === 'zcode').candidates[0]);
   const dir = probeProject({ registry: reg });
   try {
