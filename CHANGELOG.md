@@ -3,6 +3,11 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.66] - 2026-12-09
+### Fixed
+- **ZCode adapter test resilience on legacy/minimal `PROJECT.md` (`adapters/zcode/tests/test-zcode-adapter.cjs`):** added fallback `PROJECT.md` (with `k:routes.node_defaults`) and `models.json` fixtures for `probeProject()`, binding tests, and `engineSettings`, plus an early return in the live `spec.md` check when `models.json` is absent.
+- **Seed missing `project/config/models.json` on `init` (`bin/forma.cjs`):** when `project/` already exists without `project/config/models.json`, `init` now copies the default `models.json` from the language scaffold without overwriting an existing registry.
+
 ## [0.0.65] - 2026-12-09
 ### Changed
 - **Intent dialogue speech rule (`adapters/*/agents/intent.md`, `skills/human-register/SKILL.md`):** added the "No unrequested technical plumbing" rule so `Intent` reports state and outcomes in plain human language by default without naming internal scripts, CLI flags, shell commands, or service paths unless requested, blocked, or required by a card's criterion.

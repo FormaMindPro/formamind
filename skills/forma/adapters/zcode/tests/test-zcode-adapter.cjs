@@ -220,6 +220,46 @@ it('the engine mode is full (ru data value), the id and the tag - zcode', () => 
 const REGISTRY = path.join(root, 'project', 'config', 'models.json');
 const PROJECT = path.join(root, 'project', 'config', 'PROJECT.md');
 
+const FALLBACK_REGISTRY = {
+  engines: [{ id: 'zcode', status: 'active', default_model: 'zai/GLM-5.3-Flash' }],
+  models: [{ address: 'zai/GLM-5.3-Flash', engine: 'zcode', kind: 'text', tier: 'standard', status: 'available' }],
+  bindings: [
+    { role: 'intent', engine: 'zcode', candidates: ['zai/GLM-5.3-Flash'] },
+    { role: 'spec', engine: 'zcode', candidates: ['zai/GLM-5.3-Flash'] },
+    { role: 'kit', engine: 'zcode', candidates: ['zai/GLM-5.3-Flash'] },
+    { role: 'run', engine: 'zcode', candidates: ['zai/GLM-5.3-Flash'] },
+    { role: 'core', engine: 'zcode', candidates: ['zai/GLM-5.3-Flash'] },
+  ],
+};
+
+const FALLBACK_PROJECT = [
+  '# Project config',
+  '',
+  '**Node defaults** <!-- k:routes.node_defaults -->',
+  '',
+  '| Node | zcode |',
+  '|---|---|',
+  '| Intent | `GLM-5.3-Flash`, effort high |',
+  '| Spec | `GLM-5.3-Flash`, effort high |',
+  '| Kit | `GLM-5.3-Flash`, effort high |',
+  '| Run | `GLM-5.3-Flash`, effort low |',
+  '| Core | `GLM-5.3-Flash`, effort high |',
+  '',
+].join('\n');
+
+function readRegistryFixture() {
+  if (!fs.existsSync(REGISTRY)) return JSON.parse(JSON.stringify(FALLBACK_REGISTRY));
+  return JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
+}
+
+function readProjectTemplate() {
+  if (fs.existsSync(PROJECT)) {
+    const text = fs.readFileSync(PROJECT, 'utf8');
+    if (text.includes('k:routes.node_defaults')) return text;
+  }
+  return FALLBACK_PROJECT;
+}
+
 /** A throwaway project: the node role files, a registry copy and a PROJECT.md copy. */
 function probeProject({ registry, project } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zcode-models-'));
@@ -228,16 +268,16 @@ function probeProject({ registry, project } = {}) {
   for (const name of ['intent', 'spec', 'kit', 'run', 'core', 'extractor']) {
     fs.writeFileSync(path.join(dir, '.zcode', 'agents', name + '.md'), '# ' + name + '\n');
   }
-  const reg = registry || JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
+  const reg = registry || readRegistryFixture();
   fs.writeFileSync(path.join(dir, 'project', 'config', 'models.json'), JSON.stringify(reg));
-  fs.writeFileSync(path.join(dir, 'project', 'config', 'PROJECT.md'), project || fs.readFileSync(PROJECT, 'utf8'));
+  fs.writeFileSync(path.join(dir, 'project', 'config', 'PROJECT.md'), project || readProjectTemplate());
   return dir;
 }
 
 const bareOf = (address) => String(address).split('/').pop().toLowerCase();
 
 it('the weight and the nodes follow the registry binding of the role', () => {
-  const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
+  const reg = readRegistryFixture();
   const runBinding = reg.bindings.find((b) => b.role === 'run' && b.engine === 'zcode');
   if (runBinding) runBinding.candidates = ['probe/Probe-Model-One'];
   else reg.bindings.push({ role: 'run', engine: 'zcode', candidates: ['probe/Probe-Model-One'] });
@@ -255,10 +295,10 @@ it('the weight and the nodes follow the registry binding of the role', () => {
 });
 
 it('without the binding the node default of PROJECT.md decides, exactly one node moves', () => {
-  const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
+  const reg = readRegistryFixture();
   const own = new Map(reg.bindings.filter((b) => b.engine === 'zcode').map((b) => [b.role, bareOf(b.candidates[0])]));
   reg.bindings = reg.bindings.filter((b) => !(b.role === 'run' && b.engine === 'zcode'));
-  const lines = fs.readFileSync(PROJECT, 'utf8').split(/\r?\n/);
+  const lines = readProjectTemplate().split(/\r?\n/);
   const row = lines.findIndex((l) => /^\|\s*Run\s*\|/.test(l));
   assert.ok(row > 0, 'the Run row of the node defaults table was not found');
   const cells = lines[row].split('|');
@@ -281,11 +321,11 @@ it('an unreadable registry or PROJECT.md is a loud refusal naming the file', () 
   try {
     assert.throws(() => a.instructionWeight(dir), /models\.json/, 'a missing registry must be named');
     fs.mkdirSync(path.join(dir, 'project', 'config'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'project', 'config', 'models.json'), fs.readFileSync(REGISTRY, 'utf8'));
+    fs.writeFileSync(path.join(dir, 'project', 'config', 'models.json'), JSON.stringify(readRegistryFixture()));
     assert.throws(() => a.instructionWeight(dir), /PROJECT\.md/, 'a missing PROJECT.md must be named');
     fs.writeFileSync(path.join(dir, 'project', 'config', 'models.json'), '{not json');
     assert.throws(() => a.instructionWeight(dir), /models\.json/, 'a broken registry must be named');
-    const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
+    const reg = readRegistryFixture();
     reg.engines = reg.engines.filter((e) => e.id !== 'zcode');
     fs.writeFileSync(path.join(dir, 'project', 'config', 'models.json'), JSON.stringify(reg));
     assert.throws(() => a.instructionWeight(dir), /models\.json/, 'a registry without the zcode row must be named');
@@ -349,6 +389,7 @@ it('a cross-provider node address of the snapshot takes its own row tier (live: 
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   assert.match(spec, new RegExp('^model: ' + escape(expected) + '$', 'm'), 'the mirror must carry the declared address in the launchable form');
   assert.match(spec, new RegExp('^effort: ' + escape(decl.effort) + '$', 'm'), 'the effort of the node declaration');
+  if (!fs.existsSync(REGISTRY)) return;
   const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
   const row = reg.models.find((r) => r.address === decl.model);
   const mirrorTier = /^tier: (.+)$/m.exec(spec);
@@ -555,10 +596,16 @@ it('formaRoles and engineSettings give the zone\u0027s data', () => {
   const four = ['intent', 'spec', 'kit', 'core'];
   for (const n of four) assert.ok(roles.nodes.some((x) => (x.file || '').includes(n)), `the Forma tab lacks the role ${n}`);
   assert.ok((roles.runRoles || []).some((x) => (x.file || '').includes('run')), 'the Forma tab lacks the Run directory');
-  const settings = a.engineSettings(root);
-  assert.equal(settings.present, true);
-  assert.ok(settings.nodes.length >= 5, 'fewer than five nodes on the Engine tab');
-  assert.ok(settings.skills.includes('grilling'), 'the core canon .forma/skills skills are not read');
+  const hasNodeDefaults = fs.existsSync(PROJECT) && fs.readFileSync(PROJECT, 'utf8').includes('k:routes.node_defaults');
+  const target = hasNodeDefaults ? root : probeProject();
+  try {
+    const settings = a.engineSettings(target);
+    assert.equal(settings.present, true);
+    assert.ok(settings.nodes.length >= 5, 'fewer than five nodes on the Engine tab');
+    if (hasNodeDefaults) assert.ok(settings.skills.includes('grilling'), 'the core canon .forma/skills skills are not read');
+  } finally {
+    if (target !== root) fs.rmSync(target, { recursive: true, force: true });
+  }
 });
 
 // 6. The zone\u0027s cleanliness (prohibition 16)

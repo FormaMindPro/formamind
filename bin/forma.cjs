@@ -233,6 +233,13 @@ function installCore(root, protectedPaths, lang = 'en') {
     copyTree(src, projectDir)
     projectState = 'scaffold created'
   }
+  const modelsPath = path.join(projectDir, 'config', 'models.json')
+  if (!fs.existsSync(modelsPath)) {
+    const langModels = path.join(SCAFFOLD, lang, 'config', 'models.json')
+    const enModels = path.join(SCAFFOLD, 'en', 'config', 'models.json')
+    const srcModels = fs.existsSync(langModels) ? langModels : (fs.existsSync(enModels) ? enModels : null)
+    if (srcModels) copyFile(srcModels, modelsPath)
+  }
   // project/extensions/ — the project's own roles, skills, scripts; never overwritten, survives uninstall
   const extReadme = path.join(root, extensions.ROOT_DIR, 'README.md')
   if (!fs.existsSync(extReadme)) {
