@@ -193,6 +193,7 @@ function resolveModels() {
     return row.tier;
   };
   const effortOf = (rel) => {
+    if (rel === 'broker.md') return 'low';
     const node = nodeOf(rel);
     return node ? nodeDefault[node].effort : null;
   };

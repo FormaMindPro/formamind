@@ -118,6 +118,8 @@ Write the channel explicitly into the kit — `Run` doesn't choose it.
 
 **Access credentials — exact, never generic.** "Access exists" without the account name is a note of intent, not kitting. Credentials are referenced by name, never by value — `[[name]]` for `VARS/credentials.md`, the env var for `.env` (prohibition 15; details — `on-demand/card-and-board.md`, "credentials-reference"). `VARS/` is a mandatory source, checked before inventing: a missing value is proposed as a history line, only `Intent` writes `VARS/` (`VARS/README.md`).
 
+**Resource check before kitting.** When the kit's Access, Tool or Model unit rests on a resource that may be absent or priced wrong — a provider, a CLI, an MCP server, a model, a credential — call the `broker` helper (`broker.md`, a cheap low-effort model, strict JSON, no project context) and kit against its facts: what is present, at what latency, at what price class, and the exact link that connects what is missing. The Broker never prints a value — a credential is named by variable and status (prohibition 15); a route, a card or a role fit goes back per the route table (`AGENTS.md` §2), never to it.
+
 **Paths checked before handoff.** Every path in the kit's Data and Tool/Access units is checked for existence (Glob/ls) before handoff; a missing path is replaced with the real one or removed, never left. The report carries the line "пути проверены".
 
 **Kitting done — hand off to `Run`.** One call does the whole move — `node .forma/board/card-move.cjs <card> --to run --kit - --note "<что>"` writes `status`/`assignee`, the stage line (§6) and the kit zone (stdin for multi-line kits; a fixed kit the same way). On a return after a fix the task goes back to the same node — a card is never left without one.

@@ -22,7 +22,8 @@ Antigravity operates in two distinct session modes depending on platform startup
      - `Core`: `model: gemini-4-hydrogen`, read-only tools;
      - `plumb`: `model: gemini-3.8-flash`, read-only tools, no project context, returns JSON only;
      - `extractor`: `model: gemini-3.8-flash`, read/write tools only — registered only when a graph build needs model extraction (`kit.md`, "Graphs");
-     - `asset-describer`: `model: gemini-flash-lite`, read-only tools, no project context, returns JSON only.
+     - `asset-describer`: `model: gemini-flash-lite`, read-only tools, no project context, returns JSON only;
+     - `broker`: `model: gemini-flash-lite`, read + bash tools, no project context, returns JSON only (resource inventory, availability and latency, connecting a missing resource, price versus value — `Spec`/`Kit`'s helper).
    * **Execution & Default Routing:** By default in Mode 2, `Intent` delegates all tasks along the route to isolated subagents via `invoke_subagent`. Independent tasks run in parallel waves to prevent main session stall. Prohibitions 1 (independent confirmation) and 7 (clean context) are physically guaranteed.
    * **Parallel Worktree Isolation:** When parallel agents execute separate cards, each runs in an isolated git worktree on its own branch off `dev`. Commits stage only explicit card paths (`forma-commit --card <number>`). The board (`.devtool/features/`), `JOURNAL.md` and spend ledgers remain unified in the primary working tree (`--root`). Merging into `dev` is serialized.
    * **Single-Session Override («Действуй сам»):** When the human explicitly commands «Действуй сам», «делай в сессии», or directly approves short-route execution (`route-1` / `route-4`), `Intent` is authorized to carry out the task directly within the main session context without subagent dispatch.
@@ -53,9 +54,15 @@ In Mode 2, Antigravity provides a native mechanism to continue a subagent:
 * **Spend and history line:** the Plumb spend line is written by `Spec` (or by the caller on its behalf) with engine tag `gemini:`, e.g.:
   `` `Plumb`, YYYY-MM-DD: attempt, N tokens (R cache-read), T s, `<id>` — gemini: role <name>, N % (gap G, clarity C), <executor>, <fits / below threshold / returned>. ``
 
+### The Broker (Contract 8 helper: constructive)
+
+* **Profile:** `.agents/plugins/forma/agents/broker.md` — a helper outside the five nodes, registered on demand like the Plumb (`gemini-flash-lite`, read + bash tools, no project context, returns strict JSON, `omitClaudeMd: true`).
+* **Who calls it:** `Spec` before writing a kit whose fit rests on a resource — a provider, a CLI, an MCP server, a model, a credential, its price or latency; `Kit` when kitting rests on the same. It inventories resources, probes availability and latency, names the exact link that connects a missing one, and matches price class to value — a read, never a purchase.
+* **Discipline:** it names a credential by variable and status, never a value (prohibition 15); a route, a card or a role fit is not its subject — it says so and the card travels the route table (`AGENTS.md` §2).
+
 ## Models per node
 
-The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/forma-adapter.cjs`; the declaration is what a default change edits, and this table is its declared view. Which model each node runs on is an engine matter, not a rule of the protocol — the five pairs in §1 hold whoever executes them. Roles outside the five nodes (`plumb`, `extractor`, `asset-describer`) stay in this table as the zone's own view; `node .claude/scripts/check-node-defaults.cjs` reconciles the five nodes only. <!-- k:gemini.node_defaults -->
+The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/forma-adapter.cjs`; the declaration is what a default change edits, and this table is its declared view. Which model each node runs on is an engine matter, not a rule of the protocol — the five pairs in §1 hold whoever executes them. Roles outside the five nodes (`plumb`, `extractor`, `asset-describer`, `broker`) stay in this table as the zone's own view; `node .claude/scripts/check-node-defaults.cjs` reconciles the five nodes only. <!-- k:gemini.node_defaults -->
 
 | Node | Model | Effort |
 | --- | --- | --- |
@@ -68,6 +75,7 @@ The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/f
 | `extractor` | `gemini-flash-lite` | `low` |
 | `archivist` | `opencode/subq-savant-1.4` | `low` |
 | `asset-describer` | `gemini-flash-lite` | `low` |
+| `broker` | `gemini-flash-lite` | `low` |
 
 ## Spend fields (§3) (Contract 5: constructive)
 

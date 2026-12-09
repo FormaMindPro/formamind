@@ -50,6 +50,9 @@ const EFFORTS = ['low', 'medium', 'high', 'max', 'xhigh'];
 // The Plumb's local executor is not one of the five nodes and not the Run declaration: its address is the
 // zone's own fact (the cheap measurable executor), kept here rather than read from the adapter's nodeModels.
 const PLUMB_MODEL = { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' };
+// The resource broker is a Spec-zone helper outside the five nodes: like the Plumb it is the zone's
+// cheap, low-effort executor, never the Run declaration.
+const BROKER_MODEL = { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' };
 
 /** The five node declarations from the zone adapter; a broken declaration is a loud refusal. */
 function loadNodeModels() {
@@ -75,6 +78,7 @@ function loadNodeModels() {
     models[node] = { model: row.model.trim(), effort: row.effort };
   }
   models.plumb = { model: PLUMB_MODEL.model, effort: PLUMB_MODEL.effort };
+  models.broker = { model: BROKER_MODEL.model, effort: BROKER_MODEL.effort };
   return models;
 }
 
@@ -84,6 +88,7 @@ function nodeOf(rel) {
   const base = path.posix.basename(relPosix);
   if (NODE_OF[base]) return NODE_OF[base];
   if (base === 'plumb.md') return 'plumb';
+  if (base === 'broker.md') return 'broker';
   if (relPosix === 'run.md' || relPosix.indexOf('run/') === 0) return 'run';
   return FALLBACK_NODE;
 }

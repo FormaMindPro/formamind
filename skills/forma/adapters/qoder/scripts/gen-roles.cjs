@@ -70,6 +70,8 @@ const PLUMB_MODEL = { model: 'qwen-3.8-flash', effort: 'low' };
 // Roles outside the five nodes still belong to this family: no Claude model may reach the Qoder catalog.
 const EXTRACTOR_MODEL = { model: 'deepseek-flash', effort: 'medium' };
 const ASSET_MODEL = { model: 'qwen-3.8-flash', effort: 'low' };
+// The resource broker is a Spec-zone helper outside the five nodes: the family's cheap, low-effort model.
+const BROKER_MODEL = { model: 'qwen-3.8-flash', effort: 'low' };
 
 function nodeModelOf(rel) {
   const r = rel.split('\\').join('/');
@@ -79,6 +81,7 @@ function nodeModelOf(rel) {
   if (r === 'run.md' || r.startsWith('run/')) return NODE_MODELS.Run;
   if (r === 'core.md') return NODE_MODELS.Core;
   if (r === 'plumb.md') return PLUMB_MODEL;
+  if (r === 'broker.md') return BROKER_MODEL;
   if (r === 'extractor.md') return EXTRACTOR_MODEL;
   if (r === 'asset-describer-haiku.md') return ASSET_MODEL;
   return null;

@@ -87,6 +87,12 @@ Every card goes through the Plumb before `Kit` (`AGENTS.md` §2); the caller rea
 
 How sure the Plumb can be is how clear your card is: a precise task is what lets `Kit` build an exact role and `Run` start without overcoming anything.
 
+### Resource broker — the Broker
+
+When a card's fit rests on what actually exists — a provider, a CLI, an MCP server, a model, a credential, its price or latency — call the `broker` helper before you write the kit: it returns a strict-JSON factual report (`broker.md`, a cheap low-effort model, no project context). Ask it for an inventory, an availability and latency probe, the exact link that connects a missing resource, and the price-versus-value match; then decide by its facts, not by memory.
+
+The Broker names a credential by variable and status only — never a value; a secret-like answer is a stop (prohibition 15). A route, a card, a role fit or a verdict is never its subject — it says so and the card travels the route table (`AGENTS.md` §2), never to it.
+
 ### Batches
 
 - **Ready profile.** The route-6 branch (routine, complete card) is now the Plumb branch above; a card the catalog plainly covers still skips `Kit`.
