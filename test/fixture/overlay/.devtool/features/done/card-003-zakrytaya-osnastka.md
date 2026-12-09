@@ -17,7 +17,7 @@ order: "a2"
 003 · kit | заготовка каталога примера | каталог существует | 1 | человеку на приёмку
 
 ## Kit
-Role: Kit · Skill: — · Tool: node · Access: — · Data: — · Model: text, haiku, low
+Role: Kit · Skill: — · Tool: node · Access: — · Data: — · Model: text, flash, low
 
 ## History
 - `Intent`, 2031-01-01: route route-4 (why: tooling) — заготовка.

@@ -237,7 +237,7 @@ The decision is made not by `Plumb`, but by `Spec`: using thresholds from `proje
 - **Precise use of competencies.** Each task is taken by a role with suitable qualifications, chosen by probability, not by eye.
 - **The catalog grows.** Each `Kit` assembly leaves or expands a role for future tasks.
 
-JEV is the recommended executor for `Plumb`; switched with a single command `node .claude/scripts/plumb-switch.cjs` and requires a key in `.env`. Without a key, on error, or if cleaning is refused, the built-in small model (haiku) works automatically. Only cleaned card text goes to the external model: values from `VARS/` and `.env` are replaced with names, addresses and tokens are scrubbed (prohibition 17).
+JEV is the recommended executor for `Plumb`; switched with a single command `node .claude/scripts/plumb-switch.cjs` and requires a key in `.env`. Without a key, on error, or if cleaning is refused, the built-in small model works automatically. Only cleaned card text goes to the external model: values from `VARS/` and `.env` are replaced with names, addresses and tokens are scrubbed (prohibition 17).
 
 ## How nodes relate to the Kanban board
 

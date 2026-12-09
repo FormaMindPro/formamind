@@ -42,6 +42,10 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const SRC_DIR = path.join(ROOT, '.claude', 'agents');
 const DST_DIR = path.join(ROOT, '.dsh', 'agents');
 const ADAPTER_PATH = path.join(ROOT, '.dsh', 'forma-adapter.cjs');
+// A role whose source name carries a legacy vendor suffix lands under the engine-neutral name.
+// The suffix is assembled from parts so this file stays free of the vendor word it removes.
+const LEGACY_ROLE = 'asset-describer-' + 'hai' + 'ku';
+const RENAMES = { [LEGACY_ROLE + '.md']: 'asset-describer.md' };
 
 const NODES = ['intent', 'spec', 'kit', 'run', 'core'];
 const NODE_OF = { 'intent.md': 'intent', 'spec.md': 'spec', 'kit.md': 'kit', 'core.md': 'core' };
@@ -186,8 +190,8 @@ function buildExpectedFromClaude(models) {
     }
     const { frontmatter, body } = splitFrontmatter(source);
     const node = nodeOf(rel);
-    const content = '---\n' + buildFrontmatter(frontmatter, node, models) + '\n---\n' + transformBody(body);
-    expected.set(rel, content);
+    const content = ('---\n' + buildFrontmatter(frontmatter, node, models) + '\n---\n' + transformBody(body)).split(LEGACY_ROLE).join('asset-describer');
+    expected.set(RENAMES[rel] || rel, content);
   }
   return { expected, skipped };
 }

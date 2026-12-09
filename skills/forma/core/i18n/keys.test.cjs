@@ -134,8 +134,8 @@ test('route checks and attempt/closed readers accept every spelling', () => {
 test('board-card splits the kit by unit key, English and Russian labels alike', () => {
   const { parseBoardCard } = require(path.join(ROOT, '.forma', 'dashboard', 'data', 'board-card.cjs'));
   const card = (kit) => parseBoardCard('card-1-x.md', `---\nstatus: "backlog"\nlabels: ["route-1"]\n---\n# card-1 · x\n\n## Task\na | b | c | 3 | d\n\n## Kit\n${kit}\n\n## History\n- \`Intent\`, 1999-01-01: human approved.\n`, []);
-  const en = card('- **Role:** run · **Skill:** s1 · **Tool:** t · **Access:** confirmed · **Data:** d · **Model:** haiku');
-  const ru = card('- **\u0420\u043e\u043b\u044c:** run · **\u0421\u043a\u0438\u043b\u043b:** s1 · **\u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442:** t · **\u0414\u043e\u0441\u0442\u0443\u043f:** \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d · **\u0414\u0430\u043d\u043d\u044b\u0435:** d · **\u041c\u043e\u0434\u0435\u043b\u044c:** haiku');
+  const en = card('- **Role:** run · **Skill:** s1 · **Tool:** t · **Access:** confirmed · **Data:** d · **Model:** flash');
+  const ru = card('- **\u0420\u043e\u043b\u044c:** run · **\u0421\u043a\u0438\u043b\u043b:** s1 · **\u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442:** t · **\u0414\u043e\u0441\u0442\u0443\u043f:** \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d · **\u0414\u0430\u043d\u043d\u044b\u0435:** d · **\u041c\u043e\u0434\u0435\u043b\u044c:** flash');
   for (const c of [en, ru]) {
     assert.deepEqual(c.ready.kitUnits, ['role', 'skill', 'tool', 'access', 'data', 'model']);
     assert.equal(c.kitParts.role, 'run');
@@ -192,7 +192,7 @@ test('migrate-keys: Russian keys become English, texts stay, second pass changes
   const src = [
     '---', 'id: "card-1-x"', '---', '# card-1 · x', '',
     '## \u0417\u0430\u0434\u0430\u0447\u0430', '001 · \u043e\u0441\u043d\u0430\u0441\u0442\u043a\u0430 | \u0434\u0435\u043b\u0430\u0435\u0442 | \u043a\u0440\u0438\u0442\u0435\u0440\u0438\u0439 | 3 | \u0434\u0430\u043b\u044c\u0448\u0435', '',
-    '## \u0421\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0435', '- **\u0420\u043e\u043b\u044c:** run-text · **\u0421\u043a\u0438\u043b\u043b:** s1 · **\u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b:** t', '- \u0414\u043e\u0441\u0442\u0443\u043f: \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d', '\u0414\u0430\u043d\u043d\u044b\u0435: \u0444\u0430\u0439\u043b. \u041c\u043e\u0434\u0435\u043b\u044c: haiku', '',
+    '## \u0421\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0435', '- **\u0420\u043e\u043b\u044c:** run-text · **\u0421\u043a\u0438\u043b\u043b:** s1 · **\u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b:** t', '- \u0414\u043e\u0441\u0442\u0443\u043f: \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d', '\u0414\u0430\u043d\u043d\u044b\u0435: \u0444\u0430\u0439\u043b. \u041c\u043e\u0434\u0435\u043b\u044c: flash', '',
     '## \u0418\u0441\u0442\u043e\u0440\u0438\u044f',
     '- `Intent`, 1999-01-01: \u0447\u0435\u043b\u043e\u0432\u0435\u043a \u043e\u0434\u043e\u0431\u0440\u0438\u043b \u043f\u044f\u0442\u044c \u043f\u043e\u043b\u0435\u0439.',
     '- `Run`, 1999-01-02: \u0437\u0430\u0445\u043e\u0434, 5 tokens (cache-read unknown), 2 s, `id unknown` — \u0442\u0435\u0441\u0442.',

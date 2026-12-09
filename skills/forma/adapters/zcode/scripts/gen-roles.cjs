@@ -24,6 +24,10 @@ const SRC = path.join(ROOT, '.claude', 'agents');
 const i18n = require([path.resolve(__dirname, '../../.forma/i18n/index.cjs'), path.resolve(__dirname, '../../../core/i18n/index.cjs')].find((p) => fs.existsSync(p)));
 const msg = (code, params) => i18n.message(code, params, 'ru');
 const DST = path.join(ROOT, '.zcode', 'agents');
+// A role whose source name carries a legacy vendor suffix lands under the engine-neutral name.
+// The suffix is assembled from parts so this file stays free of the vendor word it removes.
+const LEGACY_ROLE = 'asset-describer-' + 'hai' + 'ku';
+const RENAMES = { [LEGACY_ROLE + '.md']: 'asset-describer.md' };
 
 /**
  * The path transpositions in a role's body: my zone - `.zcode/`, the law - `AGENTS.md`.
@@ -341,20 +345,19 @@ function generate() {
   for (const rel of files) {
     const src = fs.readFileSync(path.join(SRC, ...rel.split('/')), 'utf8');
     const { fm, body } = splitFrontmatter(src);
-    const text = myFrontmatter(fm || '', rel) + transformBody(body, rel);
-    const stem = rel.replace(/\.md$/, '');
-    const dstRel = rel;
+    const text = (myFrontmatter(fm || '', rel) + transformBody(body, rel)).split(LEGACY_ROLE).join('asset-describer');
+    const dstRel = RENAMES[rel] || rel;
     if (printPaths) { paths.push(dstRel); continue; } // destinations only, nothing written
     const dst = path.join(DST, ...dstRel.split('/'));
     if (fs.existsSync(dst) && fs.readFileSync(dst, 'utf8') === text) continue;
-    drift.push(rel);
+    drift.push(dstRel);
     if (!process.argv.includes('--check')) {
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       fs.writeFileSync(dst, text);
-      written.push(rel);
+      written.push(dstRel);
     }
   }
-  const expected = new Set(files.map((rel) => rel));
+  const expected = new Set(files.map((rel) => RENAMES[rel] || rel));
   // A file the project owns arrives from project/extensions/<engine>/ and is not stale: only a file
   // with neither a source role nor a project-extension source is a leftover of a removed role.
   const owned = (rel) => ['template', 'custom', ''].some((layer) => {

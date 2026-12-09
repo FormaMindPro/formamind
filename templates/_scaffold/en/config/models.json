@@ -203,7 +203,7 @@
             "Intent": "claude-sonnet-5-5 (medium)",
             "Spec": "claude-sonnet-5-5 (medium)",
             "Kit": "claude-sonnet-5-5 (medium)",
-            "Run": "claude-haiku-5-5 (medium)",
+            "Run": "claude-sonnet-5-5 (medium)",
             "Core": "claude-sonnet-5-5 (medium)"
           }
         },

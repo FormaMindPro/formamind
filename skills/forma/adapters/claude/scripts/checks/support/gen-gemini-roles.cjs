@@ -30,6 +30,7 @@ function ctxOf(root) {
     [re(`${R}/on-demand/`), `${rel}/on-demand/`],
   ];
   const roleTransforms = [
+    [/asset-describer-haiku/g, 'asset-describer-gemini'],
     ...onDemand,
     [re(`${R}/run/`), `${rel}/run/`],
     [re(`${R}/*.md`), `${rel}/*.md`],
@@ -104,7 +105,7 @@ function isProjectRole(base, rel) {
 /** The list of role files (relative to the source's roles directory): the root six + `run/*.md`, without project-layer roles. */
 function listRoleFiles(root, ctx) {
   const base = path.join(root, ctx.from.src.rolesDir);
-  const top = fs.readdirSync(base).filter((f) => f.endsWith('.md') && !isProjectRole(base, f));
+  const top = fs.readdirSync(base).filter((f) => f.endsWith('.md') && !isProjectRole(base, f) && f !== 'asset-describer-haiku.md');
   const runDir = path.join(base, 'run');
   const run = fs.existsSync(runDir) ? fs.readdirSync(runDir).filter((f) => f.endsWith('.md')).map((f) => path.join('run', f)).filter((rel) => !isProjectRole(base, rel)) : [];
   // Every top role has a same-named pair in the mirror (the Plumb profile is `plumb.md` in both zones).

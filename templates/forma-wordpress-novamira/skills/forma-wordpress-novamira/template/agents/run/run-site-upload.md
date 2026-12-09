@@ -1,7 +1,7 @@
 ---
 name: run-site-upload
 description: Run — put a local binary file (image, webp, pdf) into the site's media library through the site CLI and verify it as a guest; backup = delete only what it created
-model: claude-haiku-5-5
+model: claude-sonnet-5-5
 tier: light
 effort: medium
 tools: Read, Bash(node .claude/scripts/site-php.cjs *), Bash(node project/cards/*), mcp__site__mcp-adapter-execute-ability

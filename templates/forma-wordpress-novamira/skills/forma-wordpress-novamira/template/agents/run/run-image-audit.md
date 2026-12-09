@@ -1,7 +1,7 @@
 ---
 name: run-image-audit
 description: Run — views an image's own pixel content directly (text baked into a cover/illustration) and reports what it shows
-model: claude-haiku-5-5
+model: claude-sonnet-5-5
 tier: light
 effort: medium
 tools: Read, PowerShell(curl.exe *), Bash(node .claude/scripts/site-php.cjs *), mcp__site__mcp-adapter-execute-ability, mcp__chrome-devtools__new_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__close_page

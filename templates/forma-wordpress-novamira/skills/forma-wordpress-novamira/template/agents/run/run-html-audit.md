@@ -1,7 +1,7 @@
 ---
 name: run-html-audit
 description: Run — opens a local HTML page in the browser at desktop and mobile widths, runs the design detector and the audit, writes a report with screenshots; reads, never edits the page
-model: claude-haiku-5-5
+model: claude-sonnet-5-5
 tier: light
 effort: high
 tools: Read, Write, Grep, Glob, Bash(npx impeccable detect *), mcp__chrome-devtools__new_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__take_screenshot, mcp__chrome-devtools__resize_page, mcp__chrome-devtools__list_console_messages, mcp__chrome-devtools__evaluate_script, mcp__chrome-devtools__press_key, mcp__chrome-devtools__close_page

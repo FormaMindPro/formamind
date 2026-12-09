@@ -230,7 +230,7 @@ it('the gemini: spend lines are made and parsed by tally.cjs by the contract', (
     cache_read: null,
     duration_s: null,
     call_id: null,
-    desc: 'role run-text, 85 % (gap 40, clarity 4), haiku, fits.',
+    desc: 'role run-text, 85 % (gap 40, clarity 4), fits.',
   });
 
   const fixture = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-econ-')), 'card.md');

@@ -1221,7 +1221,7 @@ function install(root, choice) {
   // Engines (and their role mirrors) run before the template, so the run roles the template just wrote into
   // .claude/agents/run/ are not in a mirror yet - and a narrowing update leaves zones on disk that this
   // pass did not reinstall. Rebuild every installed mirror from the reference; the write pass also removes
-  // a stale mirror file whose role is no longer in .claude/agents (the fixture: .dsh/agents/plumb-haiku.md).
+  // a stale mirror file whose role is no longer in .claude/agents (the fixture: .dsh/agents/plumb-old.md).
   report.push(...rebuildMirrors(root, templateResult && templateResult.runRoles.written.length
     ? `the template wrote ${templateResult.runRoles.written.length} run roles after the first rebuild`
     : null))

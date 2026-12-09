@@ -1,7 +1,7 @@
 ---
 name: run-html-mockup
 description: Run — edits a local HTML/CSS mockup file (design tokens, typography, layout, tone, performance, hardening) against a list criterion; local files only, no site access
-model: claude-haiku-5-5
+model: claude-sonnet-5-5
 tier: light
 effort: high
 tools: Read, Write, Edit, Grep, Glob, Bash(npx tailwindcss *), Bash(node .claude/scripts/shot-page.cjs *), Bash(node .claude/scripts/tokenize-spacing.cjs *), mcp__chrome-devtools__new_page, mcp__chrome-devtools__resize_page, mcp__chrome-devtools__take_screenshot, mcp__chrome-devtools__list_console_messages, mcp__chrome-devtools__close_page

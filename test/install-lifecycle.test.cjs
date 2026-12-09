@@ -21,7 +21,7 @@ test('an update regenerates the mirror of a zone it did not reinstall: a stale .
   const dir = tmp();
   const first = run(dir, '--engines', 'claude,dsh');
   assert.equal(first.status, 0, first.stdout + first.stderr);
-  const stale = path.join(dir, '.dsh', 'agents', 'plumb-haiku.md');
+  const stale = path.join(dir, '.dsh', 'agents', 'plumb-old.md');
   fs.mkdirSync(path.dirname(stale), { recursive: true });
   fs.writeFileSync(stale, '# stale mirror file\n');
   assert.ok(fs.existsSync(stale), 'the fixture is in place');
@@ -38,7 +38,7 @@ test('an update syncs the Gemini mirror and removes a stale role there too', () 
   const dir = tmp();
   const first = run(dir, '--engines', 'claude,gemini');
   assert.equal(first.status, 0, first.stdout + first.stderr);
-  const stale = path.join(dir, '.agents', 'plugins', 'forma', 'agents', 'plumb-haiku.md');
+  const stale = path.join(dir, '.agents', 'plugins', 'forma', 'agents', 'plumb-old.md');
   fs.mkdirSync(path.dirname(stale), { recursive: true });
   fs.writeFileSync(stale, '# stale mirror file\n');
   assert.ok(fs.existsSync(stale), 'the fixture is in place');

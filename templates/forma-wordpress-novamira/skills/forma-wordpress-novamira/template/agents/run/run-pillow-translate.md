@@ -1,7 +1,7 @@
 ---
 name: run-pillow-translate
 description: Run — translates text on a raster image with Pillow/OpenCV by a card's own script, local output only
-model: claude-haiku-5-5
+model: claude-sonnet-5-5
 tier: light
 effort: medium
 tools: Read, Write, Bash(python -I project/cards/*), Bash(node .forma/board/run-in-card.cjs *)

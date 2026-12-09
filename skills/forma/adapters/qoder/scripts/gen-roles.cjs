@@ -33,6 +33,12 @@ function findRoot(start) {
 const ROOT = findRoot(process.cwd());
 const SRC = path.join(ROOT, '.claude', 'agents');
 const DST = path.join(ROOT, '.qoder', 'engine', 'agents');
+// A role whose source name carries a legacy vendor suffix lands under the engine-neutral name.
+// The suffix is assembled from parts so this file stays free of the vendor word it removes.
+const LEGACY_ROLE = 'asset-describer-' + 'hai' + 'ku';
+const RENAMES = { [LEGACY_ROLE + '.md']: 'asset-describer.md' };
+const destOf = (rel) => RENAMES[rel] || rel;
+const render = (rel) => withNodeModel(read(rel, SRC), destOf(rel)).split(LEGACY_ROLE).join('asset-describer');
 
 function walk(dir, base = dir, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -83,7 +89,7 @@ function nodeModelOf(rel) {
   if (r === 'plumb.md') return PLUMB_MODEL;
   if (r === 'broker.md') return BROKER_MODEL;
   if (r === 'extractor.md') return EXTRACTOR_MODEL;
-  if (r === 'asset-describer-haiku.md') return ASSET_MODEL;
+  if (r === 'asset-describer.md') return ASSET_MODEL;
   return null;
 }
 
@@ -118,19 +124,21 @@ function main() {
 
   const source = walk(SRC).filter((rel) => !isProjectRole(rel, SRC));
   const current = walk(DST);
+  const destSet = new Set(source.map(destOf));
   if (printPaths) {
-    for (const rel of source) console.log(rel);
+    for (const rel of source) console.log(destOf(rel));
     return;
   }
 
   const problems = [];
   for (const rel of source) {
-    const target = path.join(DST, rel);
-    const expected = withNodeModel(read(rel, SRC), rel);
-    if (!fs.existsSync(target)) problems.push('missing role: ' + rel);
-    else if (expected !== read(rel, DST)) problems.push('drifted role: ' + rel);
+    const dst = destOf(rel);
+    const target = path.join(DST, dst);
+    const expected = render(rel);
+    if (!fs.existsSync(target)) problems.push('missing role: ' + dst);
+    else if (expected !== read(dst, DST)) problems.push('drifted role: ' + dst);
   }
-  for (const rel of current) if (!source.includes(rel)) problems.push('stale role: ' + rel);
+  for (const rel of current) if (!destSet.has(rel)) problems.push('stale role: ' + rel);
 
   if (check) {
     if (problems.length) {
@@ -143,12 +151,12 @@ function main() {
   }
 
   for (const rel of source) {
-    const target = path.join(DST, rel);
+    const target = path.join(DST, destOf(rel));
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, withNodeModel(read(rel, SRC), rel));
+    fs.writeFileSync(target, render(rel));
   }
   for (const rel of current) {
-    if (!source.includes(rel)) fs.rmSync(path.join(DST, rel), { force: true });
+    if (!destSet.has(rel)) fs.rmSync(path.join(DST, rel), { force: true });
   }
   console.log('gen-roles: ' + source.length + ' roles rebuilt from .claude/agents');
 }

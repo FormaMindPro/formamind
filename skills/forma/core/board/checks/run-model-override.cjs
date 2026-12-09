@@ -1,7 +1,7 @@
 'use strict';
 
-// `Run` executes on `haiku` by default (kit.md, "Kit of the task"; route-choice.md, "`Run` runs on
-// `haiku` by default"). A stronger model (`sonnet` and above) is an override, and it must have a reason:
+// `Run` executes on `the light model` by default (kit.md, "Kit of the task"; route-choice.md, "`Run` runs on
+// `the light model` by default"). A stronger model (`sonnet` and above) is an override, and it must have a reason:
 // a line in `## History` written before the card is handed to `Run`, with the word "override". Without it
 // the `## Kit` entry silently raises the model, and `Core` cannot verify the choice by fact.
 

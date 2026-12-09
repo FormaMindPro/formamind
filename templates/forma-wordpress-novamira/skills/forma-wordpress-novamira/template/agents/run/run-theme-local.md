@@ -1,7 +1,7 @@
 ---
 name: run-theme-local
 description: Run — edits local WordPress theme files and theme build tooling (functions.php, node build scripts, preview server, CSS), runs the local builds and checks the local preview; never writes to the site
-model: claude-haiku-5-5
+model: claude-sonnet-5-5
 tier: light
 effort: high
 tools: Read, Write, Edit, Grep, Glob, Bash(node project/theme/tools/*), Bash(git rm project/theme/*), Bash(git diff *), mcp__chrome-devtools__new_page, mcp__chrome-devtools__resize_page, mcp__chrome-devtools__take_screenshot, mcp__chrome-devtools__list_console_messages, mcp__chrome-devtools__list_network_requests, mcp__chrome-devtools__close_page

@@ -1,6 +1,6 @@
 {
   "sourceRoot": "release-snapshot",
-  "totalFiles": 1315,
+  "totalFiles": 1314,
   "sharedCount": 625,
   "engines": [
     {
@@ -1307,8 +1307,8 @@
       "layer": 2,
       "engine": "dsh",
       "dir": "skills/forma/adapters/dsh/agents",
-      "name": "asset-describer-haiku.md",
-      "path": "skills/forma/adapters/dsh/agents/asset-describer-haiku.md",
+      "name": "asset-describer.md",
+      "path": "skills/forma/adapters/dsh/agents/asset-describer.md",
       "desc": {
         "ru": "Определение роли узла (Intent/Spec/Kit/Run/Core/Plumb) для движка",
         "en": "Node role definition for engine adapter"
@@ -2106,18 +2106,6 @@
         "en": "Node role definition for engine adapter"
       },
       "num": 170
-    },
-    {
-      "layer": 2,
-      "engine": "gemini",
-      "dir": "skills/forma/adapters/gemini/agents",
-      "name": "asset-describer-haiku.md",
-      "path": "skills/forma/adapters/gemini/agents/asset-describer-haiku.md",
-      "desc": {
-        "ru": "Определение роли узла (Intent/Spec/Kit/Run/Core/Plumb) для движка",
-        "en": "Node role definition for engine adapter"
-      },
-      "num": 171
     },
     {
       "layer": 2,
@@ -2927,8 +2915,8 @@
       "layer": 2,
       "engine": "qoder",
       "dir": "skills/forma/adapters/qoder/agents",
-      "name": "asset-describer-haiku.md",
-      "path": "skills/forma/adapters/qoder/agents/asset-describer-haiku.md",
+      "name": "asset-describer.md",
+      "path": "skills/forma/adapters/qoder/agents/asset-describer.md",
       "desc": {
         "ru": "Определение роли узла (Intent/Spec/Kit/Run/Core/Plumb) для движка",
         "en": "Node role definition for engine adapter"
@@ -3695,8 +3683,8 @@
       "layer": 2,
       "engine": "zcode",
       "dir": "skills/forma/adapters/zcode/agents",
-      "name": "asset-describer-haiku.md",
-      "path": "skills/forma/adapters/zcode/agents/asset-describer-haiku.md",
+      "name": "asset-describer.md",
+      "path": "skills/forma/adapters/zcode/agents/asset-describer.md",
       "desc": {
         "ru": "Определение роли узла (Intent/Spec/Kit/Run/Core/Plumb) для движка",
         "en": "Node role definition for engine adapter"

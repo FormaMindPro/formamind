@@ -90,7 +90,6 @@ const PROJECT_ROW_RE = /k:routes\.plumb\b/;
 /** A line is a value, not the executor's name: a `model:` field and the model price list keep vendor strings. */
 function isValueLine(line) {
   if (/^\s*model\s*:/i.test(line)) return true;
-  if (/asset-describer-haiku/.test(line) && !/plumb-/.test(line)) return true;
   return false;
 }
 
