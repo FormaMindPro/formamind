@@ -5,7 +5,7 @@ model: gemini-4-hydrogen
 tier: light
 effort: low
 tools: Read, Write, run_command(node .forma/board/run-in-card.cjs *)
-skills: none
+skills: caveman
 ---
 
 # `run-python-tkinter` (Gemini Engine)

@@ -5,6 +5,7 @@ model: opencode-go/deepseek-v4.1-flash$high
 effort: high
 tier: light
 tools: Read, Grep, Glob, Write, Bash(node .forma/dashboard/tally.cjs*), Bash(node .claude/scripts/graph-query.cjs*), Bash(node .claude/scripts/tool-usage.cjs*), Bash(git log *), Bash(wc *)
+uses: caveman
 ---
 
 # `run-protocol-audit`

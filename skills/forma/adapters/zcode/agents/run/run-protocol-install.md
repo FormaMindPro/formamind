@@ -5,6 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: medium
 tools: Read, Write, Edit, Grep, Glob, Bash(node .forma/protocol/bin/forma.cjs*), Bash(node .forma/protocol/skills/forma/core/i18n/*), Bash(node .forma/protocol/skills/forma/core/board/checks/*), Bash(node .forma/protocol/scripts/check-release.cjs *), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs *), Bash(node .forma/board/checks/*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/verify/verify-install.cjs*), Bash(node -e *), Bash(node --test *), Bash(cmp *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *)
+uses: caveman
 ---
 
 # `run-protocol-install`

@@ -5,6 +5,7 @@ model: opencode-go/deepseek-v4.1-flash$high
 effort: high
 tier: standard
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/dashboard/generate.js*), Bash(node .forma/dashboard/*.test.cjs*), Bash(node .forma/dashboard/tally.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/board/check-board.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(node --test *), Bash(cmp *), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol branch*)
+uses: caveman
 ---
 
 # `run-dashboard-schema`

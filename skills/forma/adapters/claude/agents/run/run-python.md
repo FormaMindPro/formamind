@@ -5,6 +5,7 @@ model: claude-haiku-5-5
 tier: light
 effort: medium
 tools: Read, Write, Bash(python -I project/cards/*), Bash(node .forma/board/run-in-card.cjs *)
+uses: caveman
 ---
 
 # `run-python`

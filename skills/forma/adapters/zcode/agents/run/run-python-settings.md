@@ -5,6 +5,7 @@ model: opencode-go-chat/deepseek-v4.1-flash
 tier: standard
 effort: high
 tools: Read, Write, Edit, Glob, Grep, Bash
+uses: caveman
 ---
 
 # `run-python-settings`

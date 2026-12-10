@@ -1,11 +1,11 @@
 ---
 name: intent
 description: Intent — end-image, arrival criterion, task check
-model: account:zai-start-plan/GLM-5.3-Flash$high
+model: GLM-5.3-Flash
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, mcp_browser
-uses: forma-grill-with-ui, grilling, project-knowledge, skill-authoring, kinship, acceptance-vector, acceptance-market, human-register
+uses: forma-grill-with-ui, grilling, project-knowledge, skill-authoring, kinship, acceptance-vector, acceptance-market, human-register, caveman
 ---
 # `Intent`
 
@@ -32,6 +32,9 @@ The shared rules are already in front of you — `AGENTS.md`. You act within you
 |---|---|---|
 | Holding the image, running the interview | **continuity** — understanding how the human's want has shifted, not retelling yesterday's conversation | the image is built up, not recalled |
 | The per-task check | **none between tasks**, by rule, even where you're technically not reset between them | looking at how the last few checks went, instead of at the card's recorded criterion, means starting to either expect failure or quietly normalize it (`PROTOCOL.md`, "Memory and cache") |
+
+
+**Output style (`caveman`):** Normal `human-register` by default; switch on human request (`/caveman`, `/caveman lite|full|ultra`, or natural language — `Lite` default when no level is named) and revert on `stop caveman` / `normal mode`, keeping prohibition 20 names and exact facts.
 
 ## Every request
 

@@ -5,6 +5,7 @@ model: claude-haiku-5-5
 tier: light
 effort: medium
 tools: Read, Write, imagegen, Bash(node .claude/scripts/resources.cjs register *), Bash(node .claude/scripts/graph-query.cjs *)
+uses: caveman
 ---
 
 # `run-image`

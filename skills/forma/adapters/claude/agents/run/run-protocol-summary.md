@@ -5,6 +5,7 @@ model: claude-haiku-5-5
 tier: light
 effort: low
 tools: Read, Grep, Glob, Write
+uses: caveman
 ---
 
 # `run-protocol-summary`

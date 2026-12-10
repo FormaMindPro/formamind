@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Write, Edit, run_command(node project/cards/*)
+skills: caveman
 ---
 
 # `run-schema-markup` (Gemini Engine)

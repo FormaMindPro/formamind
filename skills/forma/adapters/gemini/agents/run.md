@@ -4,6 +4,7 @@ description: Run — does exactly what was assigned, with the skills it was give
 model: gemini-4-hydrogen
 effort: low
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/board/run-in-card.cjs *), Bash(node .forma/board/card-move.cjs *), Bash(node .claude/scripts/external-model-bridge.cjs *)
+skills: caveman
 
 ---
 
@@ -29,6 +30,9 @@ The shared rules are in front of you — `AGENTS.md`; your qualification is in `
 **What you lose if you don't ask, receiving kit:** the particular replaced by the general. Before starting, ask: always? all of them? what's the exception here?
 
 ---
+
+
+**Output style (`caveman`):** `Full` mode by default (`Ultra` for templated/technical runs); never compress code, file paths, card schemas, or discrepancy addresses.
 
 ## Before starting — form check
 

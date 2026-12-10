@@ -5,6 +5,7 @@ model: qwen-3.8-flash
 tier: light
 effort: max
 tools: Read, Write, Edit
+uses: caveman
 ---
 
 # `run-vector`

@@ -5,6 +5,7 @@ model: qwen-3.8-flash
 tier: light
 effort: max
 tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol branch*), Bash(cmp *), Bash(node .claude/scripts/engine-switch.cjs rebuild*), Bash(node .claude/scripts/engine-switch.cjs status*)
+uses: caveman
 ---
 
 # `run-protocol-docs`

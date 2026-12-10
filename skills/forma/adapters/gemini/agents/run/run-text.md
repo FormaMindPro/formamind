@@ -5,7 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Write, Edit, run_command(node .claude/scripts/external-model-bridge.cjs *)
-skills: none
+skills: caveman
 ---
 
 # `run-text` (Gemini Engine)

@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: light
 effort: low
 tools: Read, Grep, Glob, Write
+skills: caveman
 ---
 
 # `run-protocol-summary` (Gemini Engine)

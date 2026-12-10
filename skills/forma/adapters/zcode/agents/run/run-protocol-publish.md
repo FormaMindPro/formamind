@@ -5,6 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol rev-parse *), Bash(git -C .forma/protocol ls-remote *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol tag *), Bash(git -C .forma/protocol branch *), Bash(git -C .forma/protocol push origin dev*), Bash(git -C .forma/protocol push origin main*), Bash(git -C .forma/protocol push origin v*), Bash(gh auth status*), Bash(gh run list *), Bash(gh run view *), Bash(gh run watch *), Bash(gh run rerun *), Bash(gh release view *), Bash(node -e *)
+uses: caveman
 ---
 
 # `run-protocol-publish`

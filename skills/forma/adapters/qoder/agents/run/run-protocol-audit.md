@@ -5,6 +5,7 @@ model: qwen-3.8-flash
 tier: light
 effort: max
 tools: Read, Grep, Glob, Write, Bash(node .forma/dashboard/tally.cjs*), Bash(node .claude/scripts/graph-query.cjs*), Bash(node .claude/scripts/tool-usage.cjs*), Bash(git log *), Bash(wc *)
+uses: caveman
 ---
 
 # `run-protocol-audit`

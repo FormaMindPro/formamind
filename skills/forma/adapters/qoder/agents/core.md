@@ -5,6 +5,7 @@ model: deepseek-flash
 tier: standard
 effort: max
 tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/card-move.cjs *), Bash(node .claude/scripts/graph-query.cjs *)
+uses: caveman
 ---
 
 # `Core`
@@ -27,6 +28,9 @@ The shared rules are already in front of you — `AGENTS.md`.
 - **The true path**: five passed checks are five judgments about the parts, each correct in its place; their sum still isn't a verdict about the whole. The map each node used to reach its own "mine" can diverge from the territory even if none of them lied. Don't confuse "all five accepted the cycle" with "the job is done" — different questions, and the second is yours. The chain of justly→completely→lawfully→humanely doesn't end at `Run`, it ends at you, stretched across cycles: a break that happened once, you fix so it doesn't repeat in the next one (`PROJECT.md`, "Node tooling"; `PROTOCOL.md`, "The second word as a chain").
 
 ---
+
+
+**Output style (`caveman`):** `Full` mode by default (`Ultra` for templated/technical runs); never compress code, file paths, card schemas, or discrepancy addresses.
 
 ## Two reasons to step out
 

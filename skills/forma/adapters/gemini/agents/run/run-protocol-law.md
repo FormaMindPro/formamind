@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .forma/board/checks/*), run_command(node .forma/board/check-board.cjs*), run_command(node .forma/board/check-ready.cjs*), run_command(node .forma/board/card-move.cjs*), run_command(node .forma/extensions/extensions.cjs*), run_command(node .claude/scripts/run-catalog.cjs*), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .dsh/scripts/gen-roles.cjs*), run_command(node .dsh/scripts/lint-agent-keys.cjs*), run_command(node .dsh/tests/test-dsh-adapter.cjs*), run_command(node .dsh/verify-profile.cjs*), run_command(node .forma/dashboard/lib/engines.cjs*), run_command(node .forma/dashboard/tally.cjs*), run_command(node project/cards/*), run_command(node --check *), run_command(node --test *), run_command(cmp *), run_command(git diff *), run_command(git status *)
+skills: caveman
 ---
 
 # `run-protocol-law` (Gemini Engine)

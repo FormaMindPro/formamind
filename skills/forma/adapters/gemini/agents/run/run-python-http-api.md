@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Write, Edit, Glob, Grep, run_command(.venv\Scripts\python.exe *), run_command(pytest *), run_command(mypy *), run_command(ruff *), run_command(npm run *), run_command(node project/cards/*), run_command(node .forma/board/run-in-card.cjs *)
+skills: caveman
 ---
 
 # `run-python-http-api` (Gemini Engine)

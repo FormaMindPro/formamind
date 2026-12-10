@@ -5,6 +5,7 @@ model: claude-sonnet-5-5
 tier: standard
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/board/checks/*), Bash(node .forma/board/check-board.cjs*), Bash(node .forma/board/check-ready.cjs*), Bash(node .forma/board/card-move.cjs*), Bash(node .forma/extensions/extensions.cjs*), Bash(node .claude/scripts/run-catalog.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .dsh/scripts/gen-roles.cjs*), Bash(node .dsh/scripts/lint-agent-keys.cjs*), Bash(node .dsh/tests/test-dsh-adapter.cjs*), Bash(node .dsh/verify-profile.cjs*), Bash(node .forma/dashboard/lib/engines.cjs*), Bash(node .forma/dashboard/tally.cjs*), Bash(node .forma/protocol/scripts/*), Bash(node .forma/protocol/bin/*), Bash(node .zcode/scripts/gen-roles.cjs*), Bash(node .qoder/engine/scripts/gen-roles.cjs*), Bash(node project/cards/*), Bash(node --check *), Bash(node --test *), Bash(cmp *), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol *), Bash(npm test*), Bash(npm run lint*)
+uses: caveman
 ---
 
 # `run-protocol-law`

@@ -5,6 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: high
 tools: Read, mcp_browser
+uses: caveman
 ---
 
 # `run-visual-check`

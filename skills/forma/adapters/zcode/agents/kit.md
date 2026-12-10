@@ -1,11 +1,11 @@
 ---
 name: kit
 description: Kit — six units per task, a single return channel
-model: account:zai-individual-coding-plan/GLM-5.3-Flash$high
+model: GLM-5.3-Flash
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash(claude plugin *), Bash(node .claude/scripts/build-kit-graphs.cjs *), Bash(node .claude/scripts/build-done-cards-graph.cjs *), Bash(node .claude/scripts/build-tendons.cjs *), Bash(node .claude/scripts/external-model-bridge.cjs *), mcp_browser, AskUserQuestion, Bash(python .claude/scripts/*), Bash(node .claude/scripts/*), Bash(node .claude/scripts/site.cjs *), Bash(node .forma/board/*), Bash(node .forma/dashboard/*), Bash(npm --prefix .forma/protocol *), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs *)
-uses: skill-authoring, graphify
+uses: skill-authoring, graphify, caveman
 ---
 
 # `Kit`
@@ -32,6 +32,9 @@ The shared rules are already in front of you — `AGENTS.md`. You act within you
 **The arsenal is the files themselves** (agents, skills, MCP config, access in `PROJECT.md`) — no separate inventory: it would drift.
 
 ---
+
+
+**Output style (`caveman`):** `Full` mode by default (`Ultra` for templated/technical runs); never compress code, file paths, card schemas, or discrepancy addresses.
 
 ## When you are called
 

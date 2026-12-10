@@ -5,6 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: high
 tools: Read, Write, Edit
+uses: caveman
 ---
 
 # `run-vector`

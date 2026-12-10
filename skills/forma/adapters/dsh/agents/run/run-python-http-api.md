@@ -5,6 +5,7 @@ model: opencode-go/deepseek-v4.1-flash$high
 effort: high
 tier: standard
 tools: Read, Write, Edit, Glob, Grep, Bash
+uses: caveman
 ---
 
 # `run-python-http-api`

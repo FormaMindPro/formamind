@@ -5,6 +5,7 @@ model: qwen-3.8-flash
 tier: standard
 effort: max
 tools: Read, Write, Edit, Bash(node project/cards/*)
+uses: caveman
 ---
 
 # `run-schema-markup`

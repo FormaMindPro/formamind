@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Write, mcp__claude_ai_Magnific, run_command(node .claude/scripts/resources.cjs register *), run_command(node .claude/scripts/graph-query.cjs *)
+skills: caveman
 ---
 
 # `run-image-series` (Gemini Engine)

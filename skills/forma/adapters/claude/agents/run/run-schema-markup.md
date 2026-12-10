@@ -5,6 +5,7 @@ model: claude-sonnet-5-5
 tier: standard
 effort: medium
 tools: Read, Write, Edit, Bash(node project/cards/*)
+uses: caveman
 ---
 
 # `run-schema-markup`

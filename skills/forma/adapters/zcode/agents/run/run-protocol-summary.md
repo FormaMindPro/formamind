@@ -5,6 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write
+uses: caveman
 ---
 
 # `run-protocol-summary`

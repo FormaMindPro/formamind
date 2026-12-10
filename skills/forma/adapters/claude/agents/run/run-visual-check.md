@@ -5,6 +5,7 @@ model: claude-haiku-5-5
 tier: light
 effort: medium
 tools: Read, mcp__chrome-devtools__new_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__close_page
+uses: caveman
 ---
 
 # `run-visual-check`

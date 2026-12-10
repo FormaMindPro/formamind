@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs *), run_command(npm test --prefix .forma/protocol), run_command(npm --prefix .forma/protocol *), run_command(git -C .forma/protocol add *), run_command(git -C .forma/protocol commit *), run_command(git -C .forma/protocol status*), run_command(git -C .forma/protocol diff *), run_command(git -C .forma/protocol log *), run_command(git -C .forma/protocol push *), run_command(gh run list *), run_command(node .forma/protocol/scripts/check-release.cjs*)
+skills: caveman
 ---
 
 # `run-protocol-anglicize` (Gemini Engine)

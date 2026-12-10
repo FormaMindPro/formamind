@@ -3,6 +3,12 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.68] - 2026-12-10
+### Added
+- **Core `caveman` skill (`core/skills/caveman/SKILL.md`, `adapters/{claude,codex}/skills/caveman/`):** added a shared English-only token-saving skill with `Lite`, `Full`, and `Ultra` intensity levels while preserving code blocks, file paths, card schemas, discrepancy addresses, and `stop-names` invariants.
+- **Per-node `caveman` defaults across all engine adapters (`adapters/{claude,gemini,dsh,qoder,zcode,codex}/`):** wired `caveman` into role frontmatter (`uses:` / `skills:`) and role instructions — `Full` by default for `Spec`, `Kit`, `Run`, `Core`, and `Archivist`; `Ultra` by default for templated/technical/mechanical roles (`Plumb`, `Broker`, `Extractor`, `Asset Describer`, `run-*`); and switchable `Lite`/`Full`/`Ultra` on human request for `Intent` (normal `human-register` by default).
+- **Adapter `templateSkills` registration (`adapters/claude/forma-adapter.cjs`):** added `caveman` to `templateSkills` so core-vs-project skill classification recognizes it as a core template skill.
+
 ## [0.0.67] - 2026-12-09
 ### Added
 - **Broker resource helper (`adapters/*/agents/broker.md`, `i18n/messages/{en,ru}.json`, `spec.md`, `kit.md`):** added the fifth auxiliary helper `broker` (`omitClaudeMd: true`, low-effort cheap model) in the `Spec` zone across all five engine adapters, zone rules/generators (`gemini-8.md`, `zcode-8.md`, `gen-roles.cjs`), and i18n (`gpa.delegate.broker`, `gpa.display.broker`).

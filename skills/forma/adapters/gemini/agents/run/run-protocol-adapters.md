@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .forma/dashboard/lib/engines.cjs*), run_command(node .forma/dashboard/generate.js*), run_command(node .claude/scripts/build-kit-graphs.cjs*), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .zcode/scripts/gen-roles.cjs*), run_command(node .zcode/tests/*), run_command(node .agents/tests/*), run_command(node .claude/scripts/test-*), run_command(node .forma/board/check-board.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(node .forma/protocol/scripts/check-release.cjs*), run_command(node --test *), run_command(cmp *), run_command(mkdir .demo*), run_command(git diff *), run_command(git status *), run_command(git -C .forma/protocol add *), run_command(git -C .forma/protocol commit *), run_command(git -C .forma/protocol status*), run_command(git -C .forma/protocol diff *), run_command(git -C .forma/protocol log *), run_command(git -C .forma/protocol branch*)
+skills: caveman
 ---
 
 # `run-protocol-adapters` (Gemini Engine)

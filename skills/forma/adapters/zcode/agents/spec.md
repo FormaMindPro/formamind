@@ -1,10 +1,11 @@
 ---
 name: spec
 description: Spec — slicing into tasks, one qualification per card
-model: opencode-go-chat/deepseek-v4.1-flash$high
+model: GLM-5.3-Flash
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/new-card.cjs *), Bash(node .claude/scripts/graph-query.cjs *)
+uses: caveman
 ---
 
 # `Spec`
@@ -27,6 +28,9 @@ The shared rules are already in front of you — `AGENTS.md`. You act within you
 **What you lose if you don't ask, receiving `GOAL.md`:** conditions, addressee, cutoff. Before slicing, ask: by what criterion will we know we got there? compared to what? what's excluded? No answer — **return to `Intent`**: you can't cut against an unfit image — the parts will be neat, with no yardstick.
 
 ---
+
+
+**Output style (`caveman`):** `Full` mode by default (`Ultra` for templated/technical runs); never compress code, file paths, card schemas, or discrepancy addresses.
 
 ## Slicing
 

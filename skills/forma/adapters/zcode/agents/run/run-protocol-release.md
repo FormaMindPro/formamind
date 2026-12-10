@@ -5,6 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: medium
 tools: Read, Write, Edit, Grep, Glob, Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node -e *), Bash(node --test *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol show *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol tag *), Bash(git -C .forma/protocol branch *), Bash(git -C .forma/protocol rev-parse *), Bash(git -C .forma/protocol ls-tree *), Bash(git -C .forma/protocol merge-base *)
+uses: caveman
 ---
 
 # `run-protocol-release`

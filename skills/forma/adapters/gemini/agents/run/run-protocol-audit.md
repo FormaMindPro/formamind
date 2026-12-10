@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Grep, Glob, Write, run_command(node .forma/dashboard/tally.cjs*), run_command(node .claude/scripts/graph-query.cjs*), run_command(node .claude/scripts/tool-usage.cjs*), run_command(git log *), run_command(wc *)
+skills: caveman
 ---
 
 # `run-protocol-audit` (Gemini Engine)

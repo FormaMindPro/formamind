@@ -5,7 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, browser_subagent
-skills: none
+skills: caveman
 ---
 
 # `run-visual-check` (Gemini Engine)

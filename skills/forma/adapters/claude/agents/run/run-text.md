@@ -5,6 +5,7 @@ model: claude-haiku-5-5
 tier: light
 effort: medium
 tools: Read, Write, Edit, Bash(node .claude/scripts/external-model-bridge.cjs *)
+uses: caveman
 ---
 
 # `run-text`

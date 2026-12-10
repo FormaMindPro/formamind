@@ -5,6 +5,7 @@ model: qwen-3.8-flash
 tier: light
 effort: max
 tools: Read, Write, Bash(python -I project/cards/*), Bash(node .forma/board/run-in-card.cjs *)
+uses: caveman
 ---
 
 # `run-python`

@@ -5,6 +5,7 @@ model: opencode-go/deepseek-v4.1-flash$high
 effort: high
 tier: light
 tools: Read, Grep, Glob, Write
+uses: caveman
 ---
 
 # `run-protocol-summary`

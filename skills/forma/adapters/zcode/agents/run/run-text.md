@@ -5,6 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: high
 tools: Read, Write, Edit, Bash(node .claude/scripts/external-model-bridge.cjs *)
+uses: caveman
 ---
 
 # `run-text`

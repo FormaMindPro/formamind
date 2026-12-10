@@ -5,6 +5,7 @@ model: opencode-go/deepseek-v4.1-flash$high
 effort: high
 tier: standard
 tools: Read, Write, Edit, Bash(node project/cards/*)
+uses: caveman
 ---
 
 # `run-schema-markup`

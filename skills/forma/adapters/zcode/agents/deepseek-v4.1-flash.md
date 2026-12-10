@@ -5,6 +5,7 @@ model: opencode-go-chat/deepseek-v4.1-flash$high
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash
+uses: caveman
 ---
 
 # DeepSeek 4.1 Flash — task executor

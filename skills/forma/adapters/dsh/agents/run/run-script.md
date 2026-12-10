@@ -5,6 +5,7 @@ model: opencode-go/deepseek-v4.1-flash$high
 effort: high
 tier: light
 tools: Read, Write, Edit, Bash(node project/cards/*), Bash(node .claude/scripts/*), Bash(node .forma/board/run-in-card.cjs *)
+uses: caveman
 ---
 
 # `run-script`

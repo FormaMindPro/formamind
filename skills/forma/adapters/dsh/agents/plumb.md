@@ -5,6 +5,7 @@ model: opencode-go/deepseek-v4.1-flash$low
 effort: low
 tools: Read
 omitClaudeMd: true
+uses: caveman
 ---
 
 # `plumb`
@@ -30,3 +31,5 @@ You measure how well a task fits the roles of a catalog. You are not one of the 
 - Nothing fits: still name the highest-scoring role and keep its values low. Never invent a role that is not in the catalog.
 - Placeholders such as `[[name]]`, `[site]`, `[email]` are scrubbed values — treat them as opaque.
 - Your numbers are your own estimate, not calibrated odds; the caller keeps separate thresholds for you.
+
+**Output style (`caveman`):** `Ultra` mode by default (keep valid JSON for JSON-only roles).

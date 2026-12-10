@@ -5,7 +5,7 @@ model: gemini-3.8-flash
 tier: standard
 effort: low
 tools: Read, Write, Edit, Glob, Grep, run_command(node .forma/board/*), run_command(node .claude/scripts/*), run_command(node .forma/board/run-in-card.cjs *)
-skills: none
+skills: caveman
 ---
 
 # `run-site-build` (Gemini Engine)

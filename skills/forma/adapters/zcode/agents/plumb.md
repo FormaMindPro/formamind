@@ -5,6 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: high
 tools: Read
+uses: caveman
 omitClaudeMd: true
 ---
 
@@ -31,3 +32,5 @@ You measure how well a task fits the roles of a catalog. You are not one of the 
 - Nothing fits: still name the highest-scoring role and keep its values low. Never invent a role that is not in the catalog.
 - Placeholders such as `[[name]]`, `[site]`, `[email]` are scrubbed values — treat them as opaque.
 - Your numbers are your own estimate, not calibrated odds; the caller keeps separate thresholds for you.
+
+**Output style (`caveman`):** `Ultra` mode by default (keep valid JSON for JSON-only roles).

@@ -5,7 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/board/checks/*), Bash(node .forma/verify/*), Bash(node .forma/board/check-ready.cjs *), Bash(node .forma/i18n/*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .claude/scripts/engine-switch.cjs *), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs *), Bash(node .forma/protocol/scripts/check-release.cjs *), Bash(node .forma/extensions/extensions.cjs *), Bash(node --test *), Bash(cmp *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol branch*)
-uses: skill-authoring
+uses: skill-authoring, caveman
 ---
 
 # `run-protocol-language`

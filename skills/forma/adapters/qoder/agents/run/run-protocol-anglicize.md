@@ -5,6 +5,7 @@ model: qwen-3.8-flash
 tier: standard
 effort: max
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs *), Bash(npm test --prefix .forma/protocol), Bash(npm --prefix .forma/protocol *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol push *), Bash(gh run list *), Bash(node .forma/protocol/scripts/check-release.cjs*)
+uses: caveman
 ---
 
 # `run-protocol-anglicize`

@@ -5,6 +5,7 @@ model: qwen-3.8-flash
 tier: light
 effort: max
 tools: Read, Write, Edit, Bash(node .claude/scripts/external-model-bridge.cjs *)
+uses: caveman
 ---
 
 # `run-text`

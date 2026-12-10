@@ -6,6 +6,7 @@ model: glm-5.3-flash
 tier: standard
 effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/dispatch-address.cjs*), Bash(node .claude/scripts/dispatch-prompt.cjs*), Bash(node .claude/scripts/subagent-spend.cjs*), Bash(node .claude/scripts/card-subagent-spend.cjs*), Bash(node .zcode/tests/test-zcode-adapter.cjs*), Bash(node .zcode/scripts/gen-roles.cjs*), Bash(node .forma/dashboard/lib/engines.cjs check*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/extensions/extensions.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs*), Bash(node --test *), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *)
+uses: caveman
 ---
 
 # `run-protocol-dispatch`

@@ -5,7 +5,7 @@ model: gemini-4-hydrogen
 tier: light
 effort: low
 tools: Read, Write, Edit, run_command(node project/cards/*), run_command(node .claude/scripts/*), run_command(node .forma/board/run-in-card.cjs *)
-skills: none
+skills: caveman
 ---
 
 # `run-script` (Gemini Engine)

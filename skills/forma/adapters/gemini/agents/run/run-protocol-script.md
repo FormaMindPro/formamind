@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .claude/scripts/build-kit-graphs.cjs *), run_command(node .claude/scripts/build-kit-graphs.cjs), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(git diff *), run_command(git status *)
+skills: caveman
 ---
 
 # `run-protocol-script` (Gemini Engine)

@@ -5,6 +5,7 @@ model: gemini-flash-lite
 effort: low
 tools: Read
 omitClaudeMd: true
+skills: caveman
 ---
 
 # `asset-describer-gemini` (Gemini Engine)

@@ -5,6 +5,7 @@ model: qwen-3.8-flash
 tier: light
 effort: max
 tools: Read, Grep, Glob, Write
+uses: caveman
 ---
 
 # `run-protocol-summary`

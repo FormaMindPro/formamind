@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command(node .forma/board/*), run_command(node .forma/dashboard/tally.cjs*), run_command(node .claude/scripts/claude-economy.cjs*), run_command(node .claude/scripts/card-session-spend.cjs*), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(node .forma/protocol/scripts/check-release.cjs*), run_command(node .forma/plumb/plumb-run.cjs*), run_command(node --test *), run_command(wc -c *), run_command(cmp *), run_command(git diff *), run_command(git status *)
+skills: caveman
 ---
 
 # `run-protocol-board` (Gemini Engine)

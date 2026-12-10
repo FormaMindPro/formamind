@@ -5,6 +5,7 @@ model: claude-sonnet-5-5
 tier: standard
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/build-kit-graphs.cjs *), Bash(node .claude/scripts/build-kit-graphs.cjs), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *)
+uses: caveman
 ---
 
 # `run-protocol-script`

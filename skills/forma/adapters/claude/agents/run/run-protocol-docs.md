@@ -5,6 +5,7 @@ model: claude-haiku-5-5
 tier: light
 effort: low
 tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol branch*), Bash(cmp *), Bash(node .claude/scripts/engine-switch.cjs rebuild*), Bash(node .claude/scripts/engine-switch.cjs status*), Bash(node project/cards/*/check-readme*.cjs*), Bash(node --check *), Bash(node .forma/protocol/bin/forma.cjs --help*), Bash(node .forma/protocol/bin/forma.cjs --version*), Bash(node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs*)
+uses: caveman
 ---
 
 # `run-protocol-docs`

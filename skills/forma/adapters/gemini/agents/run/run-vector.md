@@ -5,6 +5,7 @@ model: gemini-4-hydrogen
 tier: light
 effort: low
 tools: Read, Write, Edit
+skills: caveman
 ---
 
 # `run-vector` (Gemini Engine)
