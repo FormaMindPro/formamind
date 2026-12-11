@@ -182,6 +182,10 @@ test('card-move: route-7 -> Run is refused without a Plumb line, allowed with on
   assert.doesNotMatch(fs.readFileSync(p, 'utf8'), /stage exec/);
 
   fs.writeFileSync(p, cardText(name, '- `Plumb`, ' + TODAY + ': jev - role run-probe, confidence 3, gap 2, clarity 4/4.'));
+  // The Run-role gate (guard-run-role.cjs): the named profile must exist in the catalog.
+  const catalog = path.join(fx.root, '.claude', 'agents', 'run');
+  fs.mkdirSync(catalog, { recursive: true });
+  fs.writeFileSync(path.join(catalog, 'run-probe.md'), '# run-probe\n');
 
   const allowed = move(String(n));
   assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);

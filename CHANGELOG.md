@@ -3,6 +3,11 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.69] - 2026-12-11
+### Added
+- **Run role guard (`core/rules/guard-run-role.cjs`, `test/guard-run-role.test.cjs`):** added a shared protocol gate verifying that `## Kit` specifies a non-placeholder `Role` whose profile exists in the role catalog (`.claude/agents/`, zone `agents/run/`, or `project/extensions/`), with exemptions limited to `route-0`, `route-4`, and `--allow-no-role`.
+- **Board, dispatcher, and hook enforcement (`core/board/card-move.cjs`, `adapters/claude/scripts/dispatch-node.cjs`, `adapters/claude/hooks/guard-run-boundaries.cjs`):** blocked `--to run` transitions and `--node Run` dispatches without a valid role, auto-loaded the resolved role profile into the `Run` prompt, and blocked direct agent CLI invocations (`opencode run`, `claude -p`, `qwen`, `codex`) bypassing `dispatch-node.cjs`.
+
 ## [0.0.68] - 2026-12-10
 ### Added
 - **Core `caveman` skill (`core/skills/caveman/SKILL.md`, `adapters/{claude,codex}/skills/caveman/`):** added a shared English-only token-saving skill with `Lite`, `Full`, and `Ultra` intensity levels while preserving code blocks, file paths, card schemas, discrepancy addresses, and `stop-names` invariants.

@@ -20,7 +20,7 @@
  *        --marker <holding course|counting cost|assembling|preserving>
  *        [--engine <agents|gemini|zcode|claude>] [--snapshot <path>] [--profile <id>]
  *        [--transport <harness|cli|bridge>] [--cli-bin <path>] [--cli-flavor <qwen-code|qwen-preview>]
- *        [--note "..."] [--with-task] [--probe]
+ *        [--note "..."] [--with-task] [--probe] [--allow-no-role]
  *        [--exec] [--timeout-ms <ms>] [--root <dir>]
  *   node .claude/scripts/dispatch-node.cjs --node Plumb --card <path> [--plumb-dry]
  *        [--root <dir>] [--timeout-ms <ms>]
@@ -58,6 +58,15 @@ const ROUTE_GUARD = [
   path.resolve(__dirname, '../../../core/rules/guard-route-transition.cjs'),
 ].find((p) => fs.existsSync(p));
 const { checkRunDispatch } = require(ROUTE_GUARD);
+// The Run-role gate (AGENTS.md section 2, section 6): the same dual-path rule as the route gate -
+// installed layout (.claude/scripts -> .forma/rules) first, then the protocol source.
+const RUN_ROLE_GUARD = [
+  path.resolve(__dirname, '../../.forma/rules/guard-run-role.cjs'),
+  path.resolve(__dirname, '../../../core/rules/guard-run-role.cjs'),
+].find((p) => fs.existsSync(p));
+const runRoleGuard = RUN_ROLE_GUARD ? require(RUN_ROLE_GUARD) : null;
+const checkRunRole = runRoleGuard ? runRoleGuard.checkRunRole : null;
+const stripFrontmatter = runRoleGuard ? runRoleGuard.stripFrontmatter : ((md) => String(md || ''));
 
 // The Plumb driver (a measure, not a node): the installed layout (.claude/scripts -> .forma/plumb) first,
 // then the protocol source (.forma/protocol/skills/forma/adapters/claude/scripts -> core/plumb).
@@ -503,6 +512,19 @@ async function dispatchNode(opts) {
     if (!routeGate.allowed) return { exitCode: 2, refused: routeGate.reason };
   }
 
+  // The Run-role gate (AGENTS.md section 2, section 6; guard-run-role.cjs): a Run dispatch
+  // needs a --card whose ## Kit names a Role with an existing profile, verified before any
+  // prompt or transport work - route-0/route-4 and an explicit --allow-no-role are the only
+  // exemptions, and a missing guard file is a refusal, never a silent pass. A probe is a
+  // channel check, not execution, and stays outside the gate (as with the route gate).
+  let runRole = null;
+  if (node === 'Run' && !opts.probe) {
+    if (!checkRunRole) return { exitCode: 2, refused: 'guard-run-role.cjs not found - the Run-role gate cannot be checked' };
+    const roleGate = checkRunRole({ root, cardText, allowNoRole: Boolean(opts.allowNoRole) });
+    if (roleGate.decision === 'deny') return { exitCode: 2, refused: roleGate.reason };
+    runRole = roleGate;
+  }
+
   // Build prompt first (Prohibition 17 scrub applies regardless of layer/transport).
   let prompt;
   if (opts.probe) {
@@ -514,6 +536,17 @@ async function dispatchNode(opts) {
       return { exitCode: 2, refused: 'dispatch note/task refused by scrub: ' + built.refused.join('; ') };
     }
     prompt = built.prompt;
+  }
+
+  // The resolved role profile rides with the Run prompt (frontmatter stripped), so the doer
+  // executes under the named profile even when the card body was not embedded (--with-task).
+  if (node === 'Run' && runRole && runRole.rolePath) {
+    try {
+      const body = stripFrontmatter(fs.readFileSync(runRole.rolePath, 'utf8')).trim();
+      if (body && !prompt.includes(body.slice(0, 60))) {
+        prompt += '\n\nRole profile (' + runRole.role + '):\n' + body;
+      }
+    } catch {}
   }
 
   let selected = null;
@@ -798,6 +831,8 @@ async function selfTest() {
     write('.agents/forma-adapter.cjs', 'module.exports = { id: "gemini", nodeModels: { Intent: { model: "gemini-4-hydrogen", effort: "medium" }, Run: { model: "gemini-4-hydrogen", effort: "low" } } };\n');
     write('.zcode/forma-adapter.cjs', 'module.exports = { id: "zcode", nodeModels: { Intent: { model: "account:zai-start-plan/GLM-5.3-Flash", effort: "high" }, Run: { model: "opencode-go-chat/deepseek-v4.1-flash", effort: "high" } } };\n');
     write('.dsh/forma-adapter.cjs', 'module.exports = { engine: "deepseek-harness", id: "dsh", nodeModels: { Intent: { model: "opencode-go/deepseek-v4.1-flash", effort: "max" }, Run: { model: "opencode-go/deepseek-v4.1-flash", effort: "high" } } };\n');
+    // The role catalog the Run-role gate verifies against: every Run fixture card names this profile.
+    write('.claude/agents/run/run-probe.md', '---\nname: run-probe\n---\n# run-probe\nProbe role body.\n');
 
     // The engine registry the dispatcher derives its zones from: rows with producers.dispatch and their aliases.
     const registryFixture = {
@@ -831,11 +866,11 @@ async function selfTest() {
     };
     write('project/config/models.json', JSON.stringify(modelsFixture, null, 2));
 
-    const l3Card = write('cards/l3.md', '---\nid: "c1"\n---\n# c1\n\n## Task\nTest\n\n## Kit\n- Model: `qwen-subscription/qwen3.8-flash` (channel: cli, effort: high)\n');
-    const l2Card = write('cards/l2.md', '---\nid: "c2"\n---\n# c2\n\n## Task\nTest\n\n## Kit\n- Role: fixture\n');
-    const l2ProfileCard = write('cards/l2p.md', '---\nid: "c3"\n---\n# c3\n\n## Task\nTest\n\n## Kit\n- Model: profile: code; kind: code; tier: standard\n');
-    const badL3Card = write('cards/bad-l3.md', '---\nid: "c4"\n---\n# c4\n\n## Task\nTest\n\n## Kit\n- Model: `provider/model$bogus`\n');
-    const bridgeCard = write('cards/bridge.md', '---\nid: "c5"\n---\n# c5\n\n## Task\nTest\n\n## Kit\n- Model: `openrouter:deepseek/deepseek-v4-flash` (channel: bridge)\n');
+    const l3Card = write('cards/l3.md', '---\nid: "c1"\n---\n# c1\n\n## Task\nTest\n\n## Kit\n- Role: run-probe\n- Model: `qwen-subscription/qwen3.8-flash` (channel: cli, effort: high)\n');
+    const l2Card = write('cards/l2.md', '---\nid: "c2"\n---\n# c2\n\n## Task\nTest\n\n## Kit\n- Role: run-probe\n');
+    const l2ProfileCard = write('cards/l2p.md', '---\nid: "c3"\n---\n# c3\n\n## Task\nTest\n\n## Kit\n- Role: run-probe\n- Model: profile: code; kind: code; tier: standard\n');
+    const badL3Card = write('cards/bad-l3.md', '---\nid: "c4"\n---\n# c4\n\n## Task\nTest\n\n## Kit\n- Role: run-probe\n- Model: `provider/model$bogus`\n');
+    const bridgeCard = write('cards/bridge.md', '---\nid: "c5"\n---\n# c5\n\n## Task\nTest\n\n## Kit\n- Role: run-probe\n- Model: `openrouter:deepseek/deepseek-v4-flash` (channel: bridge)\n');
 
     // 1. Layer 3 resolution
     await ok('layer 3 resolves card Model address and cli transport', async () => {
@@ -1130,6 +1165,24 @@ async function selfTest() {
       assert.equal(r.output.fallback, true);
       assert.match(r.output.reason, /ENOENT/);
     });
+
+    // 16. The Run-role gate: no Role in ## Kit - refused before any transport; a valid Role
+    // loads its profile body (frontmatter stripped) into the dispatched prompt.
+    await ok('run role gate refuses a card without Role and loads the profile into the prompt', async () => {
+      const noRoleCard = write('cards/no-role.md', '---\nid: "c9"\n---\n# c9\n\n## Task\nTest\n\n## Kit\n- Model: profile: code\n');
+      let spawned = false;
+      const denied = await dispatchNode({
+        root: dir, node: 'Run', card: noRoleCard, marker: 'assembling', engine: 'agents', exec: true,
+        _spawnSync: () => { spawned = true; return { status: 0, stdout: 'x', stderr: '' }; },
+      });
+      assert.equal(denied.exitCode, 2);
+      assert.match(denied.refused, /valid Role in ## Kit/);
+      assert.equal(spawned, false, 'no runner is spawned on a role-gate deny');
+      const okRun = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'agents' });
+      assert.equal(okRun.exitCode, 0);
+      assert.match(okRun.output.result.spec.script, /Probe role body/);
+      assert.doesNotMatch(okRun.output.result.spec.script, /name: run-probe/);
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -1143,7 +1196,7 @@ function parseCli(argv) {
   const opts = {
     node: null, card: null, marker: null, engine: null, snapshot: null,
     profile: null, transport: null, cliBin: null, cliFlavor: null,
-    note: null, withTask: false, probe: false,
+    note: null, withTask: false, probe: false, allowNoRole: false,
     exec: false, timeoutMs: 240000, root: process.cwd(),
     plumb: false, plumbDry: false,
   };
@@ -1161,6 +1214,7 @@ function parseCli(argv) {
     else if (v === '--note') opts.note = argv[++i];
     else if (v === '--with-task') opts.withTask = true;
     else if (v === '--probe') opts.probe = true;
+    else if (v === '--allow-no-role') opts.allowNoRole = true;
     else if (v === '--exec') opts.exec = true;
     else if (v === '--plumb') opts.plumb = true;
     else if (v === '--plumb-dry') opts.plumbDry = true;

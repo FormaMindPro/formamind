@@ -6,7 +6,11 @@
  * prohibitions 1 and 8; section 6, card materials):
  *  - GOAL.md and AGENTS.md are frozen until the human confirms the goal (prohibition 8);
  *  - Run confirms nothing, so it never moves a card into `done` (prohibition 1);
- *  - material born of a card lives only under project/cards/card-NNN/ (section 6).
+ *  - material born of a card lives only under project/cards/card-NNN/ (section 6);
+ *  - a direct external agent CLI (`opencode run`, `claude -p`, `qwen`, `codex`) in a shell
+ *    command bypasses `card-move.cjs` and `dispatch-node.cjs` (section 2) - dispatch goes
+ *    through `dispatch-node.cjs --node Run`; read-only probes (`--version`, `--help`,
+ *    `models`, `auth`) stay allowed. This shell rule judges every node, not only `Run`.
  *
  * The input is Claude Code's PreToolUse JSON: { agent_type, tool_name, tool_input }.
  * File tools (Write, Edit, MultiEdit, NotebookEdit) are judged by the target path and, for the
@@ -15,7 +19,7 @@
  * Reads pass. Only the Run node is judged (`run`, `run-*`). The hook prints a PreToolUse decision
  * and always exits 0 (a deny is the decision of the call, not a block of the session).
  *
- * Module: require('./guard-run-boundaries.cjs') -> { isRun, isProtectedName, isMaterialOutsideCard, guardRunBoundaries, relOf }
+ * Module: require('./guard-run-boundaries.cjs') -> { isRun, isProtectedName, isMaterialOutsideCard, agentCliViolation, isDirectAgentCli, guardRunBoundaries, relOf }
  * Part of the core: carries no project traces (prohibition 16). ASCII only (prohibition 19).
  */
 
@@ -78,6 +82,59 @@ function isMaterialOutsideCard(rel) {
   return true;
 }
 
+/**
+ * A direct external agent CLI invocation at command position in a shell command, or null.
+ * Per segment (split on &&, ||, ;, |, newline): a `dispatch-node.cjs` segment is the sanctioned
+ * path and passes; a read-only probe (`--version`, `--help`, `models`, `auth`, `help`) passes;
+ * the execution forms are blocked - `opencode run`, `claude -p`/`--print`, and any substantive
+ * `qwen` / `codex` invocation. A binary named inside an argument (a grep pattern, a path) is
+ * not at command position and passes.
+ */
+function agentCliViolation(command) {
+  const cmd = String(command || '');
+  if (!cmd.trim()) return null;
+  for (const seg of cmd.split(/&&|\|\||;|\r?\n|\|/)) {
+    if (/dispatch-node\.cjs/.test(seg)) continue;
+    let s = seg.trim();
+    for (;;) {
+      const prefix = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+|npx\s+|sudo\s+|timeout\s+(?:\d+(?:\.\d+)?\s+)?|&\s*)/i.exec(s);
+      if (!prefix) break;
+      s = s.slice(prefix[0].length);
+    }
+    const m = /^"?([^\s"'`]*[\\/])?(opencode|claude|qwen|codex)(?:\.(?:exe|cmd|ps1|bat))?\b([^\n;|&]*)/i.exec(s);
+    if (!m) continue;
+    const bin = m[2].toLowerCase();
+    const rest = String(m[3] || '');
+    const head = rest.trim().split(/\s+/)[0] || '';
+    const readonly = /^(--version|--help|-h|-v|help|models|auth|login)$/i.test(head);
+    const printFlag = /(?:^|\s)(?:-p|--print|--prompt)(?:\s|=|$)/.test(rest);
+    let exec = false;
+    if (bin === 'opencode') exec = /(?:^|\s)run(?:\s|$)/.test(rest);
+    else if (bin === 'claude') exec = printFlag;
+    else if (bin === 'qwen') exec = printFlag || rest.trim() !== '';
+    else if (bin === 'codex') exec = /(?:^|\s)exec(?:\s|$)/.test(rest) || rest.trim() !== '';
+    if (exec && !readonly) return { bin, rest: rest.trim() };
+  }
+  return null;
+}
+
+/** Does the shell command invoke an external agent CLI directly, bypassing the dispatcher? */
+function isDirectAgentCli(command) {
+  return agentCliViolation(command) != null;
+}
+
+/** The deny decision for a direct agent-CLI shell command, or null. */
+function directAgentCliDeny(command) {
+  const violation = agentCliViolation(command);
+  if (!violation) return null;
+  return {
+    decision: 'deny',
+    reason: 'Direct ' + violation.bin + ' invocation bypasses card-move.cjs and dispatch-node.cjs'
+      + ': dispatch the task through dispatch-node.cjs --node Run instead (AGENTS.md section 2).'
+      + ' Read-only probes (--version, --help, models, auth) stay allowed.',
+  };
+}
+
 /** Does a shell command write anything? Reads and searches do not. */
 function isWriteCommand(command) {
   const cmd = String(command || '');
@@ -86,10 +143,16 @@ function isWriteCommand(command) {
 
 /** The decision for one tool call: { decision: 'allow' | 'deny', reason? }. */
 function guardRunBoundaries(call, opts = {}) {
-  if (!isRun(call)) return { decision: 'allow' };
   const tool = String((call && call.tool_name) || '');
   const input = (call && call.tool_input) || {};
   const root = opts.root;
+  // The dispatcher bypass (section 2) is judged for every node: a direct agent CLI in a shell
+  // command never reaches card-move.cjs / dispatch-node.cjs, whoever typed it.
+  if (BUILTIN_TOOLS.has(tool)) {
+    const direct = directAgentCliDeny(input.command);
+    if (direct) return direct;
+  }
+  if (!isRun(call)) return { decision: 'allow' };
 
   if (EDIT_TOOLS.has(tool)) {
     const rel = relOf(input.file_path || input.path || input.notebook_path, root);
@@ -165,6 +228,6 @@ function main() {
   });
 }
 
-module.exports = { isRun, isProtectedName, isMaterialOutsideCard, isWriteCommand, guardRunBoundaries, relOf };
+module.exports = { isRun, isProtectedName, isMaterialOutsideCard, isWriteCommand, agentCliViolation, isDirectAgentCli, guardRunBoundaries, relOf };
 
 if (require.main === module) main();

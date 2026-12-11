@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Handing a card to the next node in one call: status + assignee + the stage line + the board check (AGENTS.md §6–7).
 //
-//   node .forma/board/card-move.cjs <card> --to kit|run|intent|accept|close --note "<what is done>" [--node <node>] [--dry]
+//   node .forma/board/card-move.cjs <card> --to kit|run|intent|accept|close --note "<what is done>" [--node <node>] [--dry] [--allow-no-role]
 //                                 [--duration-ms MS --agent-id <id> [--tokens N] [--cache-read R] [--turns K] [--engine <engine tag>]]
 //                                 [--kit "<text>"|-] [--result "<text>"|-] [--session-spend <NNN>]
 //   node .forma/board/card-move.cjs <card> --stage <key> --node <node> --note "<what>" [--dry] - the stage line only, no move
@@ -46,6 +46,10 @@
 // Route gate: a handover to `run` is refused when the card already left execution (review, done) or was
 //           never kitted (backlog) - Kit reassembles the assignment first (AGENTS.md section 2, prohibition 12).
 //           Legal from the kitting state (Kit holds the card) and from in-progress (the same live call).
+// Run-role gate: a handover to `run` is also refused when the prospective `## Kit` carries no valid
+//           `Role:` unit naming an existing role profile (guard-run-role.cjs; AGENTS.md section 2, section 6).
+//           `route-0`/`route-4` are exempt (no Run); `--allow-no-role` is the named mechanical exception,
+//           accepted only with `--to run`.
 // --dry   - show the changes, do not write the file.
 // --override - with --to kit only: one pass beyond the used-up attempt budget (§3) - refused without it; with it the pass
 //           goes through and writes the "budget override" line into History (prohibition 3: the budget itself never changes silently).
@@ -66,6 +70,7 @@ const { makeCli } = require('../dashboard/lib/cli.cjs');
 const { cardFiles, parseFrontmatter, frontmatterBlock, zoneHeadingIn, labelsOf, createdDay } = require('../dashboard/lib/card.cjs');
 const { cardProblems: routeStageProblems } = require('./checks/route-stage.cjs');
 const { checkTransition } = require('../rules/guard-route-transition.cjs');
+const { checkRunRole } = require('../rules/guard-run-role.cjs');
 const { checkCycleVolume } = require('../rules/guard-cycle-volume.cjs');
 const { normalize } = require('./run-in-card.cjs');
 const { checkBoard } = require('./check-board.cjs');
@@ -133,6 +138,10 @@ Flags:
   --gate-hash <hex>      Record the readiness criterion's hash explicitly;
                          only with --stage approve or --to run. Without it
                          the hash is recorded at those moments by itself.
+  --allow-no-role        With --to run only: the named mechanical exception to
+                         the Run-role gate (a valid Role unit in the Kit zone
+                         naming an existing profile is otherwise required;
+                         route-0/route-4 are exempt without it).
   --dry                  Show the changes, do not write the file.
   --selftest             The sampling gauges in the OS temp directory; writes
                          nothing; exit 0 - green.
@@ -481,7 +490,7 @@ if (to === 'core-close') {
   const ids = words.map(cardCode);
   if (!ids.length || ids.some((x) => !x)) die(msg('board.card-move.coreclose_need_ids'));
   if (!note || /[\n]/.test(note)) die(msg('board.card-move.need_note_reason'));
-  if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
+  if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
   const day0 = new Date().toISOString().slice(0, 10);
   const plan = [];
   for (const cid of ids) {
@@ -544,7 +553,7 @@ if (stage != null && to != null) {
 // completedAt do not change; --node names whose line it is (the table §7 does not cover a no-move call);
 // the spend and section flags belong to the moves - not accepted; the text after the dash is mandatory.
 if (stage != null && !to) {
-  const otherFlags = ['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id'].some((k) => process.argv.includes('--' + k));
+  const otherFlags = ['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'allow-no-role'].some((k) => process.argv.includes('--' + k));
   if (otherFlags || (process.argv.includes('--gate-hash') && stage !== 'approve')) die(msg('board.card-move.stage_no_other_flags'));
   const ghArg = gateHashArg(stage === 'approve');
   if (!id) die(msg('board.card-move.need_card_stage'));
@@ -694,6 +703,7 @@ for (const [k, v] of [['kit', kitText], ['result', resultText]]) {
 }
 if (kitText != null && to !== 'run') die(msg('board.card-move.kit_only_run'));
 if (resultText != null && to !== 'intent') die(msg('board.card-move.result_only_intent'));
+if (flag('allow-no-role') && to !== 'run') die('--allow-no-role is accepted only with --to run: it is the named mechanical exception to the Run-role gate (guard-run-role.cjs)');
 if (kitText === '-' && resultText === '-') die(msg('board.card-move.one_stdin'));
 const zoneBody = (v, what) => {
   const body = v === '-' ? fs.readFileSync(0, 'utf8') : v;
@@ -794,6 +804,17 @@ if (to === 'run') {
     die('route-7 -> Run is stopped - the History has no Plumb line (the role measurement before execution); '
       + 'measure the role first (plumb-run.cjs --write)');
   }
+
+  // The Run-role gate (AGENTS.md section 2, section 6; guard-run-role.cjs): the prospective
+  // `## Kit` - the `--kit` body when this call writes it, else the card's zone - must name a
+  // Role whose profile exists, unless the route is `route-0`/`route-4` or `--allow-no-role`
+  // was passed explicitly. A deny stops before any write.
+  const roleGate = checkRunRole({
+    root: ROOT, cardText: text, labels,
+    kitText: kitBody != null ? kitBody : undefined,
+    allowNoRole: flag('allow-no-role'),
+  });
+  if (roleGate.decision === 'deny') die(roleGate.reason);
 
   // Gate integrity: the criterion's hash is recorded at the first handover to execution if approval did not.
   const gh = gateHashOf(zoneText(text, 'task'));
