@@ -5,7 +5,7 @@ model: deepseek-flash
 tier: standard
 effort: max
 tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/card-move.cjs *), Bash(node .claude/scripts/graph-query.cjs *)
-uses: caveman
+uses: caveman, safe-anything, deslop-please
 ---
 
 # `Core`

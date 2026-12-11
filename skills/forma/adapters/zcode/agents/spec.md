@@ -5,7 +5,7 @@ model: GLM-5.3-Flash
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/new-card.cjs *), Bash(node .claude/scripts/graph-query.cjs *)
-uses: caveman
+uses: caveman, tool-pruning
 ---
 
 # `Spec`

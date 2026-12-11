@@ -5,7 +5,7 @@ model: claude-sonnet-5-5
 tier: standard
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/new-card.cjs *), Bash(node .claude/scripts/graph-query.cjs *)
-uses: caveman
+uses: caveman, tool-pruning
 ---
 
 # `Spec`

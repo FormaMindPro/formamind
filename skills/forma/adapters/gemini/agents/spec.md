@@ -5,7 +5,7 @@ model: gemini-4-hydrogen
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/board/new-card.cjs *)
-skills: caveman
+skills: caveman, tool-pruning
 ---
 
 # `Spec` (Gemini Engine)

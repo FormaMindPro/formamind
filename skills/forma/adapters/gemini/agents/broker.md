@@ -5,7 +5,7 @@ model: gemini-flash-lite
 effort: low
 tools: Read, Glob, Grep, Bash
 omitClaudeMd: true
-skills: caveman
+skills: caveman, safe-anything, tool-pruning
 ---
 
 # `broker` (Gemini Engine)

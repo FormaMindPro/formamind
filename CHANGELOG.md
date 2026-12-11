@@ -3,6 +3,11 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.71] - 2026-12-11
+### Added
+- **Four new core skills (`core/skills/{safe-anything,deslop-please,tool-pruning,ui-verify}/SKILL.md`, delivered byte-identical to every adapter `skillsDir`):** `safe-anything` - security and supply-chain audit for agent configurations (primary command `npx safe-anything .`, manual fallback for unpinned npx MCPs, plain-text tokens, overly permissive flags, credentials-zone/docs-privacy parity); `deslop-please` - architectural anti-slop review from *A Philosophy of Software Design* (`module-cycle`, `shallow-module`, `tangle`, `field-leak`, redundant wrappers, dead code, excessive comments, over-engineering); `tool-pruning` - context and tool-surface discipline (load only task-relevant tools/MCPs/skills, reuse project knowledge over repeated scans, break failure loops via attempt budgets); `ui-verify` - structured UI verification across light/dark themes and desktop/tablet/mobile viewports with an accessibility/contrast tree, writing a machine-readable `report.json` for the gate and verdict.
+- **Adapter registration and role wiring (`adapters/claude/forma-adapter.cjs`, `adapters/{claude,gemini,dsh,qoder,zcode}/agents/`):** registered all four skills in `templateSkills`; wired `uses:`/`skills:` frontmatter - `run` gets all four, `core` gets `safe-anything` and `deslop-please`, `kit` and `spec` get `tool-pruning`, `broker` gets `safe-anything` and `tool-pruning` - and regenerated every engine mirror from the canonical Claude roles.
+
 ## [0.0.70] - 2026-12-11
 ### Added
 - **SubQ Decisions fallback & compact Plumb payload (`core/plumb/plumb-run.cjs`, `adapters/claude/scripts/external-model-bridge.cjs`):** added `subq` (`/v1/systemone`) support and `subq/subq-snap-1.3` pricing to `callDecisions()`, removed duplicate role catalog text so Plumb stays well within TypeSafe's 32k per-question limit, added automatic `typesafe -> subq:subq-snap-1.3` fallback, and emitted `broker_alert` on bridge fallbacks.

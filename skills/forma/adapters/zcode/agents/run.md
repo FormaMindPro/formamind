@@ -5,7 +5,7 @@ model: GLM-5.3-Flash
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/board/run-in-card.cjs *), Bash(node .forma/board/card-move.cjs *), Bash(node .claude/scripts/external-model-bridge.cjs *)
-uses: caveman
+uses: caveman, safe-anything, deslop-please, tool-pruning, ui-verify
 ---
 
 # `Run`

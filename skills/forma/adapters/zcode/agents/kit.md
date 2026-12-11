@@ -5,7 +5,7 @@ model: GLM-5.3-Flash
 tier: standard
 effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash(claude plugin *), Bash(node .claude/scripts/build-kit-graphs.cjs *), Bash(node .claude/scripts/build-done-cards-graph.cjs *), Bash(node .claude/scripts/build-tendons.cjs *), Bash(node .claude/scripts/external-model-bridge.cjs *), mcp_browser, AskUserQuestion, Bash(python .claude/scripts/*), Bash(node .claude/scripts/*), Bash(node .claude/scripts/site.cjs *), Bash(node .forma/board/*), Bash(node .forma/dashboard/*), Bash(npm --prefix .forma/protocol *), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs *)
-uses: skill-authoring, graphify, caveman
+uses: skill-authoring, graphify, caveman, tool-pruning
 ---
 
 # `Kit`

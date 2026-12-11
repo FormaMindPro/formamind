@@ -5,7 +5,7 @@ model: qwen-3.8-flash
 effort: low
 tools: Read, Glob, Grep, Bash
 omitClaudeMd: true
-uses: caveman
+uses: caveman, safe-anything, tool-pruning
 ---
 
 # `broker`

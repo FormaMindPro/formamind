@@ -5,7 +5,7 @@ model: opencode-go/deepseek-v4.1-flash$low
 effort: low
 tools: Read, Glob, Grep, Bash
 omitClaudeMd: true
-uses: caveman
+uses: caveman, safe-anything, tool-pruning
 ---
 
 # `broker`

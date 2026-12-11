@@ -4,7 +4,7 @@ description: Run — does exactly what was assigned, with the skills it was give
 model: gemini-4-hydrogen
 effort: low
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/board/run-in-card.cjs *), Bash(node .forma/board/card-move.cjs *), Bash(node .claude/scripts/external-model-bridge.cjs *)
-skills: caveman
+skills: caveman, safe-anything, deslop-please, tool-pruning, ui-verify
 
 ---
 

@@ -5,7 +5,7 @@ model: claude-haiku-5-5
 effort: low
 tools: Read, Glob, Grep, Bash
 omitClaudeMd: true
-uses: caveman
+uses: caveman, safe-anything, tool-pruning
 ---
 
 # `broker`

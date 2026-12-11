@@ -5,7 +5,7 @@ model: glm-5.3-flash
 tier: standard
 effort: low
 tools: Read, Glob, Grep, Bash
-uses: caveman
+uses: caveman, safe-anything, tool-pruning
 omitClaudeMd: true
 ---
 
