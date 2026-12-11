@@ -7,7 +7,12 @@
 // with a missing key, a bridge error or a scrub refusal it prints {fallback:"local", reason:...}
 // and exits with code 0: the caller (the main session) then calls the plumb profile itself. An unreadable or
 // address-less project/config/PROJECT.md is not that case: refusal, exit code 2, the file named on
-// stderr, an empty stdout - no in-memory default.
+// stderr, an empty stdout - no in-memory default. The roles catalog goes to the bridge compactly
+// (name + short description, criterion capped - see CATALOG_CRITERION_MAX): the full role texts,
+// duplicated into both the choice criteria and state.catalog, blew the Decisions token budget
+// (max_tokens_exceeded). On a typesafe bridge error (or a token blowup) with SUBQ_API_KEY present
+// the driver retries once on subq:subq-snap-1.3; every fallback - to subq or to local - carries a
+// broker_alert field naming the problem, so the Broker trigger point fires with the reason attached.
 //
 // Usage:
 //   node .forma/plumb/plumb-run.cjs <card.md> [--root DIR] [--engine ID | --roles-dir PATH]
@@ -43,6 +48,17 @@ const { loadEnvKeyOptional, callDecisions, estimateCostUsd } = requireSibling('e
 // `provider/model` in the line with the routes.plumb_model key. No readable address - a throw naming the
 // file, never an in-memory default.
 const PROJECT_FILE = 'project/config/PROJECT.md';
+
+// The compact catalog payload: name + short description only, and every role criterion capped at
+// this many characters. The full role text (description + When to take + Takes/does not take) was
+// sent twice - as the per-role criteria and again as state.catalog - and overflowed the budget.
+const CATALOG_CRITERION_MAX = 280;
+
+// The analogue fallback on the same /v1/systemone contract (registry service role "plumb"):
+// retried once when the typesafe call errors or blows the token budget and its key is present.
+const FALLBACK_PROVIDER = 'subq';
+const FALLBACK_MODEL = 'subq-snap-1.3';
+const FALLBACK_ENV_KEY = 'SUBQ_API_KEY';
 
 function readModelTarget(root) {
   let md;
@@ -105,6 +121,15 @@ function resolveRolesDir(a) {
   return path.join(a.root, ...DEFAULT_ROLES_REL.split('/'));
 }
 
+// The short description of a role for the compact catalog: the frontmatter description (the role's
+// own one-line pitch), whitespace collapsed, capped at CATALOG_CRITERION_MAX characters. No
+// description - the first line of the When-to-take text stands in, still capped the same way.
+function compactDesc(r) {
+  let raw = String((r && (r.desc || '')) || '').replace(/\s+/g, ' ').trim();
+  if (!raw) raw = String((r && (r.text || '')) || '').replace(/\s+/g, ' ').trim();
+  return raw.length > CATALOG_CRITERION_MAX ? raw.slice(0, CATALOG_CRITERION_MAX).trim() : raw;
+}
+
 function readRolesFromDir(dir, byName) {
   for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.md')).sort()) {
     const name = f.replace(/\.md$/, '');
@@ -113,7 +138,7 @@ function readRolesFromDir(dir, byName) {
     const desc = (/^description:\s*(.+)$/m.exec(md) || [])[1] || '';
     const take = (/## When to take\s+([\s\S]*?)\n## /.exec(md) || [])[1] || '';
     const tdn = (/## Takes \/ does not take\s+([\s\S]*?)\n## /.exec(md) || [])[1] || '';
-    byName.set(name, { name, text: `${desc}\n${take.trim()}\n${tdn.trim()}`.trim() });
+    byName.set(name, { name, desc, text: `${desc}\n${take.trim()}\n${tdn.trim()}`.trim() });
   }
 }
 
@@ -243,8 +268,21 @@ function emit(obj, outFile) {
   else console.log(json);
 }
 
-function fallback(reason, extra, outFile) {
-  emit({ fallback: 'local', reason, ...(extra || {}) }, outFile);
+// The Broker alert carried by every fallback: what failed, from which address, to where the driver
+// went instead - so the Broker trigger point (external bridge failure or fallback) fires with the
+// problem description attached, never as a bare "local". `to` is null for the local profile.
+function brokerAlert(trigger, problem, to, from) {
+  return {
+    trigger: String(trigger || 'fallback'),
+    problem: String(problem || 'unknown'),
+    from: from || null,
+    to: to ? `${to.provider}:${to.model}` : 'local',
+  };
+}
+
+function fallback(reason, extra, outFile, from) {
+  const problem = (extra && extra.report && extra.report.message) || reason;
+  emit({ fallback: 'local', reason, broker_alert: brokerAlert(reason, problem, null, from), ...(extra || {}) }, outFile);
   process.exit(0);
 }
 
@@ -268,8 +306,25 @@ async function main() {
     return;
   }
 
-  const apiKey = loadEnvKeyOptional(target.envKey, a.root);
-  if (!apiKey) return fallback('no-key', null, a.out);
+  let apiKey = loadEnvKeyOptional(target.envKey, a.root);
+  let brokerAlertValue = null;
+  // No typesafe key but the analogue's key is present: measure on subq:subq-snap-1.3 instead of
+  // giving up to local sight unseen - the switch itself is the broker_alert's problem.
+  if (!apiKey && target.provider === 'typesafe' && target.provider !== FALLBACK_PROVIDER) {
+    const subqKey = loadEnvKeyOptional(FALLBACK_ENV_KEY, a.root);
+    if (subqKey) {
+      brokerAlertValue = brokerAlert('no-key', `missing ${target.envKey} for ${target.address}`,
+        { provider: FALLBACK_PROVIDER, model: FALLBACK_MODEL }, target.address);
+      target = {
+        provider: FALLBACK_PROVIDER,
+        model: FALLBACK_MODEL,
+        address: `${FALLBACK_PROVIDER}:${FALLBACK_MODEL}`,
+        envKey: FALLBACK_ENV_KEY,
+      };
+      apiKey = subqKey;
+    }
+  }
+  if (!apiKey) return fallback('no-key', null, a.out, target.address);
 
   let md;
   try {
@@ -297,7 +352,7 @@ async function main() {
 
   const { text: scrubbedTask, counts: taskCounts } = scrub(task, secrets, siteHosts);
   const taskResidue = residue(scrubbedTask, secrets);
-  if (taskResidue.length) return fallback('scrub-refused', { report: { refused: taskResidue } }, a.out);
+  if (taskResidue.length) return fallback('scrub-refused', { report: { refused: taskResidue } }, a.out, target.address);
 
   let roles;
   try {
@@ -306,10 +361,11 @@ async function main() {
     console.error(`cannot read roles dir ${rolesDir}: ${e.message}`);
     process.exit(1);
   }
-  const catalogText = roles.map((r) => `### ${r.name}\n${r.text}`).join('\n\n');
+  // Compact catalog: name + short description per role - no full role texts in the payload.
+  const catalogText = roles.map((r) => `### ${r.name}\n${compactDesc(r)}`).join('\n\n');
   const { text: scrubbedCatalog, counts: catalogCounts } = scrub(catalogText, secrets, siteHosts);
   const catalogResidue = residue(scrubbedCatalog, secrets);
-  if (catalogResidue.length) return fallback('scrub-refused', { report: { refused: catalogResidue } }, a.out);
+  if (catalogResidue.length) return fallback('scrub-refused', { report: { refused: catalogResidue } }, a.out, target.address);
 
   // We split the scrubbed catalog back by roles (the order and boundaries are the same as when gluing) -
   // this way each role's noul criteria see its own text, already scrubbed, not the original one.
@@ -321,7 +377,7 @@ async function main() {
   }
 
   const roleCriteria = {};
-  for (const r of roles) roleCriteria[r.name] = (byRole[r.name] || r.text).slice(0, 600);
+  for (const r of roles) roleCriteria[r.name] = (byRole[r.name] || compactDesc(r)).slice(0, CATALOG_CRITERION_MAX);
 
   const questions = {
     role: {
@@ -356,16 +412,36 @@ async function main() {
 
   const t0 = Date.now();
   let res;
+  let effective = { provider: target.provider, model: target.model, address: target.address };
   try {
     res = await callDecisions({ provider: target.provider, apiKey, model: target.model, questions, state });
   } catch (e) {
-    return fallback('bridge-error', { report: { message: e.message } }, a.out);
+    // Auto-fallback: a typesafe error (or a token blowup on any provider) retries once on the
+    // analogue subq:subq-snap-1.3 when SUBQ_API_KEY is present. The retry's result carries the
+    // broker_alert; if the retry also fails, the local fallback names both failures.
+    const tokenBlowup = /max_tokens_exceeded|max[_ ]tokens|token budget|tokens?_exceeded/i.test(String(e.message || ''));
+    const subqKey = (target.provider === 'typesafe' || tokenBlowup) && target.provider !== FALLBACK_PROVIDER
+      ? loadEnvKeyOptional(FALLBACK_ENV_KEY, a.root)
+      : null;
+    if (!subqKey) return fallback('bridge-error', { report: { message: e.message } }, a.out, target.address);
+    try {
+      res = await callDecisions({ provider: FALLBACK_PROVIDER, apiKey: subqKey, model: FALLBACK_MODEL, questions, state });
+      effective = { provider: FALLBACK_PROVIDER, model: FALLBACK_MODEL, address: `${FALLBACK_PROVIDER}:${FALLBACK_MODEL}` };
+      if (!brokerAlertValue) {
+        brokerAlertValue = brokerAlert('bridge-error', e.message,
+          { provider: FALLBACK_PROVIDER, model: FALLBACK_MODEL }, target.address);
+      }
+    } catch (e2) {
+      return fallback('bridge-error', {
+        report: { message: `${e.message}; fallback ${FALLBACK_PROVIDER}:${FALLBACK_MODEL} failed: ${e2.message}` },
+      }, a.out, target.address);
+    }
   }
   const durationMs = Date.now() - t0;
 
   const answers = res.answers || {};
   if (!answers.role || typeof answers.role.choice !== 'string' || !answers.clarity) {
-    return fallback('bad-response', { report: { message: 'missing role/clarity in answers' } }, a.out);
+    return fallback('bad-response', { report: { message: 'missing role/clarity in answers' } }, a.out, effective.address);
   }
 
   const choice = {
@@ -393,15 +469,18 @@ async function main() {
   const costUsd =
     typeof usage.cost === 'number'
       ? usage.cost
-      : estimateCostUsd(target.provider, target.model, { prompt_tokens: usage.input_tokens, completion_tokens: usage.output_tokens });
+      : estimateCostUsd(effective.provider, effective.model, { prompt_tokens: usage.input_tokens, completion_tokens: usage.output_tokens });
 
   const result = {
     choice,
     score,
     noul,
+    ...(brokerAlertValue ? { broker_alert: brokerAlertValue } : {}),
     meta: {
       executor: 'jev',
-      model_requested: target.address,
+      model_requested: effective.address,
+      model_configured: target.address,
+      ...(brokerAlertValue ? { broker_alert: brokerAlertValue } : {}),
       model_served: res.model || null,
       id: res.id || null,
       usage: { prompt_tokens: usage.input_tokens ?? null, completion_tokens: usage.output_tokens ?? null },
@@ -424,7 +503,11 @@ async function main() {
   emit(result, a.out);
 }
 
-module.exports = { readThresholds, plumbLine, readModel, readModelTarget };
+module.exports = {
+  readThresholds, plumbLine, readModel, readModelTarget,
+  buildCatalog, compactDesc, brokerAlert, CATALOG_CRITERION_MAX,
+  FALLBACK_PROVIDER, FALLBACK_MODEL, FALLBACK_ENV_KEY,
+};
 
 if (require.main === module) {
   main().catch((e) => {

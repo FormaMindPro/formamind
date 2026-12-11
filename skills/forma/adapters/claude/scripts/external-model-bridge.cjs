@@ -4,7 +4,7 @@
 // A neutral name: a bridge to any OpenAI-compatible provider (DeepSeek, OpenRouter).
 //
 // Usage:
-//   node .claude/scripts/external-model-bridge.cjs --prompt-file <path> [--provider deepseek|openrouter|opencode-go] [--model ...] [--max-tokens 8192] [--out <path>]
+//   node .claude/scripts/external-model-bridge.cjs --prompt-file <path> [--provider deepseek|openrouter|opencode-go|subq] [--model ...] [--max-tokens 8192] [--out <path>]
 //   node .claude/scripts/external-model-bridge.cjs --prompt "<text>" ...
 //   --images <path1,path2>  - local images sent as image_url base64 parts alongside the prompt (multimodal)
 //
@@ -54,7 +54,15 @@ const PRICING = {
     // "How much does Jev cost?"). The `usage.cost` response is preferred over this estimate, see estimateCostUsd.
     'typesafe/jev-1.14': { input: 0.042 / 1e6, output: 0 },
   },
+  subq: {
+    // System One decisions model (api.subq.ai/v1/systemone): input $0.04/1M, output free -
+    // the same tariff as the registry row subq:subq-snap-1.3 in project/config/models.json.
+    'subq-snap-1.3': { input: 0.04 / 1e6, output: 0 },
+  },
 };
+// The tariff table under its registry name (RATES): the registry rates of models.json win in
+// estimateCostUsd when present; this table is the built-in fallback of the same prices.
+const RATES = PRICING;
 
 function loadRegistryProvidersAndRates(root) {
   const base = root || path.join(__dirname, '..', '..');
@@ -131,6 +139,13 @@ function estimateCostUsd(provider, model, usage, root) {
     const out = usage.completion_tokens ?? 0;
     return inTok * p.input + out * p.output;
   }
+  if (provider === 'subq') {
+    const p = PRICING.subq[model];
+    if (!p) return null; // an unknown model - no guessing the price
+    const inTok = usage.prompt_tokens ?? 0;
+    const out = usage.completion_tokens ?? 0;
+    return inTok * p.input + out * p.output;
+  }
   return null;
 }
 
@@ -165,13 +180,16 @@ function loadEnvKeyOptional(name, root) {
   }
 }
 
-// The Decisions / System One API call (typesafe:jev-latest or openrouter:typesafe/jev-1.14) -
+// The Decisions / System One API call (typesafe:jev-latest, subq:subq-snap-1.3 - the fallback
+// analogue on the same /v1/systemone contract - or openrouter:typesafe/jev-1.14) -
 // a typed choice/score/noul output directly, without a run through chat/completions.
 function callDecisions({ provider = 'openrouter', apiKey, model, questions, state, timeoutMs }) {
   const body = JSON.stringify({ model, questions, state });
   const endpoint = provider === 'typesafe'
     ? { hostname: 'api.typesafe.ai', path: '/v1/systemone' }
-    : { hostname: 'openrouter.ai', path: '/api/alpha/decisions' };
+    : provider === 'subq'
+      ? { hostname: 'api.subq.ai', path: '/v1/systemone' }
+      : { hostname: 'openrouter.ai', path: '/api/alpha/decisions' };
   const options = {
     hostname: endpoint.hostname,
     path: endpoint.path,
@@ -409,4 +427,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { loadEnvKey, loadEnvKeyOptional, loadRegistryProvidersAndRates, resolveProviderHost, callChatCompletions, callDecisions, estimateCostUsd, PRICING, scrubOutgoing };
+module.exports = { loadEnvKey, loadEnvKeyOptional, loadRegistryProvidersAndRates, resolveProviderHost, callChatCompletions, callDecisions, estimateCostUsd, PRICING, RATES, scrubOutgoing };

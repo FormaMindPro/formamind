@@ -3,6 +3,11 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.70] - 2026-12-11
+### Added
+- **SubQ Decisions fallback & compact Plumb payload (`core/plumb/plumb-run.cjs`, `adapters/claude/scripts/external-model-bridge.cjs`):** added `subq` (`/v1/systemone`) support and `subq/subq-snap-1.3` pricing to `callDecisions()`, removed duplicate role catalog text so Plumb stays well within TypeSafe's 32k per-question limit, added automatic `typesafe -> subq:subq-snap-1.3` fallback, and emitted `broker_alert` on bridge fallbacks.
+- **Broker automatic triggers (`adapters/{claude,dsh,gemini,qoder,zcode}/agents/broker.md`):** documented the three mandatory Broker trigger points (on external bridge failure/fallback, at `Kit` model selection, and in the Economy summary).
+
 ## [0.0.69] - 2026-12-11
 ### Added
 - **Run role guard (`core/rules/guard-run-role.cjs`, `test/guard-run-role.test.cjs`):** added a shared protocol gate verifying that `## Kit` specifies a non-placeholder `Role` whose profile exists in the role catalog (`.claude/agents/`, zone `agents/run/`, or `project/extensions/`), with exemptions limited to `route-0`, `route-4`, and `--allow-no-role`.
