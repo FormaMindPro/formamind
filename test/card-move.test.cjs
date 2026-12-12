@@ -43,7 +43,7 @@ test('card-move: the full circle - status, assignee, the stage line, the board c
     const text = fs.readFileSync(live(ID), 'utf8');
     assert.match(text, new RegExp(`^status: "${status}"$`, 'm'));
     assert.match(text, new RegExp(`^assignee: "${assignee}"$`, 'm'));
-    assert.match(text, new RegExp(`^- \`\\w+\`, \\d{4}-\\d{2}-\\d{2}: stage ${stage} — ${DATA.probe} ${to}\\.$\\n\\n## Result`, 'm'));
+    assert.match(text, new RegExp(`^- \`\\w+\`, \\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2})?: stage ${stage} — ${DATA.probe} ${to}\\.$\\n\\n## Result`, 'm'));
   }
   assert.equal(run(fx, ['.forma/board/check-board.cjs']).status, 0);
 });
@@ -75,7 +75,7 @@ test('card-move: spend - the attempt line before the stage line, tally reads it'
       '--agent-id', 'a1b2c3d4e5f60718', '--cache-read', '40100', '--turns', '7']);
     assert.equal(ok.status, 0, ok.out);
     const text = fs.readFileSync(p, 'utf8');
-    assert.match(text, new RegExp('^- `Kit`, \\d{4}-\\d{2}-\\d{2}: attempt, 52 339 tokens \\(40 100 cache-read\\), out unknown, 42 s, 7 turns, `a1b2c3d4e5f60718` — claude-code: ' + DATA.kitReady + '\\.\\n- `Kit`, \\d{4}-\\d{2}-\\d{2}: stage exec — ' + DATA.kitReady + '\\.\\n\\n## Result', 'm'));
+    assert.match(text, new RegExp('^- `Kit`, \\d{4}-\\d{2}-\\d{2}: attempt, 52 339 tokens \\(40 100 cache-read\\), out unknown, 42 s, 7 turns, `a1b2c3d4e5f60718` — claude-code: ' + DATA.kitReady + '\\.\\n- `Kit`, \\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2})?: stage exec — ' + DATA.kitReady + '\\.\\n\\n## Result', 'm'));
     const noR = run(f, [MOVE, '001', '--to', 'intent', '--note', DATA.doneRu, '--tokens', '900', '--duration-ms', '3000', '--agent-id', 'c3d4e5f6a7b80912']);
     assert.equal(noR.status, 0, noR.out);
     assert.match(fs.readFileSync(p, 'utf8'),
@@ -144,7 +144,7 @@ test('card-move: --stage without --to - the line only, the status and the assign
   const r = move(f, ['001', '--stage', 'check', '--node', 'Intent', '--note', DATA.probe]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const text = cardText(f);
-  assert.match(text, new RegExp(`^- \`Intent\`, \\d{4}-\\d{2}-\\d{2}: stage check — ${DATA.probe}\\.$\\n\\n## Result`, 'm'));
+  assert.match(text, new RegExp(`^- \`Intent\`, \\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2})?: stage check — ${DATA.probe}\\.$\\n\\n## Result`, 'm'));
   assert.equal(text.match(/^status: ".*"$/m)[0], before.match(/^status: ".*"$/m)[0], 'the status is unchanged');
   assert.equal(text.match(/^assignee: ".*"$/m)[0], before.match(/^assignee: ".*"$/m)[0], 'the assignee is unchanged');
   assert.doesNotMatch(text, /^modified: "2031-/m, 'modified is rewritten');

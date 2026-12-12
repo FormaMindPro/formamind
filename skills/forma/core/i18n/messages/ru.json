@@ -952,7 +952,7 @@
   "gpa.display.core": "Core — вердикт круга",
   "gpa.display.extractor": "Extractor — извлечение",
   "gpa.display.plumb": "Plumb — измерение (встроенная малая модель)",
-  "gpa.display.asset-describer": "Asset describer — описание изображений",
+  "gpa.display.asset-describer": "Describer — описание изображений",
   "gpa.display.broker": "Broker — проверка и подключение ресурсов",
   "gpa.body_diffs": "субагентов, чьё тело разошлось с ролью зоны: ",
   "gpa.all_match": "все {count} субагентов совпадают с ролями зоны",

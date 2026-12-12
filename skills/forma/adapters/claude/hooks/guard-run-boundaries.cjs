@@ -4,7 +4,9 @@
 /**
  * guard-run-boundaries.cjs - PreToolUse boundary guard of the Run node (AGENTS.md section 5,
  * prohibitions 1 and 8; section 6, card materials):
- *  - GOAL.md and AGENTS.md are frozen until the human confirms the goal (prohibition 8);
+ *  - GOAL.md, AGENTS.md and CLAUDE.md are frozen until the human confirms the goal (prohibition 8),
+ *    as is the protected-paths.json registry itself; the write-protected names are read from that
+ *    registry when present (cached, with a built-in fallback), never weakening the built-in set;
  *  - Run confirms nothing, so it never moves a card into `done` (prohibition 1);
  *  - material born of a card lives only under project/cards/card-NNN/ (section 6);
  *  - a direct external agent CLI (`opencode run`, `claude -p`, `qwen`, `codex`) in a shell
@@ -15,14 +17,16 @@
  * The input is Claude Code's PreToolUse JSON: { agent_type, tool_name, tool_input }.
  * File tools (Write, Edit, MultiEdit, NotebookEdit) are judged by the target path and, for the
  * board, by the status line they write; a Bash or PowerShell command is judged only when it writes
- * (a redirect or a write verb), by the GOAL.md/AGENTS.md and project/cards paths it names.
- * Reads pass. Only the Run node is judged (`run`, `run-*`). The hook prints a PreToolUse decision
- * and always exits 0 (a deny is the decision of the call, not a block of the session).
+ * (a redirect or a write verb), by the protected law/registry and project/cards paths it names.
+ * Reads pass. Only the Run node is judged (`run`, `run-*`): Intent/Kit housekeeping and the empty
+ * main-session agent_type stay allowed, so a law edit under an explicit card keeps working there.
+ * The hook prints a PreToolUse decision and always exits 0 (a deny is the decision of the call).
  *
- * Module: require('./guard-run-boundaries.cjs') -> { isRun, isProtectedName, isMaterialOutsideCard, agentCliViolation, isDirectAgentCli, guardRunBoundaries, relOf }
+ * Module: require('./guard-run-boundaries.cjs') -> { isRun, isProtectedName, isProtectedPath, isMaterialOutsideCard, agentCliViolation, isDirectAgentCli, guardRunBoundaries, relOf, loadWriteProtected }
  * Part of the core: carries no project traces (prohibition 16). ASCII only (prohibition 19).
  */
 
+const fs = require('node:fs');
 const path = require('node:path');
 
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -31,7 +35,11 @@ const CARD_DIR_RE = /(^|\/)\.devtool\/features(\/|$)/;
 const CARDS_DIR_RE = /(^|\/)project\/cards(\/|$)/;
 const CARD_FOLDER_RE = /(^|\/)project\/cards\/card-\d+(\/|$)/;
 const CARDS_README_RE = /(^|\/)project\/cards\/README\.md$/i;
-const PROTECTED_RE = /(^|\/)(GOAL|AGENTS)\.md$/i;
+const PROTECTED_RE = /(^|\/)(GOAL|AGENTS|CLAUDE)\.md$/i;
+// The built-in write-protected set: the law files (any directory) and the registry file itself.
+// The registry (protected-paths.json, writeProtectedFiles) may only widen this set, never narrow it.
+const BUILTIN_PROTECTED_NAMES = new Set(['agents.md', 'claude.md', 'goal.md', 'protected-paths.json']);
+const BUILTIN_PROTECTED_PATHS = new Set(['.forma/rules/protected-paths.json']);
 const DONE_RE = /status:\s*["']?done["']?/i;
 const MOVE_DONE_RE = /--to[=\s]+["']?done["']?/i;
 const WRITE_RE = /\b(?:rm|rmdir|mv|cp|install|touch|truncate|tee|sed\s+-i|perl\s+-i|python[0-9.]*\s+-c|node\s+-e|del|erase|rd|remove-item|move-item|copy-item|set-content|out-file|new-item|rename-item)\b/i;
@@ -40,6 +48,63 @@ const CARDS_IN_CMD_RE = /project[\\/]cards[^\s"'`;|&<>()]*/gi;
 
 function rootOf(root) {
   return path.resolve(root || process.env.CLAUDE_PROJECT_DIR || process.cwd());
+}
+
+const protectedCache = new Map();
+
+/** Registry candidates, first existing wins: explicit file, the installed registry, the source copy. */
+function protectedFileCandidates(root, opts = {}) {
+  if (opts && opts.protectedPathsFile) return [path.resolve(String(opts.protectedPathsFile))];
+  const r = rootOf(root);
+  return [
+    path.join(r, '.forma', 'rules', 'protected-paths.json'),
+    path.join(__dirname, '..', '..', '..', 'core', 'rules', 'protected-paths.json'),
+    path.join(r, '.forma', 'protocol', 'skills', 'forma', 'core', 'rules', 'protected-paths.json'),
+  ];
+}
+
+function escapeRegExp(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * The write-protected set for Run: the built-in names/paths union the registry's
+ * `writeProtectedFiles` when a registry file is present. Cached by file + mtime and
+ * fail-safe: a missing, unreadable or malformed registry falls back to the built-in set.
+ */
+function loadWriteProtected(root, opts = {}) {
+  const names = new Set(BUILTIN_PROTECTED_NAMES);
+  const paths = new Set(BUILTIN_PROTECTED_PATHS);
+  for (const file of protectedFileCandidates(root, opts)) {
+    let stat;
+    try { stat = fs.statSync(file); } catch { continue; }
+    if (!stat.isFile()) continue;
+    const key = file + '|' + stat.mtimeMs + '|' + stat.size;
+    let hit = protectedCache.get(key);
+    if (!hit) {
+      hit = { names: new Set(), paths: new Set() };
+      try {
+        const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+        for (const entry of (data && Array.isArray(data.writeProtectedFiles) ? data.writeProtectedFiles : [])) {
+          if (typeof entry !== 'string') continue;
+          const norm = entry.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+          if (!norm || norm.length > 200 || norm.includes('..') || /[\s*?^${}()|[\]]/.test(norm)) continue;
+          if (norm.includes('/')) hit.paths.add(norm.toLowerCase());
+          else hit.names.add(norm.toLowerCase());
+        }
+      } catch { /* malformed registry: the built-in set stands */ }
+      protectedCache.set(key, hit);
+    }
+    for (const n of hit.names) names.add(n);
+    for (const p of hit.paths) paths.add(p);
+    break;
+  }
+  return { names, paths };
+}
+
+/** Test hook: drop the cached registry reads. */
+function clearProtectedCache() {
+  protectedCache.clear();
 }
 
 /** A project-relative slash path, or the original path when it lies outside the root. */
@@ -68,9 +133,44 @@ function incomingText(call) {
   return String(input.new_string || '');
 }
 
-/** GOAL.md and AGENTS.md, wherever they lie - frozen until the human confirms (prohibition 8). */
-function isProtectedName(rel) {
-  return PROTECTED_RE.test(rel);
+/**
+ * A write-protected path: GOAL.md / AGENTS.md / CLAUDE.md wherever they lie, the
+ * protected-paths.json registry (exact installed path, or the file anywhere), and every
+ * name/path the registry's writeProtectedFiles adds - frozen for Run until the human
+ * confirms (prohibition 8). Reads are never judged here; only Run writes reach this.
+ */
+function isProtectedName(rel, opts = {}) {
+  const p = relOf(rel, opts && opts.root).replace(/\\/g, '/');
+  if (!p) return false;
+  const lower = p.toLowerCase();
+  if (BUILTIN_PROTECTED_PATHS.has(lower)) return true;
+  if (PROTECTED_RE.test(p)) return true;
+  const base = lower.split('/').pop() || '';
+  if (base === 'protected-paths.json') return true;
+  const reg = loadWriteProtected(opts && opts.root, opts || {});
+  if (reg.paths.has(lower)) return true;
+  return reg.names.has(base);
+}
+
+/** Alias kept for callers that read better with the path wording. */
+function isProtectedPath(rel, opts = {}) {
+  return isProtectedName(rel, opts);
+}
+
+/** The protected name a shell command writes, or null. Reads and searches do not match. */
+function shellProtectedMatch(command, opts = {}) {
+  const cmd = String(command || '');
+  const m = /(^|[\s"'`\/\\])((?:GOAL|AGENTS|CLAUDE)\.md|protected-paths\.json)\b/i.exec(cmd);
+  if (m) return m[2];
+  const reg = loadWriteProtected(opts && opts.root, opts || {});
+  for (const p of reg.paths) {
+    if (cmd.toLowerCase().replace(/\\/g, '/').includes(p)) return p;
+  }
+  for (const n of reg.names) {
+    const mm = new RegExp('(^|[\\s"\'`\\/\\\\])' + escapeRegExp(n) + '\\b', 'i').exec(cmd);
+    if (mm) return n;
+  }
+  return null;
 }
 
 /** A path under project/cards/ outside a card-NNN/ folder (the material rule, section 6). */
@@ -156,7 +256,7 @@ function guardRunBoundaries(call, opts = {}) {
 
   if (EDIT_TOOLS.has(tool)) {
     const rel = relOf(input.file_path || input.path || input.notebook_path, root);
-    if (rel && isProtectedName(rel)) {
+    if (rel && isProtectedName(rel, opts)) {
       return {
         decision: 'deny',
         reason: 'Run does not edit ' + rel + ': a goal and the law stay frozen until the human confirms (AGENTS.md section 5, prohibition 8).',
@@ -186,10 +286,11 @@ function guardRunBoundaries(call, opts = {}) {
       };
     }
     if (!isWriteCommand(command)) return { decision: 'allow' };
-    if (/(^|[\s"'`\/\\])(GOAL|AGENTS)\.md\b/i.test(command)) {
+    const protectedHit = shellProtectedMatch(command, opts);
+    if (protectedHit) {
       return {
         decision: 'deny',
-        reason: 'Run does not write GOAL.md or AGENTS.md through a shell command: they stay frozen until the human confirms (AGENTS.md section 5, prohibition 8).',
+        reason: 'Run does not write ' + protectedHit + ' through a shell command: GOAL.md, AGENTS.md, CLAUDE.md and the protected-paths registry stay frozen until the human confirms (AGENTS.md section 5, prohibition 8).',
       };
     }
     for (const m of command.matchAll(CARDS_IN_CMD_RE)) {
@@ -228,6 +329,6 @@ function main() {
   });
 }
 
-module.exports = { isRun, isProtectedName, isMaterialOutsideCard, isWriteCommand, agentCliViolation, isDirectAgentCli, guardRunBoundaries, relOf };
+module.exports = { isRun, isProtectedName, isProtectedPath, isMaterialOutsideCard, isWriteCommand, agentCliViolation, isDirectAgentCli, guardRunBoundaries, relOf, loadWriteProtected, shellProtectedMatch, clearProtectedCache };
 
 if (require.main === module) main();

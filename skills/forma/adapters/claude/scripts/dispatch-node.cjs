@@ -21,7 +21,7 @@
  *        [--engine <agents|gemini|zcode|claude>] [--snapshot <path>] [--profile <id>]
  *        [--transport <harness|cli|bridge>] [--cli-bin <path>] [--cli-flavor <qwen-code|qwen-preview>]
  *        [--note "..."] [--with-task] [--probe] [--allow-no-role]
- *        [--exec] [--timeout-ms <ms>] [--root <dir>]
+ *        [--exec] [--timeout-ms <ms>] [--root <dir>] [--verify-json] [--out-file <path>]
  *   node .claude/scripts/dispatch-node.cjs --node Plumb --card <path> [--plumb-dry]
  *        [--root <dir>] [--timeout-ms <ms>]
  *   node .claude/scripts/dispatch-node.cjs --self-test
@@ -40,6 +40,14 @@
  * An unknown flavor and a non-spawnable --cli-bin (a path with a separator that does not exist
  * on disk and ENOENT at spawn) are named refusals with exit 2 - never a fallback; other spawn
  * errors, nonzero exits and timeouts fall back to the zone default as before.
+ *
+ * Helper post-checks (Extractor / Describer / Archivist): a helper is detected by `--node`
+ * (those names dispatch as Run for model resolution), by the card's Role unit, or by the card
+ * file name. After an executed (--exec) transport returns, its output is checked constructively:
+ * Extractor/Describer output must parse as JSON when JSON is expected (--verify-json, or a JSON
+ * contract in the prompt/card) and a named --out-file must exist on disk; Archivist runs the
+ * docs-privacy check (docs-privacy.cjs) and is refused fail-closed on a finding. The check rides
+ * in output.helperCheck; a failed contract is a refusal (exit 2) with the output attached.
  */
 
 const fs = require('fs');
@@ -48,9 +56,36 @@ const path = require('path');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('child_process');
 
-const { MARKERS, NODES, build } = require('./dispatch-prompt.cjs');
-const { modelUnit, unitAddress, exactAddress, readSnapshot, spec } = require('./dispatch-address.cjs');
-const { loadEnvKeyOptional, loadRegistryProvidersAndRates, callChatCompletions, scrubOutgoing } = require('./external-model-bridge.cjs');
+// Sibling loader: the installed layout (.claude/scripts) is the primary one; from the protocol
+// source tree the siblings' own relative requires assume the installed layout, so a module-not-found
+// falls back to the installed .claude/scripts copy found by walking up from here or the cwd.
+function loadSibling(name) {
+  try {
+    return require('./' + name);
+  } catch (e) {
+    if (!e || e.code !== 'MODULE_NOT_FOUND') throw e;
+    for (const start of [path.resolve(__dirname), process.cwd()]) {
+      let d = start;
+      for (;;) {
+        const cand = path.join(d, '.claude', 'scripts', name);
+        if (fs.existsSync(cand)) return require(cand);
+        const parent = path.dirname(d);
+        if (parent === d) break;
+        d = parent;
+      }
+    }
+    throw e;
+  }
+}
+const { MARKERS, NODES, build } = loadSibling('dispatch-prompt.cjs');
+const { modelUnit, unitAddress, exactAddress, readSnapshot, spec } = loadSibling('dispatch-address.cjs');
+const { loadEnvKeyOptional, loadRegistryProvidersAndRates, callChatCompletions, scrubOutgoing } = loadSibling('external-model-bridge.cjs');
+let brokerPreset = null;
+try {
+  brokerPreset = loadSibling('broker-preset.cjs');
+} catch {
+  brokerPreset = null;
+}
 // The route gate (AGENTS.md section 2): installed layout (.claude/scripts -> .forma/rules) first, then the
 // protocol source (.forma/protocol/skills/forma/core/rules); the same dual-path rule the other core readers use.
 const ROUTE_GUARD = [
@@ -177,6 +212,7 @@ function inferTransportFromChannel(channel, model) {
   if (ch === 'harness' || ch === 'internal') return 'harness';
   const m = String(model || '').toLowerCase();
   if (m.startsWith('qwen-subscription/') || m.startsWith('qwen/')) return 'cli';
+  if (m.startsWith('antigravity/') || m.startsWith('agy/')) return 'cli';
   if (m.startsWith('openrouter:') || m.startsWith('openrouter/') || m.startsWith('deepseek/')) return 'bridge';
   return 'harness';
 }
@@ -272,6 +308,34 @@ function pickKeyFromMap(map, keys) {
   return null;
 }
 
+function parsePresetNodeBinding(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const firstAlt = trimmed.split(/\s+\/\s+/)[0].trim();
+  if (/\.(cjs|js|yml|yaml|md)$/i.test(firstAlt) || /^##\s*Kit\b/i.test(firstAlt) || /\badapter\b/i.test(firstAlt)) {
+    return null;
+  }
+  let model = firstAlt;
+  let effort = null;
+  const m = /^(.+?)\s*\(([^)]+)\)\s*$/.exec(firstAlt);
+  if (m) {
+    model = m[1].trim();
+    const parts = m[2].split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const last = parts[parts.length - 1];
+    if (last && EFFORT_LEVELS.includes(last)) effort = last;
+  }
+  if (!model) return null;
+  return { model, effort };
+}
+
+function findNodeKey(map, node) {
+  if (!map || typeof map !== 'object') return null;
+  if (Object.prototype.hasOwnProperty.call(map, node)) return node;
+  const low = String(node || '').toLowerCase();
+  return Object.keys(map).find((k) => k.toLowerCase() === low) || null;
+}
+
 function resolveLayer2({ root, adapterInfo, node, profile }) {
   const reg = readRegistry(root);
   if (reg.error) return { error: reg.error };
@@ -300,6 +364,37 @@ function resolveLayer2({ root, adapterInfo, node, profile }) {
       address: addr,
       transport: inferTransportFromChannel(null, cand.value),
     };
+  }
+
+  const presetEngine = pickKeyFromMap(data.harness_presets, adapterInfo.registryKeys);
+  if (presetEngine && presetEngine.value && typeof presetEngine.value === 'object') {
+    const activePreset = presetEngine.value.active_preset;
+    if (activePreset && activePreset !== 'custom') {
+      const presets = presetEngine.value.presets;
+      const presetObj = presets && typeof presets === 'object' ? presets[activePreset] : null;
+      if (!presetObj || typeof presetObj !== 'object') {
+        return { error: 'harness_presets.' + presetEngine.key + '.active_preset "' + activePreset + '" not found in ' + reg.file };
+      }
+      const nodesMap = presetObj.nodes && typeof presetObj.nodes === 'object' ? presetObj.nodes : {};
+      const nodeKey = findNodeKey(nodesMap, node);
+      if (nodeKey) {
+        const parsed = parsePresetNodeBinding(nodesMap[nodeKey]);
+        if (parsed) {
+          const addr = parsed.effort && HARNESS_LEVELS.includes(parsed.effort) && !/\$/.test(parsed.model)
+            ? parsed.model + '$' + parsed.effort
+            : parsed.model;
+          return {
+            layer: 2,
+            source: REGISTRY_REL + ' harness_presets.' + presetEngine.key + '.presets.' + activePreset + '.nodes.' + nodeKey,
+            model: parsed.model,
+            effort: parsed.effort,
+            tier: null,
+            address: addr,
+            transport: inferTransportFromChannel(null, parsed.model),
+          };
+        }
+      }
+    }
   }
 
   const enginesMap = data.role_bindings && data.role_bindings.engines;
@@ -334,14 +429,76 @@ function resolveLayer2({ root, adapterInfo, node, profile }) {
   };
 }
 
-function buildCliCommand({ model, prompt, cliBin, cliFlavor, effort }) {
+const WIN_CLI_SPECS = {
+  opencode: {
+    bins: ['opencode.cmd', 'opencode.exe'],
+    dirs: (env) => [
+      env.APPDATA && path.join(env.APPDATA, 'npm'),
+      env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'pnpm'),
+      env.USERPROFILE && path.join(env.USERPROFILE, '.opencode', 'bin'),
+    ],
+  },
+  agy: {
+    bins: ['agy.exe', 'agy.cmd'],
+    dirs: (env) => [
+      env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'agy', 'bin'),
+      env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs', 'Antigravity', 'bin'),
+    ],
+  },
+  qwen: {
+    bins: ['qwen.exe', 'qwen.cmd'],
+    dirs: (env) => [
+      env.USERPROFILE && path.join(env.USERPROFILE, '.qwen', 'bin', 'qwen'),
+      env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'qwen-code', 'bin'),
+      env.APPDATA && path.join(env.APPDATA, 'npm'),
+    ],
+  },
+};
+
+function resolveCliBinary(name, opts) {
+  const o = opts || {};
+  const platform = o.platform || process.platform;
+  if (platform !== 'win32') return name;
+  const specEntry = WIN_CLI_SPECS[String(name || '').toLowerCase()];
+  if (!specEntry) return name;
+  const env = o.env || process.env;
+  const existsFn = o.existsSync || fs.existsSync;
+  const pathDirs = String(env.PATH || env.Path || '').split(path.delimiter).filter(Boolean);
+  const extraDirs = specEntry.dirs(env).filter(Boolean);
+  const dirs = [];
+  for (const d of pathDirs.concat(extraDirs)) {
+    if (dirs.indexOf(d) === -1) dirs.push(d);
+  }
+  for (const d of dirs) {
+    for (const binName of specEntry.bins) {
+      const cand = path.join(d, binName);
+      try {
+        if (existsFn(cand)) return cand;
+      } catch {
+        // ignore fs probe errors
+      }
+    }
+  }
+  return name;
+}
+
+function buildCliCommand({ model, prompt, cliBin, cliFlavor, effort, _platform, _env, _existsSync }) {
   const flavorRaw = String(cliFlavor || '').trim();
   const flavor = (flavorRaw || 'qwen-code').toLowerCase();
   if (!CLI_FLAVORS.includes(flavor)) {
     return { refused: 'unknown --cli-flavor "' + flavorRaw + '"; expected one of: ' + CLI_FLAVORS.join(', ') };
   }
+  const resolveOpts = { platform: _platform, env: _env, existsSync: _existsSync };
   const m = String(model || '').replace(/\$[a-z]+$/i, '');
   const bare = m.includes('/') ? m.split('/').pop() : m;
+  const binBase = cliBin ? path.basename(String(cliBin)).toLowerCase() : '';
+  if (m.startsWith('antigravity/') || m.startsWith('agy/') || /^agy(\.(exe|cmd|bat))?$/.test(binBase)) {
+    const level = String(effort || 'medium');
+    return {
+      command: cliBin || resolveCliBinary('agy', resolveOpts),
+      args: ['--model', bare, '--effort', level, '--output-format', 'json', '--disable-slash-commands', '-p=' + prompt],
+    };
+  }
   if (m.startsWith('qwen-subscription/') || m.startsWith('qwen/') || bare.startsWith('qwen')) {
     if (flavor === 'qwen-preview') {
       if (!cliBin) {
@@ -363,14 +520,14 @@ function buildCliCommand({ model, prompt, cliBin, cliFlavor, effort }) {
     }
     args.push('--approval-mode', 'yolo');
     return {
-      command: cliBin || 'qwen',
+      command: cliBin || resolveCliBinary('qwen', resolveOpts),
       args,
     };
   }
   if (m.startsWith('opencode/') || m.startsWith('opencode-go')) {
     return {
-      command: cliBin || 'opencode',
-      args: ['run', '-m', m, '--dangerously-skip-permissions', prompt],
+      command: cliBin || resolveCliBinary('opencode', resolveOpts),
+      args: ['run', '-m', m, '--auto', prompt],
     };
   }
   return {
@@ -408,6 +565,197 @@ function makeFallbackNotification({ reason, from, to }) {
     from,
     to,
   };
+}
+
+function runReactiveBroker({ broker, root, engine, node, role, failedModel, error, probe }) {
+  const mod = broker === undefined ? brokerPreset : broker;
+  if (!mod || typeof mod.repairOnNodeError !== 'function') return null;
+  try {
+    const res = mod.repairOnNodeError({
+      root,
+      engine,
+      node,
+      role: role || null,
+      failedModel: failedModel || null,
+      error: error || null,
+      probe: probe || undefined,
+    });
+    if (!res || typeof res !== 'object') return null;
+    return {
+      ok: Boolean(res.ok),
+      action: res.action || 'stop',
+      failed: res.failed || { model: failedModel || null, error: error || null, class: 'unknown' },
+      replacement: res.replacement || null,
+      envMissing: Array.isArray(res.envMissing) ? res.envMissing : [],
+      report: Array.isArray(res.report) ? res.report : [],
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      action: 'stop',
+      failed: { model: failedModel || null, error: String(e && e.message ? e.message : e), class: 'broker_error' },
+      replacement: null,
+      envMissing: [],
+      report: ['broker error: ' + String(e && e.message ? e.message : e)],
+    };
+  }
+}
+
+// ---- helper post-checks: Extractor / Describer output contract, Archivist docs-privacy ----
+
+const HELPER_NODES = ['Extractor', 'Describer', 'Archivist'];
+
+function helperFromText(s) {
+  const t = String(s || '').toLowerCase();
+  if (t.includes('extractor')) return 'Extractor';
+  if (t.includes('archivist')) return 'Archivist';
+  if (t.includes('describer')) return 'Describer';
+  return null;
+}
+
+/** Detect the helper of a dispatch: by --node name, by an explicit role, by the card's Role unit,
+ *  or by the card file name. Returns 'Extractor' | 'Describer' | 'Archivist' | null. */
+function detectHelper({ node, cardText, cardPath, role } = {}) {
+  const byNode = HELPER_NODES.find((h) => h.toLowerCase() === String(node || '').trim().toLowerCase());
+  if (byNode) return byNode;
+  if (role) {
+    const byRole = helperFromText(role);
+    if (byRole) return byRole;
+  }
+  if (cardText) {
+    for (const line of String(cardText).split(/\r?\n/)) {
+      if (/^\s*(?:[-*+]\s*)?(?:\*\*)?Role(?:\*\*)?\s*:/i.test(line)) {
+        const found = helperFromText(line);
+        if (found) return found;
+      }
+    }
+  }
+  if (cardPath) {
+    const byFile = helperFromText(path.basename(String(cardPath)));
+    if (byFile) return byFile;
+  }
+  return null;
+}
+
+/** Parse JSON out of a helper's output: the whole text when it parses, else the first JSON
+ *  object/array embedded in prose (bracket scan respecting strings and escapes). */
+function extractJson(text) {
+  const s = String(text == null ? '' : text).trim();
+  if (!s) return { ok: false, error: 'empty output' };
+  try { return { ok: true, value: JSON.parse(s), raw: s }; } catch { /* scan for an embedded value */ }
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch !== '{' && ch !== '[') continue;
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let j = i; j < s.length; j++) {
+      const c = s[j];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') { inStr = true; continue; }
+      if (c === '{' || c === '[') depth += 1;
+      else if (c === '}' || c === ']') {
+        depth -= 1;
+        if (depth === 0) {
+          const raw = s.slice(i, j + 1);
+          try { return { ok: true, value: JSON.parse(raw), raw }; }
+          catch (e) { return { ok: false, error: e.message, raw }; }
+        }
+      }
+    }
+    return { ok: false, error: 'unterminated JSON value' };
+  }
+  return { ok: false, error: 'no JSON object or array found in output' };
+}
+
+function outFileFromSources(sources) {
+  for (const s of sources) {
+    const m = /--out-file\s+["']?([^\s"'`]+)/.exec(String(s || ''));
+    if (m) return m[1].replace(/[,;]+$/, '');
+  }
+  return null;
+}
+
+/** The Extractor/Describer output contract: JSON validity when JSON is expected (--verify-json or
+ *  a JSON contract in the prompt/card), and existence (and JSON validity, when expected) of a
+ *  named --out-file. Returns a structured result; problems are named, never a silent pass. */
+function checkHelperOutput({ helper, text, prompt, cardText, root, verifyJson, outFile } = {}) {
+  const problems = [];
+  const expectJson = Boolean(verifyJson)
+    || /\bjson\b/i.test(String(prompt || ''))
+    || /\bjson\b/i.test(String(cardText || ''));
+  let json = null;
+  if (expectJson) {
+    json = extractJson(text);
+    if (!json.ok) problems.push('invalid JSON output: ' + json.error);
+  }
+  const relOut = outFile || outFileFromSources([prompt, text, cardText]);
+  let outInfo = null;
+  if (relOut) {
+    const abs = path.resolve(root || process.cwd(), relOut);
+    const exists = fs.existsSync(abs);
+    outInfo = { path: abs, exists };
+    if (!exists) {
+      problems.push('output file not found: ' + relOut + ' (' + abs + ')');
+    } else if (expectJson) {
+      let fileText = '';
+      try { fileText = fs.readFileSync(abs, 'utf8'); }
+      catch (e) { problems.push('output file unreadable: ' + abs + ' (' + e.message + ')'); }
+      if (fileText) {
+        const fileJson = extractJson(fileText);
+        if (!fileJson.ok) problems.push('output file is not valid JSON: ' + fileJson.error);
+      }
+    }
+  }
+  return {
+    ok: problems.length === 0,
+    helper: helper || null,
+    expectJson,
+    json: expectJson ? { ok: json.ok, value: json.ok ? json.value : undefined, error: json.ok ? undefined : json.error } : null,
+    outFile: outInfo,
+    problems,
+  };
+}
+
+function docsPrivacyCandidates(root, explicit) {
+  const list = [];
+  if (explicit) list.push(path.resolve(String(explicit)));
+  list.push(path.join(root, '.forma', 'board', 'checks', 'docs-privacy.cjs'));
+  list.push(path.join(root, '.forma', 'protocol', 'skills', 'forma', 'core', 'board', 'checks', 'docs-privacy.cjs'));
+  list.push(path.resolve(__dirname, '../../.forma/board/checks/docs-privacy.cjs'));
+  list.push(path.resolve(__dirname, '../../../core/board/checks/docs-privacy.cjs'));
+  return list;
+}
+
+/** Run the docs-privacy check for an Archivist return: the checker is loaded fresh (no stale
+ *  cache), its findings are returned named; a missing or failing checker is a named problem. */
+function runDocsPrivacy(root, explicitChecker) {
+  const rootAbs = path.resolve(root || process.cwd());
+  const checker = docsPrivacyCandidates(rootAbs, explicitChecker)
+    .find((p) => { try { return fs.existsSync(p); } catch { return false; } });
+  if (!checker) {
+    return {
+      ok: false, checker: null, findings: [], error: 'docs-privacy.cjs not found under ' + rootAbs,
+      problems: ['docs-privacy.cjs not found (expected .forma/board/checks/docs-privacy.cjs)'],
+    };
+  }
+  try {
+    const resolved = require.resolve(checker);
+    delete require.cache[resolved];
+    const mod = require(resolved);
+    const res = typeof mod.run === 'function' ? mod.run({ root: rootAbs }) : null;
+    const findings = Array.isArray(res) ? res
+      : (res && Array.isArray(res.problems) ? res.problems
+        : (res && Array.isArray(res.findings) ? res.findings : []));
+    return { ok: findings.length === 0, checker, findings: findings.map((f) => String(f)), problems: findings.map((f) => String(f)) };
+  } catch (e) {
+    return { ok: false, checker, findings: [], error: e.message, problems: ['docs-privacy check failed: ' + e.message] };
+  }
 }
 
 /** The read-only Plumb argv: the card and root first, `--dry` only when the model is all that is wanted.
@@ -481,8 +829,13 @@ async function dispatchNode(opts) {
     return dispatchPlumb(opts, { root, card, timeoutMs });
   }
 
+  // A helper name (--node Extractor/Describer/Archivist) dispatches as Run for model resolution
+  // and the prompt template; the helper identity is kept for the post-check and the output.
+  const helperByNode = HELPER_NODES.find((h) => h.toLowerCase() === String(node || '').trim().toLowerCase()) || null;
+  const dispatchAs = helperByNode ? 'Run' : node;
+
   const problems = [];
-  if (!NODES.includes(node)) problems.push('node "' + node + '" is not one of ' + NODES.join('|'));
+  if (!NODES.includes(node) && !helperByNode) problems.push('node "' + node + '" is not one of ' + NODES.join('|') + '|' + HELPER_NODES.join('|'));
   if (!card) problems.push('--card is required');
   if (!MARKERS.includes(marker)) problems.push('marker "' + marker + '" is not one of ' + MARKERS.join('|'));
   if (explicitTransport && !TRANSPORTS.includes(explicitTransport)) {
@@ -493,7 +846,7 @@ async function dispatchNode(opts) {
   const adapterInfo = loadZoneAdapter(root, engine);
   if (adapterInfo.error) return { exitCode: 2, refused: adapterInfo.error };
 
-  const layer1 = resolveLayer1(adapterInfo, node);
+  const layer1 = resolveLayer1(adapterInfo, dispatchAs);
   if (layer1.error) return { exitCode: 2, refused: layer1.error };
 
   const cardAbs = path.resolve(root, card);
@@ -503,6 +856,9 @@ async function dispatchNode(opts) {
   } catch (e) {
     return { exitCode: 2, refused: 'card is unreadable: ' + cardAbs };
   }
+
+  // The helper of this dispatch (post-check below): by --node name, by the Role unit, or by file name.
+  const helper = detectHelper({ node: helperByNode ? helperByNode : node, cardText, cardPath: cardAbs });
 
   // The route gate: `Run` is dispatched only on a card in execution; a review/done/backlog card is a
   // direct return bypassing Kit and is refused before any prompt or transport work. A probe is a channel
@@ -530,12 +886,13 @@ async function dispatchNode(opts) {
   if (opts.probe) {
     prompt = 'Return exactly the marker "' + marker + '" and do nothing else.';
   } else {
-    const built = build({ node, card: cardAbs, marker, note: opts.note, withTask: Boolean(opts.withTask), root });
+    const built = build({ node: dispatchAs, card: cardAbs, marker, note: opts.note, withTask: Boolean(opts.withTask), root });
     if (built.problems) return { exitCode: 1, problems: built.problems };
     if (built.refused) {
       return { exitCode: 2, refused: 'dispatch note/task refused by scrub: ' + built.refused.join('; ') };
     }
     prompt = built.prompt;
+    if (helperByNode) prompt += '\nHelper role: ' + helperByNode + '.';
   }
 
   // The resolved role profile rides with the Run prompt (frontmatter stripped), so the doer
@@ -551,6 +908,15 @@ async function dispatchNode(opts) {
 
   let selected = null;
   let fallbackInfo = null;
+  let brokerReport = null;
+  const brokerCtx = {
+    broker: opts._brokerPreset,
+    root,
+    engine: adapterInfo.engine,
+    node: dispatchAs,
+    role: (runRole && runRole.role) || helper || null,
+    probe: opts._brokerProbe,
+  };
 
   // Layer 3: card ## Kit -> Model
   const l3 = parseLayer3FromCard(cardText);
@@ -560,15 +926,18 @@ async function dispatchNode(opts) {
       from: { layer: 3, model: l3.raw || '(invalid)', transport: explicitTransport || 'harness' },
       to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
     });
+    brokerReport = runReactiveBroker(Object.assign({}, brokerCtx, { failedModel: l3.raw || null, error: l3.error }));
     selected = layer1;
   } else if (!l3.absent && l3.address) {
     const snapCheck = validateAgainstSnapshot(l3.address, snapshot);
     if (!snapCheck.ok) {
+      const reason = 'layer 3 snapshot validation failed: ' + snapCheck.error;
       fallbackInfo = makeFallbackNotification({
-        reason: 'layer 3 snapshot validation failed: ' + snapCheck.error,
+        reason,
         from: { layer: 3, model: l3.address, transport: explicitTransport || l3.transport },
         to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
       });
+      brokerReport = runReactiveBroker(Object.assign({}, brokerCtx, { failedModel: l3.address, error: reason }));
       selected = layer1;
     } else {
       const addr = snapCheck.resolvedAddress || l3.address;
@@ -583,27 +952,31 @@ async function dispatchNode(opts) {
     }
   }
 
-  // Layer 2: models.json (task_profiles or role_bindings) if Layer 3 was absent
+  // Layer 2: models.json (task_profiles, harness_presets, or role_bindings) if Layer 3 was absent
   if (!selected) {
     const profileToUse = explicitProfile || (l3 && !l3.absent ? l3.profile : null);
-    const l2 = resolveLayer2({ root, adapterInfo, node, profile: profileToUse });
+    const l2 = resolveLayer2({ root, adapterInfo, node: dispatchAs, profile: profileToUse });
     if (l2.error) {
+      const reason = 'layer 2 unavailable: ' + l2.error;
       fallbackInfo = makeFallbackNotification({
-        reason: 'layer 2 unavailable: ' + l2.error,
+        reason,
         from: { layer: 2, model: profileToUse ? 'profile:' + profileToUse : node.toLowerCase(), transport: explicitTransport || 'harness' },
         to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
       });
+      brokerReport = runReactiveBroker(Object.assign({}, brokerCtx, { failedModel: profileToUse ? 'profile:' + profileToUse : null, error: reason }));
       selected = layer1;
     } else if (l2.absent) {
       selected = layer1;
     } else {
       const snapCheck = validateAgainstSnapshot(l2.address, snapshot);
       if (!snapCheck.ok) {
+        const reason = 'layer 2 snapshot validation failed: ' + snapCheck.error;
         fallbackInfo = makeFallbackNotification({
-          reason: 'layer 2 snapshot validation failed: ' + snapCheck.error,
+          reason,
           from: { layer: 2, model: l2.address, transport: explicitTransport || l2.transport },
           to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
         });
+        brokerReport = runReactiveBroker(Object.assign({}, brokerCtx, { failedModel: l2.address, error: reason }));
         selected = layer1;
       } else {
         selected = {
@@ -656,7 +1029,17 @@ async function dispatchNode(opts) {
     }
     if (execMode) {
       const runFn = opts._spawnSync || spawnSync;
-      const res = runFn(cliSpec.command, cliSpec.args, {
+      const missingExplicitPath = Boolean(opts.cliBin)
+        && /[\\\/]/.test(String(cliSpec.command))
+        && !fs.existsSync(cliSpec.command);
+      const isWinCmd = (opts._platform || process.platform) === 'win32'
+        && /\.(cmd|bat)$/i.test(String(cliSpec.command))
+        && !missingExplicitPath;
+      const spawnFile = isWinCmd
+        ? (process.env.ComSpec || path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'cmd.exe'))
+        : cliSpec.command;
+      const spawnArgs = isWinCmd ? ['/d', '/c', cliSpec.command].concat(cliSpec.args) : cliSpec.args;
+      const res = runFn(spawnFile, spawnArgs, {
         encoding: 'utf8',
         timeout: timeoutMs,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -667,9 +1050,7 @@ async function dispatchNode(opts) {
       const cliErrorMatch = /^(?:ProviderModelNotFoundError|Error:\s*(?:Model not found|Insufficient balance)[^\n]*)/m.exec(outText);
       // A named refusal, not a fallback: the binary is a path with a separator, absent from
       // disk, and the spawn failed with ENOENT - the kit named a binary that is not there.
-      const enoentRefusal = errCode === 'ENOENT'
-        && /[\\\/]/.test(String(cliSpec.command))
-        && !fs.existsSync(cliSpec.command);
+      const enoentRefusal = errCode === 'ENOENT' && missingExplicitPath;
       if (enoentRefusal) {
         return { exitCode: 2, refused: 'cli binary is not spawnable (ENOENT) and the path does not exist on disk: ' + cliSpec.command };
       }
@@ -685,6 +1066,7 @@ async function dispatchNode(opts) {
           from: { layer: selected.layer, model: selected.address, transport: 'cli' },
           to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
         });
+        brokerReport = runReactiveBroker(Object.assign({}, brokerCtx, { failedModel: selected.address || selected.model, error: why }));
         selected = layer1;
       } else {
         transportResult = { executed: true, output: String(res.stdout).trim(), command: cliSpec.command };
@@ -703,11 +1085,13 @@ async function dispatchNode(opts) {
     const apiKey = loadEnvKeyOptional(target.envKey, root);
     if (execMode) {
       if (!apiKey) {
+        const reason = 'bridge key missing in .env: ' + target.envKey;
         fallbackInfo = makeFallbackNotification({
-          reason: 'bridge key missing in .env: ' + target.envKey,
+          reason,
           from: { layer: selected.layer, model: selected.address, transport: 'bridge' },
           to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
         });
+        brokerReport = runReactiveBroker(Object.assign({}, brokerCtx, { failedModel: selected.address || selected.model, error: reason }));
         selected = layer1;
       } else {
         try {
@@ -725,11 +1109,13 @@ async function dispatchNode(opts) {
           }
           transportResult = { executed: true, provider: target.provider, model: target.model, output: text };
         } catch (e) {
+          const reason = 'bridge call failed: ' + e.message;
           fallbackInfo = makeFallbackNotification({
-            reason: 'bridge call failed: ' + e.message,
+            reason,
             from: { layer: selected.layer, model: selected.address, transport: 'bridge' },
             to: { layer: 1, model: layer1.model, effort: layer1.effort, transport: 'harness', engine: adapterInfo.engine },
           });
+          brokerReport = runReactiveBroker(Object.assign({}, brokerCtx, { failedModel: selected.address || selected.model, error: reason }));
           selected = layer1;
         }
       }
@@ -747,7 +1133,7 @@ async function dispatchNode(opts) {
   if (selected.transport === 'harness') {
     transportResult = {
       executed: false,
-      spec: spec({ node, card: cardAbs, prompt, address: selected.address }),
+      spec: spec({ node: dispatchAs, card: cardAbs, prompt, address: selected.address }),
     };
   }
 
@@ -771,6 +1157,29 @@ async function dispatchNode(opts) {
     };
   }
 
+  // The helper post-check: only on an executed transport return (a probe is a channel check, not
+  // a helper production). Archivist runs docs-privacy; Extractor/Describer run the output contract.
+  let helperCheck = null;
+  if (helper && execMode && !opts.probe && transportResult && transportResult.executed) {
+    if (helper === 'Archivist') {
+      const priv = runDocsPrivacy(root, opts._docsPrivacyChecker);
+      helperCheck = {
+        ok: priv.ok,
+        helper,
+        docsPrivacy: { ok: priv.ok, findings: priv.findings, checker: priv.checker, error: priv.error },
+        problems: priv.ok ? [] : priv.problems,
+      };
+    } else {
+      helperCheck = checkHelperOutput({
+        helper,
+        text: typeof transportResult.output === 'string' ? transportResult.output : '',
+        prompt, cardText, root,
+        verifyJson: Boolean(opts.verifyJson),
+        outFile: opts.outFile || null,
+      });
+    }
+  }
+
   const output = {
     engine: adapterInfo.engine,
     zoneDir: adapterInfo.zoneDir,
@@ -789,6 +1198,17 @@ async function dispatchNode(opts) {
     output.reason = fallbackInfo.reason;
     output.from = fallbackInfo.from;
     output.to = fallbackInfo.to;
+  }
+  if (brokerReport) output.broker_report = brokerReport;
+  if (helper) output.helper = helper;
+  if (helperCheck) output.helperCheck = helperCheck;
+
+  if (helperCheck && !helperCheck.ok) {
+    return {
+      exitCode: 2,
+      refused: 'helper output contract failed (' + helper + '): ' + helperCheck.problems.join('; '),
+      output,
+    };
   }
 
   return { exitCode: 0, output };
@@ -910,9 +1330,11 @@ async function selfTest() {
       assert.equal(r.output.fallback, false);
     });
 
+    const emptyProbe = { cli: [], envKeys: {} };
+
     // 4. Fallback from Layer 3 malformed address -> Layer 1 with explicit structured notification
     await ok('layer 3 malformed address falls back to layer 1 with structured notification', async () => {
-      const r = await dispatchNode({ root: dir, node: 'Run', card: badL3Card, marker: 'assembling', engine: 'agents' });
+      const r = await dispatchNode({ root: dir, node: 'Run', card: badL3Card, marker: 'assembling', engine: 'agents', _brokerProbe: emptyProbe });
       assert.equal(r.exitCode, 0);
       assert.equal(r.output.layer, 1);
       assert.equal(r.output.fallback, true);
@@ -932,6 +1354,7 @@ async function selfTest() {
         marker: 'holding course',
         engine: 'zcode',
         exec: true,
+        _brokerProbe: emptyProbe,
         _spawnSync: () => ({ error: Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' }), status: null, stdout: '', stderr: '' }),
       });
       assert.equal(r.exitCode, 0);
@@ -954,6 +1377,7 @@ async function selfTest() {
         marker: 'assembling',
         engine: 'agents',
         exec: true,
+        _brokerProbe: emptyProbe,
       });
       assert.equal(r.exitCode, 0);
       assert.equal(r.output.layer, 1);
@@ -969,7 +1393,7 @@ async function selfTest() {
       const saved = fs.readFileSync(regPath, 'utf8');
       fs.writeFileSync(regPath, '{not json', 'utf8');
       try {
-        const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'zcode' });
+        const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'zcode', _brokerProbe: emptyProbe });
         assert.equal(r.exitCode, 0);
         assert.equal(r.output.layer, 1);
         assert.equal(r.output.fallback, true);
@@ -995,7 +1419,7 @@ async function selfTest() {
     // 8b. DSH native transport: the host executes the node, the dispatch returns the payload for
     // `subagent` instead of spawning anything.
     await ok('dsh dispatches natively with provider, model, reasoning effort, prompt and cwd', async () => {
-      const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'dsh' });
+      const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'dsh', _brokerProbe: emptyProbe });
       assert.equal(r.exitCode, 0);
       assert.equal(r.output.engine, 'dsh');
       assert.equal(r.output.transport, 'native');
@@ -1047,16 +1471,16 @@ async function selfTest() {
     });
     // 10. CLI command builder for Qwen & OpenCode + stdio ignore + stdout error detection
     await ok('buildCliCommand builds valid Qwen and OpenCode args and detects stdout errors', async () => {
-      const qCmd = buildCliCommand({ model: 'qwen-subscription/qwen3.8-flash', prompt: 'hi' });
+      const qCmd = buildCliCommand({ model: 'qwen-subscription/qwen3.8-flash', prompt: 'hi', _existsSync: () => false });
       assert.equal(qCmd.command, 'qwen');
       assert.ok(qCmd.args.includes('qwen3.8-flash') && !qCmd.args.includes('qwen-subscription/qwen3.8-flash'));
       assert.ok(qCmd.args.includes('--auth-type') && qCmd.args.includes('qwen-subscription'));
       assert.ok(qCmd.args.includes('--approval-mode') && qCmd.args.includes('yolo'));
       assert.ok(!qCmd.args.includes('--permission-mode'));
 
-      const oCmd = buildCliCommand({ model: 'opencode/deepseek-v4.1-flash', prompt: 'hi' });
+      const oCmd = buildCliCommand({ model: 'opencode/deepseek-v4.1-flash', prompt: 'hi', _existsSync: () => false });
       assert.equal(oCmd.command, 'opencode');
-      assert.deepEqual(oCmd.args.slice(0, 4), ['run', '-m', 'opencode/deepseek-v4.1-flash', '--dangerously-skip-permissions']);
+      assert.deepEqual(oCmd.args.slice(0, 4), ['run', '-m', 'opencode/deepseek-v4.1-flash', '--auto']);
 
       let seenOpts = null;
       const r = await dispatchNode({
@@ -1066,6 +1490,7 @@ async function selfTest() {
         marker: 'holding course',
         engine: 'agents',
         exec: true,
+        _brokerProbe: emptyProbe,
         _spawnSync: (_cmd, _args, spawnOpts) => {
           seenOpts = spawnOpts;
           return { status: 0, stdout: 'Error: Insufficient balance.', stderr: '' };
@@ -1158,6 +1583,7 @@ async function selfTest() {
         marker: 'holding course',
         engine: 'zcode',
         exec: true,
+        _brokerProbe: emptyProbe,
         _spawnSync: () => ({ error: Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' }),
       });
       assert.equal(r.exitCode, 0);
@@ -1183,6 +1609,259 @@ async function selfTest() {
       assert.match(okRun.output.result.spec.script, /Probe role body/);
       assert.doesNotMatch(okRun.output.result.spec.script, /name: run-probe/);
     });
+
+    // 17. Helper detection (by --node name, by the Role unit, by file name) and JSON extraction
+    // from prose: one JSON value is pulled out, no silent pass on prose without JSON.
+    await ok('helper detection by node, role unit and file name; extractJson pulls one value from prose', () => {
+      assert.equal(detectHelper({ node: 'extractor' }), 'Extractor');
+      assert.equal(detectHelper({ node: 'Run', cardText: '## Kit\n- Role: run-extractor-x\n' }), 'Extractor');
+      assert.equal(detectHelper({ node: 'Run', cardPath: path.join(dir, 'cards', 'asset-describer-1.md') }), 'Describer');
+      assert.equal(detectHelper({ node: 'Run', cardText: '## Kit\n- Role: run-probe\n' }), null);
+      assert.deepEqual(extractJson('see {"a":1} end').value, { a: 1 });
+      assert.equal(extractJson('no json here').ok, false);
+    });
+
+    // 18. Extractor JSON contract: valid JSON in prose passes; invalid JSON is refused (exit 2)
+    // with the structured check attached to the output.
+    await ok('extractor helper: valid JSON passes, invalid JSON is refused with the check attached', async () => {
+      write('.claude/agents/run/run-extractor.md', '---\nname: run-extractor\n---\n# run-extractor\n');
+      const helperCard = write('cards/helper-extractor.md', '---\nid: "h1"\n---\n# h1\n\n## Task\nExtract as JSON.\n\n## Kit\n- Role: run-extractor\n- Model: `qwen-subscription/qwen3.8-flash` (channel: cli, effort: high)\n');
+      const good = await dispatchNode({
+        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'zcode', exec: true, verifyJson: true,
+        _spawnSync: () => ({ status: 0, stdout: 'result: {"ok":true} done', stderr: '' }),
+      });
+      assert.equal(good.exitCode, 0, JSON.stringify(good));
+      assert.equal(good.output.helper, 'Extractor');
+      assert.equal(good.output.helperCheck.ok, true);
+      assert.deepEqual(good.output.helperCheck.json.value, { ok: true });
+      const bad = await dispatchNode({
+        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'zcode', exec: true, verifyJson: true,
+        _spawnSync: () => ({ status: 0, stdout: 'not json at all', stderr: '' }),
+      });
+      assert.equal(bad.exitCode, 2);
+      assert.match(bad.refused, /helper output contract failed \(Extractor\)/);
+      assert.equal(bad.output.helperCheck.ok, false);
+    });
+
+    // 19. Extractor --out-file contract: a named output file must exist on disk after the return.
+    await ok('extractor helper: a named --out-file must exist on disk', async () => {
+      const helperCard = path.join(dir, 'cards', 'helper-extractor.md');
+      const withFile = await dispatchNode({
+        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'zcode', exec: true, verifyJson: true, outFile: 'out/result.json',
+        _spawnSync: () => {
+          const abs = path.join(dir, 'out', 'result.json');
+          fs.mkdirSync(path.dirname(abs), { recursive: true });
+          fs.writeFileSync(abs, '{"ok":true}', 'utf8');
+          return { status: 0, stdout: '{}', stderr: '' };
+        },
+      });
+      assert.equal(withFile.exitCode, 0, JSON.stringify(withFile));
+      assert.equal(withFile.output.helperCheck.outFile.exists, true);
+      const missing = await dispatchNode({
+        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'zcode', exec: true, verifyJson: true, outFile: 'out/nope.json',
+        _spawnSync: () => ({ status: 0, stdout: '{}', stderr: '' }),
+      });
+      assert.equal(missing.exitCode, 2);
+      assert.match(missing.refused, /output file not found/);
+    });
+
+    // 20. Archivist docs-privacy post-check: clean passes; a finding refuses fail-closed.
+    await ok('archivist helper: docs-privacy runs after exec and a finding refuses fail-closed', async () => {
+      write('.claude/agents/run/run-archivist.md', '---\nname: run-archivist\n---\n# run-archivist\n');
+      const archCard = write('cards/helper-archivist.md', '---\nid: "h2"\n---\n# h2\n\n## Task\nArchive the docs.\n\n## Kit\n- Role: run-archivist\n- Model: `qwen-subscription/qwen3.8-flash` (channel: cli, effort: high)\n');
+      write('.forma/board/checks/docs-privacy.cjs', 'module.exports = { id: "docs-privacy", run: () => [] };\n');
+      const clean = await dispatchNode({
+        root: dir, node: 'Archivist', card: archCard, marker: 'assembling', engine: 'zcode', exec: true,
+        _spawnSync: () => ({ status: 0, stdout: 'archived', stderr: '' }),
+      });
+      assert.equal(clean.exitCode, 0, JSON.stringify(clean));
+      assert.equal(clean.output.helper, 'Archivist');
+      assert.equal(clean.output.helperCheck.docsPrivacy.ok, true);
+      write('.forma/board/checks/docs-privacy.cjs', 'module.exports = { id: "docs-privacy", run: () => ["project/docs/x.md: synthetic secret finding"] };\n');
+      const dirty = await dispatchNode({
+        root: dir, node: 'Archivist', card: archCard, marker: 'assembling', engine: 'zcode', exec: true,
+        _spawnSync: () => ({ status: 0, stdout: 'archived', stderr: '' }),
+      });
+      assert.equal(dirty.exitCode, 2);
+      assert.match(dirty.refused, /synthetic secret finding/);
+      assert.equal(dirty.output.helperCheck.docsPrivacy.findings.length, 1);
+    });
+
+    // 21. Layer 2 harness_presets.<engine>.active_preset resolution (and "custom" fall-through)
+    await ok('layer 2 resolves harness_presets active_preset and falls through on custom', async () => {
+      const regPath = path.join(dir, 'project', 'config', 'models.json');
+      const saved = fs.readFileSync(regPath, 'utf8');
+      const withPresets = Object.assign({}, JSON.parse(saved), {
+        harness_presets: {
+          gemini: {
+            active_preset: 'tier2',
+            presets: {
+              tier2: { nodes: { Run: 'antigravity/gemini-4-hydrogen-medium (medium)' } },
+              custom: { nodes: { Run: '## Kit -> - Model:' } },
+            },
+          },
+        },
+      });
+      fs.writeFileSync(regPath, JSON.stringify(withPresets, null, 2), 'utf8');
+      try {
+        const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'agents' });
+        assert.equal(r.exitCode, 0);
+        assert.equal(r.output.layer, 2);
+        assert.equal(r.output.model, 'antigravity/gemini-4-hydrogen-medium');
+        assert.equal(r.output.effort, 'medium');
+        assert.equal(r.output.transport, 'cli');
+        assert.match(r.output.source, /harness_presets\.gemini\.presets\.tier2\.nodes\.Run/);
+
+        withPresets.harness_presets.gemini.active_preset = 'custom';
+        fs.writeFileSync(regPath, JSON.stringify(withPresets, null, 2), 'utf8');
+        const rCustom = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'agents' });
+        assert.equal(rCustom.exitCode, 0);
+        assert.equal(rCustom.output.layer, 2);
+        assert.equal(rCustom.output.address, 'agents/gemini-3.8-flash$low');
+        assert.match(rCustom.output.source, /role_bindings/);
+      } finally {
+        fs.writeFileSync(regPath, saved, 'utf8');
+      }
+    });
+
+    // 22. agy CLI command builder and Windows .cmd/.exe auto-resolve
+    await ok('agy CLI command builder and Windows .cmd/.exe auto-resolve', async () => {
+      assert.equal(inferTransportFromChannel(null, 'antigravity/gemini-4-hydrogen-medium'), 'cli');
+      const mockEnv = {
+        PATH: '',
+        APPDATA: 'C:\\MockAppData',
+        LOCALAPPDATA: 'C:\\MockLocalAppData',
+        USERPROFILE: 'C:\\MockUser',
+      };
+      const existing = new Set([
+        path.join('C:\\MockAppData', 'npm', 'opencode.cmd'),
+        path.join('C:\\MockLocalAppData', 'agy', 'bin', 'agy.exe'),
+        path.join('C:\\MockUser', '.qwen', 'bin', 'qwen', 'qwen.exe'),
+      ]);
+      const existsMock = (p) => existing.has(p);
+
+      const agyCmd = buildCliCommand({
+        model: 'antigravity/gemini-4-hydrogen-medium',
+        prompt: 'hello',
+        effort: 'medium',
+        _platform: 'win32',
+        _env: mockEnv,
+        _existsSync: existsMock,
+      });
+      assert.equal(agyCmd.command, path.join('C:\\MockLocalAppData', 'agy', 'bin', 'agy.exe'));
+      assert.deepEqual(agyCmd.args, [
+        '--model', 'gemini-4-hydrogen-medium',
+        '--effort', 'medium',
+        '--output-format', 'json',
+        '--disable-slash-commands',
+        '-p=hello',
+      ]);
+
+      const ocBin = resolveCliBinary('opencode', { platform: 'win32', env: mockEnv, existsSync: existsMock });
+      assert.equal(ocBin, path.join('C:\\MockAppData', 'npm', 'opencode.cmd'));
+      const qwBin = resolveCliBinary('qwen', { platform: 'win32', env: mockEnv, existsSync: existsMock });
+      assert.equal(qwBin, path.join('C:\\MockUser', '.qwen', 'bin', 'qwen', 'qwen.exe'));
+
+      const cmdBin = write('tools/opencode.cmd', '@echo off\r\n');
+      let seenSpawn = null;
+      const rCmd = await dispatchNode({
+        root: dir,
+        node: 'Run',
+        card: l3Card,
+        marker: 'assembling',
+        engine: 'zcode',
+        cliBin: cmdBin,
+        exec: true,
+        _platform: 'win32',
+        _spawnSync: (cmd, args) => {
+          seenSpawn = { cmd, args };
+          return { status: 0, stdout: 'ok', stderr: '' };
+        },
+      });
+      assert.equal(rCmd.exitCode, 0);
+      assert.match(seenSpawn.cmd, /cmd\.exe$/i);
+      assert.deepEqual(seenSpawn.args.slice(0, 3), ['/d', '/c', cmdBin]);
+    });
+
+    // 23. Reactive Broker on CLI/bridge failure and broken Layer 2 + fail-safe degradation
+    await ok('reactive Broker produces broker_report on failure and degrades safely when absent', async () => {
+      const regPath = path.join(dir, 'project', 'config', 'models.json');
+      const saved = fs.readFileSync(regPath, 'utf8');
+      const withModels = Object.assign({}, JSON.parse(saved), {
+        models: [
+          {
+            id: 'opencode/muse-ember-1.1-free',
+            provider: 'opencode',
+            model: 'muse-ember-1.1-free',
+            engine: 'opencode',
+            status: 'available',
+            price_class: 'subscription',
+          },
+        ],
+        harness_presets: {
+          zcode: {
+            active_preset: 'tier2',
+            presets: {
+              tier2: { nodes: { Run: 'opencode-go-chat/deepseek-v4.1-flash (high)' } },
+            },
+          },
+        },
+      });
+      fs.writeFileSync(regPath, JSON.stringify(withModels, null, 2), 'utf8');
+      const liveProbe = {
+        cli: [{ id: 'opencode', ok: true, latency_ms: 42, models: ['opencode/muse-ember-1.1-free'] }],
+        envKeys: { OPENROUTER_API_KEY: { present: false } },
+      };
+      try {
+        const rCli = await dispatchNode({
+          root: dir,
+          node: 'Run',
+          card: l3Card,
+          marker: 'holding course',
+          engine: 'zcode',
+          exec: true,
+          _brokerProbe: liveProbe,
+          _spawnSync: () => ({ error: Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' }), status: null, stdout: '', stderr: '' }),
+        });
+        assert.equal(rCli.exitCode, 0);
+        assert.equal(rCli.output.fallback, true);
+        assert.ok(rCli.output.broker_report, 'broker_report must be present on CLI failure');
+        assert.equal(rCli.output.broker_report.failed.class, 'timeout');
+        assert.equal(rCli.output.broker_report.replacement, 'opencode/muse-ember-1.1-free');
+        assert.equal(rCli.output.broker_report.action, 'replace_model');
+        assert.ok(Array.isArray(rCli.output.broker_report.report));
+
+        const rBridge = await dispatchNode({
+          root: dir,
+          node: 'Run',
+          card: bridgeCard,
+          marker: 'assembling',
+          engine: 'zcode',
+          exec: true,
+          _brokerProbe: liveProbe,
+        });
+        assert.equal(rBridge.exitCode, 0);
+        assert.ok(rBridge.output.broker_report, 'broker_report must be present on bridge missing key');
+        assert.equal(rBridge.output.broker_report.failed.class, 'missing_key');
+        assert.ok(rBridge.output.broker_report.envMissing.includes('OPENROUTER_API_KEY'));
+
+        const rNoBroker = await dispatchNode({
+          root: dir,
+          node: 'Run',
+          card: l3Card,
+          marker: 'holding course',
+          engine: 'zcode',
+          exec: true,
+          _brokerPreset: null,
+          _spawnSync: () => ({ status: 1, stdout: '', stderr: 'boom' }),
+        });
+        assert.equal(rNoBroker.exitCode, 0);
+        assert.equal(rNoBroker.output.fallback, true);
+        assert.equal(rNoBroker.output.broker_report, undefined);
+      } finally {
+        fs.writeFileSync(regPath, saved, 'utf8');
+      }
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -1198,7 +1877,7 @@ function parseCli(argv) {
     profile: null, transport: null, cliBin: null, cliFlavor: null,
     note: null, withTask: false, probe: false, allowNoRole: false,
     exec: false, timeoutMs: 240000, root: process.cwd(),
-    plumb: false, plumbDry: false,
+    plumb: false, plumbDry: false, verifyJson: false, outFile: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
@@ -1221,6 +1900,8 @@ function parseCli(argv) {
     else if (v === '--dry-run') opts.exec = false;
     else if (v === '--timeout-ms') opts.timeoutMs = Number(argv[++i]);
     else if (v === '--root') opts.root = path.resolve(argv[++i]);
+    else if (v === '--verify-json') opts.verifyJson = true;
+    else if (v === '--out-file') opts.outFile = argv[++i];
     else if (v === '--self-test') opts.selfTest = true;
     else { return { error: 'unknown argument: ' + v }; }
   }
@@ -1233,7 +1914,11 @@ async function main() {
   if (opts.selfTest) { await selfTest(); return; }
   const r = await dispatchNode(opts);
   if (r.problems) { for (const p of r.problems) console.error(p); process.exit(1); }
-  if (r.refused) { console.error('refused: ' + r.refused); process.exit(2); }
+  if (r.refused) {
+    if (r.output) console.log(JSON.stringify(r.output, null, 2));
+    console.error('refused: ' + r.refused);
+    process.exit(2);
+  }
   if (r.output && r.output.fallback) {
     console.error('[fallback] ' + r.output.reason + ' (' + r.output.from.layer + ':' + r.output.from.model + ' -> 1:' + r.output.to.model + ')');
   }
@@ -1247,6 +1932,9 @@ if (require.main === module) {
 module.exports = {
   dispatchNode,
   buildCliCommand,
+  resolveCliBinary,
+  parsePresetNodeBinding,
+  runReactiveBroker,
   loadZoneAdapter,
   resolveLayer1,
   resolveLayer2,
@@ -1255,4 +1943,9 @@ module.exports = {
   makeFallbackNotification,
   plumbArgs,
   resolvePlumbDriver,
+  HELPER_NODES,
+  detectHelper,
+  extractJson,
+  checkHelperOutput,
+  runDocsPrivacy,
 };

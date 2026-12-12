@@ -70,8 +70,9 @@ const FIELD_KEYS = ['kind', 'delivers', 'criterion', 'budget', 'next'];
 // A spend line of the History zone (AGENTS.md §3): the same shape tally.cjs reads, anchored to a list item.
 const SPEND_LINE_RE = new RegExp('^-\\s*' + SPEND_SOURCE + '—\\s*(.*)$', 'i');
 
-// A stage line: `- `Node`, YYYY-MM-DD: stage <key> — <note>`; the key - the closed list of route-stage.cjs.
-const STAGE_LINE_RE = /^-\s*`(\w+)`,\s*(\d{4}-\d{2}-\d{2}):\s*stage\s+(\S+)(?:\s*—\s*(.*))?$/;
+// A stage line: `- `Node`, YYYY-MM-DD[ HH:MM]: stage <key> — <note>` (the time is optional - old lines carry none);
+// the key - the closed list of route-stage.cjs.
+const STAGE_LINE_RE = /^-\s*`(\w+)`,\s*(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2})?:\s*stage\s+(\S+)(?:\s*—\s*(.*))?$/;
 
 /** The last stage line of the History zone, as written (without the list dash); no stage line - null. */
 function lastStage(text) {

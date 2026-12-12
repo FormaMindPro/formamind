@@ -10,39 +10,41 @@
 const fs = require('fs');
 const path = require('path');
 
-let inputData = '';
+if (require.main === module) {
+  let inputData = '';
 
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => {
-  inputData += chunk;
-});
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => {
+    inputData += chunk;
+  });
 
-process.stdin.on('end', () => {
-  let root = process.cwd();
+  process.stdin.on('end', () => {
+    let root = process.cwd();
 
-  try {
-    if (inputData.trim()) {
-      const payload = JSON.parse(inputData);
-      if (payload.workspacePaths && payload.workspacePaths.length > 0) {
-        root = payload.workspacePaths[0];
+    try {
+      if (inputData.trim()) {
+        const payload = JSON.parse(inputData);
+        if (payload.workspacePaths && payload.workspacePaths.length > 0) {
+          root = payload.workspacePaths[0];
+        }
+
+        const ledgerDir = path.join(root, '.agents', '.ledger');
+        fs.mkdirSync(ledgerDir, { recursive: true });
+        const ledgerFile = path.join(ledgerDir, 'calls.jsonl');
+
+        // With a transcriptPath given, scan the new steps
+        if (payload.transcriptPath && fs.existsSync(payload.transcriptPath)) {
+          recordFromTranscript(payload.transcriptPath, ledgerFile, payload.conversationId);
+        }
       }
-
-      const ledgerDir = path.join(root, '.agents', '.ledger');
-      fs.mkdirSync(ledgerDir, { recursive: true });
-      const ledgerFile = path.join(ledgerDir, 'calls.jsonl');
-
-      // With a transcriptPath given, scan the new steps
-      if (payload.transcriptPath && fs.existsSync(payload.transcriptPath)) {
-        recordFromTranscript(payload.transcriptPath, ledgerFile, payload.conversationId);
-      }
+    } catch (err) {
+      process.stderr.write(`[post-invocation error] ${err.message}\n`);
     }
-  } catch (err) {
-    process.stderr.write(`[post-invocation error] ${err.message}\n`);
-  }
 
-  // PostInvocation output contract
-  process.stdout.write(JSON.stringify({ injectSteps: [] }) + '\n');
-});
+    // PostInvocation output contract
+    process.stdout.write(JSON.stringify({ injectSteps: [] }) + '\n');
+  });
+}
 
 /** A real non-empty string of the step or null; the protocol's §3 takes unknown as null, never as a guess. */
 function textOf(value) {
@@ -140,18 +142,20 @@ function recordFromTranscript(transcriptPath, ledgerFile, conversationId) {
         const key = `${subConvId}:${step.step_index}`;
         if (seenKeys.has(key)) continue;
 
+        // Parent step metrics belong to the caller turn, not the subagent's full run;
+        // leave token/duration counters null so ledger-parity.cjs reconciles against card-subagent-spend.cjs.
         const record = {
           timestamp: step.created_at || new Date().toISOString(),
           conversationId: subConvId,
           step_index: step.step_index,
           type: step.type,
           engine: 'gemini',
-          input_tokens: step.input_tokens ?? null,
-          cache_read_tokens: step.cache_read_tokens ?? null,
-          output_tokens: step.output_tokens ?? null,
+          input_tokens: null,
+          cache_read_tokens: null,
+          output_tokens: null,
           provider: providerOf(step),
           model: modelOf(step),
-          duration_s: durationOf(step),
+          duration_s: null,
           subagentCall: subagentCall ? {
             name: subagentCall.args?.TypeName || subagentCall.args?.Role,
             role: subagentCall.args?.Role,

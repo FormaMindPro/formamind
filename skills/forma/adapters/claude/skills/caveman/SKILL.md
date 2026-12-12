@@ -13,12 +13,12 @@ Cut output token burn without losing technical accuracy or breaking Forma protoc
 | --- | --- | --- | --- |
 | `Lite` | ~30% | Drop filler, hedging, and pleasantries. Keep full sentences and grammar. | `Intent` (when toggled on by the human) |
 | `Full` | ~65-75% | Drop articles (`a`, `an`, `the`), filler, and transition fluff. Short fragments. Exact technical terms. | `Spec`, `Kit`, `Run`, `Core`, `Archivist` |
-| `Ultra` | ~75-80%+ | Telegraphic compression. Abbreviations (`DB`, `auth`, `fn`, `req`, `res`, `cfg`), no conjunctions, arrows (`->`) for causality. | `Plumb`, `Broker`, `Extractor`, `Asset Describer`, `run-*` (templated/technical/mechanical runs) |
+| `Ultra` | ~75-80%+ | Telegraphic compression. Abbreviations (`DB`, `auth`, `fn`, `req`, `res`, `cfg`), no conjunctions, arrows (`->`) for causality. | `Plumb`, `Broker`, `Extractor`, `Describer`, `run-*` (templated/technical/mechanical runs) |
 
 ## Node rules and switching
 
 - **Internal nodes (`Spec`, `Kit`, `Run`, `Core`, `Archivist`):** Run in `Full` mode by default on every handoff, internal report, and diagnosis.
-- **Templated / technical / mechanical runs (`Plumb`, `Broker`, `Extractor`, `Asset Describer`, `run-mechanical`, `run-script`, `run-protocol-*`):** Run in `Ultra` mode by default. Roles that return strict JSON keep valid JSON only.
+- **Templated / technical / mechanical runs (`Plumb`, `Broker`, `Extractor`, `Describer`, `run-mechanical`, `run-script`, `run-protocol-*`):** Run in `Ultra` mode by default. Roles that return strict JSON keep valid JSON only.
 - **`Intent` (human-facing):** Keep normal `human-register` by default. Switch on human request (`/caveman`, `/caveman lite`, `/caveman full`, `/caveman ultra`, or natural-language equivalent; `Lite` is the default when no level is specified). Return to normal mode on `stop caveman`, `normal mode`, or equivalent.
 
 ## Never compress (Forma invariants)

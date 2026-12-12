@@ -64,6 +64,70 @@
       }
     ]
   },
+  "forma-guard-write-boundaries": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "write_file",
+        "hooks": [{ "type": "command", "command": "node hooks/guard-write-boundaries.cjs", "timeout": 10 }]
+      },
+      {
+        "matcher": "edit_file",
+        "hooks": [{ "type": "command", "command": "node hooks/guard-write-boundaries.cjs", "timeout": 10 }]
+      },
+      {
+        "matcher": "replace_file_content",
+        "hooks": [{ "type": "command", "command": "node hooks/guard-write-boundaries.cjs", "timeout": 10 }]
+      },
+      {
+        "matcher": "multi_replace_file_content",
+        "hooks": [{ "type": "command", "command": "node hooks/guard-write-boundaries.cjs", "timeout": 10 }]
+      },
+      {
+        "matcher": "write_to_file",
+        "hooks": [{ "type": "command", "command": "node hooks/guard-write-boundaries.cjs", "timeout": 10 }]
+      },
+      {
+        "matcher": "run_command",
+        "hooks": [{ "type": "command", "command": "node hooks/guard-write-boundaries.cjs", "timeout": 10 }]
+      }
+    ]
+  },
+  "forma-check-write-safety": {
+    "enabled": true,
+    "PostToolUse": [
+      {
+        "matcher": "write_file",
+        "hooks": [{ "type": "command", "command": "node hooks/check-write-safety.cjs", "timeout": 15 }]
+      },
+      {
+        "matcher": "edit_file",
+        "hooks": [{ "type": "command", "command": "node hooks/check-write-safety.cjs", "timeout": 15 }]
+      },
+      {
+        "matcher": "replace_file_content",
+        "hooks": [{ "type": "command", "command": "node hooks/check-write-safety.cjs", "timeout": 15 }]
+      },
+      {
+        "matcher": "multi_replace_file_content",
+        "hooks": [{ "type": "command", "command": "node hooks/check-write-safety.cjs", "timeout": 15 }]
+      },
+      {
+        "matcher": "write_to_file",
+        "hooks": [{ "type": "command", "command": "node hooks/check-write-safety.cjs", "timeout": 15 }]
+      }
+    ]
+  },
+  "forma-stop-names": {
+    "enabled": true,
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "node hooks/stop-names.cjs",
+        "timeout": 10
+      }
+    ]
+  },
   "forma-names-context": {
     "enabled": true,
     "PreInvocation": [

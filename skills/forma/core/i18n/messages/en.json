@@ -952,7 +952,7 @@
   "gpa.display.core": "Core — the cycle verdict",
   "gpa.display.extractor": "Extractor — extraction",
   "gpa.display.plumb": "Plumb — measuring (the built-in small model)",
-  "gpa.display.asset-describer": "Asset describer — image description",
+  "gpa.display.asset-describer": "Describer — image description",
   "gpa.display.broker": "Broker — checking and connecting resources",
   "gpa.body_diffs": "the subagents whose body drifted from the zone role: ",
   "gpa.all_match": "all {count} subagents match the zone roles",

@@ -223,7 +223,14 @@ test('card-move: --to run without a valid Role denies before any write', () => {
 });
 
 test('card-move: --to run allows a valid Role, the prospective --kit, route-4 and --allow-no-role', () => {
-  boardCard(4, ['- Role: `run-probe`']);
+  boardCard(4, [
+    '- Role: `run-probe`',
+    '- Skill: probe',
+    '- Tool: node',
+    '- Access: local',
+    '- Data: card',
+    '- Model: internal, standard',
+  ]);
   const ok = move([String(940 + 4), '--to', 'run', '--note', 'probe', '--dry']);
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /stage exec/);
@@ -231,7 +238,7 @@ test('card-move: --to run allows a valid Role, the prospective --kit, route-4 an
   // The prospective kit wins over the zone: no Role on the card, a valid one in --kit.
   boardCard(5, ['- Model: internal']);
   const viaKit = move([String(940 + 5), '--to', 'run', '--note', 'probe', '--dry', '--kit', '-'],
-    '- Role: run-probe\n- Model: internal\n');
+    '- Role: run-probe\n- Skill: probe\n- Tool: node\n- Access: local\n- Data: card\n- Model: internal, standard\n');
   assert.equal(viaKit.status, 0, viaKit.stdout + viaKit.stderr);
   // ...and a placeholder in --kit denies even when the zone names a valid role.
   const badKit = move([String(940 + 4), '--to', 'run', '--note', 'probe', '--dry', '--kit', '-'],
@@ -249,6 +256,20 @@ test('card-move: --to run allows a valid Role, the prospective --kit, route-4 an
   const wrongScope = move([String(940 + 7), '--to', 'kit', '--note', 'probe', '--allow-no-role']);
   assert.equal(wrongScope.status, 2);
   assert.match(wrongScope.stderr, /only with --to run/);
+});
+
+test('card-move: --to run with Plumb and a valid Role still denies an incomplete ## Kit', () => {
+  const c = boardCard(11, ['- Role: run-probe'], { route: 'route-7' });
+  const withPlumb = c.text.replace(
+    '## History\n\n## Result',
+    '## History\n- `Plumb`, ' + TODAY + ': jev - role run-probe, confidence 3, gap 2, clarity 4/4.\n\n## Result',
+  );
+  fs.writeFileSync(c.file, withPlumb);
+  const r = move([String(940 + 11), '--to', 'run', '--note', 'probe', '--dry']);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /misses unit\(s\)/);
+  assert.match(r.stderr, /Skill/);
+  assert.equal(fs.readFileSync(c.file, 'utf8'), withPlumb, 'nothing is written');
 });
 
 // ---- dispatch-node.cjs --node Run (installed fixture) ---------------------------------------------

@@ -50,6 +50,12 @@
 //           `Role:` unit naming an existing role profile (guard-run-role.cjs; AGENTS.md section 2, section 6).
 //           `route-0`/`route-4` are exempt (no Run); `--allow-no-role` is the named mechanical exception,
 //           accepted only with `--to run`.
+// Kit-completeness + Broker gates: a handover to `run` (same exemptions, plus `--skip-broker-check`
+//           for the Broker check alone) is refused when the prospective `## Kit` misses any of the six
+//           units (kit-completeness-gate.cjs), or when the `Model:` unit names an explicit override /
+//           external or paid model without a resource-verification trail (`Broker:` line in the kit, or
+//           a subscription/registry mark in `Model:`). `--to core-close` reads and prints the tally.cjs
+//           summary over the closing cards (or `tally: unknown` when no attempt records are recorded).
 // --dry   - show the changes, do not write the file.
 // --override - with --to kit only: one pass beyond the used-up attempt budget (§3) - refused without it; with it the pass
 //           goes through and writes the "budget override" line into History (prohibition 3: the budget itself never changes silently).
@@ -72,6 +78,7 @@ const { cardProblems: routeStageProblems } = require('./checks/route-stage.cjs')
 const { checkTransition } = require('../rules/guard-route-transition.cjs');
 const { checkRunRole } = require('../rules/guard-run-role.cjs');
 const { checkCycleVolume } = require('../rules/guard-cycle-volume.cjs');
+const { missingUnits, unitsOf } = require('./checks/kit-completeness-gate.cjs');
 const { normalize } = require('./run-in-card.cjs');
 const { checkBoard } = require('./check-board.cjs');
 const i18n = require('../i18n/index.cjs');
@@ -141,7 +148,12 @@ Flags:
   --allow-no-role        With --to run only: the named mechanical exception to
                          the Run-role gate (a valid Role unit in the Kit zone
                          naming an existing profile is otherwise required;
-                         route-0/route-4 are exempt without it).
+                         route-0/route-4 are exempt without it; it also
+                         exempts the kit-completeness and Broker gates).
+  --skip-broker-check    With --to run only: skip the Broker trail check (an
+                         explicit/external Model override otherwise needs a
+                         Broker: line or a subscription/registry mark);
+                         backward-compatibility for tests only.
   --dry                  Show the changes, do not write the file.
   --selftest             The sampling gauges in the OS temp directory; writes
                          nothing; exit 0 - green.
@@ -353,10 +365,31 @@ function selftest() {
     check('(j) over the threshold the acceptance is blocked', acceptVolumeGate({ count: 26, volume: 25 }) === 'block');
     check('(j) under the threshold the acceptance passes', acceptVolumeGate({ count: 24, volume: 25 }) === 'pass');
     check('(j) no declared threshold - no gate', acceptVolumeGate({ count: 99, volume: null }) === 'pass');
+    // (k) the kit-completeness + Broker gates on `--to run` (route-0/route-4/--allow-no-role exempt at the call site)
+    const fullKit = ['Role: `run-probe`', 'Skill: probe', 'Tool: node', 'Access: local', 'Data: card', 'Model: internal, standard'].join('\n');
+    check('(k) a full kit has no missing units', kitGateProblems(fullKit).length === 0);
+    check('(k) a missing Model unit is named', kitGateProblems(fullKit.split('\n').filter((l) => !/^Model:/.test(l)).join('\n')).join() === 'Model');
+    check('(k) an empty kit misses all six units', kitGateProblems('').length === 6);
+    const explicitKit = fullKit.replace('Model: internal, standard', 'Model: `provider/some-model` (channel: bridge)');
+    check('(k) an explicit external Model without a trail is denied', brokerGateCheck(explicitKit).decision === 'deny');
+    check('(k) a Broker: line is the trail', brokerGateCheck(explicitKit + '\nBroker: verified against the registry').decision === 'allow');
+    check('(k) an OpenCode subscription mark in Model is the trail', brokerGateCheck(fullKit.replace('Model: internal, standard', 'Model: `opencode-go/some-model` (\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 OpenCode Go)')).decision === 'allow');
+    check('(k) a plain tier Model needs no trail', brokerGateCheck(fullKit.replace('Model: internal, standard', 'Model: text, sonnet, medium')).decision === 'allow');
+    check('(k) --skip-broker-check allows an explicit Model', brokerGateCheck(explicitKit, { skip: true }).decision === 'allow');
+    // (l) the stage line carries a time (HH:MM) and stays readable by the stage parsers; an old line without a
+    //     time still parses - the time is optional for route-stage.cjs and cycle-report.cjs.
+    const sl = stageLine('Kit', day + 'T08:30:45.123Z', 'exec', 'the kit is ready');
+    check('(l) a new stage line carries HH:MM', sl === `- \`Kit\`, ${day} 08:30: stage exec — the kit is ready.`);
+    const rsCard = (ln) => '---\nstatus: "in-progress"\n---\n- `Intent`, ' + day + ': route route-2 (why: tooling).\n' + ln;
+    check('(l) route-stage reads a timed stage line', routeStageProblems('probe.md', rsCard(sl)).length === 0);
+    check('(l) route-stage reads an untimed stage line', routeStageProblems('probe.md', rsCard('- `Kit`, ' + day + ': stage exec — the kit is ready.')).length === 0);
+    const { lastStage } = require('./cycle-report.cjs');
+    check('(l) cycle-report reads a timed stage line', /: stage exec — the kit is ready\.$/.test(lastStage('## History\n' + sl + '\n') || ''));
+    check('(l) cycle-report reads an untimed stage line', /: stage exec — the kit is ready\.$/.test(lastStage('## History\n- `Kit`, ' + day + ': stage exec — the kit is ready.\n') || ''));
     const failed = results.filter((r) => !r.ok);
     console.log((failed.length ? '✗ ' : '✓ ') + (failed.length
       ? 'mismatch: ' + failed.map((r) => r.name).join('; ')
-      : 'the gauges green, ' + results.length + ' probes: the exact sampling, the five-field approval over route-0…5, the executor-only attempt budget, the gate hash, the pre-write gate, the acceptance volume'));
+      : 'the gauges green, ' + results.length + ' probes: the exact sampling, the five-field approval over route-0…5, the executor-only attempt budget, the gate hash, the pre-write gate, the acceptance volume, the kit-completeness and Broker gates'));
     return failed.length === 0;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -373,6 +406,13 @@ function zoneText(src, key) {
   let end = ls.length;
   for (let k = at + 1; k < ls.length; k++) if (ls[k].startsWith('## ')) { end = k; break; }
   return ls.slice(at + 1, end).join('\n');
+}
+/** The stage line of History: `- `Node`, YYYY-MM-DD HH:MM: stage <key> — <note>` (§6). The time - the first
+ *  HH:MM of the caller's ISO stamp (UTC, as `modified`); old lines carry no time and still parse - the stage
+ *  readers (route-stage.cjs, cycle-report.cjs) keep the time optional. */
+function stageLine(node, iso, key, note) {
+  const when = iso.slice(0, 10) + ' ' + iso.slice(11, 16);
+  return `- \`${node}\`, ${when}: stage ${key} — ${note.replace(/\.?\s*$/, '.')}`;
 }
 /** The executor by the route label (§2): route-4 - Kit, route-0/1 - Intent, the rest - Run. */
 function executorOf(labels) {
@@ -443,6 +483,47 @@ function lastGateHash(hist) {
   const matches = [...String(hist).matchAll(/gate-hash:\s*([a-f0-9]{8,64})/gi)];
   return matches.length ? matches[matches.length - 1][1] : null;
 }
+const KIT_UNIT_SHORT = {
+  'kit.role': 'Role', 'kit.skill': 'Skill', 'kit.tool': 'Tool',
+  'kit.access': 'Access', 'kit.data': 'Data', 'kit.model': 'Model',
+};
+/** The kit-completeness gate on `--to run`: the missing units of the prospective kit, short names. */
+function kitGateProblems(kitText) {
+  return missingUnits(kitText || '').map((k) => KIT_UNIT_SHORT[k] || k);
+}
+/** The `Model:` unit of a kit (whole block), or '' when absent. */
+function modelUnitText(kitText) {
+  try { return unitsOf(kitText || '')['kit.model'] || ''; } catch { return ''; }
+}
+// An explicit override / external or paid model in the Model unit: the words of an override or an
+// explicit provider/model address. A plain in-family or tier name ("sonnet, medium") is not explicit.
+// Russian stems are -escapes (prohibition 19): \u0432\u043d\u0435\u0448\u043d = external,
+// \u043f\u043b\u0430\u0442\u043d = paid, \u043f\u0435\u0440\u0435\u043e\u043f\u0440\u0435\u0434\u0435\u043b = override, \u0437\u0430\u043c\u0435\u043d = replacement.
+const BROKER_EXPLICIT_RE = /override|external|paid|bridge|openrouter|\u0432\u043d\u0435\u0448\u043d|\u043f\u043b\u0430\u0442\u043d|\u043f\u0435\u0440\u0435\u043e\u043f\u0440\u0435\u0434\u0435\u043b|\u0437\u0430\u043c\u0435\u043d/i;
+// The resource-verification trail inside the Model unit: a subscription or registry mark
+// (subscription/OpenCode/ZAI/models.json/broker; the Russian word for subscription in escapes).
+const BROKER_TRAIL_RE = /opencode|zai|models\.json|broker|subscription|\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430/i;
+/** The Broker gate on `--to run`: an explicit/external Model needs a `Broker:` line in the kit or a
+ *  subscription/registry mark in `Model:`. `{ skip: true }` (--skip-broker-check) always allows. */
+function brokerGateCheck(kitText, opts = {}) {
+  const kit = String(kitText || '');
+  if (opts.skip) return { decision: 'allow', explicit: false, trail: false, exempt: 'skip-broker-check', reason: 'the Broker check is skipped by --skip-broker-check' };
+  const model = modelUnitText(kit);
+  const explicit = BROKER_EXPLICIT_RE.test(model)
+    || /`[^`\n]*[/:][^`\n]*`/.test(model)
+    || /\b[A-Za-z][\w.-]*\/[\w.-]+(?:\$[a-z]+)?\b/.test(model);
+  if (!explicit) return { decision: 'allow', explicit: false, trail: false, reason: 'no explicit, external or paid model in the Model unit' };
+  const brokerLine = /(^|\n)[^\n]*\bbroker\s*:/i.test(kit);
+  const trail = brokerLine || BROKER_TRAIL_RE.test(model);
+  if (trail) return { decision: 'allow', explicit: true, trail: true, reason: 'the Model override carries a Broker/subscription/registry trail' };
+  return {
+    decision: 'deny', explicit: true, trail: false,
+    reason: 'the handover to Run is stopped - the Model unit names an explicit, external or paid model ("'
+      + model.replace(/\s+/g, ' ').slice(0, 160) + '") without a resource-verification trail; expected: a `Broker:` line '
+      + 'in ## Kit, or a subscription/registry mark in Model: (subscription/OpenCode/ZAI/models.json/broker), '
+      + 'or --skip-broker-check for a backward-compatible test',
+  };
+}
 /** --gate-hash: present - an 8-64 hex value, allowed only in the named scopes; absent - null. */
 function gateHashArg(allowed) {
   const v = arg('gate-hash');
@@ -490,7 +571,7 @@ if (to === 'core-close') {
   const ids = words.map(cardCode);
   if (!ids.length || ids.some((x) => !x)) die(msg('board.card-move.coreclose_need_ids'));
   if (!note || /[\n]/.test(note)) die(msg('board.card-move.need_note_reason'));
-  if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
+  if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role', 'skip-broker-check'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
   const day0 = new Date().toISOString().slice(0, 10);
   const plan = [];
   for (const cid of ids) {
@@ -520,6 +601,25 @@ if (to === 'core-close') {
     const gate = preWriteParity(plan.map((p) => p.cid));
     if (gate.problems.length) die(msg('board.card-move.close_stopped_parity', { problems: gate.problems.join('\n') }));
     if (gate.notes.length) console.error(gate.notes.map((n) => '· ' + n).join('\n'));
+  }
+  // The tally over the closing cards (tally.cjs): a printed summary fact, or `tally: unknown` when no
+  // attempt records are recorded (or the counter fails) - a warning in the output, never a broken close.
+  {
+    let tallyLine;
+    try {
+      const { tally } = require('../dashboard/tally.cjs');
+      const t = tally(plan.map((p) => p.file));
+      const total = (t && t.total) || {};
+      tallyLine = total.attempts
+        ? 'tally: attempts=' + total.attempts + ' tokens=' + (total.tokens ? total.tokens : (total.tokensUnknown ? 'unknown' : 0))
+          + (total.tokensUnknown && total.tokens ? ' (unknown: ' + total.tokensUnknown + ')' : '')
+          + ' seconds=' + (total.seconds ? total.seconds : (total.secondsUnknown ? 'unknown' : 0))
+          + ' cards=' + plan.length
+        : 'tally: unknown (no attempt records on ' + plan.length + ' card(s))';
+    } catch (e) {
+      tallyLine = 'tally: unknown (' + e.message + ')';
+    }
+    console.log(tallyLine);
   }
   if (flag('dry')) { for (const p of plan) console.log(path.relative(ROOT, p.file).replace(/\\/g, '/') + '\n' + p.text); process.exit(0); }
   const restore = () => { for (const p of plan) { try { fs.writeFileSync(p.file, p.before); } catch {} } };
@@ -553,7 +653,7 @@ if (stage != null && to != null) {
 // completedAt do not change; --node names whose line it is (the table §7 does not cover a no-move call);
 // the spend and section flags belong to the moves - not accepted; the text after the dash is mandatory.
 if (stage != null && !to) {
-  const otherFlags = ['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'allow-no-role'].some((k) => process.argv.includes('--' + k));
+  const otherFlags = ['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'allow-no-role', 'skip-broker-check'].some((k) => process.argv.includes('--' + k));
   if (otherFlags || (process.argv.includes('--gate-hash') && stage !== 'approve')) die(msg('board.card-move.stage_no_other_flags'));
   const ghArg = gateHashArg(stage === 'approve');
   if (!id) die(msg('board.card-move.need_card_stage'));
@@ -583,8 +683,7 @@ if (stage != null && !to) {
   const zoneHist = zoneHeadingIn(textS, 'history');
   const zoneRes = zoneHeadingIn(textS, 'result');
   if (!zoneHist) die(msg('board.card-move.no_history_zone'));
-  const dayS = nowS.slice(0, 10);
-  const lineS = `- \`${snode}\`, ${dayS}: stage ${stage} — ${note.replace(/\.?\s*$/, '.')}`;
+  const lineS = stageLine(snode, nowS, stage, note);
   const histAt = textS.indexOf('\n## ' + zoneHist);
   const resAt = zoneRes ? textS.indexOf('\n## ' + zoneRes, histAt + 1) : -1;
   const histEnd = resAt === -1 ? textS.length : resAt;
@@ -704,6 +803,7 @@ for (const [k, v] of [['kit', kitText], ['result', resultText]]) {
 if (kitText != null && to !== 'run') die(msg('board.card-move.kit_only_run'));
 if (resultText != null && to !== 'intent') die(msg('board.card-move.result_only_intent'));
 if (flag('allow-no-role') && to !== 'run') die('--allow-no-role is accepted only with --to run: it is the named mechanical exception to the Run-role gate (guard-run-role.cjs)');
+if (flag('skip-broker-check') && to !== 'run') die('--skip-broker-check is accepted only with --to run: it skips only the Broker trail check, for backward-compatible tests');
 if (kitText === '-' && resultText === '-') die(msg('board.card-move.one_stdin'));
 const zoneBody = (v, what) => {
   const body = v === '-' ? fs.readFileSync(0, 'utf8') : v;
@@ -816,6 +916,22 @@ if (to === 'run') {
   });
   if (roleGate.decision === 'deny') die(roleGate.reason);
 
+  // The kit-completeness + Broker gates (kit-completeness-gate.cjs): the prospective kit - the `--kit`
+  // body when this call writes it, else the card's zone - must carry all six units, and an explicit,
+  // external or paid Model must carry a resource-verification trail. `route-0`/`route-4` and
+  // `--allow-no-role` are exempt from both; `--skip-broker-check` exempts only the Broker check.
+  // A deny stops before any write - no incomplete start in Run.
+  const prospectiveKit = kitBody != null ? kitBody : zoneText(text, 'kit');
+  const kitGateExempt = labels.includes('route-0') || labels.includes('route-4') || flag('allow-no-role');
+  if (!kitGateExempt) {
+    const missing = kitGateProblems(prospectiveKit);
+    if (missing.length) die('the handover to Run is stopped - the prospective ## Kit misses unit(s): '
+      + missing.join(', ') + ' (' + missing.length + ' of 6); expected: all six kit units filled '
+      + '(Role, Skill, Tool, Access, Data, Model)');
+    const broker = brokerGateCheck(prospectiveKit, { skip: flag('skip-broker-check') });
+    if (broker.decision === 'deny') die(broker.reason);
+  }
+
   // Gate integrity: the criterion's hash is recorded at the first handover to execution if approval did not.
   const gh = gateHashOf(zoneText(text, 'task'));
   if (!gh) {
@@ -872,7 +988,7 @@ if (resultBody != null) text = setZone(text, 'result', resultBody);
 const zoneHist = zoneHeadingIn(text, 'history');
 const zoneRes = zoneHeadingIn(text, 'result');
 if (!zoneHist) die(msg('board.card-move.no_history_zone'));
-const line = `- \`${node}\`, ${day}: stage ${t.stage} — ${note.replace(/\.?\s*$/, '.')}`;
+const line = stageLine(node, now, t.stage, note);
 const histAt = text.indexOf('\n## ' + zoneHist);
 const resAt = zoneRes ? text.indexOf('\n## ' + zoneRes, histAt + 1) : -1;
 const histEnd = resAt === -1 ? text.length : resAt;

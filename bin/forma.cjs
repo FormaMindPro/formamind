@@ -255,11 +255,11 @@ function installCore(root, protectedPaths, lang = 'en') {
 
 // ---------- Claude adapter ----------
 const CLAUDE_HOOKS = {
-  PreToolUse: [{ hooks: ['guard-delete.sh', 'tool-usage.sh', 'guard-run-boundaries.cjs'] }, { matcher: 'Write|Edit', hooks: ['guard-cards.sh'] }],
+  PreToolUse: [{ hooks: ['guard-delete.sh', 'tool-usage.sh', 'guard-run-boundaries.cjs', 'guard-kit-scope.cjs'] }, { matcher: 'Write|Edit', hooks: ['guard-cards.sh'] }],
   UserPromptSubmit: [{ hooks: ['unlock-delete.sh', 'names-context.cjs'] }],
   SessionStart: [{ matcher: 'startup', hooks: ['check-ready.sh', ['check-plugin-update.sh', 15], 'check-dashboard.sh', 'intent-start.sh', 'check-thresholds-gate.sh', ['ram-disk-status.sh', 30]] },
                  { matcher: 'resume|clear|compact', hooks: ['check-ready.sh'] }],
-  PostToolUse: [{ matcher: 'Write|Edit', hooks: ['check-card.sh', 'sync-extensions.sh', 'auto-graphs.sh'] }],
+  PostToolUse: [{ matcher: 'Write|Edit', hooks: ['check-card.sh', 'sync-extensions.sh', 'auto-graphs.sh', 'check-credentials.sh', 'check-clean-zone.sh'] }],
 }
 // Auto-compact window. Forma proposes COMPACT_DEFAULT and asks first; the human's own value always wins:
 // found in the environment, ~/.claude/settings.json or .claude/settings.local.json, Forma writes nothing. A project

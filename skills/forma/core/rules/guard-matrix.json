@@ -24,11 +24,11 @@
           ]
         },
         "write-law": {
-          "state": "ready",
-          "note": "guard-run-boundaries.cjs refuses AGENTS.md and GOAL.md writes from the Run node and is pinned in .claude/settings.json, but CLAUDE.md is not in its name list and Write/Edit calls are not judged by it; the registry write list (writeProtectedFiles) is still not wired to a Claude write matcher.",
+          "state": "platform",
           "evidence": [
             ".claude/hooks/guard-run-boundaries.cjs",
             ".claude/settings.json",
+            ".forma/rules/protected-paths.json",
             ".claude/rules/claude-8.md"
           ]
         },
@@ -47,27 +47,27 @@
           ]
         },
         "kit-scope": {
-          "state": "ready",
-          "note": "the guard .claude/hooks/guard-kit-scope.cjs exists but .claude/settings.json does not wire it; registering the ready Claude guards is D11, outside this slice.",
+          "state": "platform",
           "evidence": [
             ".claude/hooks/guard-kit-scope.cjs",
+            ".claude/settings.json",
             ".claude/rules/claude-8.md"
           ]
         },
         "credentials": {
-          "state": "ready",
-          "note": ".claude/hooks/check-credentials.sh exists but .claude/settings.json does not wire it; registering the ready Claude guards is D11, outside this slice.",
+          "state": "platform",
           "evidence": [
             ".claude/hooks/check-credentials.sh",
-            ".claude/rules/claude-8.md"
+            ".claude/settings.json",
+            ".forma/board/checks/credentials-zone.cjs"
           ]
         },
         "clean-zone": {
-          "state": "ready",
-          "note": ".claude/hooks/check-clean-zone.sh exists but .claude/settings.json does not wire it; registering the ready Claude guards is D11, outside this slice.",
+          "state": "platform",
           "evidence": [
             ".claude/hooks/check-clean-zone.sh",
-            ".claude/rules/claude-8.md"
+            ".claude/settings.json",
+            ".claude/scripts/sync-engines.cjs"
           ]
         }
       }
@@ -84,48 +84,55 @@
           ]
         },
         "write-law": {
-          "state": "absent",
-          "note": ".agents/hooks.json declares the deletion guard, the subagent card binding and the core cycle guard only: a write to AGENTS.md or CLAUDE.md is not judged on Gemini.",
+          "state": "platform",
           "evidence": [
             ".agents/hooks.json",
+            ".agents/hooks/guard-write-boundaries.cjs",
+            ".forma/rules/protected-paths.json",
             ".agents/rules/gemini-8.md"
           ]
         },
         "write-cards": {
-          "state": "absent",
-          "note": "no card write guard on Gemini: .agents/hooks/guard-subagent-card.cjs binds invoke_subagent to a card but does not judge a write into board or card files.",
+          "state": "platform",
           "evidence": [
-            ".agents/hooks/guard-subagent-card.cjs",
-            ".agents/hooks.json"
+            ".agents/hooks.json",
+            ".agents/hooks/guard-write-boundaries.cjs",
+            ".agents/hooks/guard-subagent-card.cjs"
           ]
         },
         "run-boundaries": {
-          "state": "absent",
-          "note": ".agents/hooks/guard-subagent-card.cjs checks catalog roles on invoke_subagent only; Run writes to the law, the goal, a card or a done status are not judged on Gemini.",
+          "state": "platform",
           "evidence": [
+            ".agents/hooks.json",
+            ".agents/hooks/guard-write-boundaries.cjs",
             ".agents/hooks/guard-subagent-card.cjs",
             ".agents/rules/gemini-8.md"
           ]
         },
         "kit-scope": {
-          "state": "absent",
-          "note": "no Kit scope guard on Gemini.",
+          "state": "platform",
           "evidence": [
+            ".agents/hooks.json",
+            ".agents/hooks/guard-write-boundaries.cjs",
             ".agents/rules/gemini-8.md"
           ]
         },
         "credentials": {
-          "state": "discipline",
-          "note": "the one-place rule of the engine law is held by awareness; there is no live credential guard on Gemini.",
+          "state": "platform",
           "evidence": [
+            ".agents/hooks.json",
+            ".agents/hooks/check-write-safety.cjs",
+            ".forma/board/checks/credentials-zone.cjs",
             ".agents/rules/gemini-8.md"
           ]
         },
         "clean-zone": {
-          "state": "absent",
-          "note": "no clean-zone guard on Gemini; the zone conformance test .agents/tests/test-gemini-adapter.cjs covers the adapter shape, not traces.",
+          "state": "platform",
           "evidence": [
-            ".agents/tests/test-gemini-adapter.cjs"
+            ".agents/hooks.json",
+            ".agents/hooks/check-write-safety.cjs",
+            ".claude/scripts/sync-engines.cjs",
+            ".agents/tests/test-guard-write-boundaries.cjs"
           ]
         }
       }

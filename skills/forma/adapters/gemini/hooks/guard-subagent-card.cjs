@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+
 /**
  * PreToolUse hook for Antigravity:
  * Intercepts invoke_subagent, verifies that the call is bound to a valid card (card-NNN)
@@ -18,6 +21,49 @@ function msg(code, params, fallback) {
   } catch {
     return fallback;
   }
+}
+
+/** Run role names read dynamically from the on-disk catalogs: the installed layout
+ * (.agents/plugins/forma/agents/run/), the template layout (.agents/../agents/run/ next to
+ * this hook in the adapters tree), and the project extensions (project/extensions/<x>/agents/run/
+ * and project/extensions/<x>/<y>/agents/run/) under the project root when present. The project
+ * root is the nearest ancestor holding project/extensions; the installed depth is the fallback.
+ * A missing or empty catalog yields an empty list and never throws: the caller then falls back
+ * to the plain run- prefix check. */
+function catalogRoleNames() {
+  const dirs = [
+    path.resolve(__dirname, '../plugins/forma/agents/run'),
+    path.resolve(__dirname, '../agents/run'),
+  ];
+  let root = path.resolve(__dirname, '../..');
+  let cursor = __dirname;
+  for (let i = 0; i < 10; i += 1) {
+    if (fs.existsSync(path.join(cursor, 'project', 'extensions'))) { root = cursor; break; }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+  const extRoot = path.join(root, 'project', 'extensions');
+  try {
+    for (const first of fs.readdirSync(extRoot, { withFileTypes: true })) {
+      if (!first.isDirectory()) continue;
+      dirs.push(path.join(extRoot, first.name, 'agents', 'run'));
+      try {
+        for (const second of fs.readdirSync(path.join(extRoot, first.name), { withFileTypes: true })) {
+          if (second.isDirectory()) dirs.push(path.join(extRoot, first.name, second.name, 'agents', 'run'));
+        }
+      } catch { /* an unreadable extensions bucket is skipped */ }
+    }
+  } catch { /* no extensions folder: the hook-relative catalogs still apply */ }
+  const names = new Set();
+  for (const dir of dirs) {
+    try {
+      for (const file of fs.readdirSync(dir)) {
+        if (file.toLowerCase().endsWith('.md')) names.add(file.slice(0, -3).toLowerCase());
+      }
+    } catch { /* catalog absent: the run- prefix check in the caller still applies */ }
+  }
+  return [...names];
 }
 
 let inputData = '';
@@ -54,11 +100,7 @@ process.stdin.on('end', () => {
 
         // 2. A Run role must follow the catalog convention (a warning on stderr)
         if (decision.decision === 'allow' && (typeName.toLowerCase() === 'run' || role.toLowerCase().startsWith('run'))) {
-          const knownRunRoles = [
-            'run-site-build', 'run-site-php', 'run-image', 'run-image-series',
-            'run-text', 'run-mechanical', 'run-script', 'run-python',
-            'run-vector', 'run-visual-check', 'run-schema-markup'
-          ];
+          const knownRunRoles = catalogRoleNames();
           const isCatalog = knownRunRoles.some(r => role.toLowerCase().includes(r) || typeName.toLowerCase().includes(r));
           if (!isCatalog && !role.toLowerCase().startsWith('run-')) {
             process.stderr.write(msg('hook.subagent_role_uncataloged', { role },
