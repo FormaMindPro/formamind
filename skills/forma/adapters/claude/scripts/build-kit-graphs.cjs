@@ -46,7 +46,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const OUT = path.join(ROOT, '.forma/living', 'graphs');
 const CACHE = path.join(OUT, '.kit-cache.json');
 const BOARD = path.join(ROOT, '.devtool', 'features');
-const CODES = ['analytics', 'structure', 'protocol', 'resources', 'balance', 'discussion', 'channels', 'competencies', 'results'];
+const CODES = ['analytics', 'structure', 'protocol', 'resources', 'balance', 'discussion', 'channels', 'competencies', 'results', 'template'];
 const GOAL_LABEL = new RegExp('^goal-(\\d+|' + CODES.join('|') + ')$');
 
 const rel = f => path.relative(ROOT, f).split(path.sep).join('/');

@@ -94,7 +94,7 @@ function selftest() {
   const check = (name, cond) => results.push({ ok: !!cond, name });
   try {
     const { startGate } = require('../i18n/project-checks.cjs');
-    const EPICS = ['analytics', 'structure', 'protocol', 'resources', 'balance', 'discussion', 'channels', 'competencies', 'results']
+    const EPICS = ['analytics', 'structure', 'protocol', 'resources', 'balance', 'discussion', 'channels', 'competencies', 'results', 'template']
       .map((c) => '| `' + c + '` | goal kind ' + c + ' | purpose |').join('\n');
     // The fixture: the epic table (new-card reads the lanes from it) and empty thresholds - the gate is red.
     const projectMd = (lang) => '# configuration\n\n'

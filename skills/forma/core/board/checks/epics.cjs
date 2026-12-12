@@ -11,7 +11,7 @@ const i18n = require('../../i18n/index.cjs');
 const { cardFiles, boardDir, labelsOf, createdDay } = require('../../dashboard/lib/card.cjs');
 
 // Nine kinds of a goal: the code is language-independent, the epic label - in the second column of the PROJECT.md table. Only the human changes the codes.
-const CODES = ['analytics', 'structure', 'protocol', 'resources', 'balance', 'discussion', 'channels', 'competencies', 'results'];
+const CODES = ['analytics', 'structure', 'protocol', 'resources', 'balance', 'discussion', 'channels', 'competencies', 'results', 'template'];
 const GOAL_LABEL_RE = new RegExp('^goal-(\\d+|' + CODES.join('|') + ')$');
 
 const read = (file) => fs.readFileSync(file, 'utf8');

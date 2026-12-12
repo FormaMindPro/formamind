@@ -36,6 +36,28 @@ if (require.main === module) {
         if (payload.transcriptPath && fs.existsSync(payload.transcriptPath)) {
           recordFromTranscript(payload.transcriptPath, ledgerFile, payload.conversationId);
         }
+
+        // Trigger debounced background Kit graph rebuild (no model, non-blocking).
+        const autoGraphs = path.join(root, '.claude', 'scripts', 'auto-graphs.cjs');
+        if (fs.existsSync(autoGraphs)) {
+          require('child_process').spawn(process.execPath, [autoGraphs, 'touch'], {
+            cwd: root, detached: true, stdio: 'ignore', windowsHide: true
+          }).unref();
+        }
+        // Refresh Broker environment/catalog index in background when TTL (12h) expired (no model).
+        const brokerSync = path.join(root, '.claude', 'scripts', 'broker-sync.cjs');
+        if (fs.existsSync(brokerSync)) {
+          require('child_process').spawn(process.execPath, [brokerSync, '--bg', '--ttl-hours', '12'], {
+            cwd: root, detached: true, stdio: 'ignore', windowsHide: true
+          }).unref();
+        }
+        // Refresh model-free Archivist 10-section queue in background when TTL (12h) expired.
+        const archSync = path.join(root, '.claude', 'scripts', 'archivist-sync.cjs');
+        if (fs.existsSync(archSync)) {
+          require('child_process').spawn(process.execPath, [archSync, '--bg', '--event', 'idle'], {
+            cwd: root, detached: true, stdio: 'ignore', windowsHide: true
+          }).unref();
+        }
       }
     } catch (err) {
       process.stderr.write(`[post-invocation error] ${err.message}\n`);

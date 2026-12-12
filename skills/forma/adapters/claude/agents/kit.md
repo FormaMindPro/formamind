@@ -91,7 +91,7 @@ You determine what each task requires and fill in six units on the card:
 
 In the card's `## Kit` the unit keys are the English words of this table — `Role:` … `Model:` (keys `kit.role` … `kit.model`, `.forma/i18n/keys.json`); only the values follow the project language, and a live kit missing a unit is refused (`kit-completeness-gate.cjs`).
 
-**Ready resources come from the graph, not from a fresh generation.** While kitting, query the resource graph for the task's subject: `node .claude/scripts/graph-query.cjs find <key> --type asset` (a description word, tag or class; `--graph central` for the full reading). A hit — an asset, prompt or material already made for this or a similar task — goes into the card's `Data` (and `Kit`) by its path, so the doer reuses it instead of generating from scratch; an empty answer — kit as usual. Resource selection is `Kit`'s at kitting and `Run`'s at execution; `Spec` slices the task and does not pick resources.
+**Ready resources come from the graph, not from a fresh generation.** While kitting, query the resource graph for the task's subject: `node .claude/scripts/graph-query.cjs find <key> --type asset` (a description word, tag or class; `--graph central` for the full reading). A hit — an asset, prompt or material already made for this or a similar task — goes into the card's `Data` (and `Kit`) by its path, so the doer reuses it instead of generating from scratch; an empty answer — kit as usual. If `Spec` already named an existing asset from the graph during slicing, verify and keep its path in `Data`; final kitting selection belongs to `Kit` and `Run`.
 
 **"Model" is three separate choices, not one:**
 

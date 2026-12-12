@@ -3,7 +3,7 @@
 // Without a model: the asset-describer-haiku agent describes the files, and this script writes into the registry (apply).
 // The spec - project/ops/GRAPHS-STRUCTURE-SITE.md §3. The rules - project/config/resources.rules.json.
 //
-//   node .claude/scripts/resources.cjs auto [--no-vision] [--n N] -> sort + inventory + describe, then the images:
+//   node .claude/scripts/resources.cjs auto [--no-vision] [--n N] [--card NNN] [--dry] -> sort + inventory + describe, then the images:
 //       a vision call (service_roles['asset-describer'], prepare 512, up to N, default 10) or the batch manifest
 //       for the local describer; last - build-kit-graphs.cjs --only resources
 //   node .claude/scripts/resources.cjs sort                      -> project/resources/_sort.json, the unclear ones by folders
@@ -88,10 +88,11 @@ function referenceMap(rules) {
       map.get(k).add(me);
     }
   };
+  const SKIP_REF = new Set([...(rules.skip_dirs || []), 'node_modules', '.git', '.venv', 'venv', '.astro', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', 'dist', 'build']);
   const go = d => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      const f = path.join(d, e.name);
-      if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== '.git') go(f); }
+      const f = path.join(d, e.name), r = rel(f);
+      if (e.isDirectory()) { if (!SKIP_REF.has(e.name) && !SKIP_REF.has(r) && !e.name.startsWith('.')) go(f); }
       else if (ext.has(e.name.split('.').pop().toLowerCase())) visit(f);
     }
   };
@@ -195,8 +196,8 @@ const cardOf = (p, text = '') => (p.match(/cards\/(card-\d+)\//) || p.match(/(ca
 
 function stateOf(e) { return e.used_in.length ? msg('resources.state_in_work') : (e.card || e.goal) ? msg('resources.state_in_stock') : msg('resources.state_orphan'); }
 
-function cmdInventory() {
-  const rules = loadRules(), rows = cmdSortQuiet(rules);
+function cmdInventory(prefetchedRows) {
+  const rules = loadRules(), rows = Array.isArray(prefetchedRows) ? prefetchedRows : cmdSortQuiet(rules);
   const reg = readJson(REG, { version: 1, entries: {} });
   let added = 0, updated = 0;
   const bySha = new Map();
@@ -279,8 +280,30 @@ function prepareEntry(h, e) {
   return outs;
 }
 
-function pending(reg, n, skip = 0) {
-  return Object.entries(reg.entries).filter(([, e]) => e.format !== 'svg' && !e.description && fs.existsSync(path.join(ROOT, e.path))).slice(skip, n ? skip + n : Infinity);
+const VISION_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm', 'mov']);
+
+function normCardArg(card) {
+  if (!card) return null;
+  const m = String(card).match(/(\d+)/);
+  return m ? 'card-' + m[1] : String(card);
+}
+
+function isCardEntry(e, cardCode) {
+  if (!cardCode || !e) return false;
+  if (e.card === cardCode) return true;
+  const p = String(e.path || '');
+  return p.includes('/' + cardCode + '/') || p.includes('\\' + cardCode + '\\');
+}
+
+function pending(reg, n, skip = 0, card = null) {
+  const all = Object.entries(reg.entries).filter(([, e]) => VISION_EXTS.has(String(e.format || '').toLowerCase()) && !e.description && fs.existsSync(path.join(ROOT, e.path)));
+  const cardCode = normCardArg(card);
+  if (!cardCode) return all.slice(skip, n ? skip + n : Infinity);
+  const mine = all.filter(([, e]) => isCardEntry(e, cardCode));
+  const rest = all.filter(([, e]) => !isCardEntry(e, cardCode));
+  const combined = mine.concat(rest);
+  const limit = n ? Math.max(n, mine.length) : Infinity;
+  return combined.slice(skip, limit === Infinity ? Infinity : skip + limit);
 }
 
 function cmdPrepare(opt) {
@@ -537,19 +560,22 @@ function resolveBridgeTarget(doc, role) {
 }
 
 function visionTargets(doc, role) {
+  const hasCli = hasOpencodeCli();
   const primaryAddr = role && role.primary ? cleanAddr(role.primary) : '';
-  const cliModel = primaryAddr && /^opencode\/.+/i.test(primaryAddr) && hasOpencodeCli() ? primaryAddr : null;
+  const analogueAddr = role && role.analogue ? cleanAddr(role.analogue) : '';
+  const cliModel = primaryAddr && /^opencode(?:-go)?\/.+/i.test(primaryAddr) && hasCli ? primaryAddr : null;
+  const cliFallback = analogueAddr && /^opencode(?:-go)?\/.+/i.test(analogueAddr) && hasCli && analogueAddr !== cliModel ? analogueAddr : null;
   const bridgeTarget = resolveBridgeTarget(doc, role);
-  return { cliModel, bridgeTarget };
+  return { cliModel, cliFallback, bridgeTarget };
 }
 
-// The prompt is ASCII; the ru types/tags enter it as data from the rules, the answer's description is ru.
 function visionPrompt(rules, count) {
-  return 'You are an asset describer. Look at the image' + (count > 1 ? 's (frames of one video)' : '')
-    + ' and reply with STRICT JSON only, no markdown, no comments:\n'
-    + '{"type": "<exactly one of: ' + rules.types.join(', ') + '>",'
-    + ' "tags": ["<up to 5, only from: ' + rules.tags.join(', ') + '>"],'
-    + ' "description": "<one sentence in Russian, up to 200 characters: what is depicted and what it is for>"}';
+  return 'TASK: Describe ONLY the attached image' + (count > 1 ? 's (frames of one video)' : '')
+    + '. DO NOT run tools, DO NOT read repository files, DO NOT grep. '
+    + 'Reply with a single STRICT JSON object (no markdown fences, no prose): '
+    + '{"type": "<exactly one of: ' + rules.types.join(', ') + '>", '
+    + '"tags": ["<up to 5, only from: ' + rules.tags.join(', ') + '>"], '
+    + '"description": "<one sentence in Russian, up to 200 characters: what is depicted and what it is for>"}';
 }
 
 function parseVisionAnswer(text) {
@@ -567,8 +593,8 @@ function callCliVision(cliModel, prompt, files) {
   const t0 = Date.now();
   const argsList = ['run', '--pure', '-m', cliModel];
   for (const f of files) argsList.push('-f', path.join(ROOT, f));
-  argsList.push('--', prompt);
-  const r = spawnSync('opencode', argsList, { cwd: ROOT, encoding: 'utf8', shell: true, timeout: 90000, windowsHide: true });
+  // Pass prompt via stdin so Windows cmd.exe (shell: true) never truncates newlines or strips JSON quotes.
+  const r = spawnSync('opencode', argsList, { cwd: ROOT, input: prompt + '\n', encoding: 'utf8', shell: true, timeout: 90000, windowsHide: true });
   const ms = Date.now() - t0;
   if (r.status !== 0) return { ok: false, duration_ms: ms, err: String(r.stderr || r.stdout || 'exit ' + r.status).trim().slice(0, 180) };
   const a = parseVisionAnswer(r.stdout);
@@ -619,6 +645,16 @@ function autoVision(list, targets) {
       if (cr.ok) {
         answers.push({ sha256: h, type: cr.answer.type, tags: cr.answer.tags, description: cr.answer.description, model: targets.cliModel });
         usedModels.add(targets.cliModel);
+        done = true;
+      }
+    }
+    if (!done && targets.cliFallback) {
+      sum.calls++;
+      const cf = callCliVision(targets.cliFallback, prompt, files);
+      sum.duration_ms += cf.duration_ms;
+      if (cf.ok) {
+        answers.push({ sha256: h, type: cf.answer.type, tags: cf.answer.tags, description: cf.answer.description, model: targets.cliFallback });
+        usedModels.add(targets.cliFallback);
         done = true;
       }
     }
@@ -673,19 +709,32 @@ function cmdAuto(opt) {
 }
 
 function autoPass(opt) {
-  cmdSort();
-  cmdInventory();
-  cmdDescribe();
   const n = opt.n ? +opt.n : 10;
+  const card = opt.card || null;
+  if (opt.dry) {
+    const reg = readJson(REG, { entries: {} });
+    const list = pending(reg, n, 0, card);
+    const totalPending = pending(reg, 0).length;
+    const { doc, role } = assetDescriberRole();
+    const targets = visionTargets(doc, role);
+    console.log(JSON.stringify({ dry: true, card: normCardArg(card), batch: list.length, totalPending, noVision: !!opt['no-vision'], cliModel: targets.cliModel, bridge: targets.bridgeTarget && targets.bridgeTarget.address }));
+    return;
+  }
+  const rows = cmdSort();
+  cmdInventory(rows);
+  cmdDescribe();
   const reg = readJson(REG, { entries: {} });
-  const list = pending(reg, n);
+  const list = pending(reg, n, 0, card);
   const totalPending = pending(reg, 0).length;
+  let updatedVision = false;
   if (list.length && !opt['no-vision']) {
     if (!opt.size) SIZE = 512;                            // the vision copies - the long side 512 px
     const { doc, role } = assetDescriberRole();
     const targets = visionTargets(doc, role);
-    if (targets.cliModel || targets.bridgeTarget) autoVision(list, targets);
-    else {
+    if (targets.cliModel || targets.bridgeTarget) {
+      autoVision(list, targets);
+      updatedVision = true;
+    } else {
       cmdBatch({ n, out: 'project/work/batch.json' });
       console.log(msg('resources.auto_local_hint', {
         file: 'project/work/batch.json', count: list.length,
@@ -700,6 +749,9 @@ function autoPass(opt) {
   if (r.status !== 0) {
     console.error(msg('resources.auto_graphs_fail', { code: r.status, err: String(r.stderr || '').split('\n')[0] }));
     process.exitCode = 1;
+  } else if (updatedVision) {
+    const rc = spawnSync(process.execPath, [path.join(__dirname, 'build-kit-graphs.cjs'), '--only', 'central'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+    if (rc.stdout) process.stdout.write(rc.stdout);
   }
 }
 

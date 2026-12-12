@@ -82,14 +82,26 @@ function readJson(file) {
   }
 }
 
+function safeHostOnly(raw) {
+  const s = String(raw || '').trim().replace(/^['"]|['"]$/g, '');
+  if (!s) return null;
+  if (/^https?:\/\//i.test(s)) {
+    try { return new URL(s).hostname.toLowerCase() || null; } catch { return null; }
+  }
+  const m = s.match(/^([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::\d+)?(?:\/.*)?$/i);
+  return m && m[1].includes('.') ? m[1].toLowerCase() : null;
+}
+
 /**
- * Parse .env file for key presence ONLY (prohibition 15).
- * Values are never returned, stored, or printed; only boolean non-empty presence per key name.
+ * Parse .env file for key presence and safe hostnames ONLY (prohibition 15).
+ * Values are never returned, stored, or printed; only boolean non-empty presence per key name,
+ * plan string for FORMA_RES_*, and sanitized hostname for *_URL / *_ENDPOINT / MCP_* variables.
  */
 function scanEnvKeys(envFile, trackedKeys) {
   const presentSet = new Set();
   const extraApiKeys = [];
   const declaredResources = {};
+  const apiEndpoints = {};
   let systemScanAllowed = false;
   if (fs.existsSync(envFile)) {
     const lines = fs.readFileSync(envFile, 'utf8').split(/\r?\n/);
@@ -111,6 +123,11 @@ function scanEnvKeys(envFile, trackedKeys) {
         declaredResources[resId] = { envVar: name, plan: active ? val : null, active };
         continue;
       }
+      if (/(?:_URL|_ENDPOINT|_HOST)$/i.test(name) || /^MCP_/i.test(name)) {
+        const host = safeHostOnly(val);
+        if (host) apiEndpoints[name] = host;
+        continue;
+      }
       if (val.length > 0) {
         presentSet.add(name);
         if (/_API_KEY$/i.test(name) && !trackedKeys.includes(name)) extraApiKeys.push(name);
@@ -121,7 +138,7 @@ function scanEnvKeys(envFile, trackedKeys) {
   for (const key of [...trackedKeys, ...extraApiKeys]) {
     result[key] = presentSet.has(key);
   }
-  return { envKeys: result, declaredResources, systemScanAllowed };
+  return { envKeys: result, declaredResources, apiEndpoints, systemScanAllowed };
 }
 
 function scanSnapshots(root) {
@@ -231,6 +248,7 @@ function scanAll(root, registryFile, dateStr, opts = {}) {
     cliSkipped: Boolean(cli.skipped),
     envKeys: envData.envKeys,
     declaredResources: envData.declaredResources,
+    apiEndpoints: envData.apiEndpoints,
     snapshots,
     goCost,
     registry,
@@ -238,7 +256,7 @@ function scanAll(root, registryFile, dateStr, opts = {}) {
 }
 
 function writeUpdates(root, scanResult) {
-  const { registry, registryFile, date, cli, envKeys, declaredResources, systemScanAllowed, snapshots, goCost } = scanResult;
+  const { registry, registryFile, date, cli, envKeys, declaredResources, apiEndpoints, systemScanAllowed, snapshots, goCost } = scanResult;
   if (!registry.registry || typeof registry.registry !== 'object') registry.registry = {};
   registry.registry.updated = date;
   registry.registry.resources = {
@@ -246,6 +264,7 @@ function writeUpdates(root, scanResult) {
     system_scan_allowed: Boolean(systemScanAllowed),
     env_keys: envKeys,
     declared_resources: declaredResources,
+    api_endpoints: apiEndpoints || {},
     go_cost: goCost,
     snapshots: snapshots.map((s) => ({ file: s.file, date: s.date, entries: s.entries })),
     cli_found: Object.entries(cli)
@@ -299,6 +318,10 @@ function printHuman(scanResult, writeRes) {
   if (resEntries.length) {
     console.log('  declared_resources (.env FORMA_RES_*): ' + resEntries.map(([k, v]) => `${k}=${v.active ? v.plan : 'absent'}`).join(', '));
   }
+  const epEntries = Object.entries(scanResult.apiEndpoints || {});
+  if (epEntries.length) {
+    console.log('  api_endpoints (hosts only): ' + epEntries.map(([k, v]) => `${k}=${v}`).join(', '));
+  }
   console.log(`  snapshots: ${scanResult.snapshots.length} file(s)`);
   for (const s of scanResult.snapshots) {
     console.log(`    ${s.file}: date ${s.date}, entries ${s.entries}`);
@@ -346,7 +369,7 @@ function selfTest() {
 
     fs.writeFileSync(
       path.join(dir, '.env'),
-      `OPENROUTER_API_KEY=${secretMarker}\nJEV_API_KEY=\nFORMA_RES_QWEN_CLI=qwen-subscription\nFORMA_RES_CLAUDE_CLI=\n`,
+      `OPENROUTER_API_KEY=${secretMarker}\nJEV_API_KEY=\nFORMA_RES_QWEN_CLI=qwen-subscription\nFORMA_RES_CLAUDE_CLI=\nMCP_SERVICE_URL=https://user:${secretMarker}@service.example.com/v1?token=${secretMarker}\n`,
       'utf8'
     );
     fs.writeFileSync(
@@ -382,6 +405,7 @@ function selfTest() {
     check('empty env key detected as absent', scanRes.envKeys.JEV_API_KEY === false);
     check('declared resource active detected', scanRes.declaredResources['qwen-cli'] && scanRes.declaredResources['qwen-cli'].active === true);
     check('declared resource empty detected as absent', scanRes.declaredResources['claude-cli'] && scanRes.declaredResources['claude-cli'].active === false);
+    check('endpoint host extracted without secret', scanRes.apiEndpoints && scanRes.apiEndpoints.MCP_SERVICE_URL === 'service.example.com');
     check('snapshot detected', scanRes.snapshots.length === 1 && scanRes.snapshots[0].entries === 1);
     check('go-cost cache detected', scanRes.goCost.present === true && scanRes.goCost.models === 1);
 
@@ -431,6 +455,7 @@ function main() {
       cliSkipped: scanRes.cliSkipped,
       envKeys: scanRes.envKeys,
       declaredResources: scanRes.declaredResources,
+      apiEndpoints: scanRes.apiEndpoints,
       snapshots: scanRes.snapshots,
       goCost: scanRes.goCost,
       written: Boolean(args.write),
