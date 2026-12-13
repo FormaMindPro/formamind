@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "FormaMind": {
+      "command": "node",
+      "args": [
+        "./server.mjs"
+      ]
+    }
+  }
+}

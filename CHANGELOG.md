@@ -3,6 +3,15 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.73] - 2026-12-13
+### Added
+- **Antigravity FormaMind Dashboard plugin bundled in protocol (`skills/forma/adapters/gemini/plugins/forma-dashboard/`, `bin/forma.cjs`):** shipped clean self-contained `forma-dashboard` source with 10 tabs (`Dashboard`, `Economy`, `Interview`, `Graphs`, `Goals`, `Forma`, `Kanban`, `Production`, `Documentation`, `Project template`), live Broker index panel, interactive Graph canvas, nested `_toc.json` docs + Archivist drafts book, and `Project template` (`k:template`, `ROUTE.md`, `goal-template`, `experience/`, `10-template/`) view; `init --engines gemini` automatically installs/updates the single global `~/.gemini/config/plugins/forma-dashboard/` instance (with explicit `npx formamind antigravity-plugin` shortcut) without creating per-project duplicates or name collisions.
+- **Broker, Describer, and Archivist auto-contours (`skills/forma/adapters/claude/scripts/{broker-sync,archivist-sync,resource-scanner,resources,auto-graphs}.cjs`, hooks, roles):** added model-free CLI/catalog scanner (`broker-sync.cjs`) with 3-tier fallback and host-only `.env` scanning (`safeHostOnly`), model-free 10-section Archivist documentation queue (`archivist-sync.cjs`) with privacy gating and nested `_toc.json` generation, and background hook triggers across `intent-start.sh`, `post-invocation.cjs`, and `card-move.cjs`.
+- **10th epic `template` support (`templates/_scaffold/{en,ru}/config/PROJECT.md`, `skills/forma/core/i18n/registers.cjs`, `skills/forma/core/board/`):** added `template` (`Project template`, `soft` speech mode) across scaffolds, register generator, and board/graph checks.
+
+### Fixed
+- **Register generation on fresh installs (`skills/forma/core/i18n/registers.cjs`):** ensured `template` has a declared default mode and removed leaked project `registers.json` state so `demo-offer` install checks stay green for all languages.
+
 ## [0.0.72] - 2026-12-12
 ### Added
 - **Claude & Gemini constructive protection parity (`bin/forma.cjs`, `adapters/claude/hooks/`, `adapters/gemini/hooks/`, `core/rules/guard-matrix.json`):** wired `guard-kit-scope.cjs` (`PreToolUse`), `check-credentials.sh` and `check-clean-zone.sh` (`PostToolUse Write|Edit`) into `CLAUDE_HOOKS`; extended `guard-run-boundaries.cjs` to block unauthorized `Write`/`Edit` on `AGENTS.md`, `CLAUDE.md`, `GOAL.md`, and `protected-paths.json`; added Gemini parity hooks (`guard-write-boundaries.cjs`, `check-write-safety.cjs`, `stop-names.cjs`) with `test-guard-write-boundaries.cjs` and `guard-run-boundaries.test.cjs`; moved all 7 guard cells for `claude` and `gemini` to `platform` in `guard-matrix.json`; updated `guard-subagent-card.cjs` for dynamic role-catalog lookup and `post-invocation.cjs` for actual spend recording.
