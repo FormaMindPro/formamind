@@ -7,6 +7,8 @@
       if (wsChanged) {
         details.clear();
         textCache.interview = null;
+        textCache.interviewPages.clear();
+        textCache.interviewCovers.clear();
         textCache.docs = null;
         textCache.docPages.clear();
         textCache.docSearch.clear();
@@ -15,9 +17,12 @@
         textCache.graphify = null;
         textCache.graphData.clear();
         textCache.goals = null;
+        textCache.goalPages.clear();
         textCache.production = null;
         textCache.template = null;
         textRequested.interview = false;
+        textRequested.interviewPages.clear();
+        textRequested.interviewCovers.clear();
         textRequested.docs = false;
         textRequested.docPages.clear();
         textRequested.docSearch.clear();
@@ -25,8 +30,11 @@
         textRequested.graphs = false;
         textRequested.graphData.clear();
         textRequested.goals = false;
+        textRequested.goalPages.clear();
         textRequested.production = false;
         textRequested.template = false;
+        interviewState = { category: "all", status: "all", q: "", activePage: null };
+        goalsState = { filter: "all", q: "", expanded: {}, modalGoal: null, modalTab: "passport" };
         graphState.selectedIdx = null;
         graphState.hoverIdx = null;
         graphState.q = "";
@@ -42,6 +50,7 @@
         selectedGraph = "";
         selectedGoal = "";
         prodState = { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "" };
+        ecoState = { breakdown: "epics", modelFilter: "used" };
       }
       lastData = data;
       const cards = data?.cards || [];
@@ -66,7 +75,7 @@
       }
       renderBoard(cards);
       renderDashboard(data);
-      renderInterview(data?.interview);
+      renderInterview(data);
       renderDocs(data?.docs);
       renderForma();
       renderGraphs();
@@ -82,7 +91,26 @@
       if (sc.kind === "interview") {
         textCache.interview = sc.files || [];
         textRequested.interview = false;
-        renderInterview(lastData?.interview);
+        if (lastData && sc.catalog) lastData.interviewCatalog = sc.catalog;
+        renderInterview(lastData);
+        return;
+      }
+      if (sc.kind === "interview_page") {
+        const page = sc.page || sc.rel || "";
+        if (page) {
+          textRequested.interviewPages.delete(page);
+          textCache.interviewPages.set(page, sc);
+        }
+        renderInterview(lastData);
+        return;
+      }
+      if (sc.kind === "interview_cover") {
+        const cover = sc.cover || "";
+        if (cover) {
+          textRequested.interviewCovers.delete(cover);
+          textCache.interviewCovers.set(cover, sc);
+        }
+        renderInterview(lastData);
         return;
       }
       if (sc.kind === "docs") {
@@ -131,6 +159,15 @@
       if (sc.kind === "goals") {
         textCache.goals = sc.files || sc.goals || [];
         textRequested.goals = false;
+        renderGoals(lastData);
+        return;
+      }
+      if (sc.kind === "goal_page") {
+        const keys = [sc.code, sc.label].filter(Boolean);
+        for (const k of keys) {
+          textRequested.goalPages.delete(k);
+          textCache.goalPages.set(k, sc);
+        }
         renderGoals(lastData);
         return;
       }
@@ -191,11 +228,17 @@
         if (textRequested[k] instanceof Set) textRequested[k].clear();
         else textRequested[k] = false;
       }
+      interviewState = { category: "all", status: "all", q: "", activePage: null };
+      goalsState = { filter: "all", q: "", expanded: {}, modalGoal: null, modalTab: "passport" };
+      if (activeTab === "interview" && lastData) renderInterview(lastData);
+      if (activeTab === "goals" && lastData) renderGoals(lastData);
       if (boundWorkspace) {
         postRpc("tools/call", { name: "poll_sync", arguments: { workspace: boundWorkspace, force: true } });
         if (activeTab && Object.prototype.hasOwnProperty.call(textCache, activeTab)) {
-          textRequested[activeTab] = true;
-          postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace, kind: activeTab } });
+          if (!(activeTab === "goals" && lastData?.goalsTree) && !(activeTab === "interview" && lastData?.interviewCatalog)) {
+            textRequested[activeTab] = true;
+            postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace, kind: activeTab } });
+          }
         }
       } else {
         postRpc("tools/call", { name: "poll_sync", arguments: { since: 0, force: true } });
@@ -246,28 +289,49 @@
       renderBoard(lastData?.cards || []);
     });
 
-    document.getElementById("dq").addEventListener("input", (e) => {
-      D.q = e.target.value;
-      renderDashboard(lastData);
-    });
-
     document.getElementById("view-dashboard").addEventListener("click", (e) => {
-      const chip = e.target.closest("[data-status]");
-      if (chip) {
-        D.status = chip.dataset.status || "";
-        renderDashboard(lastData);
+      const humanBtn = e.target.closest("[data-dash-human]");
+      if (humanBtn) {
+        const ac = document.getElementById("dashActionCenter");
+        if (ac) {
+          ac.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          ac.classList.remove("ac-flash");
+          void ac.offsetWidth;
+          ac.classList.add("ac-flash");
+        }
         return;
       }
-      const epicClear = e.target.closest("[data-epic-clear]");
-      if (epicClear) {
-        D.epic = "";
-        renderDashboard(lastData);
+      const nodeBtn = e.target.closest("[data-dash-node]");
+      if (nodeBtn) {
+        const node = nodeBtn.dataset.dashNode || "";
+        K.assignee = node;
+        const assigneeSel = document.getElementById("kAssignee");
+        if (assigneeSel) assigneeSel.value = node;
+        renderBoard(lastData?.cards || []);
+        setTab("kanban");
+        return;
+      }
+      const dashEpicBtn = e.target.closest("[data-dash-epic]");
+      if (dashEpicBtn) {
+        const epic = dashEpicBtn.dataset.dashEpic || "";
+        K.epic = epic;
+        const epicSel = document.getElementById("kEpic");
+        if (epicSel) epicSel.value = epic;
+        renderBoard(lastData?.cards || []);
+        setTab("kanban");
+        return;
+      }
+      const dashTabBtn = e.target.closest("[data-dash-tab]");
+      if (dashTabBtn) {
+        const tab = dashTabBtn.dataset.dashTab || "";
+        if (tab) setTab(tab);
         return;
       }
       const ebar = e.target.closest("[data-epic]");
       if (ebar) {
         D.epic = D.epic === ebar.dataset.epic ? "" : ebar.dataset.epic;
         renderDashboard(lastData);
+        renderProductionExtras(lastData);
         return;
       }
       const row = e.target.closest("[data-code]");
@@ -298,9 +362,62 @@
       if (chip) { formaEngineSel = chip.dataset.formaEngine; renderForma(); }
     });
 
-    document.getElementById("view-goals").addEventListener("click", (e) => {
-      const card = e.target.closest("[data-goal]");
-      if (card) { selectedGoal = card.dataset.goal; renderGoals(lastData); }
+    const goalsViewEl = document.getElementById("view-goals");
+    goalsViewEl.addEventListener("click", (e) => {
+      const legacyCard = e.target.closest("[data-goal]");
+      if (legacyCard) { selectedGoal = legacyCard.dataset.goal; renderGoals(lastData); return; }
+      const closeBtn = e.target.closest("[data-goal-modal-close]");
+      if (closeBtn) { goalsState.modalGoal = null; renderGoals(lastData); return; }
+      if (e.target && e.target.dataset && e.target.dataset.goalModalBackdrop !== undefined) {
+        goalsState.modalGoal = null;
+        renderGoals(lastData);
+        return;
+      }
+      const mtab = e.target.closest("[data-goal-mtab]");
+      if (mtab) {
+        const nextTab = mtab.dataset.goalMtab;
+        if (nextTab && goalsState.modalTab !== nextTab) {
+          goalsState.modalTab = nextTab;
+          renderGoals(lastData);
+        }
+        return;
+      }
+      const taskRow = e.target.closest("[data-code]");
+      if (taskRow && taskRow.dataset.code) { openCard(taskRow.dataset.code); return; }
+      const expBtn = e.target.closest("[data-goal-expand]");
+      if (expBtn) {
+        const code = expBtn.dataset.goalExpand;
+        if (code) {
+          goalsState.expanded[code] = !goalsState.expanded[code];
+          renderGoals(lastData);
+        }
+        return;
+      }
+      const openBtn = e.target.closest("[data-goal-open]");
+      if (openBtn) {
+        const code = openBtn.dataset.goalOpen;
+        if (code) {
+          goalsState.modalGoal = code;
+          goalsState.modalTab = "passport";
+          selectedGoal = code;
+          renderGoals(lastData);
+        }
+        return;
+      }
+      const fltBtn = e.target.closest("[data-goal-filter]");
+      if (fltBtn) {
+        const next = fltBtn.dataset.goalFilter || "all";
+        if (goalsState.filter !== next) {
+          goalsState.filter = next;
+          renderGoals(lastData);
+        }
+      }
+    });
+    goalsViewEl.addEventListener("input", (e) => {
+      if (e.target && ((e.target.dataset && e.target.dataset.goalSearch !== undefined) || (e.target.classList && e.target.classList.contains("gl-search")))) {
+        goalsState.q = e.target.value;
+        renderGoals(lastData);
+      }
     });
 
     document.getElementById("view-template").addEventListener("click", (e) => {
@@ -314,11 +431,44 @@
       const goalBtn = e.target.closest("[data-tpl-goal]");
       if (goalBtn) {
         selectedGoal = goalBtn.dataset.tplGoal;
+        goalsState.modalGoal = goalBtn.dataset.tplGoal;
+        goalsState.modalTab = "passport";
         setTab("goals");
       }
     });
 
-    // #view-production events are bound by FormaProductionView.bindProductionView
+    // #prodFlowHost events are bound by FormaProductionView.bindProductionView
+    const prodExtrasEl = document.getElementById("prodExtrasHost");
+    if (prodExtrasEl) {
+      prodExtrasEl.addEventListener("input", (e) => {
+        if (e.target && e.target.id === "pq") {
+          D.q = e.target.value;
+          const tbl = document.getElementById("prodTable");
+          if (tbl && lastData) {
+            const tblScroll = tbl.scrollTop;
+            tbl.innerHTML = dashTableHtml(lastData.cards || []);
+            tbl.scrollTop = tblScroll;
+          }
+        }
+      });
+      prodExtrasEl.addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-status]");
+        if (chip) {
+          D.status = chip.dataset.status || "";
+          renderProductionExtras(lastData);
+          return;
+        }
+        const epicClear = e.target.closest("[data-epic-clear]");
+        if (epicClear) {
+          D.epic = "";
+          renderProductionExtras(lastData);
+          renderDashboard(lastData);
+          return;
+        }
+        const row = e.target.closest("[data-code]");
+        if (row) openCard(row.dataset.code);
+      });
+    }
 
     const graphsViewEl = document.getElementById("view-graphs");
     graphsViewEl.addEventListener("click", (e) => {
@@ -376,8 +526,79 @@
     });
 
     document.getElementById("view-economy").addEventListener("click", (e) => {
+      const tabBtn = e.target.closest("[data-eco-tab]");
+      if (tabBtn) {
+        const next = tabBtn.dataset.ecoTab;
+        if (next && ecoState.breakdown !== next) {
+          ecoState.breakdown = next;
+          renderEconomyTab(lastData);
+        }
+        return;
+      }
+      const modBtn = e.target.closest("[data-eco-models]");
+      if (modBtn) {
+        const next = modBtn.dataset.ecoModels;
+        if (next && ecoState.modelFilter !== next) {
+          ecoState.modelFilter = next;
+          renderEconomyTab(lastData);
+        }
+        return;
+      }
       const row = e.target.closest("[data-code]");
       if (row) openCard(row.dataset.code);
+    });
+
+    const ivViewEl = document.getElementById("view-interview");
+    ivViewEl.addEventListener("click", (e) => {
+      const backBtn = e.target.closest("[data-iv-back]");
+      if (backBtn) {
+        interviewState.activePage = null;
+        renderInterview(lastData);
+        return;
+      }
+      const catBtn = e.target.closest("[data-iv-cat]");
+      if (catBtn) {
+        interviewState.category = catBtn.dataset.ivCat || "all";
+        interviewState.activePage = null;
+        renderInterview(lastData);
+        return;
+      }
+      const stBtn = e.target.closest("[data-iv-status]");
+      if (stBtn) {
+        interviewState.status = stBtn.dataset.ivStatus || "all";
+        renderInterview(lastData);
+        return;
+      }
+      const pageBtn = e.target.closest("[data-iv-page]");
+      if (pageBtn) {
+        interviewState.activePage = pageBtn.dataset.ivPage || null;
+        renderInterview(lastData);
+        return;
+      }
+      const anchorBtn = e.target.closest("[data-iv-anchor]");
+      if (anchorBtn) {
+        const slug = anchorBtn.dataset.ivAnchor;
+        if (slug) {
+          let target = null;
+          if (typeof ivViewEl.querySelectorAll === "function") {
+            for (const h of ivViewEl.querySelectorAll("h2[id], h3[id]")) {
+              if (h.id === slug || (h.getAttribute && h.getAttribute("id") === slug)) { target = h; break; }
+            }
+          }
+          if (!target && typeof document.getElementById === "function") {
+            target = document.getElementById(slug);
+          }
+          if (target && typeof target.scrollIntoView === "function") {
+            target.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }
+      }
+    });
+    ivViewEl.addEventListener("input", (e) => {
+      if (e.target && ((e.target.dataset && e.target.dataset.ivSearch !== undefined) || (e.target.classList && e.target.classList.contains("iv-search")))) {
+        interviewState.q = e.target.value;
+        renderInterview(lastData);
+      }
     });
 
     const docsViewEl = document.getElementById("view-docs");
@@ -418,7 +639,12 @@
       if (e.target === e.currentTarget) closeModal();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && (openCode || openRoleKey || openPresetKey)) closeModal();
+      if (e.key !== "Escape") return;
+      if (openCode || openRoleKey || openPresetKey) { closeModal(); return; }
+      if (goalsState.modalGoal) {
+        goalsState.modalGoal = null;
+        renderGoals(lastData);
+      }
     });
 
     document.documentElement.lang = currentLang;

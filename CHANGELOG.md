@@ -3,6 +3,19 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.74] - 2026-12-13
+### Added
+- **FormaMind Antigravity UI plugin 4-tab modernization (`skills/forma/adapters/gemini/plugins/forma-dashboard/`):**
+  - **Dashboard:** 4-layer executive panel (5 KPI cards + SVG progress ring, clickable 5-node pipeline, Action Center, `2x5` 10-epic map with Kanban filter sync, 4 project maturity bars, cycle rhythm bar chart & engine token donut).
+  - **Economy:** 4-layer economy view (5 economy pulse KPIs, engine donut + node returns chart, interactive `epics | goals | cards` breakdown, Broker Arsenal with 3-tier ladder & `used | all` model filter).
+  - **Interview:** YouTube-style rubric catalog (5 system categories with `X/5` coverage + custom rubrics, search, `all | anchor | draft` filters, 16:9 SVG/lazy-cover cards) and on-demand reader with clickable timeline (`read_text kind=interview`).
+  - **Goals:** 10-goal portfolio (`2x5` custom layout, status filters, search, inline subgoals with `>3` accordion) and on-demand modal (`read_text kind=goals`, 4 tabs: Passport, Tasks, Cycles, Raw `GOAL.md`).
+  - **Widget & tab cleanup:** moved `Project structure` exclusively to the 10th tab (renamed to `Project` / `Проект`) and `Cards`, `Journal`, `Thresholds` to `Production`.
+- **Antigravity plugin downgrade & devLock protection (`bin/forma.cjs`):** `installAntigravityPlugin` now refuses to overwrite an installed `forma-dashboard` with an equal/older `formaProtocolVersion` or when `"devLock": true` is set (unless `FORMA_ALLOW_PLUGIN_DOWNGRADE=1`).
+
+### Fixed
+- **Archivist draft retirement (`skills/forma/adapters/claude/scripts/archivist-sync.cjs`):** retire promoted section drafts after consolidation so processed drafts do not linger in `.forma/living/archivist-drafts/`.
+
 ## [0.0.73] - 2026-12-13
 ### Added
 - **Antigravity FormaMind Dashboard plugin bundled in protocol (`skills/forma/adapters/gemini/plugins/forma-dashboard/`, `bin/forma.cjs`):** shipped clean self-contained `forma-dashboard` source with 10 tabs (`Dashboard`, `Economy`, `Interview`, `Graphs`, `Goals`, `Forma`, `Kanban`, `Production`, `Documentation`, `Project template`), live Broker index panel, interactive Graph canvas, nested `_toc.json` docs + Archivist drafts book, and `Project template` (`k:template`, `ROUTE.md`, `goal-template`, `experience/`, `10-template/`) view; `init --engines gemini` automatically installs/updates the single global `~/.gemini/config/plugins/forma-dashboard/` instance (with explicit `npx formamind antigravity-plugin` shortcut) without creating per-project duplicates or name collisions.

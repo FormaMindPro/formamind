@@ -2,11 +2,17 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { PLUGIN_DIR } from "./config.mjs";
+import { loadBoard } from "./card-parser.mjs";
 
 // ---- project config, goals, journal ----
 
 export const PROJECT_FILES = ["project/config/PROJECT.md", "PROJECT.md"];
 export const JOURNAL_FILES = ["project/ops/JOURNAL.md", "JOURNAL.md"];
+export const ROADMAP_FILES = ["project/ops/ROADMAP.md", "ROADMAP.md"];
+export const STANDARD_GOAL_KINDS = [
+  "analytics", "structure", "protocol", "resources", "balance",
+  "discussion", "channels", "competencies", "results", "template"
+];
 
 export function statPart(p, label) {
   try {
@@ -32,8 +38,8 @@ export function getBoardSignature(workspaceDir) {
     }
   }
   for (const rel of [
-    ...PROJECT_FILES, ...JOURNAL_FILES,
-    "project/goals", "project/brief", "project/docs", "project/docs/_toc.json", ".forma/manual", ".forma/manual/_toc.json", "project/config",
+    ...PROJECT_FILES, ...JOURNAL_FILES, ...ROADMAP_FILES,
+    "project/goals", "project/brief", "project/brief/_catalog.json", "project/docs", "project/docs/_toc.json", ".forma/manual", ".forma/manual/_toc.json", "project/config",
     "project/config/models.json",
     ".forma/living/broker-index.json",
     ".forma/living/archivist-queue.json",
@@ -43,6 +49,44 @@ export function getBoardSignature(workspaceDir) {
     const part = statPart(path.join(workspaceDir, rel), rel);
     if (part) parts.push(part);
   }
+  const goalsRoot = path.join(workspaceDir, "project", "goals");
+  try {
+    if (fs.existsSync(goalsRoot) && fs.statSync(goalsRoot).isDirectory()) {
+      const goalEntries = [];
+      for (const e of fs.readdirSync(goalsRoot, { withFileTypes: true })) {
+        if (e.name.startsWith(".")) continue;
+        const abs = path.join(goalsRoot, e.name);
+        const p = statPart(abs, `project/goals/${e.name}`);
+        if (p) goalEntries.push(p);
+        if (e.isDirectory()) {
+          const gf = path.join(abs, "GOAL.md");
+          const gp = statPart(gf, `project/goals/${e.name}/GOAL.md`);
+          if (gp) goalEntries.push(gp);
+        }
+      }
+      for (const p of goalEntries.sort()) parts.push(p);
+    }
+  } catch {}
+  const briefRoot = path.join(workspaceDir, "project", "brief");
+  try {
+    if (fs.existsSync(briefRoot) && fs.statSync(briefRoot).isDirectory()) {
+      const briefEntries = [];
+      const walkBriefSig = (dir, relBase) => {
+        let entries = [];
+        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+        for (const e of entries) {
+          if (e.name.startsWith(".")) continue;
+          const rel = relBase ? `${relBase}/${e.name}` : e.name;
+          const abs = path.join(dir, e.name);
+          const part = statPart(abs, `project/brief/${rel}`);
+          if (part) briefEntries.push(part);
+          if (e.isDirectory()) walkBriefSig(abs, rel);
+        }
+      };
+      walkBriefSig(briefRoot, "");
+      for (const p of briefEntries.sort()) parts.push(p);
+    }
+  } catch {}
   // a locale added/changed next to the server must also wake the poll (the switcher learns it without a restart)
   try {
     const locDir = path.join(PLUGIN_DIR, "locales");
@@ -211,6 +255,632 @@ export function mergeGoals(projectGoals, goalAgg) {
   return list.sort((a, b) => a.code.localeCompare(b.code, "ru"));
 }
 
+function journalMetricInt(body, labelRe) {
+  for (const l of String(body || "").split(/\r?\n/)) {
+    if (!l.startsWith("|")) continue;
+    const cells = l.split("|").map((s) => s.trim());
+    if (cells.length >= 3 && labelRe.test(cells[1])) {
+      const m = cells[2].replace(/[`*]/g, "").trim().match(/^(\d+)/);
+      if (m) return Number(m[1]);
+    }
+  }
+  return null;
+}
+
+function parseCycleOutcome(result) {
+  const raw = String(result || "").trim().toLowerCase();
+  if (!raw) return "unknown";
+  const head = raw.split(/[.\n]/)[0].trim();
+  if (/^(?:\u043d\u0435\s+\u0434\u043e\u0441\u0442\u0438\u0433\u043d\u0443\u0442|\u043f\u0440\u043e\u0432\u0430\u043b|not\s+reached\b|not\s+achieved\b|failed\b)/i.test(head)) return "not_reached";
+  if (/\u0447\u0430\u0441\u0442\u0438\u0447\u043d|\u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d|\bpartial/i.test(head)) return "partial";
+  if (/\u0434\u043e\u0441\u0442\u0438\u0433\u043d\u0443\u0442|\breached\b|\bachieved\b/i.test(head)) return "reached";
+  if (/^open\b/i.test(head)) return "open";
+  if (/^closed\b/i.test(head)) return "closed";
+  return "unknown";
+}
+
+// ---- roadmap, goals tree, on-demand goal page ----
+
+const GOAL_STATUS_RE = /^(not\s+started|open|reached|closed|postponed)$/i;
+
+function normalizeGoalStatus(raw) {
+  const s = String(raw || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (["not started", "open", "reached", "closed", "postponed"].includes(s)) return s;
+  return "";
+}
+
+function extractMdSection(body, headingRe) {
+  const lines = String(body || "").split(/\r?\n/);
+  let inFence = false;
+  let capturing = false;
+  const out = [];
+  for (const line of lines) {
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      inFence = !inFence;
+      if (capturing) out.push(line);
+      continue;
+    }
+    if (!inFence) {
+      const hm = line.match(/^(#{1,2})\s+(.+?)\s*#*$/);
+      if (hm) {
+        if (capturing) break;
+        if (hm[1].length === 2 && headingRe.test(hm[2].trim())) {
+          capturing = true;
+          continue;
+        }
+      }
+    }
+    if (capturing) out.push(line);
+  }
+  return out.join("\n").trim();
+}
+
+function stripCommentsAndFences(text) {
+  return String(text || "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/```[\s\S]*?```/g, "")
+    .trim();
+}
+
+function parseBulletSection(secText) {
+  const clean = stripCommentsAndFences(secText);
+  if (!clean) return [];
+  const items = [];
+  for (const rawLine of clean.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || /^[-*_]{3,}$/.test(line)) continue;
+    const m = line.match(/^(?:[-*+]|\d+\.)\s+(.+)$/);
+    if (m) items.push(m[1].trim());
+    else items.push(line);
+  }
+  return items;
+}
+
+function parseArrivalCriteria(secText) {
+  const clean = stripCommentsAndFences(secText);
+  if (!clean) return [];
+  const items = [];
+  for (const rawLine of clean.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || /^[-*_]{3,}$/.test(line)) continue;
+    const cb = line.match(/^(?:[-*+]|\d+\.)\s+\[([ xX])\]\s+(.+)$/);
+    if (cb) {
+      items.push({ done: cb[1].toLowerCase() === "x", text: cb[2].trim() });
+      continue;
+    }
+    const li = line.match(/^(?:[-*+]|\d+\.)\s+(.+)$/);
+    if (li) items.push({ done: false, text: li[1].trim() });
+  }
+  return items;
+}
+
+function parseGoalCyclesTable(secText) {
+  if (!secText) return [];
+  const rows = [];
+  for (const rawLine of String(secText).split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith("|")) continue;
+    const cells = line.split("|").map((s) => s.trim());
+    if (cells.length < 4) continue;
+    const c1 = cells[1];
+    const c2 = cells[2];
+    const c3 = cells[3] || "";
+    if (!c1 || /^[-:\s]+$/.test(c1) || /^(?:\u041a\u0440\u0443\u0433|Cycle)$/i.test(c1)) continue;
+    const num = /^\d+$/.test(c1) ? Number(c1) : c1;
+    const date = (c3.match(/\d{4}-\d{2}-\d{2}/) || [])[0] || "";
+    const outcome = parseCycleOutcome(c3);
+    rows.push({
+      num,
+      taken: c2,
+      state: c3,
+      outcome,
+      date
+    });
+  }
+  return rows;
+}
+
+export function parseRoadmap(workspaceDir) {
+  const empty = { file: "", whole: "", nodes: [], deps: [] };
+  if (!workspaceDir) return empty;
+  const file = readFirstExisting(workspaceDir, ROADMAP_FILES);
+  if (!file) return empty;
+  const text = String(file.content || "").replace(/^\uFEFF/, "");
+
+  // 1. Whole section (<= 260 chars)
+  const wholeSec = extractMdSection(text, /^(?:\u0426\u0435\u043b\u043e\u0435|Whole)(?:$|\s|[:\u00b7\u2014-])/i);
+  const wholePlain = stripInlineMd(stripCommentsAndFences(wholeSec)).replace(/\s+/g, " ").trim();
+  const whole = wholePlain ? clampSummary(wholePlain, 260) : "";
+
+  // 2. Tree under ## Map section
+  const mapSec = extractMdSection(text, /^(?:\u041a\u0430\u0440\u0442\u0430|Map)(?:$|\s|[:\u00b7\u2014-])/i);
+  const nodes = [];
+  const stack = [];
+  let inComment = false;
+  for (const rawLine of mapSec.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (inComment) {
+      if (trimmed.includes("-->")) inComment = false;
+      continue;
+    }
+    if (trimmed.startsWith("<!--")) {
+      if (!trimmed.includes("-->")) inComment = true;
+      continue;
+    }
+    if (!trimmed || /^(?:```|~~~)/.test(trimmed)) continue;
+    const expanded = rawLine.replace(/\t/g, "    ");
+    const m = expanded.match(/^([\s\u2502\u251c\u2514\u2500|+`*\->]*)(goal-(?:[a-z0-9-]+))\b(.*)$/i);
+    if (!m) continue;
+    const prefix = m[1];
+    const key = m[2].toLowerCase();
+    if (key === "goal-code" || key === "goal-nn") continue;
+    const depth = prefix.length;
+    while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop();
+    const parent = stack.length ? stack[stack.length - 1].key : null;
+    stack.push({ depth, key });
+
+    let rest = m[3].trim();
+    let status = "";
+    let title = "";
+    if (rest.includes("\u00b7") || rest.includes("|")) {
+      const sepRe = rest.includes("\u00b7") ? /\s*\u00b7\s*/ : /\s*\|\s*/;
+      const parts = rest.split(sepRe).map((s) => s.trim()).filter(Boolean);
+      if (parts.length && GOAL_STATUS_RE.test(parts[parts.length - 1])) {
+        status = normalizeGoalStatus(parts.pop());
+      }
+      title = parts.join(" \u00b7 ");
+    } else {
+      const sm = rest.match(/^(.*?)(?:[\s\u2014-]+|\()(not\s+started|open|reached|closed|postponed)\)?\s*$/i);
+      if (sm) {
+        title = sm[1].replace(/^[\u00b7\u2014\-:\s]+|[\u00b7\u2014\-:\s]+$/g, "").trim();
+        status = normalizeGoalStatus(sm[2]);
+      } else {
+        title = rest.replace(/^[\u00b7\u2014\-:\s]+/, "").trim();
+      }
+    }
+    nodes.push({
+      code: key,
+      label: key,
+      title,
+      status,
+      parent,
+      order: nodes.length
+    });
+  }
+
+  // 3. Optional cross-branch dependencies section
+  const depsSec = extractMdSection(
+    text,
+    /^(?:\u0421\u0432\u044f\u0437\u0438(?:\s+\u043f\u043e\u043c\u0438\u043c\u043e\s+\u0432\u043b\u043e\u0436\u0435\u043d\u043d\u043e\u0441\u0442\u0438)?|Dependencies)(?:$|\s|[:\u00b7\u2014-])/i
+  );
+  const deps = [];
+  for (const rawLine of stripCommentsAndFences(depsSec).split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith("|")) continue;
+    const cells = line.split("|").map((s) => s.trim());
+    if (cells.length < 3) continue;
+    const goal = cells[1].replace(/`/g, "").trim();
+    const waits = (cells[2] || "").replace(/`/g, "").trim();
+    const detail = (cells[3] || "").replace(/`/g, "").trim();
+    if (!goal && !waits) continue;
+    if (/^[-:\s]+$/.test(goal) || /^(?:\u0426\u0435\u043b\u044c|Goal)$/i.test(goal)) continue;
+    deps.push({ goal, waits, detail });
+  }
+
+  return { file: file.name, whole, nodes, deps };
+}
+
+function parseGoalMarkdown(dirName, rawText) {
+  const { meta: fm, body } = parseInterviewMarkdown(rawText);
+  const titleMatch = body.match(/^#\s+(.+)$/m);
+  const title = (titleMatch ? titleMatch[1] : dirName).trim();
+  const labelM = body.match(/\*\*\u041c\u0435\u0442\u043a\u0430 \u043a\u0430\u0440\u0442\u043e\u0447\u0435\u043a\*\*\s*:\s*`?([a-z0-9-]+)`?/i)
+    || body.match(/^label\s*:\s*`?([a-z0-9-]+)`?/im);
+  const kindM = body.match(/\*\*\u0412\u0438\u0434\*\*\s*:\s*`?([a-z0-9-]+)`?/i)
+    || body.match(/^kind\s*:\s*`?([a-z0-9-]+)`?/im);
+  const parentM = body.match(/\*\*(?:\u0420\u043e\u0434\u0438\u0442\u0435\u043b\u044c|Parent)\*\*\s*:\s*`?([a-z0-9-]+)`?/i)
+    || body.match(/^parent\s*:\s*`?([a-z0-9-]+)`?/im);
+  const statusM = body.match(/\*\*(?:\u0421\u0442\u0430\u0442\u0443\u0441|\u0421\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435|Status)\*\*\s*:\s*`?(not\s+started|open|reached|closed|postponed)`?/i);
+  const imageM = body.match(/\*\*\u041e\u0431\u0440\u0430\u0437 \u0432 \u044d\u0442\u043e\u043c \u043f\u0440\u043e\u0435\u043a\u0442\u0435\*\*\s*:\s*([^\n]+)/i)
+    || body.match(/\*\*\u041e\u0431\u0440\u0430\u0437 \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e\*\*\s*:\s*([^\n]+)/i);
+
+  const label = (fm.label || (labelM ? labelM[1] : (dirName.match(/^goal-[0-9]+/) || [dirName])[0])).toLowerCase();
+  const inferredKind = !/^goal-\d+(?:-|$)/i.test(dirName) && dirName.startsWith("goal-") ? dirName.slice(5).toLowerCase() : "";
+  const kind = String(fm.kind || (kindM ? kindM[1] : inferredKind) || "").toLowerCase();
+  const parentRaw = fm.parent || (parentM ? parentM[1] : "");
+  const parent = parentRaw ? String(parentRaw).toLowerCase() : null;
+  const status = normalizeGoalStatus(fm.status || (statusM ? statusM[1] : ""));
+  const draft = fm.draft === true || fm.draft === "true" || /^\s*draft:\s*true\s*$/im.test(rawText);
+  const segment = stripCommentsAndFences(extractMdSection(body, /^(?:Segment|\u0421\u0435\u0433\u043c\u0435\u043d\u0442)(?:$|\s|[:\u00b7\u2014-])/i));
+  const endImage = stripCommentsAndFences(extractMdSection(body, /^(?:End-image|\u041e\u0431\u0440\u0430\u0437(?:\s+\u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u0430)?)(?:$|\s|[:\u00b7\u2014-])/i));
+  const image = imageM
+    ? imageM[1].trim().slice(0, 300)
+    : (segment ? segment.replace(/\s+/g, " ").trim().slice(0, 300) : (endImage ? endImage.replace(/\s+/g, " ").trim().slice(0, 300) : ""));
+
+  const arrivalCriteria = parseArrivalCriteria(
+    extractMdSection(body, /^(?:Arrival\s+criteri(?:on|a)|\u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0439\s+\u043f\u0440\u0438\u0431\u044b\u0442\u0438\u044f)(?:$|\s|[:\u00b7\u2014-])/i)
+  );
+  const outOfScopeSec = extractMdSection(body, /^Out\s+of\s+scope(?:$|\s|[:\u00b7\u2014-])/i)
+    || extractMdSection(body, /^(?:\u0427\u0442\u043e\s+\u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u043e|\u0412\u043d\u0435\s+\u0440\u0430\u043c\u043e\u043a)(?:$|\s|[:\u00b7\u2014-])/i);
+  const outOfScope = parseBulletSection(outOfScopeSec);
+  const fog = parseBulletSection(
+    extractMdSection(body, /^(?:Not\s+yet\s+specified(?:\s*\(fog\))?|Fog|\u0422\u0443\u043c\u0430\u043d|\u041d\u0435\s+\u0443\u0442\u043e\u0447\u043d\u0435\u043d\u043e)(?:$|\s|[:\u00b7\u2014-])/i)
+  );
+  const cycles = parseGoalCyclesTable(
+    extractMdSection(body, /^(?:Cycles|\u041a\u0440\u0443\u0433\u0438)(?:$|\s|[:\u00b7\u2014-])/i)
+  );
+
+  return {
+    code: dirName,
+    name: `project/goals/${dirName}/GOAL.md`,
+    title,
+    status,
+    parent,
+    kind,
+    label,
+    image,
+    draft,
+    segment,
+    arrivalCriteria,
+    outOfScope,
+    fog,
+    cycles
+  };
+}
+
+function emptyGoalAgg() {
+  return { cards: 0, done: 0, active: 0, pct: 0, attempts: 0, tokens: 0, cache: 0, cycles: 0 };
+}
+
+function buildGoalAggMap(boardStats) {
+  const map = new Map();
+  if (!boardStats || typeof boardStats !== "object") return map;
+  if (boardStats.goalAgg instanceof Map) {
+    for (const [k, v] of boardStats.goalAgg.entries()) {
+      map.set(String(k).toLowerCase(), v);
+    }
+  } else if (boardStats.goalAgg && typeof boardStats.goalAgg === "object") {
+    for (const [k, v] of Object.entries(boardStats.goalAgg)) {
+      map.set(String(k).toLowerCase(), v);
+    }
+  } else if (Array.isArray(boardStats.goals)) {
+    for (const g of boardStats.goals) {
+      if (!g) continue;
+      const key = String(g.label || g.code || "").toLowerCase();
+      if (key) map.set(key, g);
+    }
+  }
+  return map;
+}
+
+function computeOwnAgg(label, aggMap, cyclesCount) {
+  const raw = aggMap.get(String(label || "").toLowerCase()) || {};
+  const cards = raw.cards || 0;
+  const done = raw.done || 0;
+  return {
+    cards,
+    done,
+    active: Math.max(0, cards - done),
+    pct: cards ? Math.round((done / cards) * 100) : 0,
+    attempts: raw.attempts || 0,
+    tokens: raw.tokens || 0,
+    cache: raw.cache || 0,
+    cycles: cyclesCount || 0
+  };
+}
+
+export function loadGoalsTree(workspaceDir, boardStats) {
+  const empty = { whole: "", totalMain: 0, totalSub: 0, main: [], orphanSubs: [], deps: [] };
+  if (!workspaceDir) return empty;
+  const resolvedStats = boardStats === undefined ? loadBoard(workspaceDir).stats : boardStats;
+
+  const roadmap = parseRoadmap(workspaceDir);
+  const roadmapByKey = new Map();
+  for (const n of roadmap.nodes) roadmapByKey.set(n.code, n);
+
+  const projFile = readFirstExisting(workspaceDir, PROJECT_FILES);
+  const projEpics = projFile ? parseEpics(projFile.content) : [];
+  const epicByCode = new Map();
+  for (const e of projEpics) epicByCode.set(e.code, e);
+
+  // Read all GOAL.md files from project/goals/
+  const diskGoals = [];
+  const goalsDir = path.join(workspaceDir, "project", "goals");
+  if (fs.existsSync(goalsDir)) {
+    let entries = [];
+    try { entries = fs.readdirSync(goalsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort(); } catch {}
+    for (const dirName of entries) {
+      const abs = safeDocPath(goalsDir, `${dirName}/GOAL.md`);
+      if (!abs || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue;
+      try {
+        const rawText = fs.readFileSync(abs, "utf8");
+        diskGoals.push(parseGoalMarkdown(dirName, rawText));
+      } catch {}
+    }
+  }
+
+  // Ordered list of main goal kinds: PROJECT.md epics + standard 10 kinds
+  const mainKinds = [];
+  const seenKind = new Set();
+  for (const e of projEpics) {
+    if (!seenKind.has(e.code)) {
+      seenKind.add(e.code);
+      mainKinds.push(e.code);
+    }
+  }
+  for (const k of STANDARD_GOAL_KINDS) {
+    if (!seenKind.has(k)) {
+      seenKind.add(k);
+      mainKinds.push(k);
+    }
+  }
+
+  const isSubgoalCode = (c) => /^goal-\d+(?:-|$)/i.test(String(c || ""));
+  const diskByKey = new Map();
+  for (const g of diskGoals) {
+    diskByKey.set(g.code.toLowerCase(), g);
+    if (g.label) diskByKey.set(g.label.toLowerCase(), g);
+  }
+
+  // Discover any extra non-numeric goal-<code> without parent
+  for (const g of diskGoals) {
+    if (isSubgoalCode(g.code) || isSubgoalCode(g.label) || g.parent) continue;
+    const k = (g.kind || g.code.replace(/^goal-/i, "")).toLowerCase();
+    if (k && !seenKind.has(k)) {
+      seenKind.add(k);
+      mainKinds.push(k);
+    }
+  }
+  for (const rn of roadmap.nodes) {
+    if (isSubgoalCode(rn.code) || rn.parent) continue;
+    const k = rn.code.replace(/^goal-/i, "").toLowerCase();
+    if (k && !seenKind.has(k)) {
+      seenKind.add(k);
+      mainKinds.push(k);
+    }
+  }
+
+  const aggMap = buildGoalAggMap(resolvedStats);
+  const usedKeys = new Set();
+  const mainByCode = new Map();
+  const mainByKind = new Map();
+  const main = [];
+
+  mainKinds.forEach((kind, idx) => {
+    const expectedCode = `goal-${kind}`;
+    const disk = diskByKey.get(expectedCode) || diskGoals.find((g) => !isSubgoalCode(g.code) && !g.parent && g.kind === kind) || null;
+    const rm = roadmapByKey.get(expectedCode) || (disk ? roadmapByKey.get(disk.label) : null) || null;
+    const epic = epicByCode.get(kind) || null;
+
+    const code = disk ? disk.code : expectedCode;
+    const label = disk ? disk.label : expectedCode;
+    usedKeys.add(code.toLowerCase());
+    usedKeys.add(label.toLowerCase());
+    if (rm) usedKeys.add(rm.code.toLowerCase());
+
+    const cyclesCount = disk ? disk.cycles.length : 0;
+    const own = computeOwnAgg(label, aggMap, cyclesCount);
+    const status = (rm && rm.status) || (disk && disk.status) || (disk && disk.draft ? "not started" : (disk || own.cards ? "open" : "not started"));
+    const title = (disk && disk.title) || (rm && rm.title) || (epic && epic.name) || expectedCode;
+
+    const node = {
+      num: idx + 1,
+      code,
+      kind,
+      label,
+      epicName: epic ? epic.name : "",
+      purpose: epic ? epic.purpose : "",
+      title,
+      status,
+      image: disk ? disk.image : "",
+      draft: disk ? disk.draft : false,
+      hasFile: !!disk,
+      cyclesCount,
+      own,
+      total: { ...own },
+      subgoals: []
+    };
+    main.push(node);
+    mainByCode.set(code.toLowerCase(), node);
+    mainByCode.set(label.toLowerCase(), node);
+    mainByCode.set(expectedCode.toLowerCase(), node);
+    mainByKind.set(kind.toLowerCase(), node);
+  });
+
+  // Collect all subgoals from disk and ROADMAP
+  const subMap = new Map();
+  for (const g of diskGoals) {
+    if (usedKeys.has(g.code.toLowerCase()) || usedKeys.has(g.label.toLowerCase())) continue;
+    const rm = roadmapByKey.get(g.label) || roadmapByKey.get(g.code) || null;
+    const key = (g.label || g.code).toLowerCase();
+    subMap.set(key, { disk: g, rm });
+  }
+  for (const rn of roadmap.nodes) {
+    const key = rn.code.toLowerCase();
+    if (usedKeys.has(key) || subMap.has(key)) continue;
+    subMap.set(key, { disk: null, rm: rn });
+  }
+
+  const resolveMainParent = (startParent, kindHint) => {
+    const visited = new Set();
+    let cur = startParent ? String(startParent).toLowerCase() : "";
+    while (cur && !visited.has(cur)) {
+      visited.add(cur);
+      if (mainByCode.has(cur)) return mainByCode.get(cur);
+      if (mainByKind.has(cur)) return mainByKind.get(cur);
+      const rmParent = roadmapByKey.get(cur);
+      if (rmParent && rmParent.parent) {
+        cur = rmParent.parent.toLowerCase();
+        continue;
+      }
+      const subEntry = subMap.get(cur);
+      if (subEntry && subEntry.disk && subEntry.disk.parent) {
+        cur = subEntry.disk.parent.toLowerCase();
+        continue;
+      }
+      break;
+    }
+    if (kindHint && mainByKind.has(kindHint.toLowerCase())) {
+      return mainByKind.get(kindHint.toLowerCase());
+    }
+    return null;
+  };
+
+  const orphanSubs = [];
+  for (const [key, { disk, rm }] of subMap.entries()) {
+    const code = disk ? disk.code : rm.code;
+    const label = disk ? disk.label : rm.code;
+    const rawParent = (rm && rm.parent) || (disk && disk.parent) || null;
+    const kindHint = (disk && disk.kind) || "";
+    const parentMain = resolveMainParent(rawParent, kindHint);
+
+    const cyclesCount = disk ? disk.cycles.length : 0;
+    const own = computeOwnAgg(label, aggMap, cyclesCount);
+    const status = (rm && rm.status) || (disk && disk.status) || (disk && disk.draft ? "not started" : (disk || own.cards ? "open" : "not started"));
+    const title = (disk && disk.title) || (rm && rm.title) || code;
+
+    const sub = {
+      code,
+      label,
+      parent: parentMain ? parentMain.code : rawParent,
+      kind: kindHint || (parentMain ? parentMain.kind : ""),
+      title,
+      status,
+      image: disk ? disk.image : "",
+      draft: disk ? disk.draft : false,
+      hasFile: !!disk,
+      order: rm ? rm.order : Number.MAX_SAFE_INTEGER,
+      cyclesCount,
+      cards: own.cards,
+      done: own.done,
+      active: own.active,
+      pct: own.pct,
+      attempts: own.attempts,
+      tokens: own.tokens,
+      cache: own.cache,
+      own
+    };
+
+    if (parentMain) parentMain.subgoals.push(sub);
+    else orphanSubs.push(sub);
+  }
+
+  for (const m of main) {
+    m.subgoals.sort((a, b) => {
+      if (a.order !== b.order) return a.order - b.order;
+      return a.code.localeCompare(b.code, "ru");
+    });
+    const t = { ...emptyGoalAgg(), ...m.own };
+    for (const s of m.subgoals) {
+      delete s.order;
+      t.cards += s.cards;
+      t.done += s.done;
+      t.attempts += s.attempts;
+      t.tokens += s.tokens;
+      t.cache += s.cache;
+      t.cycles += s.cyclesCount;
+    }
+    t.active = Math.max(0, t.cards - t.done);
+    t.pct = t.cards ? Math.round((t.done / t.cards) * 100) : 0;
+    m.total = t;
+  }
+  for (const s of orphanSubs) delete s.order;
+
+  return {
+    whole: roadmap.whole,
+    totalMain: main.length,
+    totalSub: main.reduce((sum, m) => sum + m.subgoals.length, 0) + orphanSubs.length,
+    main,
+    orphanSubs,
+    deps: roadmap.deps
+  };
+}
+
+export function readGoalPage(workspaceDir, code) {
+  const rawCode = String(code || "").trim();
+  const emptyErr = (err) => ({
+    code: rawCode,
+    name: "",
+    title: "",
+    status: "",
+    parent: null,
+    kind: "",
+    label: "",
+    image: "",
+    segment: "",
+    arrivalCriteria: [],
+    outOfScope: [],
+    fog: [],
+    cycles: [],
+    content: "",
+    error: err
+  });
+  if (!workspaceDir || !rawCode) return emptyErr("Missing goal code");
+
+  let cleanCode = rawCode.replace(/\\/g, "/").replace(/^\/+/, "");
+  if (cleanCode.endsWith("/GOAL.md")) cleanCode = cleanCode.slice(0, -"/GOAL.md".length);
+  const goalsRoot = path.join(workspaceDir, "project", "goals");
+  const rootResolved = path.resolve(goalsRoot);
+  const dirAbs = safeDocPath(goalsRoot, cleanCode);
+  if (!dirAbs || dirAbs === rootResolved) {
+    return emptyErr(`Invalid goal path: ${rawCode}`);
+  }
+
+  let matchedDir = cleanCode;
+  let fileAbs = safeDocPath(goalsRoot, `${cleanCode}/GOAL.md`);
+  const existsDirect = !!(fileAbs && fs.existsSync(fileAbs) && fs.statSync(fileAbs).isFile());
+  if (!existsDirect) {
+    // Allow resolving a short label like "goal-01" to "goal-01-..." only when cleanCode is a single safe segment
+    if (!cleanCode.includes("/") && !cleanCode.includes("..") && fs.existsSync(goalsRoot)) {
+      let dirs = [];
+      try { dirs = fs.readdirSync(goalsRoot, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort(); } catch {}
+      const low = cleanCode.toLowerCase();
+      const cand = dirs.find((d) => d.toLowerCase() === low || d.toLowerCase().startsWith(low + "-"));
+      if (cand) {
+        const candFile = safeDocPath(goalsRoot, `${cand}/GOAL.md`);
+        if (candFile && fs.existsSync(candFile) && fs.statSync(candFile).isFile()) {
+          matchedDir = cand;
+          fileAbs = candFile;
+        }
+      }
+    }
+  }
+
+  if (!fileAbs || !fs.existsSync(fileAbs) || !fs.statSync(fileAbs).isFile()) {
+    return emptyErr(`Goal not found: ${rawCode}`);
+  }
+
+  let content = "";
+  try {
+    content = fs.readFileSync(fileAbs, "utf8");
+  } catch (err) {
+    return emptyErr(err && err.message ? err.message : String(err));
+  }
+
+  const parsed = parseGoalMarkdown(matchedDir, content);
+  const roadmap = parseRoadmap(workspaceDir);
+  const rm = roadmap.nodes.find((n) => n.code === parsed.label.toLowerCase() || n.code === parsed.code.toLowerCase()) || null;
+  const status = (rm && rm.status) || parsed.status || (parsed.draft ? "not started" : "open");
+  const parent = (rm && rm.parent) || parsed.parent || null;
+
+  return {
+    code: parsed.code,
+    name: parsed.name,
+    title: parsed.title,
+    status,
+    parent,
+    kind: parsed.kind,
+    label: parsed.label,
+    image: parsed.image,
+    segment: parsed.segment,
+    arrivalCriteria: parsed.arrivalCriteria,
+    outOfScope: parsed.outOfScope,
+    fog: parsed.fog,
+    cycles: parsed.cycles,
+    content
+  };
+}
+
 export function loadJournal(workspaceDir) {
   const out = { file: "", cycles: [], total: 0 };
   if (!workspaceDir) return out;
@@ -233,7 +903,14 @@ export function loadJournal(workspaceDir) {
     const title = /\u0412\u0435\u0440\u0434\u0438\u043a\u0442|Reached|reached/i.test(rawTitle) || rawTitle.length > 90 ? "" : rawTitle;
     const result = (body.match(/\*\*(?:\u0418\u0442\u043e\u0433|Result|Outcome):?\*\*:?\s*([^\n]+)/) || [])[1] || "";
     const goal = (body.match(/\*\*(?:\u0426\u0435\u043b\u044c \u043a\u0440\u0443\u0433\u0430|Goal):?\*\*:?\s*([^\n]+)/) || [])[1] || "";
-    return { n: hit.n, date, epic: epic ? Number(epic) : null, epicName, title: title || epicName, result: result.slice(0, 240), goal: goal.slice(0, 200) };
+    const cardsCount = journalMetricInt(body, /\u0417\u0430\u0434\u0430\u0447 \u0432 \u043a\u0440\u0443\u0433\u0435|Tasks in cycle|Cards in cycle/i);
+    const returnsCount = journalMetricInt(body, /\u0412\u043e\u0437\u0432\u0440\u0430\u0442\u043e\u0432 \u043d\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0435 \u0444\u043e\u0440\u043c\u044b|Form check returns|Returns/i);
+    const outcome = parseCycleOutcome(result);
+    return {
+      n: hit.n, date, epic: epic ? Number(epic) : null, epicName, title: title || epicName,
+      result: result.slice(0, 240), goal: goal.slice(0, 200),
+      cardsCount, returnsCount, outcome
+    };
   }).sort((a, b) => b.n - a.n);
   out.cycles = cycles.slice(0, 12);
   return out;
@@ -242,6 +919,514 @@ export function loadJournal(workspaceDir) {
 // ---- interview, docs ----
 
 export const INTERVIEW_DIR = "project/brief";
+export const MAX_INTERVIEW_COVER_BYTES = 80_000;
+
+const INTERVIEW_COVER_MIME = {
+  ".webp": "image/webp",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png"
+};
+
+const SYSTEM_INTERVIEW_CATEGORIES = [
+  {
+    id: "brief",
+    title: { ru: "\u0417\u0430\u043c\u044b\u0441\u0435\u043b \u0438 \u0431\u0440\u0438\u0444", en: "Brief & Idea" },
+    system: true,
+    order: 1,
+    files: ["idea.md", "README.md"]
+  },
+  {
+    id: "core-interview",
+    title: { ru: "\u041e\u0441\u043d\u043e\u0432\u043d\u043e\u0435 \u0438\u043d\u0442\u0435\u0440\u0432\u044c\u044e", en: "Core Interview" },
+    system: true,
+    order: 2,
+    files: ["interview.md", "history.md"]
+  },
+  {
+    id: "vision",
+    title: { ru: "\u041c\u0438\u0441\u0441\u0438\u044f \u0438 \u043a\u0430\u0440\u0442\u0438\u043d\u0430", en: "Vision & Picture" },
+    system: true,
+    order: 3,
+    files: ["picture.md"]
+  },
+  {
+    id: "product",
+    title: { ru: "\u041f\u0440\u043e\u0434\u0443\u043a\u0442 \u0438 \u043f\u043e\u0437\u0438\u0446\u0438\u043e\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435", en: "Product & Positioning" },
+    system: true,
+    order: 4,
+    files: ["landing-prompt.md"]
+  },
+  {
+    id: "references",
+    title: { ru: "\u0420\u0435\u0444\u0435\u0440\u0435\u043d\u0441\u044b \u0438 \u0441\u0442\u0438\u043b\u044c", en: "References & Style" },
+    system: true,
+    order: 5,
+    files: ["reference.md"]
+  }
+];
+
+const SYSTEM_FILE_CATEGORY = new Map();
+const SYSTEM_FILE_ORDER = [];
+for (const cat of SYSTEM_INTERVIEW_CATEGORIES) {
+  for (const fname of cat.files) {
+    SYSTEM_FILE_CATEGORY.set(fname, cat.id);
+    SYSTEM_FILE_ORDER.push(fname);
+  }
+}
+const SYSTEM_CATEGORY_IDS = new Set(SYSTEM_INTERVIEW_CATEGORIES.map((c) => c.id));
+
+function unquoteYamlScalar(raw) {
+  const s = String(raw || "").trim();
+  if (!s || s === "null" || s === "~") return "";
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1);
+  }
+  return s;
+}
+
+function normalizeStringList(val) {
+  if (Array.isArray(val)) return val.map((v) => unquoteYamlScalar(v)).filter(Boolean);
+  if (typeof val === "string" && val.trim()) {
+    return val.split(",").map((v) => unquoteYamlScalar(v)).filter(Boolean);
+  }
+  return [];
+}
+
+function parseInterviewMarkdown(raw) {
+  const src = String(raw || "").replace(/^\uFEFF/, "");
+  const m = src.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  const meta = {};
+  if (!m) return { meta, body: src };
+  const body = src.slice(m[0].length);
+  const lines = m[1].split(/\r?\n/);
+  let currentListKey = null;
+  for (const line of lines) {
+    const listItem = line.match(/^\s*-\s+(.*)$/);
+    if (listItem && currentListKey) {
+      if (!Array.isArray(meta[currentListKey])) meta[currentListKey] = [];
+      const itemVal = unquoteYamlScalar(listItem[1]);
+      if (itemVal) meta[currentListKey].push(itemVal);
+      continue;
+    }
+    const kv = line.match(/^([a-zA-Z][a-zA-Z0-9_-]*):\s*(.*)$/);
+    if (!kv) {
+      if (line.trim()) currentListKey = null;
+      continue;
+    }
+    const key = kv[1];
+    const val = kv[2].trim();
+    if (!val) {
+      currentListKey = key;
+      if (key === "outputs" || key === "tags") meta[key] = [];
+      continue;
+    }
+    currentListKey = null;
+    if (val.startsWith("[") && val.endsWith("]")) {
+      meta[key] = val.slice(1, -1).split(",").map((s) => unquoteYamlScalar(s)).filter(Boolean);
+    } else {
+      meta[key] = unquoteYamlScalar(val);
+    }
+  }
+  return { meta, body };
+}
+
+function stripInlineMd(text) {
+  return String(text || "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractH1(body) {
+  const lines = String(body || "").split(/\r?\n/);
+  let inFence = false;
+  for (const line of lines) {
+    if (/^\s*(?:```|~~~)/.test(line)) { inFence = !inFence; continue; }
+    if (inFence) continue;
+    const m = line.match(/^#\s+(.+?)\s*#*$/);
+    if (m) return stripInlineMd(m[1]);
+  }
+  return "";
+}
+
+function slugifyHeading(text, seen) {
+  const base = String(text || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "") || "section";
+  const count = seen.get(base) || 0;
+  seen.set(base, count + 1);
+  return count === 0 ? base : `${base}-${count + 1}`;
+}
+
+function extractOutline(body) {
+  const lines = String(body || "").split(/\r?\n/);
+  const outline = [];
+  const seen = new Map();
+  let inFence = false;
+  for (const line of lines) {
+    if (/^\s*(?:```|~~~)/.test(line)) { inFence = !inFence; continue; }
+    if (inFence) continue;
+    const m = line.match(/^(#{2,3})\s+(.+?)\s*#*$/);
+    if (!m) continue;
+    const text = stripInlineMd(m[2]);
+    if (!text) continue;
+    outline.push({
+      level: m[1].length,
+      text,
+      slug: slugifyHeading(text, seen)
+    });
+  }
+  return outline;
+}
+
+function clampSummary(text, maxLen = 180) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) return clean;
+  return clean.slice(0, maxLen - 1).trimEnd() + "\u2026";
+}
+
+function extractSummary(body) {
+  const lines = String(body || "").split(/\r?\n/);
+  const chunks = [];
+  const headingFallback = [];
+  let inFence = false;
+  let inComment = false;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (/^(?:```|~~~)/.test(line)) { inFence = !inFence; continue; }
+    if (inFence) continue;
+    if (inComment) {
+      if (line.includes("-->")) inComment = false;
+      continue;
+    }
+    if (line.startsWith("<!--")) {
+      if (!line.includes("-->")) inComment = true;
+      continue;
+    }
+    if (!line || /^[-*_]{3,}$/.test(line) || /^\|[\s:|-]+\|$/.test(line)) continue;
+    if (/^#\s+/.test(line)) continue;
+    if (/^#{2,6}\s+/.test(line)) {
+      const h = stripInlineMd(line.replace(/^#{2,6}\s+/, ""));
+      if (h) headingFallback.push(h);
+      continue;
+    }
+    const cleaned = stripInlineMd(line.replace(/^(?:[-*+]|\d+\.|>)\s+/, "").replace(/^\|+|\|+$/g, "").replace(/\|/g, " "));
+    if (cleaned) chunks.push(cleaned);
+    if (chunks.join(" ").length >= 220) break;
+  }
+  const source = chunks.length ? chunks.join(" ") : headingFallback.join(" ");
+  return clampSummary(source, 180);
+}
+
+function computeReadMin(body) {
+  const plain = stripInlineMd(String(body || "").replace(/```[\s\S]*?```/g, " "));
+  const words = plain.split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.ceil(words / 200));
+}
+
+function normalizeBriefRel(rel) {
+  const norm = String(rel || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  if (norm.startsWith(INTERVIEW_DIR + "/")) return norm.slice(INTERVIEW_DIR.length + 1);
+  return norm;
+}
+
+function resolveInterviewCover(briefRoot, rawCover, itemRel = "") {
+  if (!rawCover || typeof rawCover !== "string") {
+    return { hasCover: false, coverRel: "", abs: null, ext: "", size: 0, error: "Missing cover" };
+  }
+  const norm = normalizeBriefRel(rawCover);
+  if (!norm || norm === ".") {
+    return { hasCover: false, coverRel: "", abs: null, ext: "", size: 0, error: "Invalid cover path" };
+  }
+  const ext = path.posix.extname(norm).toLowerCase();
+  if (!INTERVIEW_COVER_MIME[ext]) {
+    return { hasCover: false, coverRel: "", abs: null, ext, size: 0, error: `Unsupported cover extension: ${ext || "none"}` };
+  }
+  const directAbs = safeDocPath(briefRoot, norm);
+  if (!directAbs) {
+    return { hasCover: false, coverRel: "", abs: null, ext, size: 0, error: `Invalid path: ${norm}` };
+  }
+  let candidateAbs = directAbs;
+  let candidateRel = path.relative(briefRoot, directAbs).split(path.sep).join("/");
+  let exists = fs.existsSync(candidateAbs) && fs.statSync(candidateAbs).isFile();
+  if (!exists && itemRel && itemRel.includes("/")) {
+    const dirRel = path.posix.dirname(itemRel);
+    const joined = path.posix.join(dirRel, norm);
+    const nestedAbs = safeDocPath(briefRoot, joined);
+    if (nestedAbs && fs.existsSync(nestedAbs) && fs.statSync(nestedAbs).isFile()) {
+      candidateAbs = nestedAbs;
+      candidateRel = path.relative(briefRoot, nestedAbs).split(path.sep).join("/");
+      exists = true;
+    }
+  }
+  if (!exists) {
+    return { hasCover: false, coverRel: "", abs: null, ext, size: 0, error: `Cover not found: ${norm}` };
+  }
+  const st = fs.statSync(candidateAbs);
+  if (st.size > MAX_INTERVIEW_COVER_BYTES) {
+    return {
+      hasCover: false,
+      coverRel: "",
+      abs: null,
+      ext,
+      size: st.size,
+      error: `Cover exceeds ${MAX_INTERVIEW_COVER_BYTES} bytes (${st.size})`
+    };
+  }
+  return { hasCover: true, coverRel: candidateRel, abs: candidateAbs, ext, size: st.size };
+}
+
+function readInterviewCatalogMeta(briefRoot) {
+  const catFile = path.join(briefRoot, "_catalog.json");
+  const categories = new Map();
+  const items = new Map();
+  if (!fs.existsSync(catFile)) return { categories, items };
+  const parsed = readJsonSafe(catFile);
+  if (!parsed.ok || !parsed.data || typeof parsed.data !== "object" || Array.isArray(parsed.data)) {
+    return { categories, items };
+  }
+  const data = parsed.data;
+  if (Array.isArray(data.categories)) {
+    data.categories.forEach((c, idx) => {
+      if (!c || typeof c !== "object" || !c.id) return;
+      const id = String(c.id).trim();
+      if (!id) return;
+      categories.set(id, { ...c, id, order: typeof c.order === "number" ? c.order : 100 + idx });
+    });
+  } else if (data.categories && typeof data.categories === "object") {
+    let idx = 0;
+    for (const [id, c] of Object.entries(data.categories)) {
+      if (!id) continue;
+      const obj = typeof c === "string" ? { title: c } : (c && typeof c === "object" ? c : {});
+      categories.set(id, { ...obj, id, order: typeof obj.order === "number" ? obj.order : 100 + idx });
+      idx++;
+    }
+  }
+  const rawItems = data.items || data.files;
+  if (Array.isArray(rawItems)) {
+    for (const entry of rawItems) {
+      if (!entry || typeof entry !== "object") continue;
+      const rel = normalizeBriefRel(entry.rel || entry.file || entry.page || entry.name || "");
+      if (rel) items.set(rel, entry);
+    }
+  } else if (rawItems && typeof rawItems === "object") {
+    for (const [k, entry] of Object.entries(rawItems)) {
+      const rel = normalizeBriefRel(k);
+      if (rel && entry && typeof entry === "object") items.set(rel, entry);
+    }
+  }
+  return { categories, items };
+}
+
+function buildInterviewItemMeta(briefRoot, rel, rawText, catOverride = {}) {
+  const { meta: fm, body } = parseInterviewMarkdown(rawText);
+  const isRoot = !rel.includes("/");
+  const baseName = path.posix.basename(rel);
+  const slugDir = isRoot ? "" : rel.split("/")[0];
+  const defaultCategory = isRoot ? (SYSTEM_FILE_CATEGORY.get(baseName) || "brief") : slugDir;
+  const category = String(fm.category || catOverride.category || defaultCategory).trim() || defaultCategory;
+  const status = String(fm.status || catOverride.status || (isRoot ? "anchor" : "draft")).trim();
+  const isAnchor = isRoot ? status !== "draft" : status === "anchor";
+  const h1 = extractH1(body);
+  const title = String(fm.title || catOverride.title || h1 || baseName.replace(/\.md$/i, "")).trim();
+  const date = String(fm.date || catOverride.date || "").trim();
+  const summaryRaw = fm.summary || catOverride.summary || "";
+  const summary = summaryRaw ? clampSummary(summaryRaw, 180) : extractSummary(body);
+  const outline = extractOutline(body);
+  const readMin = computeReadMin(body);
+  const outputs = normalizeStringList(fm.outputs !== undefined ? fm.outputs : catOverride.outputs);
+  const tags = normalizeStringList(fm.tags !== undefined ? fm.tags : catOverride.tags);
+  const coverInput = fm.cover || catOverride.cover || "";
+  const coverInfo = coverInput ? resolveInterviewCover(briefRoot, coverInput, rel) : { hasCover: false, coverRel: "" };
+  const order = typeof catOverride.order === "number" ? catOverride.order : null;
+
+  return {
+    meta: {
+      rel,
+      name: `${INTERVIEW_DIR}/${rel}`,
+      title,
+      category,
+      date,
+      status,
+      isAnchor,
+      summary,
+      outline,
+      readMin,
+      outputs,
+      tags,
+      hasCover: coverInfo.hasCover,
+      coverRel: coverInfo.coverRel,
+      ...(order !== null ? { order } : {})
+    },
+    body
+  };
+}
+
+export function loadInterviewCatalog(workspaceDir) {
+  const catMap = new Map();
+  for (const sys of SYSTEM_INTERVIEW_CATEGORIES) {
+    catMap.set(sys.id, {
+      id: sys.id,
+      title: sys.title,
+      system: true,
+      order: sys.order,
+      count: 0,
+      filled: false
+    });
+  }
+  const emptyResult = () => ({
+    categories: [...catMap.values()],
+    items: [],
+    coverage: { filled: 0, total: SYSTEM_INTERVIEW_CATEGORIES.length },
+    hasCustom: false
+  });
+  if (!workspaceDir) return emptyResult();
+  const briefRoot = path.join(workspaceDir, INTERVIEW_DIR);
+  if (!fs.existsSync(briefRoot) || !fs.statSync(briefRoot).isDirectory()) return emptyResult();
+
+  const overrides = readInterviewCatalogMeta(briefRoot);
+  for (const [id, ov] of overrides.categories.entries()) {
+    if (catMap.has(id)) {
+      const existing = catMap.get(id);
+      catMap.set(id, {
+        ...existing,
+        title: ov.title || existing.title,
+        order: typeof ov.order === "number" && SYSTEM_CATEGORY_IDS.has(id) ? existing.order : existing.order
+      });
+    } else {
+      catMap.set(id, {
+        id,
+        title: ov.title || id,
+        system: false,
+        order: typeof ov.order === "number" ? ov.order : 100 + catMap.size,
+        count: 0,
+        filled: false
+      });
+    }
+  }
+
+  const mdRels = walkMd(briefRoot, briefRoot, []).sort((a, b) => {
+    const aRoot = !a.includes("/");
+    const bRoot = !b.includes("/");
+    if (aRoot !== bRoot) return aRoot ? -1 : 1;
+    const ai = SYSTEM_FILE_ORDER.indexOf(a);
+    const bi = SYSTEM_FILE_ORDER.indexOf(b);
+    if (ai !== -1 || bi !== -1) {
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      return ai !== -1 ? -1 : 1;
+    }
+    return a.localeCompare(b);
+  });
+
+  const items = [];
+  for (const rel of mdRels) {
+    const abs = safeDocPath(briefRoot, rel);
+    if (!abs) continue;
+    let raw = "";
+    try { raw = fs.readFileSync(abs, "utf8"); } catch { continue; }
+    const catOverride = overrides.items.get(rel) || {};
+    const { meta } = buildInterviewItemMeta(briefRoot, rel, raw, catOverride);
+    items.push(meta);
+    if (!catMap.has(meta.category)) {
+      catMap.set(meta.category, {
+        id: meta.category,
+        title: meta.category,
+        system: false,
+        order: 100 + catMap.size,
+        count: 0,
+        filled: false
+      });
+    }
+    const catRec = catMap.get(meta.category);
+    catRec.count++;
+    catRec.filled = true;
+  }
+
+  items.sort((a, b) => {
+    const ao = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER;
+    const bo = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER;
+    if (ao !== bo) return ao - bo;
+    return 0;
+  });
+  for (const item of items) delete item.order;
+
+  const categories = [...catMap.values()].sort((a, b) => {
+    if (a.system !== b.system) return a.system ? -1 : 1;
+    if (a.order !== b.order) return a.order - b.order;
+    return a.id.localeCompare(b.id);
+  });
+  const filled = categories.filter((c) => c.system && c.filled).length;
+  const hasCustom = categories.some((c) => !c.system);
+
+  return {
+    categories,
+    items,
+    coverage: { filled, total: SYSTEM_INTERVIEW_CATEGORIES.length },
+    hasCustom
+  };
+}
+
+export function readInterviewPage(workspaceDir, rel) {
+  const cleanRel = normalizeBriefRel(rel);
+  if (!workspaceDir || !cleanRel || cleanRel === ".") {
+    return { page: cleanRel, content: "", text: "", error: "Missing page" };
+  }
+  const briefRoot = path.join(workspaceDir, INTERVIEW_DIR);
+  const abs = safeDocPath(briefRoot, cleanRel);
+  if (!abs) {
+    return { page: cleanRel, content: "", text: "", error: `Invalid path: ${cleanRel}` };
+  }
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+    return { page: cleanRel, content: "", text: "", error: `File not found: ${cleanRel}` };
+  }
+  let raw = "";
+  try {
+    raw = fs.readFileSync(abs, "utf8");
+  } catch (err) {
+    return { page: cleanRel, content: "", text: "", error: err && err.message ? err.message : String(err) };
+  }
+  const overrides = readInterviewCatalogMeta(briefRoot);
+  const normRel = path.relative(briefRoot, abs).split(path.sep).join("/");
+  const catOverride = overrides.items.get(normRel) || {};
+  const { meta, body } = buildInterviewItemMeta(briefRoot, normRel, raw, catOverride);
+  return {
+    page: normRel,
+    ...meta,
+    content: body,
+    text: body
+  };
+}
+
+export function readInterviewCover(workspaceDir, rel) {
+  const cleanRel = normalizeBriefRel(rel);
+  if (!workspaceDir || !cleanRel || cleanRel === ".") {
+    return { cover: cleanRel, dataUrl: "", error: "Missing cover" };
+  }
+  const briefRoot = path.join(workspaceDir, INTERVIEW_DIR);
+  const info = resolveInterviewCover(briefRoot, cleanRel, "");
+  if (!info.hasCover || !info.abs) {
+    return { cover: cleanRel, dataUrl: "", error: info.error || "Cover unavailable" };
+  }
+  try {
+    const buf = fs.readFileSync(info.abs);
+    if (buf.length > MAX_INTERVIEW_COVER_BYTES) {
+      return { cover: info.coverRel, dataUrl: "", error: `Cover exceeds ${MAX_INTERVIEW_COVER_BYTES} bytes` };
+    }
+    const mime = INTERVIEW_COVER_MIME[info.ext];
+    return {
+      cover: info.coverRel,
+      mime,
+      size: buf.length,
+      dataUrl: `data:${mime};base64,${buf.toString("base64")}`
+    };
+  } catch (err) {
+    return { cover: cleanRel, dataUrl: "", error: err && err.message ? err.message : String(err) };
+  }
+}
 
 export function loadInterview(workspaceDir) {
   if (!workspaceDir) return [];

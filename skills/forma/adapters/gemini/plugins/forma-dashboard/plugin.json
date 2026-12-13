@@ -1,7 +1,8 @@
 {
   "name": "forma-dashboard",
   "displayName": "FormaMind",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "FormaMind Kanban & Protocol Dashboard for Antigravity",
-  "logo": "assets/logo.png"
+  "logo": "assets/logo.png",
+  "formaProtocolVersion": "0.0.74"
 }

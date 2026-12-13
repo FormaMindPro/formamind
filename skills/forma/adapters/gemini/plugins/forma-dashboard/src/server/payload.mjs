@@ -3,7 +3,7 @@ import path from "node:path";
 import { PLUGIN_DIR } from "./config.mjs";
 import { escapeRe, loadBoard } from "./card-parser.mjs";
 import { loadBrokerIndex, loadArchivistStatus } from "./broker-data.mjs";
-import { getBoardSignature, loadProject, loadJournal, mergeEpics, mergeGoals, loadInterview, loadDocsBooks, tocTitle } from "./project-data.mjs";
+import { getBoardSignature, loadProject, loadJournal, mergeEpics, mergeGoals, loadGoalsTree, loadInterview, loadInterviewCatalog, loadDocsBooks, tocTitle } from "./project-data.mjs";
 
 // ---- project structure (compact: counts, not file lists) ----
 
@@ -172,8 +172,10 @@ export function buildPayload(ws, signature) {
   const journal = loadJournal(ws);
   const structure = buildStructure(ws);
   const interview = loadInterview(ws);
+  const interviewCatalog = loadInterviewCatalog(ws);
   const docs = loadDocsBooks(ws, { includeText: false });
   const goals = mergeGoals(project.goals, board.stats.goalAgg);
+  const goalsTree = loadGoalsTree(ws, board.stats);
   const epics = mergeEpics(project.epics, board.stats.epics);
   const stats = {
     ...board.stats,
@@ -190,10 +192,12 @@ export function buildPayload(ws, signature) {
     signature: signature || getBoardSignature(ws),
     stats,
     project: { ...project, goals, epics },
+    goalsTree,
     journal,
     structure,
     // texts by tab are loaded on demand (`read_text`): the poll payload must stay far below the 1 MiB host cap
     interview: interview.map((f) => ({ name: f.name })),
+    interviewCatalog,
     docs,
     cards: board.cards,
     broker: { rows: stats.brokerRows || [], file: "project/config/models.json", index: loadBrokerIndex(ws) },

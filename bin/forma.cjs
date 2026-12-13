@@ -667,13 +667,17 @@ function installAntigravityPlugin(targetDir, { silent = false } = {}) {
     if (!silent) console.error(`Antigravity plugin source not found: ${dashSrc}`)
     return { code: 1, msg: `Antigravity plugin source not found: ${dashSrc}` }
   }
-  // Never downgrade a newer global forma-dashboard (unless explicitly forced).
+  // Never downgrade a newer or dev-locked global forma-dashboard (unless explicitly forced).
   const destPkgPath = path.join(targetDir, 'plugin.json')
   if (fs.existsSync(destPkgPath) && process.env.FORMA_ALLOW_PLUGIN_DOWNGRADE !== '1') {
     try {
-      const curVer = JSON.parse(fs.readFileSync(destPkgPath, 'utf8')).formaProtocolVersion
+      const curManifest = JSON.parse(fs.readFileSync(destPkgPath, 'utf8'))
+      if (curManifest && curManifest.devLock === true) {
+        return { code: 0, msg: `global Antigravity plugin kept (devLock=true, installed v${curManifest.formaProtocolVersion || curManifest.version || 'dev'}; set FORMA_ALLOW_PLUGIN_DOWNGRADE=1 to overwrite)` }
+      }
+      const curVer = curManifest && curManifest.formaProtocolVersion
       if (curVer && compareRelease(parseRelease(VERSION, LINE), parseRelease(curVer, LINE)) < 0) {
-        return { code: 0, msg: `global Antigravity plugin kept (installed v${curVer} >= v${VERSION})` }
+        return { code: 0, msg: `global Antigravity plugin kept (installed v${curVer} > v${VERSION})` }
       }
     } catch { /* unreadable manifest - overwrite cleanly */ }
   }

@@ -38,7 +38,7 @@
     const FALLBACK_EN = {
       "tab.economy": "Economy", "tab.interview": "Interview", "tab.graphs": "Graphs", "tab.goals": "Goals",
       "tab.dashboard": "Dashboard", "tab.forma": "Forma", "tab.kanban": "Kanban", "tab.docs": "Documentation",
-      "tab.production": "Production", "tab.template": "Project template",
+      "tab.production": "Production", "tab.template": "Project",
       "forma.sub.main": "Models", "forma.sub.nodes": "Nodes", "forma.sub.roles": "Roles", "forma.sub.routes": "Routes",
       "forma.sub.laws": "Laws", "forma.sub.skills": "Skills", "forma.sub.mcp": "MCP Connectors", "forma.sub.settings": "Settings",
       "common.refresh": "Refresh", "common.resetCache": "Reset cache", "common.cacheCleared": "Cleared ✓", "common.reset": "Reset", "common.close": "✕ Close", "common.loading": "Loading...",
@@ -72,12 +72,13 @@
       "graphs.type": "Type", "graphs.source": "Source", "graphs.degree": "Degree", "graphs.neighbors": "Neighbors",
       "graphs.groups": "Node types", "graphs.showAll": "Show all", "graphs.hideAll": "Hide all",
       "graphs.loadingData": "Loading interactive graph…", "graphs.nodes": "nodes", "graphs.edges": "edges", "graphs.built": "built",
-      "graphs.empty": "Graphs are not built (.forma/living/graphs)", "graphs.truncated": "Showing top {n} of {total} edges"
+      "graphs.empty": "Graphs are not built (.forma/living/graphs)", "graphs.truncated": "Showing top {n} of {total} edges",
+      "interview.empty": "Interview materials not found"
     };
     const FALLBACK_RU = {
       "tab.economy": "\u042d\u043a\u043e\u043d\u043e\u043c\u0438\u043a\u0430", "tab.interview": "\u0418\u043d\u0442\u0435\u0440\u0432\u044c\u044e", "tab.graphs": "\u0413\u0440\u0430\u0444\u044b", "tab.goals": "\u0426\u0435\u043b\u0438",
       "tab.dashboard": "\u0414\u0430\u0448\u0431\u043e\u0440\u0434", "tab.forma": "\u0424\u043e\u0440\u043c\u0430", "tab.kanban": "\u041a\u0430\u043d\u0431\u0430\u043d", "tab.docs": "\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u0446\u0438\u044f",
-      "tab.production": "\u041f\u0440\u043e\u0438\u0437\u0432\u043e\u0434\u0441\u0442\u0432\u043e", "tab.template": "\u0428\u0430\u0431\u043b\u043e\u043d \u043f\u0440\u043e\u0435\u043a\u0442\u0430",
+      "tab.production": "\u041f\u0440\u043e\u0438\u0437\u0432\u043e\u0434\u0441\u0442\u0432\u043e", "tab.template": "\u041f\u0440\u043e\u0435\u043a\u0442",
       "forma.sub.main": "\u041c\u043e\u0434\u0435\u043b\u0438", "forma.sub.nodes": "\u0423\u0437\u043b\u044b", "forma.sub.roles": "\u0420\u043e\u043b\u0438", "forma.sub.routes": "\u041c\u0430\u0440\u0448\u0440\u0443\u0442\u044b",
       "forma.sub.laws": "\u0417\u0430\u043a\u043e\u043d\u044b", "forma.sub.skills": "\u0421\u043a\u0438\u043b\u043b\u044b", "forma.sub.mcp": "MCP \u041a\u043e\u043d\u043d\u0435\u043a\u0442\u043e\u0440\u044b", "forma.sub.settings": "\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438",
       "common.refresh": "\u041e\u0431\u043d\u043e\u0432\u0438\u0442\u044c", "common.resetCache": "\u0421\u0431\u0440\u043e\u0441\u0438\u0442\u044c \u043a\u044d\u0448", "common.cacheCleared": "\u0421\u0431\u0440\u043e\u0448\u0435\u043d\u043e ✓", "common.reset": "\u0421\u0431\u0440\u043e\u0441", "common.close": "✕ \u0417\u0430\u043a\u0440\u044b\u0442\u044c", "common.loading": "\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430...",
@@ -112,7 +113,8 @@
       "graphs.type": "\u0422\u0438\u043f", "graphs.source": "\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a", "graphs.degree": "\u0421\u0432\u044f\u0437\u0435\u0439", "graphs.neighbors": "\u0421\u043e\u0441\u0435\u0434\u0438",
       "graphs.groups": "\u0422\u0438\u043f\u044b \u0432\u0435\u0440\u0448\u0438\u043d", "graphs.showAll": "\u0412\u0441\u0435", "graphs.hideAll": "\u0421\u043a\u0440\u044b\u0442\u044c",
       "graphs.loadingData": "\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430 \u0438\u043d\u0442\u0435\u0440\u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0433\u043e \u0433\u0440\u0430\u0444\u0430…", "graphs.nodes": "\u0432\u0435\u0440\u0448\u0438\u043d", "graphs.edges": "\u0440\u0451\u0431\u0435\u0440", "graphs.built": "\u043f\u043e\u0441\u0442\u0440\u043e\u0435\u043d",
-      "graphs.empty": "\u0413\u0440\u0430\u0444\u044b \u043d\u0435 \u043f\u043e\u0441\u0442\u0440\u043e\u0435\u043d\u044b (.forma/living/graphs)", "graphs.truncated": "\u041f\u043e\u043a\u0430\u0437\u0430\u043d\u043e \u0442\u043e\u043f {n} \u0438\u0437 {total} \u0440\u0451\u0431\u0435\u0440"
+      "graphs.empty": "\u0413\u0440\u0430\u0444\u044b \u043d\u0435 \u043f\u043e\u0441\u0442\u0440\u043e\u0435\u043d\u044b (.forma/living/graphs)", "graphs.truncated": "\u041f\u043e\u043a\u0430\u0437\u0430\u043d\u043e \u0442\u043e\u043f {n} \u0438\u0437 {total} \u0440\u0451\u0431\u0435\u0440",
+      "interview.empty": "\u041c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u044b \u0438\u043d\u0442\u0435\u0440\u0432\u044c\u044e \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u044b"
     };
     let LOCALES = { en: { ...FALLBACK_EN }, ru: { ...FALLBACK_RU } };
     let localeList = ["en", "ru"];
@@ -146,10 +148,12 @@
       const rcb = document.getElementById("resetCacheBtn");
       if (rcb) rcb.textContent = t("common.resetCache");
       document.getElementById("banner").textContent = t("common.banner");
-      document.getElementById("dq").placeholder = t("dashboard.search");
+      const pq = document.getElementById("pq");
+      if (pq) pq.placeholder = t("dashboard.search");
       document.getElementById("kq").placeholder = t("kanban.search");
       document.getElementById("kReset").textContent = t("common.reset");
-      document.getElementById("dashCardsTitle").textContent = t("dashboard.cards");
+      const pct = document.getElementById("prodCardsTitle");
+      if (pct) pct.textContent = t("dashboard.cards");
       document.getElementById("modalClose").textContent = t("common.close");
     }
     function applyLocales(data) {
@@ -190,8 +194,10 @@
     let lastData = null;
     let lastStats = null;
     const details = new Map();
-    const textCache = { interview: null, docs: null, docPages: new Map(), docSearch: new Map(), forma: null, graphs: null, graphify: null, graphData: new Map(), goals: null, production: null, template: null };
-    const textRequested = { interview: false, docs: false, docPages: new Set(), docSearch: new Set(), forma: false, graphs: false, graphData: new Set(), goals: false, production: false, template: false };
+    const textCache = { interview: null, interviewPages: new Map(), interviewCovers: new Map(), docs: null, docPages: new Map(), docSearch: new Map(), forma: null, graphs: null, graphify: null, graphData: new Map(), goals: null, goalPages: new Map(), production: null, template: null };
+    const textRequested = { interview: false, interviewPages: new Set(), interviewCovers: new Set(), docs: false, docPages: new Set(), docSearch: new Set(), forma: false, graphs: false, graphData: new Set(), goals: false, goalPages: new Set(), production: false, template: false };
+    let interviewState = { category: "all", status: "all", q: "", activePage: null };
+    let goalsState = { filter: "all", q: "", expanded: {}, modalGoal: null, modalTab: "passport" };
     const docsState = { book: "project", lang: "", page: "", q: "", open: {} };
     const graphState = { selectedIdx: null, hoverIdx: null, q: "", hiddenTypes: new Set(), showStats: false, loadedName: "", transform: { x: 0, y: 0, k: 1 }, layoutCache: new Map() };
     let formaEngineSel = "";
@@ -211,6 +217,7 @@
     let boardScrollLeft = 0;
     const K = { q: "", epic: "", assignee: "", priority: "", doneExpanded: false };
     const D = { q: "", status: "", epic: "" };
+    let ecoState = { breakdown: "epics", modelFilter: "used" };
 
     const nf = new Intl.NumberFormat("ru-RU");
     const nfCompact = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
@@ -237,7 +244,28 @@
         .replace(/"/g, "&quot;");
     }
 
+    function stripInlineMdPlain(text) {
+      return String(text || "")
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+        .replace(/[`*_~]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function slugifyHeading(text, seen) {
+      const base = String(text || "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, "-")
+        .replace(/^-+|-+$/g, "") || "section";
+      if (!seen) return base;
+      const count = seen.get(base) || 0;
+      seen.set(base, count + 1);
+      return count === 0 ? base : `${base}-${count + 1}`;
+    }
+
     function mdToHtml(src) {
+      const rawLines = String(src ?? "").split(/\r?\n/);
       const lines = esc(src).split(/\r?\n/);
       const inline = (t) => t
         .replace(/`([^`]+)`/g, "<code>$1</code>")
@@ -247,6 +275,7 @@
       let inCode = false;
       let listTag = "";
       let tableRows = null;
+      const seenOutline = new Map();
       const closeList = () => { if (listTag) { html += `</${listTag}>`; listTag = ""; } };
       const closeTable = () => {
         if (!tableRows || !tableRows.length) { tableRows = null; return; }
@@ -263,7 +292,9 @@
         html += `<div class="matrix-wrap"><table class="matrix-table">${th}<tbody>${tb}</tbody></table></div>`;
         tableRows = null;
       };
-      for (const line of lines) {
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const rawLine = rawLines[i] || "";
         if (/^```/.test(line)) {
           closeList();
           closeTable();
@@ -283,7 +314,13 @@
         if (h) {
           closeList();
           const lvl = h[1].length;
-          html += `<h${lvl}>${inline(h[2])}</h${lvl}>`;
+          let idAttr = "";
+          if (lvl === 2 || lvl === 3) {
+            const rawH = rawLine.match(/^#{2,3}\s+(.+?)\s*#*$/);
+            const plain = stripInlineMdPlain(rawH ? rawH[1] : "");
+            if (plain) idAttr = ` id="${esc(slugifyHeading(plain, seenOutline))}"`;
+          }
+          html += `<h${lvl}${idAttr}>${inline(h[2])}</h${lvl}>`;
           continue;
         }
         const bq = line.match(/^\s*&gt;\s?(.*)$/);
@@ -424,7 +461,7 @@
       }
       if (key === "kanban") applyKanbanScrolls();
       if (key === "forma") renderForma();
-      if (key === "interview") renderInterview(lastData?.interview);
+      if (key === "interview") renderInterview(lastData);
       if (key === "economy") renderEconomyTab(lastData);
       if (key === "docs") renderDocs(lastData?.docs);
       if (key === "goals") renderGoals(lastData);

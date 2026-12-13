@@ -326,7 +326,7 @@ test("every <script> block in app.html parses cleanly with vm.Script", () => {
 });
 
 test("repository mirror in project/antigravity-app matches the synced source set", () => {
-  const mirror = process.env.FORMA_MIRROR_DIR || DEFAULT_MIRROR; if (!mirror) return;
+  const mirror = process.env.FORMA_MIRROR_DIR || DEFAULT_MIRROR; if (!mirror) return; if (!mirror) return;
   if (path.resolve(mirror).toLowerCase() === path.resolve(PLUGIN_DIR).toLowerCase()) return;
   assert.ok(fs.existsSync(mirror), `mirror missing at ${mirror} - run: node build.mjs --sync-repo`);
   const expected = listSyncedFiles(PLUGIN_DIR);

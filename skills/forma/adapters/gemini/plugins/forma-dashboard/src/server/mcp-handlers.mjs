@@ -3,7 +3,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { APP_URI, PLUGIN_DIR, readConfig, writeConfigWorkspace, normWs, samePath, uriToPath, getActiveWorkspace, setActiveWorkspace } from "./config.mjs";
 import { readCard } from "./card-parser.mjs";
-import { getBoardSignature, loadInterview, loadDocsBooks, readDocPage, searchDocPages, loadTemplateData } from "./project-data.mjs";
+import { getBoardSignature, readGoalPage, loadInterview, loadInterviewCatalog, readInterviewPage, readInterviewCover, loadDocsBooks, readDocPage, searchDocPages, loadTemplateData } from "./project-data.mjs";
 import { clearServerCache, loadFormaCatalog, loadGraphSummaries, loadGraphData, loadGraphifyStatus, loadGoalTexts, loadProduction } from "./forma-catalog.mjs";
 import { localesPayloadFields, buildPayload } from "./payload.mjs";
 
@@ -158,6 +158,7 @@ export function startMcpServer() {
                 book: { type: "string" },
                 lang: { type: "string" },
                 page: { type: "string" },
+                cover: { type: "string" },
                 q: { type: "string" },
                 name: { type: "string" }
               },
@@ -269,12 +270,22 @@ export function startMcpServer() {
             result: toolResult(`graph_data: ${graph.name} (${(graph.nodes || []).length} nodes)`, { kind, graph })
           });
         } else if (kind === "goals") {
-          const files = loadGoalTexts(ws);
-          send({
-            jsonrpc: "2.0",
-            id,
-            result: toolResult(`goals: ${files.length} files`, { kind, files })
-          });
+          const page = params?.arguments?.page;
+          if (page) {
+            const pageData = readGoalPage(ws, page);
+            send({
+              jsonrpc: "2.0",
+              id,
+              result: toolResult(`goal page: ${pageData.code || page}`, { ...pageData, goalKind: pageData.kind, kind: "goal_page" })
+            });
+          } else {
+            const files = loadGoalTexts(ws);
+            send({
+              jsonrpc: "2.0",
+              id,
+              result: toolResult(`goals: ${files.length} files`, { kind, files })
+            });
+          }
         } else if (kind === "production") {
           const production = loadProduction(ws);
           send({
@@ -317,12 +328,31 @@ export function startMcpServer() {
             });
           }
         } else {
-          const files = loadInterview(ws);
-          send({
-            jsonrpc: "2.0",
-            id,
-            result: toolResult(`${kind}: ${files.length} files`, { kind, files })
-          });
+          const page = params?.arguments?.page;
+          const cover = params?.arguments?.cover;
+          if (page) {
+            const ivPage = readInterviewPage(ws, page);
+            send({
+              jsonrpc: "2.0",
+              id,
+              result: toolResult(`interview page: ${ivPage.page}`, { kind: "interview_page", ...ivPage })
+            });
+          } else if (cover) {
+            const ivCover = readInterviewCover(ws, cover);
+            send({
+              jsonrpc: "2.0",
+              id,
+              result: toolResult(`interview cover: ${ivCover.cover}`, { kind: "interview_cover", ...ivCover })
+            });
+          } else {
+            const catalog = loadInterviewCatalog(ws);
+            const files = loadInterview(ws);
+            send({
+              jsonrpc: "2.0",
+              id,
+              result: toolResult(`${kind}: ${files.length} files`, { kind, catalog, files })
+            });
+          }
         }
       } catch (err) {
         send({ jsonrpc: "2.0", id, result: toolResult(`Text read error: ${err && err.message ? err.message : err}`, { kind, files: [], forma: { engines: [] }, graphs: [], goals: [], production: null }) });
