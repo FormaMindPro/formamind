@@ -629,6 +629,30 @@ function applyConsolidatedArticles(root, articles) {
   return written;
 }
 
+function retirePromotedDrafts(root, doc, state, targetSections) {
+  const dir = draftsDirFor(root);
+  if (!fs.existsSync(dir)) return [];
+  const drafted = (state && state.drafted) || {};
+  const archived = (state && state.archived) || {};
+  const hasDrafted = Object.keys(drafted).length > 0;
+  const targetSet = targetSections && targetSections.size ? targetSections : null;
+  const retired = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (!/\.md$/i.test(name)) continue;
+    const secId = name.slice(0, -3);
+    if (targetSet && !targetSet.has(secId)) continue;
+    const secQueue = (doc && doc.queue ? doc.queue : []).filter(q => (q.sections || []).includes(secId));
+    const hasPendingDraft = secQueue.some(q => drafted[q.code] && archived[q.code] !== q.hash);
+    if (hasPendingDraft) continue;
+    if (!targetSet && !hasDrafted && !secQueue.some(q => archived[q.code] === q.hash)) continue;
+    try {
+      fs.unlinkSync(path.join(dir, name));
+      retired.push('.forma/living/archivist-drafts/' + name);
+    } catch { /* ignore unlink error */ }
+  }
+  return retired;
+}
+
 function runDocsPrivacyCheck(root) {
   const check = path.join(root, '.forma', 'board', 'checks', 'docs-privacy.cjs');
   if (!fs.existsSync(check)) return { ok: true, skipped: true };
@@ -663,6 +687,13 @@ function runSyncWorkflow(root, opts) {
   }
 
   if (!items.length) {
+    if (mode === 'consolidate' && !opts.dryRun && !normFilter) {
+      const retiredDrafts = retirePromotedDrafts(root, doc, state, null);
+      if (retiredDrafts.length) {
+        const after = scanQueue(root, {});
+        return { ok: true, mode, skipped: 'empty_queue', retiredDrafts, queue: after.doc, written: [], model: null };
+      }
+    }
     return { ok: true, mode, skipped: 'empty_queue', queue: doc, written: [], model: null };
   }
 
@@ -703,6 +734,7 @@ function runSyncWorkflow(root, opts) {
   const res = { ok: true, model: usedModel, articles: allArticles };
 
   let written = [];
+  let retiredDrafts = [];
   if (mode === 'consolidate') {
     written = applyConsolidatedArticles(root, res.articles);
     const priv = runDocsPrivacyCheck(root);
@@ -711,6 +743,7 @@ function runSyncWorkflow(root, opts) {
     }
     state.archived = state.archived || {};
     for (const it of items) state.archived[it.code] = it.hash;
+    retiredDrafts = retirePromotedDrafts(root, doc, state, new Set(res.articles.map(a => a.section)));
     touchGraphs(root);
   } else {
     written = applyDraftArticles(root, res.articles);
@@ -723,7 +756,7 @@ function runSyncWorkflow(root, opts) {
   state.lastMode = mode;
   writeJson(statePathFor(root), state);
   const after = scanQueue(root, {});
-  return { ok: true, mode, model: res.model, written, queue: after.doc };
+  return { ok: true, mode, model: res.model, written, retiredDrafts, queue: after.doc };
 }
 
 function handleBg(root, opts) {
@@ -849,7 +882,12 @@ function runSelfTest() {
     assert.strictEqual(docFiles.length, 1);
     const toc = readJson(path.join(tmp, 'project', 'docs', '03-protocol', '_toc.json'), null);
     assert(toc && toc.items.some(i => i.page === 'hook-automation.md'), 'per-section _toc.json created/updated');
-    console.log('ok   consolidator updates project/docs/<sec>/_toc.json');
+    applyDraftArticles(tmp, [{ section: '03-protocol', slug: 'hook-draft', title_ru: 'Hook Draft', markdown: 'Draft note.' }]);
+    const st = { drafted: { 'card-10': c10.hash, 'card-11': c11.hash }, archived: { 'card-11': c11.hash } };
+    const retired = retirePromotedDrafts(tmp, doc, st, new Set(['03-protocol', '07-channels']));
+    assert.deepStrictEqual(retired, ['.forma/living/archivist-drafts/03-protocol.md'], 'consolidated section draft removed while unarchived draft stays');
+    assert(fs.existsSync(path.join(draftsDirFor(tmp), '07-channels.md')), 'pending unarchived draft preserved');
+    console.log('ok   consolidator updates project/docs/<sec>/_toc.json and retires promoted drafts');
 
     const t = resolveArchivistTargets(tmp);
     assert(t.tier1 === 'opencode/subq-savant-1.4-free', 'tier1 free target selected');
@@ -883,6 +921,9 @@ function main() {
     if (res.written && res.written.length) {
       console.log('  written: ' + res.written.join(', '));
     }
+    if (res.retiredDrafts && res.retiredDrafts.length) {
+      console.log('  retired drafts: ' + res.retiredDrafts.join(', '));
+    }
     if (!res.ok && res.err) {
       console.error('  error: ' + res.err);
       process.exitCode = 1;
@@ -900,5 +941,6 @@ module.exports = {
   parseSynthesisResponse,
   applyDraftArticles,
   applyConsolidatedArticles,
+  retirePromotedDrafts,
   runSyncWorkflow
 };
