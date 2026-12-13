@@ -20,6 +20,7 @@ test('claude,gemini: the Gemini adapter installed, Codex not installed, the sync
     '.agents/rules/gemini-8.md', '.agents/forma-adapter.cjs', '.agents/verify-profile.cjs',
     '.agents/plugins/forma/plugin.json', '.agents/plugins/forma/agents/kit.md', '.agents/plugins/forma/mcp_config.json',
   ]) assert.ok(fs.existsSync(path.join(dir, f)), f);
+  assert.ok(!fs.existsSync(path.join(dir, '.agents', 'plugins', 'forma-dashboard')), 'forma-dashboard stays single global instance, never duplicated per project');
   assert.ok(!fs.existsSync(path.join(dir, '.codex')), 'Codex sleeps - .codex/ is not installed');
   assert.match(r.stdout, /Gemini \(Antigravity\)/);
   assert.doesNotMatch(r.stdout, /Codex/);
@@ -36,6 +37,76 @@ test('a second run does not overwrite the project mcp_config.json', () => {
   const r = init('claude,gemini');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(fs.readFileSync(mcp, 'utf8'), /"site"/);
+});
+
+test('antigravity-plugin installs clean global UI plugin into --dir and preserves existing config.json', () => {
+  const rootDash = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-agy-'));
+  const pluginsDir = path.join(rootDash, 'plugins');
+  const dashDir = path.join(pluginsDir, 'forma-dashboard');
+  try {
+    fs.mkdirSync(dashDir, { recursive: true });
+    fs.writeFileSync(path.join(dashDir, 'config.json'), '{"workspace":"keep-me"}');
+    const r = spawnSync(process.execPath, [FORMA, 'antigravity-plugin', '--dir', dashDir], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(fs.existsSync(path.join(dashDir, 'server.mjs')), 'server.mjs installed');
+    assert.ok(fs.existsSync(path.join(dashDir, 'app.html')), 'app.html installed');
+    const mcp = JSON.parse(fs.readFileSync(path.join(dashDir, 'mcp_config.json'), 'utf8'));
+    assert.equal(mcp.mcpServers.FormaMind.args[0], path.join(dashDir, 'server.mjs').replace(/\\/g, '/'));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dashDir, 'config.json'), 'utf8')).workspace, 'keep-me');
+    const cfg = JSON.parse(fs.readFileSync(path.join(rootDash, 'config.json'), 'utf8'));
+    assert.equal(cfg.plugins['forma-dashboard'].enabled, true);
+  } finally {
+    fs.rmSync(rootDash, { recursive: true, force: true });
+  }
+});
+
+test('init --engines gemini auto-installs global UI plugin into HOME/.gemini/config/plugins when FORMA_GLOBAL_PLUGIN=1', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-home-'));
+  const projDir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-proj-'));
+  try {
+    const r = spawnSync(process.execPath, [FORMA, 'init', '--dir', projDir, '--engines', 'gemini', '--board', 'skip', '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, FORMA_GLOBAL_PLUGIN: '1' },
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const gDash = path.join(fakeHome, '.gemini', 'config', 'plugins', 'forma-dashboard');
+    assert.ok(fs.existsSync(path.join(gDash, 'server.mjs')), 'global server.mjs auto-installed during init');
+    assert.ok(!fs.existsSync(path.join(projDir, '.agents', 'plugins', 'forma-dashboard')), 'project dir stays clean of duplicate UI plugin');
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(projDir, { recursive: true, force: true });
+  }
+});
+
+test('init --engines claude skips global UI plugin when absent, but refreshes it when already present', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-home-claude-'));
+  const projDir1 = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-proj-c1-'));
+  const projDir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-proj-c2-'));
+  try {
+    const r1 = spawnSync(process.execPath, [FORMA, 'init', '--dir', projDir1, '--engines', 'claude', '--board', 'skip', '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, FORMA_GLOBAL_PLUGIN: '1' },
+    });
+    assert.equal(r1.status, 0, r1.stdout + r1.stderr);
+    const gDash = path.join(fakeHome, '.gemini', 'config', 'plugins', 'forma-dashboard');
+    assert.ok(!fs.existsSync(gDash), 'global UI plugin must not be installed when gemini is omitted and plugin is absent');
+
+    fs.mkdirSync(gDash, { recursive: true });
+    fs.writeFileSync(path.join(gDash, 'plugin.json'), JSON.stringify({ id: 'forma-dashboard', formaProtocolVersion: '0.0.1' }));
+    fs.writeFileSync(path.join(gDash, 'config.json'), '{"workspace":"keep-me"}');
+    const r2 = spawnSync(process.execPath, [FORMA, 'init', '--dir', projDir2, '--engines', 'claude', '--board', 'skip', '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, FORMA_GLOBAL_PLUGIN: '1' },
+    });
+    assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+    assert.ok(fs.existsSync(path.join(gDash, 'server.mjs')), 'existing global UI plugin refreshed even on --engines claude');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(gDash, 'config.json'), 'utf8')).workspace, 'keep-me');
+    assert.ok(!fs.existsSync(path.join(projDir2, '.agents')), 'project dir does not get .agents when gemini was not requested');
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(projDir1, { recursive: true, force: true });
+    fs.rmSync(projDir2, { recursive: true, force: true });
+  }
 });
 
 test('--engines codex: a dormant engine is rejected with code 2, nothing is installed', () => {

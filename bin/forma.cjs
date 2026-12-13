@@ -97,6 +97,11 @@ const HELP = `forma ${VERSION} init — install/update the Forma protocol in the
                                      copy project/extensions/<engine>/ into the engine folders (project wins on a name clash);
                                      --check only reports missing, stale and hand-edited copies
 
+  npx formamind@latest antigravity-plugin [--dir <path>]
+                                     install or update the single global Antigravity FormaMind dashboard plugin into
+                                     ~/.gemini/config/plugins/forma-dashboard (keeps existing config.json workspace;
+                                     registers server.mjs in mcp_config.json without per-project duplicates)
+
 All four flags set (or --yes, or no terminal) — the menu is not shown.
 `
 
@@ -656,6 +661,81 @@ function mergeGeminiHooks(root, src) {
 
 // Gemini (beta, Antigravity): §8 wrapper, plugin, node roles; mcp_config.json is an empty stub, an existing one is not touched.
 // Skills are not laid here: the adapter declares the core canon .forma/skills, which the core step lays on every install.
+function installAntigravityPlugin(targetDir, { silent = false } = {}) {
+  const dashSrc = path.join(ADAPTERS, 'gemini', 'plugins', 'forma-dashboard')
+  if (!fs.existsSync(dashSrc)) {
+    if (!silent) console.error(`Antigravity plugin source not found: ${dashSrc}`)
+    return { code: 1, msg: `Antigravity plugin source not found: ${dashSrc}` }
+  }
+  // Never downgrade a newer global forma-dashboard (unless explicitly forced).
+  const destPkgPath = path.join(targetDir, 'plugin.json')
+  if (fs.existsSync(destPkgPath) && process.env.FORMA_ALLOW_PLUGIN_DOWNGRADE !== '1') {
+    try {
+      const curVer = JSON.parse(fs.readFileSync(destPkgPath, 'utf8')).formaProtocolVersion
+      if (curVer && compareRelease(parseRelease(VERSION, LINE), parseRelease(curVer, LINE)) < 0) {
+        return { code: 0, msg: `global Antigravity plugin kept (installed v${curVer} >= v${VERSION})` }
+      }
+    } catch { /* unreadable manifest - overwrite cleanly */ }
+  }
+  const copyClean = (src, dst) => {
+    for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+      if (e.name === 'mcp_config.json' || e.name === 'config.json' || e.name === '.ledger' || e.name === '.agents' || e.name === 'node_modules') continue
+      const s = path.join(src, e.name)
+      const d = path.join(dst, e.name)
+      if (e.isDirectory()) {
+        fs.mkdirSync(d, { recursive: true })
+        copyClean(s, d)
+      } else if (e.isFile()) {
+        fs.mkdirSync(path.dirname(d), { recursive: true })
+        fs.copyFileSync(s, d)
+      }
+    }
+  }
+  fs.mkdirSync(targetDir, { recursive: true })
+  copyClean(dashSrc, targetDir)
+  try {
+    const pj = JSON.parse(fs.readFileSync(destPkgPath, 'utf8'))
+    pj.formaProtocolVersion = VERSION
+    fs.writeFileSync(destPkgPath, JSON.stringify(pj, null, 2) + '\n', 'utf8')
+  } catch { /* ignore if custom plugin.json */ }
+  const mcpPath = path.join(targetDir, 'mcp_config.json')
+  fs.writeFileSync(mcpPath, JSON.stringify({
+    mcpServers: {
+      FormaMind: {
+        command: 'node',
+        args: [path.join(targetDir, 'server.mjs').replace(/\\/g, '/')],
+      },
+    },
+  }, null, 2) + '\n', 'utf8')
+  const pluginsParent = path.dirname(targetDir)
+  if (path.basename(pluginsParent) === 'plugins') {
+    const gemCfgPath = path.join(path.dirname(pluginsParent), 'config.json')
+    try {
+      const cfg = fs.existsSync(gemCfgPath) ? JSON.parse(fs.readFileSync(gemCfgPath, 'utf8')) : {}
+      if (!cfg.plugins || typeof cfg.plugins !== 'object') cfg.plugins = {}
+      if (!cfg.plugins['forma-dashboard'] || cfg.plugins['forma-dashboard'].enabled !== true) {
+        cfg.plugins['forma-dashboard'] = { ...(cfg.plugins['forma-dashboard'] || {}), enabled: true }
+        fs.mkdirSync(path.dirname(gemCfgPath), { recursive: true })
+        fs.writeFileSync(gemCfgPath, JSON.stringify(cfg, null, 2) + '\n', 'utf8')
+      }
+    } catch { /* keep user config untouched on parse error */ }
+  }
+  const msg = `Antigravity FormaMind plugin (v${VERSION}) installed -> ${targetDir}`
+  if (!silent) console.log(msg)
+  return { code: 0, msg }
+}
+
+function shouldAutoInstallGlobalPlugin(root) {
+  if (process.env.FORMA_NO_GLOBAL_PLUGIN === '1') return false
+  if (process.env.FORMA_GLOBAL_PLUGIN === '1') return true
+  const norm = (p) => path.resolve(p).replace(/\\/g, '/').toLowerCase()
+  const r = norm(root)
+  const tmp = norm(os.tmpdir())
+  if (r === tmp || r.startsWith(tmp + '/')) return false
+  if (r.startsWith('r:/forma-tmp/') || r === 'r:/forma-tmp') return false
+  return true
+}
+
 function installGemini(root) {
   const A = path.join(ADAPTERS, 'gemini')
   const P = path.join(root, '.agents', 'plugins', 'forma')
@@ -681,7 +761,18 @@ function installGemini(root) {
   fs.mkdirSync(path.join(root, '.agents', '.ledger'), { recursive: true })
   const ledgerCalls = path.join(root, '.agents', '.ledger', 'calls.jsonl')
   if (!fs.existsSync(ledgerCalls)) fs.writeFileSync(ledgerCalls, '', 'utf8')
-  return ['Gemini (Antigravity): .agents/rules, .agents/tests, .agents/plugins/forma (roles, plugin.json) — installed']
+  const globalDashDir = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'forma-dashboard')
+  let dashNote
+  if (shouldAutoInstallGlobalPlugin(root)) {
+    const res = installAntigravityPlugin(globalDashDir, { silent: true })
+    dashNote = res.msg
+  } else {
+    dashNote = 'global Antigravity UI plugin (~/.gemini/config/plugins/forma-dashboard) skipped in temp/test root (use: npx formamind antigravity-plugin)'
+  }
+  return [
+    'Gemini (Antigravity): .agents/rules, .agents/tests, .agents/plugins/forma (roles, plugin.json) — installed',
+    `  ui: ${dashNote}`,
+  ]
 }
 
 // ZCode: .zcode/ adapter, rules, agents, tests, scripts. Skills are not laid here: the zcode and gemini adapters
@@ -994,6 +1085,18 @@ function installEngines(root, choice, protectedPaths, report) {
     }
   }
   syncExtensions(root, report)
+  if (!choice.engines.includes('gemini')) {
+    const globalDashDir = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'forma-dashboard')
+    const hasGlobalDash = fs.existsSync(path.join(globalDashDir, 'plugin.json')) || fs.existsSync(path.join(globalDashDir, 'server.mjs'))
+    if (hasGlobalDash) {
+      if (shouldAutoInstallGlobalPlugin(root)) {
+        const res = installAntigravityPlugin(globalDashDir, { silent: true })
+        report.push(`Antigravity UI plugin (already present): ${res.msg}`)
+      } else {
+        report.push('Antigravity UI plugin (already present): skipped in temp/test root (use: npx formamind antigravity-plugin)')
+      }
+    }
+  }
   const probes = writeProbes(root)
   report.push(probes.length
     ? `capability probes: ${probes.length} zone(s) written (${probes.map((p) => p.zone).join(', ')})`
@@ -1287,6 +1390,13 @@ async function main() {
   if (o.help || o.cmd === 'help') { process.stdout.write(HELP); return }
   if (o.version || o.cmd === 'version') { console.log(VERSION); return }
   if (o.cmd === 'extensions') { process.exitCode = extensions.main([o.check ? 'check' : 'sync', '--dir', o.dir]); return }
+  if (o.cmd === 'antigravity-plugin') {
+    const rawArgs = process.argv.slice(2)
+    const hasDir = rawArgs.includes('--dir') || rawArgs.some((a) => a.startsWith('--dir='))
+    const targetDir = hasDir ? o.dir : path.join(os.homedir(), '.gemini', 'config', 'plugins', 'forma-dashboard')
+    process.exitCode = installAntigravityPlugin(targetDir).code
+    return
+  }
   if (o.cmd === 'uninstall') { process.exitCode = require('../scripts/uninstall.cjs').run({ dir: o.dir, yes: !!o.yes }); return }
   if (o.cmd !== 'init') { console.error(`Unknown command: ${o.cmd}\n\n${HELP}`); process.exit(2) }
   const root = o.dir

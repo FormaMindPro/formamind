@@ -32,6 +32,7 @@ Here — what we work with and at what level. What we build and in what order �
 | `channels` | 7. Production channels | the product itself: the main goal `goal-channels` and subgoals `goal-NN` in one lane, the goal is chosen by label |
 | `competencies` | 8. Competence segments | weeding the `project/experience/` store: diverged keys, contradicting records |
 | `results` | 9. Goal achievement | outside the production cycle. The human's own testing process, formed by them for themselves: how the result is checked, corrections to the work and testing, additions to what was meant to be obtained in the end result — the result image and the final acceptance/testing may differ. It is an addition to an already formed goal, not a rewrite: `GOAL.md` does not change (prohibition 8), the addition is recorded beside it, and only the human turns it into a new goal or a reopening. Its own testing procedure, tied to separate processes |
+| `template` | 10. Project template | assembling the portable project template from confirmed experience, roles, instructions, build sequences, and documentation structure for future projects |
 
 **An epic is a kind of goal, a goal is a label.** The nine kinds run in parallel; each has a main goal `goal-<code>` and, if needed, subgoals `goal-NN` (continuous numbering). A card carries exactly one goal label in `labels` — that is the true link; the epic is only the lane of its kind (`AGENTS.md` §6, `intent-goal-opening.md`, "Epic"). Who forms each kind's goal — there too, "How goals are formed".
 

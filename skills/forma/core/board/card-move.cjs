@@ -247,6 +247,30 @@ function autoResources(extraArgs) {
   } catch {}
 }
 
+function touchAutoGraphs() {
+  try {
+    const script = path.join(ROOT, '.claude', 'scripts', 'auto-graphs.cjs');
+    if (!fs.existsSync(script)) return;
+    require('child_process').spawn(process.execPath, [script, 'touch'], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {}
+}
+function syncBrokerBg() {
+  try {
+    const script = path.join(ROOT, '.claude', 'scripts', 'broker-sync.cjs');
+    if (!fs.existsSync(script)) return;
+    require('child_process').spawn(process.execPath, [script, '--bg', '--ttl-hours', '12'], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {}
+}
+function syncArchivistBg(event, cardArg) {
+  try {
+    const script = path.join(ROOT, '.claude', 'scripts', 'archivist-sync.cjs');
+    if (!fs.existsSync(script)) return;
+    const args = [script, '--bg', '--event', event || 'idle'];
+    if (cardArg) args.push('--card', String(cardArg));
+    require('child_process').spawn(process.execPath, args, { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {}
+}
+
 // HEAD exists: a repository before its first commit has no git history for the git-based scans.
 function gitHeadExists() {
   try {
@@ -637,6 +661,9 @@ if (to === 'core-close') {
   }
   for (const p of plan) console.log(msg('board.card-move.closed_ok', { cid: p.cid }));
   autoResources([]);
+  touchAutoGraphs();
+  syncBrokerBg();
+  syncArchivistBg('close', '');
   process.exit(0);
 }
 
@@ -1052,8 +1079,14 @@ console.log(path.relative(ROOT, target).replace(/\\/g, '/'));
 // 6b. The dashboard cache invalidation / recalculation at a card update
 refreshDashboardCache();
 console.log(`ok: ${cardId} → ${t.status}/${assignee} · stage ${t.stage}`);
+const cardNumArg = (cardId.match(/^card-(\d+)/) || [])[1] || cardId;
 if (to === 'intent') autoResources(['--no-vision']);
-else if (to === 'accept') autoResources([]);
+else if (to === 'accept' || to === 'close') autoResources(['--card', cardNumArg]);
+touchAutoGraphs();
+if (to === 'accept' || to === 'close') {
+  syncBrokerBg();
+  syncArchivistBg(to === 'close' ? 'close' : 'accept', cardNumArg);
+}
 
 if (to === 'close') {
   const epic = fm.epic;

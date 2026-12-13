@@ -32,6 +32,7 @@ const DEFAULT_MODES = {
   channels: 'firm',
   competencies: 'firm',
   results: 'soft',
+  template: 'soft',
 };
 
 // Human names of the modes. English is the fallback for any declared language not listed here.

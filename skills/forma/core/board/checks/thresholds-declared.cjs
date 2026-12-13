@@ -32,7 +32,7 @@ const msg = (key, params) => i18n.message(key, params, 'ru');
 const PROJECT_REL = 'project/config/PROJECT.md';
 
 // Nine kinds of a goal: the code is language-independent, the PROJECT.md table is their only carrier.
-const CODES = ['analytics', 'structure', 'protocol', 'resources', 'balance', 'discussion', 'channels', 'competencies', 'results'];
+const CODES = ['analytics', 'structure', 'protocol', 'resources', 'balance', 'discussion', 'channels', 'competencies', 'results', 'template'];
 
 // The word naming a per-cycle limit in the routes table - labels of the dictionary, not literals of the code.
 const LIMIT_RE = new RegExp('(?:' + i18n.alt('term.limit') + ')', 'i');

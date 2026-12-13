@@ -55,6 +55,11 @@ async function worker() {
         if (ra.status !== 0) log('resources auto fail code=' + ra.status + ' ' + String(ra.stderr || '').split('\n')[0]);
       }
       const r = spawnSync(process.execPath, [path.join(__dirname, 'build-kit-graphs.cjs')], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+      const engineScript = path.join(__dirname, 'build-engine-graph.cjs');
+      if (fs.existsSync(engineScript)) {
+        const re = spawnSync(process.execPath, [engineScript], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+        if (re.status !== 0) log('engine graph fail code=' + re.status + ' ' + String(re.stderr || '').split('\n')[0]);
+      }
       log(r.status === 0 ? `ok ${Math.round((now() - started) / 1000)}s` : `fail code=${r.status} ${String(r.stderr || '').split('\n')[0]}`);
       if (mtime(STAMP) <= started) break;        // no edits happened during the build - done
     }
