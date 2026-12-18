@@ -14,8 +14,8 @@ const { walk } = require('../../dashboard/lib/fs.cjs');
 
 function loadScrubber(root) {
   const candidates = [
-    path.join(root, '.claude', 'scripts', 'plumb-scrub.cjs'),
-    path.join(__dirname, '..', '..', '..', '.claude', 'scripts', 'plumb-scrub.cjs'),
+    path.join(__dirname, '..', '..', 'scripts', 'plumb-scrub.cjs'),
+    path.join(root, '.forma', 'scripts', 'plumb-scrub.cjs'),
   ];
   for (const p of candidates) {
     if (fs.existsSync(p)) return require(p);

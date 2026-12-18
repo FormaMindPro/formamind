@@ -29,22 +29,23 @@
  * node failure and returns a live replacement - it never writes the registry.
  *
  * Usage:
- *   node .claude/scripts/broker-preset.cjs --check [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]
- *   node .claude/scripts/broker-preset.cjs --repair [--apply] [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>]
- *   node .claude/scripts/broker-preset.cjs --probe [--json] [--root <dir>] [--timeout-ms <n>]
- *   node .claude/scripts/broker-preset.cjs --self-test
+ *   node .forma/scripts/broker-preset.cjs --check [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]
+ *   node .forma/scripts/broker-preset.cjs --repair [--apply] [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>]
+ *   node .forma/scripts/broker-preset.cjs --resolve --engine <id> --node <Intent|Spec|Kit|Run|Core> [--profile <id>] [--kind <text|code|image>] [--tier <light|standard|heavy>] [--json] [--root <dir>] [--registry <file>]
+ *   node .forma/scripts/broker-preset.cjs --probe [--json] [--root <dir>] [--timeout-ms <n>]
+ *   node .forma/scripts/broker-preset.cjs --self-test
  *
  * Exit codes:
  *   0 - the audit is complete (preset whole, Plumb whole) / a repair plan was built
- *       or applied / the probes ran / the self-test is green;
+ *       or applied / the probes ran / --resolve succeeded / the self-test is green;
  *   2 - the audit found missing or broken bindings, the registry is unreadable, or
  *       the named engine/preset does not exist;
  *   1 - usage error or a red self-test.
  *
  * Module API (for the node dispatcher): auditPreset, probeResources, repairPreset,
- * repairOnNodeError, classifyError. Every function takes one options object and
- * returns a plain report object; none of them throws on a missing registry, CLI or
- * key - the refusal is a field of the report.
+ * repairOnNodeError, classifyError, resolveOptimalModel. Every function takes one options
+ * object and returns a plain report object; none of them throws on a missing registry,
+ * CLI or key - the refusal is a field of the report.
  * Code ASCII (prohibition 19); no project traces (prohibition 16).
  */
 
@@ -62,30 +63,30 @@ const DEFAULT_ENV_KEYS = [
   'SUBQ_API_KEY',
   'DEEPSEEK_API_KEY',
   'OPENCODE_API_KEY',
+  'OPENCODE_GO_API_KEY',
   'TOKENATOR_API_KEY',
+  'JEV_API_KEY',
 ];
 const CLI_BINS = [
   { id: 'opencode', bin: 'opencode', args: ['models'] },
   { id: 'agy', bin: 'agy', args: ['models'], aliases: ['antigravity', 'google'] },
 ];
+const TIER_RANK = { light: 1, standard: 2, heavy: 3, pro: 3 };
+const PRICE_CLASS_RANK = { subscription: 4, free: 3, metered: 2, external: 1, unknown: 0 };
 const ENGINE_ALIASES = {
-  claude: ['claude'],
-  zcode: ['zcode'],
   gemini: ['gemini', 'agents', 'antigravity'],
   agents: ['agents', 'antigravity', 'gemini'],
   antigravity: ['antigravity', 'agents', 'gemini'],
-  dsh: ['dsh'],
-  qoder: ['qoder'],
-  codex: ['codex'],
 };
 const DEFAULT_TIMEOUT_MS = 15000;
 const USAGE = [
   'Usage:',
-  '  node .claude/scripts/broker-preset.cjs --check [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]',
-  '  node .claude/scripts/broker-preset.cjs --repair [--apply] [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]',
-  '  node .claude/scripts/broker-preset.cjs --probe [--json] [--root <dir>] [--timeout-ms <n>]',
-  '  node .claude/scripts/broker-preset.cjs --self-test',
-  'Exit codes: 0 - preset whole / plan built or applied / probes ran; 2 - missing or broken bindings, unreadable registry, unknown engine or preset; 1 - usage error.',
+  '  node .forma/scripts/broker-preset.cjs --check [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]',
+  '  node .forma/scripts/broker-preset.cjs --repair [--apply] [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]',
+  '  node .forma/scripts/broker-preset.cjs --resolve --engine <id> --node <Intent|Spec|Kit|Run|Core> [--profile <id>] [--kind <text|code|image>] [--tier <light|standard|heavy>] [--json] [--root <dir>] [--registry <file>]',
+  '  node .forma/scripts/broker-preset.cjs --probe [--json] [--root <dir>] [--timeout-ms <n>]',
+  '  node .forma/scripts/broker-preset.cjs --self-test',
+  'Exit codes: 0 - preset whole / plan built or applied / probes ran / resolved; 2 - missing or broken bindings, unreadable registry, unknown engine or preset; 1 - usage error.',
 ].join(NL);
 
 // ---- small helpers ----
@@ -168,10 +169,43 @@ function registryFileFor(root, registryPath) {
   return path.isAbsolute(registryPath) ? registryPath : path.resolve(root, registryPath);
 }
 
+function loadEnginesLib(root) {
+  const candidates = [
+    path.resolve(__dirname, '../dashboard/lib/engines.cjs'),
+    root ? path.join(root, '.forma', 'dashboard', 'lib', 'engines.cjs') : null,
+  ].filter(Boolean);
+  for (const file of candidates) {
+    try {
+      if (fs.existsSync(file)) return require(file);
+    } catch { /* fallback */ }
+  }
+  return null;
+}
+
 function loadEnginesRows(root) {
   const read = readJsonFile(path.join(root, '.forma', 'engines.json'));
   if (!read.ok || !isPlainObject(read.data) || !Array.isArray(read.data.engines)) return [];
   return read.data.engines.filter((row) => row && typeof row.id === 'string');
+}
+
+function expandEnvPath(pattern) {
+  return String(pattern || '').replace(/%([A-Za-z0-9_]+)%/g, (_, name) => process.env[name] || '');
+}
+
+function resolvePresenceBin(presence) {
+  if (!isPlainObject(presence) || !Array.isArray(presence.binaries)) return null;
+  for (const b of presence.binaries) {
+    const raw = String(b || '').trim();
+    if (!raw) continue;
+    for (const dirPat of Array.isArray(presence.dirs) ? presence.dirs : []) {
+      const dir = expandEnvPath(dirPat);
+      if (!dir || dir.includes('*')) continue;
+      const full = path.join(dir, raw);
+      if (fs.existsSync(full)) return full;
+    }
+    return raw;
+  }
+  return null;
 }
 
 /** `.env` key presence by name only (prohibition 15): the value is read to test emptiness, never kept. */
@@ -263,9 +297,20 @@ function parseModelList(stdout) {
   return models;
 }
 
+function parseOllamaList(stdout) {
+  const models = [];
+  for (const raw of String(stdout || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || /^NAME\b/i.test(line)) continue;
+    const name = line.split(/\s+/)[0];
+    if (name) models.push(name);
+  }
+  return models;
+}
+
 /**
- * Live read-only probes: CLI model lists with latency, and `.env` key presence.
- * `providers` optionally limits the CLIs to probe (`opencode`, `agy`/`antigravity`).
+ * Live read-only probes: CLI model lists with latency, engine presence CLIs, ollama
+ * binary vs live daemon, and `.env` key presence.
  * Returns unknown-shaped entries instead of throwing when a CLI is absent.
  */
 function probeResources(opts) {
@@ -276,23 +321,88 @@ function probeResources(opts) {
     ? o.providers.map((p) => String(p).toLowerCase())
     : null;
   const registryRead = readJsonFile(registryFileFor(root, o.registryPath));
-  const envKeys = envKeyPresence(root, registryRead.ok ? providerEnvKeys(registryRead.data) : []);
+  const registry = registryRead.ok && isPlainObject(registryRead.data) ? registryRead.data : null;
+  const envKeys = envKeyPresence(root, registry ? providerEnvKeys(registry) : []);
+  const runner = o._runCli || o.runner || null;
   const cli = [];
+  const probedIds = new Set();
+
   for (const spec of CLI_BINS) {
     const aliases = [spec.id].concat(spec.aliases || []);
     if (wanted && !aliases.some((a) => wanted.indexOf(a) >= 0)) continue;
-    const res = runCliOnce(spec.bin, spec.args, timeoutMs, o._runCli || o.runner || null);
+    const res = runCliOnce(spec.bin, spec.args, timeoutMs, runner);
     const models = res.status === 0 && !res.error ? parseModelList(res.stdout) : [];
+    const ok = res.status === 0 && !res.error;
     cli.push({
       id: spec.id,
       bin: spec.bin,
-      ok: res.status === 0 && !res.error,
+      ok,
+      binaryPresent: ok,
       latency_ms: res.latency_ms,
       models,
       modelCount: models.length,
       error: res.error || (res.status === 0 ? null : 'exit ' + res.status + ': ' + scrubErrorText(firstLine(res.stderr || res.stdout))),
     });
+    for (const a of aliases) probedIds.add(a);
   }
+
+  // Extended CLI probing from models.json engines[].presence (excluding already probed CLIs)
+  const engines = registry && Array.isArray(registry.engines) ? registry.engines : [];
+  for (const eng of engines) {
+    if (!eng || !eng.id || !isPlainObject(eng.presence)) continue;
+    const id = String(eng.id).toLowerCase();
+    if (probedIds.has(id)) continue;
+    if (wanted && wanted.indexOf(id) < 0) continue;
+    const bin = runner ? String((eng.presence.binaries && eng.presence.binaries[0]) || id) : resolvePresenceBin(eng.presence);
+    if (!bin) continue;
+    const args = Array.isArray(eng.presence.version_args) && eng.presence.version_args.length ? eng.presence.version_args : ['--version'];
+    const res = runCliOnce(bin, args, Math.min(timeoutMs, 5000), runner);
+    const ok = res.status === 0 && !res.error;
+    cli.push({
+      id,
+      bin,
+      ok,
+      binaryPresent: ok,
+      latency_ms: res.latency_ms,
+      version: ok ? scrubErrorText(firstLine(res.stdout || res.stderr)) : null,
+      models: [],
+      modelCount: 0,
+      error: res.error || (ok ? null : 'exit ' + res.status + ': ' + scrubErrorText(firstLine(res.stderr || res.stdout))),
+    });
+    probedIds.add(id);
+  }
+
+  // Ollama: separate binary presence from live daemon (`ollama list`)
+  if (!probedIds.has('ollama') && (!wanted || wanted.indexOf('ollama') >= 0)) {
+    const ver = runCliOnce('ollama', ['--version'], Math.min(timeoutMs, 4000), runner);
+    const verText = firstLine(ver.stdout || ver.stderr);
+    const binaryPresent = Boolean(ver.status === 0 || /ollama version/i.test(String(ver.stdout || '') + ' ' + String(ver.stderr || '')));
+    let daemonRunning = false;
+    let models = [];
+    let daemonError = ver.error || null;
+    if (binaryPresent) {
+      const list = runCliOnce('ollama', ['list'], Math.min(timeoutMs, 4000), runner);
+      if (list.status === 0 && !list.error && !/could not connect/i.test(String(list.stderr || ''))) {
+        daemonRunning = true;
+        models = parseOllamaList(list.stdout);
+      } else {
+        daemonError = list.error || scrubErrorText(firstLine(list.stderr || list.stdout)) || 'daemon not running';
+      }
+    }
+    cli.push({
+      id: 'ollama',
+      bin: 'ollama',
+      ok: binaryPresent && daemonRunning,
+      binaryPresent,
+      daemonRunning,
+      latency_ms: ver.latency_ms,
+      version: /ollama version/i.test(verText) ? verText : (binaryPresent ? 'present' : null),
+      models,
+      modelCount: models.length,
+      error: daemonRunning ? null : daemonError,
+    });
+  }
+
   return { root, cli, envKeys };
 }
 
@@ -366,9 +476,31 @@ function isCustomRef(text) {
 }
 
 function collectGoCostKeys(root) {
-  const read = readJsonFile(path.join(root, '.zcode', '.state', 'go-cost-models.json'));
-  if (!read.ok || !isPlainObject(read.data) || !isPlainObject(read.data.models)) return [];
-  return Object.keys(read.data.models);
+  const seenDirs = new Set();
+  const tryRead = (dirAbs) => {
+    const read = readJsonFile(path.join(dirAbs, '.state', 'go-cost-models.json'));
+    if (read.ok && isPlainObject(read.data) && isPlainObject(read.data.models)) {
+      return Object.keys(read.data.models);
+    }
+    return null;
+  };
+  const enginesLib = loadEnginesLib(root);
+  if (enginesLib && typeof enginesLib.loadAdapters === 'function') {
+    for (const adapter of enginesLib.loadAdapters(root)) {
+      if (!adapter || !adapter.dir) continue;
+      seenDirs.add(adapter.dir);
+      const keys = tryRead(path.join(root, adapter.dir));
+      if (keys) return keys;
+    }
+  }
+  let entries = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { entries = []; }
+  for (const e of entries) {
+    if (!e.isDirectory() || !e.name.startsWith('.') || seenDirs.has(e.name)) continue;
+    const keys = tryRead(path.join(root, e.name));
+    if (keys) return keys;
+  }
+  return [];
 }
 
 /**
@@ -383,21 +515,22 @@ function buildModelIndex(registry, root, probes) {
   const models = isPlainObject(registry) && Array.isArray(registry.models) ? registry.models : [];
   for (const row of models) {
     if (!row || typeof row.address !== 'string' || !row.address) continue;
-    add(formKeys(row.address), {
+    const entry = {
       address: row.address,
       source: 'registry',
       engine: row.engine || null,
       price_class: row.price_class || 'unknown',
       status: row.status || 'unknown',
       tier: row.tier || 'unknown',
-    });
-    add(formKeys(row.address.replace(':', '/')), {
-      address: row.address, source: 'registry', engine: row.engine || null,
-      price_class: row.price_class || 'unknown', status: row.status || 'unknown', tier: row.tier || 'unknown',
-    });
+      kind: row.kind || 'unknown',
+      strengths: row.strengths || '',
+      transport: row.transport || 'unknown',
+    };
+    add(formKeys(row.address), entry);
+    add(formKeys(row.address.replace(':', '/')), entry);
   }
   for (const key of collectGoCostKeys(root)) {
-    add(formKeys(key), { address: key, source: 'go-cost', engine: 'opencode', price_class: 'subscription', status: 'available', tier: 'unknown' });
+    add(formKeys(key), { address: key, source: 'go-cost', engine: 'opencode', price_class: 'subscription', status: 'available', tier: 'unknown', kind: 'text', strengths: '', transport: 'harness' });
   }
   const providers = isPlainObject(registry) && isPlainObject(registry.api_providers) ? registry.api_providers : {};
   for (const provider of Object.values(providers)) {
@@ -406,14 +539,14 @@ function buildModelIndex(registry, root, probes) {
     for (const prefix of prefixes) {
       add(formKeys(String(prefix) + provider.default_model), {
         address: String(prefix) + provider.default_model, source: 'provider-default',
-        engine: provider.id || null, price_class: 'unknown', status: 'unconfirmed', tier: 'unknown',
+        engine: provider.id || null, price_class: 'unknown', status: 'unconfirmed', tier: 'unknown', kind: 'unknown', strengths: '', transport: 'bridge',
       });
     }
   }
   if (probes) {
     for (const entry of probes.cli || []) {
       for (const model of entry.models || []) {
-        add(formKeys(model), { address: model, source: 'probe:' + entry.id, engine: entry.id, price_class: 'unknown', status: 'available', tier: 'unknown' });
+        add(formKeys(model), { address: model, source: 'probe:' + entry.id, engine: entry.id, price_class: 'unknown', status: 'available', tier: 'unknown', kind: 'unknown', strengths: '', transport: 'cli' });
       }
     }
   }
@@ -431,7 +564,10 @@ function resolveBinding(rawBinding, index) {
       if (hit) {
         return {
           binding: raw, status: 'ok', matched: hit.address, evidence: hit.source,
-          price_class: hit.price_class, model_engine: hit.engine, alternatives,
+          price_class: hit.price_class, model_engine: hit.engine,
+          kind: hit.kind || 'unknown', tier: hit.tier || 'unknown',
+          strengths: hit.strengths || '', transport: hit.transport || 'unknown',
+          alternatives,
         };
       }
     }
@@ -440,7 +576,10 @@ function resolveBinding(rawBinding, index) {
       if (hit) {
         return {
           binding: raw, status: 'ok', matched: hit.address, evidence: hit.source,
-          price_class: hit.price_class, model_engine: hit.engine, alternatives,
+          price_class: hit.price_class, model_engine: hit.engine,
+          kind: hit.kind || 'unknown', tier: hit.tier || 'unknown',
+          strengths: hit.strengths || '', transport: hit.transport || 'unknown',
+          alternatives,
         };
       }
     }
@@ -460,21 +599,78 @@ function providerForBinding(base, registry) {
       return { id: provider.id || null, env_key: provider.env_key || null };
     }
   }
+  if (/^opencode-go(?:-chat|-messages)?\//i.test(text)) {
+    return null;
+  }
   return null;
+}
+
+function tierRank(tier) {
+  return TIER_RANK[String(tier || '').toLowerCase()] || 0;
+}
+
+function priceClassRank(priceClass, isFree) {
+  const pc = String(priceClass || '').toLowerCase();
+  if (pc === 'subscription') return 4;
+  if (pc === 'free' || isFree === true) return 3;
+  if (pc === 'metered') return 2;
+  if (pc === 'external') return 1;
+  return 0;
+}
+
+function cliForModel(address, modelEngine, probes, registry) {
+  if (!probes || !Array.isArray(probes.cli)) return { cli_id: null, cli_present: null };
+  const addr = String(address || '').toLowerCase();
+  let cliId = null;
+  if (/^opencode(?:-go|-go-chat|-go-messages)?\//i.test(addr) || modelEngine === 'opencode') cliId = 'opencode';
+  else if (/^antigravity\//i.test(addr) || modelEngine === 'antigravity') cliId = 'agy';
+  else if (/^qwen(?:-subscription)?\//i.test(addr) || modelEngine === 'qwen') cliId = 'qwen';
+  else if (modelEngine) {
+    const engRow = Array.isArray(registry && registry.engines)
+      ? registry.engines.find((e) => e && e.id === modelEngine && isPlainObject(e.presence))
+      : null;
+    if (engRow) cliId = String(engRow.id).toLowerCase();
+  }
+  if (!cliId) return { cli_id: null, cli_present: null };
+  const hit = probes.cli.find((c) => c && (c.id === cliId || (cliId === 'antigravity' && c.id === 'agy')));
+  if (!hit) return { cli_id: cliId, cli_present: null };
+  return { cli_id: cliId, cli_present: Boolean(hit.ok || hit.binaryPresent) };
+}
+
+function resolveEnvForBinding(raw, registry, probes) {
+  const firstAlt = stripEffort(String(raw || '').split(/\s+\/\s+/)[0]);
+  const provider = providerForBinding(firstAlt, registry);
+  const envKey = provider ? provider.env_key : null;
+  let envPresent = null;
+  if (envKey && probes && isPlainObject(probes.envKeys) && probes.envKeys[envKey]) {
+    envPresent = probes.envKeys[envKey].present === true;
+  }
+  return { envKey, envPresent };
 }
 
 function resolveEnginePreset(opts, registry, enginesRows) {
   const presetsTable = isPlainObject(registry) && isPlainObject(registry.harness_presets) ? registry.harness_presets : {};
+  const engStatusMap = new Map();
+  for (const row of Array.isArray(registry && registry.engines) ? registry.engines : []) {
+    if (row && row.id) engStatusMap.set(String(row.id), String(row.status || 'unknown'));
+  }
   let engine = opts.engine ? String(opts.engine) : null;
   let engineSource = engine ? 'option' : null;
   if (!engine) {
     for (const row of enginesRows) {
       if (row.dormant) continue;
+      const st = engStatusMap.get(row.id);
+      if (st === 'unavailable' || st === 'asleep') continue;
       if (Object.prototype.hasOwnProperty.call(presetsTable, row.id)) { engine = row.id; engineSource = 'engines-registry'; break; }
     }
   }
   if (!engine) {
-    for (const row of enginesRows) if (!row.dormant) { engine = row.id; engineSource = 'engines-registry'; break; }
+    for (const row of enginesRows) {
+      if (row.dormant) continue;
+      const st = engStatusMap.get(row.id);
+      if (st === 'unavailable' || st === 'asleep') continue;
+      engine = row.id; engineSource = 'engines-registry'; break;
+    }
   }
   if (!engine) {
     const keys = Object.keys(presetsTable);
@@ -493,11 +689,13 @@ function resolveEnginePreset(opts, registry, enginesRows) {
   return { engine, engineSource, preset, presetSource, block, presets };
 }
 
-function roleBindingEntry(registry, engine) {
+function roleBindingEntry(registry, engine, enginesRows) {
   const engines = isPlainObject(registry) && isPlainObject(registry.role_bindings) && isPlainObject(registry.role_bindings.engines)
     ? registry.role_bindings.engines
     : {};
-  const aliases = ENGINE_ALIASES[String(engine)] || [String(engine)];
+  const row = Array.isArray(enginesRows) ? enginesRows.find((r) => r && r.id === engine) : null;
+  const fromRegistry = row && Array.isArray(row.dispatch) ? row.dispatch : [];
+  const aliases = Array.from(new Set([String(engine)].concat(fromRegistry, ENGINE_ALIASES[String(engine)] || [])));
   for (const alias of aliases) if (isPlainObject(engines[alias])) return { alias, entry: engines[alias] };
   return { alias: null, entry: null };
 }
@@ -567,6 +765,65 @@ function buildCandidates(ctx, failedBase) {
 
 // ---- audit ----
 
+function buildAuditModelPool(registry, enginesRows, probes) {
+  const dormantSet = new Set((enginesRows || []).filter((r) => r && r.dormant).map((r) => r.id));
+  const unavailableSet = new Set();
+  for (const eng of Array.isArray(registry && registry.engines) ? registry.engines : []) {
+    if (eng && (eng.status === 'unavailable' || eng.status === 'asleep')) unavailableSet.add(eng.id);
+  }
+  const models = Array.isArray(registry && registry.models) ? registry.models : [];
+  const out = [];
+  for (const row of models) {
+    if (!row || typeof row.address !== 'string' || !row.address) continue;
+    if (row.status === 'absent' || row.reference === true) continue;
+    if (dormantSet.has(row.engine) || unavailableSet.has(row.engine)) continue;
+    const envInfo = resolveEnvForBinding(row.address, registry, probes);
+    if (envInfo.envKey && envInfo.envPresent === false) continue;
+    const cliInfo = cliForModel(row.address, row.engine, probes, registry);
+    if (cliInfo.cli_id && cliInfo.cli_present === false) continue;
+    out.push(row);
+  }
+  return out;
+}
+
+function isTransportReachableForEngine(row, targetEngineAliases, cliMap) {
+  if (!row) return false;
+  const transport = String(row.transport || 'unknown').toLowerCase();
+  const addr = String(row.address || '');
+  if (transport === 'bridge' || transport === 'cli') return true;
+  if (addr.startsWith('opencode/') || addr.startsWith('opencode-go/')) {
+    const oc = cliMap && cliMap.get('opencode');
+    return !oc || !oc.probed || oc.found !== false;
+  }
+  if (transport === 'harness' || transport === 'native') {
+    return Boolean(targetEngineAliases && targetEngineAliases.has(row.engine));
+  }
+  return true;
+}
+
+function findBetterSubscriptionAlt(pool, targetKind, minTierRank, engine, engineAliases) {
+  const compatible = pool.filter((m) => {
+    if (m.candidate === false) return false;
+    if (!isTransportReachableForEngine(m, engineAliases, null)) return false;
+    const k = String(m.kind || 'unknown').toLowerCase();
+    if (targetKind === 'image') return k === 'image';
+    if (k === 'image') return false;
+    const tr = tierRank(m.tier);
+    if (minTierRank > 0 && tr > 0 && tr < minTierRank) return false;
+    return priceClassRank(m.price_class, /free/i.test(m.address)) >= 3;
+  });
+  compatible.sort((a, b) => {
+    const sameA = a.engine === engine ? 1 : 0;
+    const sameB = b.engine === engine ? 1 : 0;
+    if (sameB !== sameA) return sameB - sameA;
+    const pa = priceClassRank(a.price_class, /free/i.test(a.address));
+    const pb = priceClassRank(b.price_class, /free/i.test(b.address));
+    if (pb !== pa) return pb - pa;
+    return tierRank(a.tier) - tierRank(b.tier) || a.address.localeCompare(b.address);
+  });
+  return compatible[0] || null;
+}
+
 function auditPreset(opts) {
   const o = opts || {};
   const root = resolveRoot(o);
@@ -578,6 +835,7 @@ function auditPreset(opts) {
     root, registryPath, engine: o.engine ? String(o.engine) : null, preset: o.preset ? String(o.preset) : null,
     engineSource: o.engine ? 'option' : null, presetSource: o.preset ? 'option' : null,
     nodes: {}, serviceRoles: [], plumb: null, roleBindings: [], findings: [], recommendations: [],
+    optimality: { kindMismatches: [], overProvisioned: [], underProvisioned: [] },
     probes, verdict: 'incomplete', ok: false,
   };
   if (!read.ok || !isPlainObject(read.data)) {
@@ -607,10 +865,16 @@ function auditPreset(opts) {
     });
   }
 
+  const availPool = buildAuditModelPool(registry, enginesRows, probes);
+  const auditEngineRow = enginesRows.find((r) => r && r.id === resolved.engine);
+  const auditEngineAliases = new Set([resolved.engine].concat(auditEngineRow && Array.isArray(auditEngineRow.dispatch) ? auditEngineRow.dispatch : [], ENGINE_ALIASES[resolved.engine] || []));
+
   for (const node of NODES) {
     const raw = presetNodes ? presetNodes[node] : undefined;
     const binding = resolveBinding(raw, index);
     const isCustomPreset = resolved.preset === 'custom';
+    const envInfo = binding.status === 'ok' ? resolveEnvForBinding(raw, registry, probes) : { envKey: null, envPresent: null };
+    const cliInfo = binding.status === 'ok' ? cliForModel(binding.matched, binding.model_engine, probes, registry) : { cli_id: null, cli_present: null };
     const entry = {
       node,
       binding: raw === undefined ? null : raw,
@@ -618,6 +882,12 @@ function auditPreset(opts) {
       matched: binding.matched,
       evidence: binding.evidence,
       price_class: binding.price_class || null,
+      kind: binding.kind || null,
+      tier: binding.tier || null,
+      env_key: envInfo.envKey,
+      env_present: envInfo.envPresent,
+      cli_id: cliInfo.cli_id,
+      cli_present: cliInfo.cli_present,
     };
     if (presetNodes && (raw === undefined || raw === null || String(raw).trim() === '')) {
       entry.status = 'missing';
@@ -630,19 +900,64 @@ function auditPreset(opts) {
         kind: 'binding_not_found', node, severity: 'error',
         detail: 'node ' + node + ' binding "' + entry.binding + '" is not evidenced by the registry, the price cache, a provider default, or a live probe',
       });
+    } else if (entry.status === 'ok') {
+      if (entry.env_key && entry.env_present === false) {
+        base.findings.push({
+          kind: 'node_missing_key', node, severity: 'warning',
+          detail: 'node ' + node + ' model "' + entry.matched + '" needs env key ' + entry.env_key + ' by name (absent)',
+        });
+      }
+      if (entry.cli_id && entry.cli_present === false) {
+        base.findings.push({
+          kind: 'node_cli_absent', node, severity: 'warning',
+          detail: 'node ' + node + ' model "' + entry.matched + '" needs CLI "' + entry.cli_id + '" (not found in probe)',
+        });
+      }
+      if (entry.kind === 'image') {
+        const mm = { scope: 'node', target: node, model: entry.matched, expectedKind: 'text|code', actualKind: 'image', detail: 'node ' + node + ' requires text/code model, got image model "' + entry.matched + '"' };
+        base.optimality.kindMismatches.push(mm);
+        base.findings.push({ kind: 'kind_mismatch', node, severity: 'error', detail: mm.detail });
+      }
+      const tr = tierRank(entry.tier);
+      const minExpectedRank = (node === 'Spec' || node === 'Core') ? 2 : 1;
+      if ((node === 'Spec' || node === 'Core') && entry.tier === 'light') {
+        const up = { node, model: entry.matched, tier: entry.tier, price_class: entry.price_class, expectedMinTier: 'standard', reason: node + ' requires at least standard tier' };
+        base.optimality.underProvisioned.push(up);
+        base.findings.push({ kind: 'under_provisioned', node, severity: 'warning', detail: 'node ' + node + ' uses light model "' + entry.matched + '" (standard/heavy recommended)' });
+      }
+      if (entry.price_class === 'metered' || entry.price_class === 'external') {
+        const alt = findBetterSubscriptionAlt(availPool, 'text', Math.max(minExpectedRank, tr), resolved.engine, auditEngineAliases);
+        if (alt && alt.address !== entry.matched) {
+          const op = { node, model: entry.matched, price_class: entry.price_class, tier: entry.tier, alternative: alt.address, alternative_price_class: alt.price_class, reason: 'paid ' + entry.price_class + ' binding while subscription/free "' + alt.address + '" is available' };
+          base.optimality.overProvisioned.push(op);
+          base.findings.push({ kind: 'over_provisioned', node, severity: 'warning', detail: op.reason });
+        }
+      } else if ((node === 'Run' || node === 'Kit') && tr >= 3) {
+        const stdSameEngine = availPool.find((m) => m.engine === resolved.engine && m.kind !== 'image' && tierRank(m.tier) === 2 && priceClassRank(m.price_class, /free/i.test(m.address)) >= 3);
+        if (stdSameEngine && stdSameEngine.address !== entry.matched) {
+          const op = { node, model: entry.matched, price_class: entry.price_class, tier: entry.tier, alternative: stdSameEngine.address, alternative_price_class: stdSameEngine.price_class, reason: 'heavy model on ' + node + ' while standard subscription "' + stdSameEngine.address + '" exists' };
+          base.optimality.overProvisioned.push(op);
+          base.findings.push({ kind: 'over_provisioned', node, severity: 'warning', detail: op.reason });
+        }
+      }
     }
   }
 
   base.roleBindings = [];
-  const bindingCtx = roleBindingEntry(registry, resolved.engine);
+  const bindingCtx = roleBindingEntry(registry, resolved.engine, enginesRows);
   if (bindingCtx.entry) {
     for (const roleKey of ['spec', 'kit', 'run', 'core']) {
       const roleEntry = isPlainObject(bindingCtx.entry[roleKey]) ? bindingCtx.entry[roleKey] : null;
       const model = roleEntry && isPlainObject(roleEntry.default) && typeof roleEntry.default.model === 'string' ? roleEntry.default.model : null;
       const binding = resolveBinding(model, index);
+      const envInfo = binding.status === 'ok' ? resolveEnvForBinding(model, registry, probes) : { envKey: null, envPresent: null };
+      const cliInfo = binding.status === 'ok' ? cliForModel(binding.matched, binding.model_engine, probes, registry) : { cli_id: null, cli_present: null };
       base.roleBindings.push({
         role: roleKey, engine: bindingCtx.alias, binding: model,
         status: binding.status, matched: binding.matched, evidence: binding.evidence,
+        kind: binding.kind || null, tier: binding.tier || null,
+        env_key: envInfo.envKey, env_present: envInfo.envPresent,
+        cli_id: cliInfo.cli_id, cli_present: cliInfo.cli_present,
       });
       if (binding.status === 'not_found') {
         base.findings.push({
@@ -654,6 +969,38 @@ function auditPreset(opts) {
           kind: 'role_binding_missing', node: roleKey, severity: 'warning',
           detail: 'role binding ' + roleKey + ' has no default model for engine alias "' + bindingCtx.alias + '"',
         });
+      } else if (binding.status === 'ok') {
+        if (envInfo.envKey && envInfo.envPresent === false) {
+          base.findings.push({
+            kind: 'role_binding_missing_key', node: roleKey, severity: 'warning',
+            detail: 'role binding ' + roleKey + ' default "' + model + '" needs env key ' + envInfo.envKey + ' (absent)',
+          });
+        }
+        if (cliInfo.cli_id && cliInfo.cli_present === false) {
+          base.findings.push({
+            kind: 'role_binding_cli_absent', node: roleKey, severity: 'warning',
+            detail: 'role binding ' + roleKey + ' default "' + model + '" needs CLI "' + cliInfo.cli_id + '" (absent)',
+          });
+        }
+        if (binding.kind === 'image') {
+          const mm = { scope: 'roleBinding', target: bindingCtx.alias + '.' + roleKey, model: binding.matched, expectedKind: 'text|code', actualKind: 'image', detail: 'role binding ' + roleKey + ' uses image model "' + binding.matched + '"' };
+          base.optimality.kindMismatches.push(mm);
+          base.findings.push({ kind: 'kind_mismatch', node: roleKey, severity: 'warning', detail: mm.detail });
+        }
+      }
+    }
+  }
+
+  // Check task_profiles kind/tier alignment
+  for (const tp of Array.isArray(registry.task_profiles) ? registry.task_profiles : []) {
+    if (!isPlainObject(tp) || !isPlainObject(tp.candidates)) continue;
+    for (const [eng, addr] of Object.entries(tp.candidates)) {
+      const b = resolveBinding(addr, index);
+      if (b.status !== 'ok' || !b.kind || b.kind === 'unknown') continue;
+      if (tp.kind === 'image' && b.kind !== 'image') {
+        base.optimality.kindMismatches.push({ scope: 'taskProfile', target: tp.id + '.' + eng, model: b.matched, expectedKind: 'image', actualKind: b.kind, detail: 'task_profile ' + tp.id + '.' + eng + ' expects image, got ' + b.kind });
+      } else if ((tp.kind === 'text' || tp.kind === 'code') && b.kind === 'image') {
+        base.optimality.kindMismatches.push({ scope: 'taskProfile', target: tp.id + '.' + eng, model: b.matched, expectedKind: tp.kind, actualKind: 'image', detail: 'task_profile ' + tp.id + '.' + eng + ' expects ' + tp.kind + ', got image' });
       }
     }
   }
@@ -879,6 +1226,325 @@ function repairOnNodeError(opts) {
   };
 }
 
+// ---- model-free optimal model resolver (0 LLM tokens) ----
+
+function normalizeNodeName(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  for (const n of NODES) if (n.toLowerCase() === s) return n;
+  return null;
+}
+
+function defaultSpecForNode(node) {
+  if (node === 'Spec' || node === 'Core') return { kind: 'text', tier: 'heavy', effort: 'high', keywords: ['reasoning', 'architecture', 'audit'] };
+  if (node === 'Kit') return { kind: 'text', tier: 'standard', effort: 'medium', keywords: ['protocol', 'general'] };
+  if (node === 'Run') return { kind: 'code', tier: 'standard', effort: 'high', keywords: ['code', 'protocol', 'fast'] };
+  return { kind: 'text', tier: 'standard', effort: 'medium', keywords: ['general', 'protocol'] };
+}
+
+function extractEffort(rawBinding, fallbackEffort) {
+  const m = /\(([^()]+)\)\s*$/.exec(String(rawBinding || '').trim());
+  if (m) {
+    const parts = m[1].split(',').map((x) => x.trim().toLowerCase());
+    for (const p of parts) {
+      if (['low', 'medium', 'high', 'max', 'xhigh'].indexOf(p) >= 0) return p;
+    }
+  }
+  return fallbackEffort || 'medium';
+}
+
+function isEngineReachable(engineId, registry, enginesRows, cliMap) {
+  if (!engineId) return true;
+  const engId = String(engineId).toLowerCase();
+  const dormantRow = (enginesRows || []).find((r) => r && r.id === engId && r.dormant);
+  if (dormantRow) return false;
+  const regEng = Array.isArray(registry && registry.engines) ? registry.engines.find((e) => e && e.id === engId) : null;
+  if (regEng && (regEng.status === 'unavailable' || regEng.status === 'asleep')) return false;
+  if (cliMap && cliMap.has(engId)) {
+    const c = cliMap.get(engId);
+    if (c && c.probed && c.found === false) return false;
+  }
+  return true;
+}
+
+function resolveOptimalModel(opts) {
+  const o = opts || {};
+  const root = resolveRoot(o);
+  const registryPath = registryFileFor(root, o.registryPath);
+  const enginesRows = loadEnginesRows(root);
+  const read = readJsonFile(registryPath);
+  if (!read.ok || !isPlainObject(read.data)) {
+    return {
+      ok: false, address: null, effort: null, transport: null, price_class: null, tier: null,
+      reason: read.error || 'unreadable registry: ' + registryPath, trail: [], fallbackChain: [],
+      anomaly: { kind: 'registry_unreadable', severity: 'error', detail: read.error || 'unreadable registry' },
+    };
+  }
+  const registry = read.data;
+  const resolved = resolveEnginePreset(o, registry, enginesRows);
+  const engine = resolved.engine;
+  const node = normalizeNodeName(o.node) || 'Run';
+  const nodeDefaults = defaultSpecForNode(node);
+
+  const taskProfiles = Array.isArray(registry.task_profiles) ? registry.task_profiles : [];
+  const profileDef = o.profile ? taskProfiles.find((p) => p && String(p.id).toLowerCase() === String(o.profile).toLowerCase()) : null;
+
+  const targetKind = String(o.kind || (profileDef && profileDef.kind) || nodeDefaults.kind).toLowerCase();
+  const targetTier = String(o.tier || (profileDef && profileDef.tier) || nodeDefaults.tier).toLowerCase();
+  const targetEffort = String(o.effort || (profileDef && profileDef.effort) || nodeDefaults.effort).toLowerCase();
+  const targetKeywords = profileDef && profileDef.id ? [String(profileDef.id).toLowerCase()].concat(nodeDefaults.keywords) : nodeDefaults.keywords;
+
+  const probes = (o.probe === true || isPlainObject(o.probe) || isPlainObject(o.probes) || typeof o.probe === 'function' || typeof o._runCli === 'function')
+    ? resolveProbes(o, root)
+    : null;
+  const envKeys = probes && isPlainObject(probes.envKeys)
+    ? probes.envKeys
+    : envKeyPresence(root, providerEnvKeys(registry));
+
+  const brokerIdxRead = readJsonFile(path.join(root, '.forma', 'living', 'broker-index.json'));
+  const brokerIdx = brokerIdxRead.ok && isPlainObject(brokerIdxRead.data) ? brokerIdxRead.data : null;
+
+  const cliMap = new Map();
+  if (probes && Array.isArray(probes.cli)) {
+    for (const c of probes.cli) cliMap.set(c.id, { found: Boolean(c.ok || c.binaryPresent), probed: true });
+  } else if (brokerIdx && Array.isArray(brokerIdx.cli)) {
+    for (const c of brokerIdx.cli) cliMap.set(c.id, { found: c.daemonRunning !== false, probed: true });
+  } else if (registry.registry && registry.registry.resources && Array.isArray(registry.registry.resources.cli_found)) {
+    for (const c of registry.registry.resources.cli_found) cliMap.set(c.id, { found: true, probed: true });
+  }
+
+  const index = buildModelIndex(registry, root, probes);
+  const presetDef = resolved.preset && isPlainObject(resolved.presets[resolved.preset]) ? resolved.presets[resolved.preset] : null;
+  const presetNodes = presetDef && isPlainObject(presetDef.nodes) ? presetDef.nodes : null;
+  const currentRaw = presetNodes ? presetNodes[node] : null;
+  const currentResolved = resolveBinding(currentRaw, index);
+  const currentEffort = extractEffort(currentRaw, targetEffort);
+
+  const engineRow = enginesRows.find((r) => r && r.id === engine);
+  const engineAliases = new Set([engine].concat(engineRow && Array.isArray(engineRow.dispatch) ? engineRow.dispatch : [], ENGINE_ALIASES[engine] || []));
+
+  const pool = new Map();
+  const addCandidate = (cand) => {
+    if (!cand || !cand.address) return;
+    const key = String(cand.address).toLowerCase();
+    const prev = pool.get(key);
+    if (!prev) {
+      pool.set(key, Object.assign({}, cand));
+    } else {
+      if (cand.tier && cand.tier !== 'unknown' && (!prev.tier || prev.tier === 'unknown')) prev.tier = cand.tier;
+      if (cand.kind && cand.kind !== 'unknown' && (!prev.kind || prev.kind === 'unknown')) prev.kind = cand.kind;
+      if (cand.strengths && !prev.strengths) prev.strengths = cand.strengths;
+      if (cand.price_class && cand.price_class !== 'unknown' && (!prev.price_class || prev.price_class === 'unknown')) prev.price_class = cand.price_class;
+      if (cand.isPreset) prev.isPreset = true;
+      if (cand.isRoleBinding) prev.isRoleBinding = true;
+      if (cand.isTaskProfile) prev.isTaskProfile = true;
+    }
+  };
+
+  for (const row of Array.isArray(registry.models) ? registry.models : []) {
+    if (!row || typeof row.address !== 'string' || !row.address) continue;
+    if (row.status === 'absent') continue;
+    if (row.candidate === false) continue;
+    if (row.reference === true && !row.candidate) continue;
+    addCandidate({
+      address: row.address,
+      engine: row.engine || null,
+      kind: row.kind || 'text',
+      tier: row.tier || 'standard',
+      strengths: row.strengths || '',
+      price_class: row.price_class || 'unknown',
+      free: (row.rates && Number(row.rates.input) === 0 && Number(row.rates.output) === 0) || /\bfree\b/i.test(row.address),
+      transport: row.transport || 'unknown',
+      source: 'registry',
+    });
+  }
+
+  if (brokerIdx && isPlainObject(brokerIdx.tiers)) {
+    for (const spec of Object.values(brokerIdx.tiers)) {
+      for (const m of Array.isArray(spec && spec.tier2_online) ? spec.tier2_online : []) {
+        if (!m || !m.address) continue;
+        const addr = String(m.address);
+        const eng = addr.startsWith('openrouter') ? 'openrouter' : (addr.startsWith('opencode') ? 'opencode' : null);
+        addCandidate({
+          address: addr,
+          engine: eng,
+          kind: spec.spectrum === 'vision' ? 'image' : 'text',
+          tier: (m.context && m.context >= 500000) ? 'heavy' : 'standard',
+          strengths: spec.spectrum === 'reasoning' ? 'reasoning, code' : (spec.spectrum === 'vision' ? 'vision' : 'fast, low-cost'),
+          price_class: m.free ? 'free' : (m.priceClass || 'unknown'),
+          free: Boolean(m.free),
+          transport: eng === 'openrouter' ? 'bridge' : 'cli',
+          source: 'broker-index',
+        });
+      }
+    }
+  }
+
+  if (currentResolved.status === 'ok' && currentResolved.matched) {
+    addCandidate({ address: currentResolved.matched, engine: currentResolved.model_engine || engine, kind: currentResolved.kind, tier: currentResolved.tier, strengths: currentResolved.strengths, price_class: currentResolved.price_class, transport: currentResolved.transport, isPreset: true, source: 'preset' });
+  }
+  const rbCtx = roleBindingEntry(registry, engine, enginesRows);
+  if (rbCtx.entry && rbCtx.entry[node.toLowerCase()]) {
+    const rb = rbCtx.entry[node.toLowerCase()];
+    if (rb.default && rb.default.model) addCandidate({ address: rb.default.model, engine, tier: rb.default.tier || 'standard', isRoleBinding: true });
+    for (const opt of Array.isArray(rb.options) ? rb.options : []) {
+      if (opt && opt.model) addCandidate({ address: opt.model, engine, tier: opt.tier || 'standard', isRoleBinding: true });
+    }
+  }
+  if (profileDef && isPlainObject(profileDef.candidates)) {
+    for (const [eng, addr] of Object.entries(profileDef.candidates)) {
+      if (addr) addCandidate({ address: addr, engine: eng, kind: profileDef.kind, tier: profileDef.tier, isTaskProfile: engineAliases.has(eng) });
+    }
+  }
+
+  const targetTierRank = tierRank(targetTier) || 2;
+  const evaluated = [];
+  for (const cand of pool.values()) {
+    const candKind = String(cand.kind || 'text').toLowerCase();
+    const candTier = String(cand.tier || 'standard').toLowerCase();
+    const candTierRank = tierRank(candTier) || 2;
+    const strengths = String(cand.strengths || '').toLowerCase();
+
+    // Kind compatibility check
+    let kindScore = 0;
+    let kindCompatible = true;
+    if (targetKind === 'image') {
+      if (candKind === 'image' || /\bvision\b|\bimage\b/.test(strengths)) kindScore = 50;
+      else kindCompatible = false;
+    } else {
+      if (candKind === 'image') kindCompatible = false;
+      else if (candKind === targetKind) kindScore = 50;
+      else if (targetKind === 'code' && candKind === 'text' && /\bcode\b|\bprotocol\b/.test(strengths)) kindScore = 46;
+      else if (targetKind === 'code' && candKind === 'text') kindScore = 38;
+      else if (targetKind === 'text' && candKind === 'code') kindScore = 40;
+      else kindScore = 35;
+    }
+    if (!kindCompatible) continue;
+
+    // Availability check
+    let available = true;
+    let unavailableReason = null;
+    if (!isEngineReachable(cand.engine, registry, enginesRows, cliMap)) {
+      available = false;
+      unavailableReason = 'engine ' + cand.engine + ' dormant/unavailable/cli-absent';
+    }
+    if (available && !cand.isPreset && !isTransportReachableForEngine(cand, engineAliases, cliMap)) {
+      available = false;
+      unavailableReason = 'transport ' + cand.transport + ' belongs to engine ' + cand.engine;
+    }
+    const envInfo = resolveEnvForBinding(cand.address, registry, { envKeys });
+    if (available && envInfo.envKey && envInfo.envPresent === false) {
+      available = false;
+      unavailableReason = 'missing env key ' + envInfo.envKey;
+    }
+    const cliInfo = cliForModel(cand.address, cand.engine, probes, registry);
+    if (available && cliInfo.cli_id && cliInfo.cli_present === false) {
+      available = false;
+      unavailableReason = 'missing CLI ' + cliInfo.cli_id;
+    }
+
+    // Tier fitness
+    let tierScore = 0;
+    if (candTierRank === targetTierRank) tierScore = 30;
+    else if (candTierRank > targetTierRank) tierScore = (node === 'Spec' || node === 'Core') ? 28 : 22;
+    else tierScore = 10;
+
+    // Strengths fitness
+    let strengthScore = 0;
+    for (const kw of targetKeywords) {
+      if (strengths.indexOf(kw) >= 0) strengthScore += 8;
+    }
+    strengthScore = Math.min(20, strengthScore);
+
+    const fitness = kindScore + tierScore + strengthScore;
+    const fitnessBand = fitness >= 80 ? 3 : (fitness >= 60 ? 2 : 1);
+    const pRank = priceClassRank(cand.price_class, cand.free);
+    const sameEngine = engineAliases.has(cand.engine) || cand.isPreset || cand.isRoleBinding || cand.isTaskProfile;
+
+    const reasons = [];
+    reasons.push('kind=' + candKind);
+    reasons.push('tier=' + candTier);
+    reasons.push('price=' + (cand.free && cand.price_class !== 'subscription' ? 'free' : cand.price_class));
+    if (sameEngine) reasons.push('engine-affinity');
+    if (unavailableReason) reasons.push('unavailable:' + unavailableReason);
+
+    evaluated.push({
+      address: cand.address,
+      engine: cand.engine,
+      kind: candKind,
+      tier: candTier === 'pro' ? 'heavy' : candTier,
+      transport: cand.transport || 'unknown',
+      price_class: cand.free && cand.price_class !== 'subscription' ? 'free' : (cand.price_class || 'unknown'),
+      fitness,
+      fitnessBand,
+      priceRank: pRank,
+      sameEngine: Boolean(sameEngine),
+      available,
+      reason: reasons.join(', '),
+    });
+  }
+
+  // Strictly rank per AGENTS.md s3: available first, fitnessBand, priceRank (subscription > free > metered > external), fitness, sameEngine
+  evaluated.sort((a, b) => {
+    if (a.available !== b.available) return a.available ? -1 : 1;
+    if (b.fitnessBand !== a.fitnessBand) return b.fitnessBand - a.fitnessBand;
+    if (b.priceRank !== a.priceRank) return b.priceRank - a.priceRank;
+    if (b.fitness !== a.fitness) return b.fitness - a.fitness;
+    if (a.sameEngine !== b.sameEngine) return a.sameEngine ? -1 : 1;
+    return a.address.localeCompare(b.address);
+  });
+
+  const avail = evaluated.filter((c) => c.available);
+  const winner = avail[0] || null;
+  const fallbackChain = avail.slice(1, 5).map((c) => ({
+    address: c.address,
+    transport: c.transport,
+    price_class: c.price_class,
+    tier: c.tier,
+  }));
+
+  // Anomaly detection comparing configured preset node against optimal choice
+  let anomaly = null;
+  if (!winner) {
+    anomaly = { kind: 'no_available_model', severity: 'error', current: currentRaw, recommended: null, detail: 'no available candidate matches kind=' + targetKind + ' for ' + engine + '.' + node };
+  } else if (!currentRaw || currentResolved.status === 'missing' || currentResolved.status === 'not_found') {
+    anomaly = { kind: 'broken_binding', severity: 'error', current: currentRaw || null, recommended: winner.address, detail: 'preset binding for ' + engine + '.' + node + ' is ' + (currentResolved.status || 'missing') };
+  } else if (currentResolved.status === 'ok') {
+    const curKind = String(currentResolved.kind || 'unknown').toLowerCase();
+    const curTier = String(currentResolved.tier || 'unknown').toLowerCase();
+    const curPrice = String(currentResolved.price_class || 'unknown').toLowerCase();
+    const curEnv = resolveEnvForBinding(currentRaw, registry, { envKeys });
+    if (curEnv.envKey && curEnv.envPresent === false) {
+      anomaly = { kind: 'missing_key', severity: 'error', current: currentResolved.matched, recommended: winner.address, detail: 'missing env key ' + curEnv.envKey + ' for ' + currentResolved.matched };
+    } else if ((targetKind !== 'image' && curKind === 'image') || (targetKind === 'image' && curKind !== 'image' && curKind !== 'unknown')) {
+      anomaly = { kind: 'kind_mismatch', severity: 'error', current: currentResolved.matched, recommended: winner.address, detail: 'kind mismatch on ' + engine + '.' + node + ': expected ' + targetKind + ', got ' + curKind };
+    } else if (priceClassRank(curPrice, false) < 3 && winner.priceRank >= 3) {
+      anomaly = { kind: 'over_provisioned', severity: 'warning', current: currentResolved.matched, recommended: winner.address, detail: 'paid ' + curPrice + ' model "' + currentResolved.matched + '" configured while ' + winner.price_class + ' "' + winner.address + '" is available' };
+    } else if ((node === 'Spec' || node === 'Core') && curTier === 'light' && tierRank(winner.tier) >= 2) {
+      anomaly = { kind: 'under_provisioned', severity: 'warning', current: currentResolved.matched, recommended: winner.address, detail: 'light tier model "' + currentResolved.matched + '" on ' + node };
+    }
+  }
+
+  return {
+    ok: Boolean(winner),
+    engine,
+    preset: resolved.preset,
+    node,
+    profile: profileDef ? profileDef.id : (o.profile || null),
+    address: winner ? winner.address : null,
+    effort: winner ? currentEffort : null,
+    transport: winner ? winner.transport : null,
+    price_class: winner ? winner.price_class : null,
+    tier: winner ? winner.tier : null,
+    reason: winner ? ('selected by fitness(' + winner.fitness + ') + price_class(' + winner.price_class + '): ' + winner.reason) : 'no available candidate',
+    trail: evaluated.slice(0, 6).map((c) => ({
+      address: c.address, fitness: c.fitness, price_class: c.price_class,
+      tier: c.tier, kind: c.kind, transport: c.transport, available: c.available, reason: c.reason,
+    })),
+    fallbackChain,
+    anomaly,
+  };
+}
+
 // ---- self-test ----
 
 function tempBaseDir() {
@@ -968,7 +1634,7 @@ function selftest() {
     write(registryFile, JSON.stringify(fixtureRegistry, null, 2) + NL);
     write(path.join(root, '.forma', 'engines.json'), JSON.stringify({ engines: [{ id: 'fixture', zone: '.fixture', dormant: false }] }, null, 2));
     write(path.join(root, '.env'), 'OPENROUTER_API_KEY=' + secretMarker + '\nDEEPSEEK_API_KEY=\n');
-    write(path.join(root, '.zcode', '.state', 'go-cost-models.json'), JSON.stringify({ fetchedAt: 'fixture', models: { 'deepseek-v4.1-flash': { input: 1 } } }));
+    write(path.join(root, '.fixture', '.state', 'go-cost-models.json'), JSON.stringify({ fetchedAt: 'fixture', models: { 'deepseek-v4.1-flash': { input: 1 } } }));
 
     const before = fs.readFileSync(registryFile, 'utf8');
 
@@ -1050,11 +1716,55 @@ function selftest() {
     ok('classify: bare rate limit', classifyError('HTTP 429 too many') === 'rate_limit');
     ok('classify: unknown model', classifyError('model not found xyz') === 'model_unavailable');
 
+    // optimality diagnostics & --resolve: kindMismatch, overProvisioned, underProvisioned, 0-token resolve
+    const badKindReg = JSON.parse(JSON.stringify(fixtureRegistry));
+    badKindReg.models.push(
+      { address: 'opencode-go/img-only', engine: 'opencode', kind: 'image', tier: 'light', price_class: 'subscription', status: 'available' },
+      { address: 'opencode-go/heavy-sub', engine: 'opencode', kind: 'text', tier: 'heavy', price_class: 'subscription', strengths: 'reasoning, architecture, code', status: 'available' }
+    );
+    badKindReg.harness_presets.fixture.presets.tier2.nodes = {
+      Intent: 'opencode-go-chat/deepseek-v4.1-flash (high)',
+      Spec: 'typesafe:jev-latest',
+      Kit: 'qwen-subscription/qwen3.8-flash',
+      Run: 'opencode-go/img-only',
+      Core: 'openrouter:deepseek/deepseek-v4-flash',
+    };
+    const badKindFile = path.join(root, 'project', 'config', 'models-opt.json');
+    write(badKindFile, JSON.stringify(badKindReg, null, 2));
+    const optAudit = auditPreset({ root, registryPath: badKindFile, engine: 'fixture', probe: false });
+    ok('optimality: detects image model on text node (kindMismatch)',
+      optAudit.ok === false && optAudit.optimality.kindMismatches.some((m) => m.target === 'Run' && m.actualKind === 'image'),
+      JSON.stringify(optAudit.optimality.kindMismatches));
+    ok('optimality: detects underProvisioned light model on Spec',
+      optAudit.optimality.underProvisioned.some((u) => u.node === 'Spec'),
+      JSON.stringify(optAudit.optimality.underProvisioned));
+    ok('optimality: detects overProvisioned external model on Core when subscription exists',
+      optAudit.optimality.overProvisioned.some((o) => o.node === 'Core'),
+      JSON.stringify(optAudit.optimality.overProvisioned));
+
+    const resolvedRun = resolveOptimalModel({ root, registryPath: badKindFile, engine: 'fixture', node: 'Run', noProbe: true });
+    ok('resolveOptimalModel: selects non-image subscription model for Run and flags kind_mismatch anomaly',
+      resolvedRun.ok === true && resolvedRun.address && resolvedRun.address !== 'opencode-go/img-only'
+      && resolvedRun.price_class === 'subscription' && resolvedRun.anomaly && resolvedRun.anomaly.kind === 'kind_mismatch'
+      && Array.isArray(resolvedRun.fallbackChain) && Array.isArray(resolvedRun.trail),
+      JSON.stringify({ address: resolvedRun.address, price_class: resolvedRun.price_class, anomaly: resolvedRun.anomaly }));
+
+    const resolvedImg = resolveOptimalModel({ root, registryPath: badKindFile, engine: 'fixture', node: 'Run', kind: 'image', noProbe: true });
+    ok('resolveOptimalModel: selects image model when kind=image',
+      resolvedImg.ok === true && resolvedImg.address === 'opencode-go/img-only',
+      JSON.stringify(resolvedImg));
+
     // CLI: --check --json exits 2 on the repaired fixture? No: complete now, so 0 with JSON.
     const cli = (args) => spawnSync(process.execPath, [__filename].concat(args), {
       encoding: 'utf8', cwd: root, timeout: 60000, windowsHide: true,
     });
-    let run = cli(['--check', '--json', '--root', root, '--engine', 'fixture', '--no-probe']);
+    let run = cli(['--resolve', '--engine', 'fixture', '--node', 'Run', '--json', '--root', root, '--registry', badKindFile]);
+    let resParsed = null;
+    try { resParsed = JSON.parse(run.stdout); } catch { resParsed = null; }
+    ok('cli --resolve --json: exit 0 and returns address, transport, price_class, fallbackChain',
+      run.status === 0 && Boolean(resParsed) && resParsed.ok === true && typeof resParsed.address === 'string' && Array.isArray(resParsed.fallbackChain),
+      'status ' + run.status + ' ' + firstLine(run.stderr));
+    run = cli(['--check', '--json', '--root', root, '--engine', 'fixture', '--no-probe']);
     let parsed = null;
     try { parsed = JSON.parse(run.stdout); } catch (error) { parsed = null; }
     ok('cli --check --json: exit 0, JSON with five nodes and plumb, no secret',
@@ -1087,7 +1797,8 @@ function usageError(message) {
 function parseArgs(argv) {
   const opts = {
     mode: null, json: false, apply: false, dryRun: false, noProbe: false,
-    engine: null, preset: null, root: null, registry: null, timeoutMs: null, selfTest: false, help: false,
+    engine: null, preset: null, node: null, profile: null, kind: null, tier: null,
+    root: null, registry: null, timeoutMs: null, selfTest: false, help: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -1100,12 +1811,17 @@ function parseArgs(argv) {
     if (arg === '--check') opts.mode = 'check';
     else if (arg === '--repair') opts.mode = 'repair';
     else if (arg === '--probe') opts.mode = 'probe';
+    else if (arg === '--resolve') opts.mode = 'resolve';
     else if (arg === '--json') opts.json = true;
     else if (arg === '--apply') opts.apply = true;
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--no-probe') opts.noProbe = true;
     else if (arg === '--engine') opts.engine = value();
     else if (arg === '--preset') opts.preset = value();
+    else if (arg === '--node') opts.node = value();
+    else if (arg === '--profile') opts.profile = value();
+    else if (arg === '--kind') opts.kind = value();
+    else if (arg === '--tier') opts.tier = value();
     else if (arg === '--root') opts.root = value();
     else if (arg === '--registry') opts.registry = value();
     else if (arg === '--timeout-ms') {
@@ -1174,16 +1890,32 @@ function main(argv) {
   }
   if (opts.selfTest) return selftest().ok ? 0 : 1;
   if (!opts.mode) {
-    process.stderr.write('broker-preset: a mode is required (--check, --repair, --probe or --self-test)' + NL + USAGE + NL);
+    process.stderr.write('broker-preset: a mode is required (--check, --repair, --resolve, --probe or --self-test)' + NL + USAGE + NL);
     return 1;
   }
   const baseOpts = {};
   if (opts.root) baseOpts.root = opts.root;
   if (opts.engine) baseOpts.engine = opts.engine;
   if (opts.preset) baseOpts.preset = opts.preset;
+  if (opts.node) baseOpts.node = opts.node;
+  if (opts.profile) baseOpts.profile = opts.profile;
+  if (opts.kind) baseOpts.kind = opts.kind;
+  if (opts.tier) baseOpts.tier = opts.tier;
   if (opts.registry) baseOpts.registryPath = opts.registry;
   if (opts.timeoutMs !== null) baseOpts.timeoutMs = opts.timeoutMs;
   if (opts.noProbe) baseOpts.probe = false;
+
+  if (opts.mode === 'resolve') {
+    const res = resolveOptimalModel(baseOpts);
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log('broker-preset resolve: ok=' + res.ok + ' engine=' + (res.engine || 'unknown') + ' node=' + (res.node || 'Run') + ' address=' + (res.address || 'none') + ' price_class=' + (res.price_class || 'unknown') + ' effort=' + (res.effort || 'unknown'));
+      if (res.reason) console.log('  reason: ' + res.reason);
+      if (res.anomaly) console.log('  anomaly [' + res.anomaly.severity + '] ' + res.anomaly.kind + ': ' + res.anomaly.detail);
+    }
+    return res.ok ? 0 : 2;
+  }
 
   if (opts.mode === 'check') {
     const report = auditPreset(baseOpts);
@@ -1229,6 +1961,7 @@ module.exports = {
   probeResources,
   repairPreset,
   repairOnNodeError,
+  resolveOptimalModel,
   classifyError,
   selftest,
   NODES,

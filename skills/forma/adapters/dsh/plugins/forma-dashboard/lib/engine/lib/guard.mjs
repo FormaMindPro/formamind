@@ -13,20 +13,24 @@ import {
   evaluateNativeGuard,
   formatNativeDenial,
   nativeToolKind,
+  resolveAgentRole,
 } from './native-guard.mjs'
 import {
   checkDangerousCommand,
   checkProtectedWrite,
   denialText,
   extractShellCommand,
+  isCardMoveCloseSegment,
   isShellTool,
   loadProtectedConfig,
+  tokenizeShellSegments,
 } from './protect.mjs'
 import { sessionIdOf } from './root.mjs'
 import { messageText, safe } from './util.mjs'
 
 const PENDING_LIMIT = 1000
 const ANONYMOUS_SESSION = '_anonymous'
+const DOER_ROLE_RE = /^(?:run|verifier|test-executor)(?:[._-]|$)/i
 
 function normalizePhrase(text) {
   return String(text == null ? '' : text).replace(/\s+/g, ' ').trim().toLowerCase()
@@ -111,6 +115,10 @@ export function createGuardFeature(options) {
       if (!isShellTool(toolName)) return undefined
       const command = extractShellCommand(args)
       if (!command) return undefined
+      const role = resolveAgentRole(ctx, agent)
+      if (DOER_ROLE_RE.test(role) && tokenizeShellSegments(command).some(isCardMoveCloseSegment)) {
+        return 'Forma guard: Run/Verifier confirms nothing: moving a card into done/close/accept/core-close is the receiving node\'s decision, never the doer\'s.'
+      }
       const finding = checkDangerousCommand(command, root, protectedConfig)
       if (!finding) return undefined
       if (consumeUnlock(sessionId)) return undefined

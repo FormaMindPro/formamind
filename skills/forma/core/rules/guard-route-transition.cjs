@@ -44,26 +44,42 @@ function normalize(value) {
 }
 
 /**
- * The route gate for a handover to execution.
+ * The route gate for a handover to execution (and stage-skip prevention on production routes).
  *   checkTransition({ to: 'run', status: 'review', assignee: 'Intent' })
  *     -> { allowed: false, reason: '...' }
- *   to other targets - always allowed (the gate concerns the return to `Run` only).
+ *   to 'accept'|'close' from backlog/todo on production routes (route-2, route-5, route-6, route-7)
+ *     -> { allowed: false, reason: '...' }
  */
+const PROD_ROUTES = ['route-2', 'route-5', 'route-6', 'route-7'];
+
 function checkTransition({ to, status, assignee, labels, hasKit } = {}) {
-  if (to !== 'run') return { allowed: true };
   const s = normalize(status);
   const a = normalize(assignee);
+  const lbls = Array.isArray(labels) ? labels : [];
+  // Forbid jumping straight to accept/close from backlog/todo on production routes.
+  if ((to === 'accept' || to === 'close') && (s === 'backlog' || s === 'todo')) {
+    const prod = lbls.find((l) => PROD_ROUTES.includes(l));
+    if (prod) {
+      return {
+        allowed: false,
+        reason: 'stage skip on ' + prod + ': cannot move directly to ' + to
+          + ' from ' + s + '/' + (a || 'unknown')
+          + '; complete execution and review first (AGENTS.md section 2)',
+      };
+    }
+  }
+  if (to !== 'run') return { allowed: true };
   // A legacy card without state: no route to judge, the gate stays neutral.
   if (!s && !a) return { allowed: true, legacy: true };
   // The kitting state: `Kit` holds the reassembled card and hands it to execution.
   if (a === 'Kit') return { allowed: true };
   // route-0/route-1 (Intent executes) and route-2 (with a filled Kit) hand off straight from backlog without `Kit`.
-  if (s === 'backlog' && Array.isArray(labels)
-    && (labels.includes('route-0') || labels.includes('route-1') || (labels.includes('route-2') && hasKit === true))) {
+  if (s === 'backlog'
+    && (lbls.includes('route-0') || lbls.includes('route-1') || (lbls.includes('route-2') && hasKit === true))) {
     return { allowed: true, directRoute: true };
   }
-  // route-6 ("by the pattern"): `Spec` wrote the kit and hands straight to `Run` without `Kit`.
-  if (s === 'backlog' && a === 'Spec' && Array.isArray(labels) && labels.includes('route-6') && hasKit) {
+  // route-6 ("by the pattern"): `Spec` or `Intent` wrote the kit and hands straight to `Run` without `Kit`.
+  if (s === 'backlog' && (a === 'Spec' || a === 'Intent') && lbls.includes('route-6') && hasKit) {
     return { allowed: true, route6: true };
   }
   // The execution state: the same live call continues (the written-correction exception).

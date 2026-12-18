@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Questions to the Kit graphs without a model: a node, neighbours, a path, a search, the digest of gaps.
-//   node .claude/scripts/graph-query.cjs find <text> [--graph central] [--type card|goal|role|file|...]
+//   node .forma/scripts/graph-query.cjs find <text> [--graph central] [--type card|goal|role|file|...]
 //     a resource (type asset) is also searched by description, tags, semantic_tags, class; several words - all must occur; the tags above the description:
-//   node .claude/scripts/graph-query.cjs find Passport --type asset      (a word from the description) · find generated --type asset (a class)
-//   node .claude/scripts/graph-query.cjs node <id|label> [--graph central]   - a node and its edges by relations
-//   node .claude/scripts/graph-query.cjs path <from> <to> [--graph central]  - the shortest path (edges without direction)
-//   node .claude/scripts/graph-query.cjs digest                              - the gaps from the central report, a few lines
+//   node .forma/scripts/graph-query.cjs find Passport --type asset      (a word from the description) | find generated --type asset (a class)
+//   node .forma/scripts/graph-query.cjs node <id|label> [--graph central]   - a node and its edges by relations
+//   node .forma/scripts/graph-query.cjs path <from> <to> [--graph central]  - the shortest path (edges without direction)
+//   node .forma/scripts/graph-query.cjs digest                              - the gaps from the central report, a few lines
 // The graphs: .forma/living/graphs/<name>/graph.json (central merges the others). No graph - a "no graph" line, exit 1.
 // A node's id in central: card:card-NNN, goal:goal-X, epic:<name>, role:<name>, file:<path>, zone:<path>, asset:<sha12>.
 //
@@ -27,7 +27,21 @@ function resolveCore(subpath) {
 const i18n = require(resolveCore('i18n/index.cjs'));
 const msg = (code, params) => i18n.message(code, params, 'ru');
 
-const ROOT = path.resolve(__dirname, '..', '..');
+function findRoot() {
+  if (process.env.FORMA_ROOT) return path.resolve(process.env.FORMA_ROOT);
+  const direct = path.resolve(__dirname, '..', '..');
+  if (fs.existsSync(path.join(direct, '.forma', 'living')) || fs.existsSync(path.join(direct, 'project'))) return direct;
+  let d = __dirname;
+  for (;;) {
+    if (fs.existsSync(path.join(d, '.forma', 'living')) || fs.existsSync(path.join(d, '.devtool', 'features'))) return d;
+    const parent = path.dirname(d);
+    if (parent === d) break;
+    d = parent;
+  }
+  return direct;
+}
+
+const ROOT = findRoot();
 const GRAPHS = path.join(ROOT, '.forma', 'living', 'graphs');
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
@@ -41,7 +55,7 @@ function load(name) {
   return JSON.parse(fs.readFileSync(f, 'utf8'));
 }
 
-const short = n => `${n.id}${n.label && n.label !== n.id ? ' — ' + String(n.label).slice(0, 80) : ''}${n.type ? ' [' + n.type + ']' : ''}`;
+const short = n => `${n.id}${n.label && n.label !== n.id ? ' \u2014 ' + String(n.label).slice(0, 80) : ''}${n.type ? ' [' + n.type + ']' : ''}`;
 
 function resolve(g, q) {
   const by = new Map(g.nodes.map(n => [n.id, n]));
@@ -86,21 +100,21 @@ function cmdFind() {
   console.log(msg('graph-query.nodes_count', { count: hits.length }));
   hits.slice(0, 30).forEach(n => {
     console.log('  ' + short(n));
-    if (n.type === 'asset') console.log(msg('graph-query.asset_line', { klass: n.class || '—', card: n.card ? msg('graph-query.card_is') + n.card : (n.card_note || msg('graph-query.no_card')), goal: n.goal ? msg('graph-query.goal_is') + n.goal : '', path: n.path }));
+    if (n.type === 'asset') console.log(msg('graph-query.asset_line', { klass: n.class || '\u2014', card: n.card ? msg('graph-query.card_is') + n.card : (n.card_note || msg('graph-query.no_card')), goal: n.goal ? msg('graph-query.goal_is') + n.goal : '', path: n.path }));
   });
   if (hits.length > 30) console.log(msg('graph-query.more_hits', { count: hits.length - 30 }));
 }
 
 function cmdNode() {
   const g = load(flag('graph', 'central')), n = one(g, rest.join(' '));
-  console.log(short(n) + (n.file ? ` · ${n.file}` : n.source_file ? ` · ${n.source_file}` : ''));
+  console.log(short(n) + (n.file ? ` \u00b7 ${n.file}` : n.source_file ? ` \u00b7 ${n.source_file}` : ''));
   const by = new Map(g.nodes.map(x => [x.id, x]));
   const groups = new Map();
   for (const e of g.edges) {
     if (e.source !== n.id && e.target !== n.id) continue;
     const out = e.source === n.id, other = by.get(out ? e.target : e.source);
     if (!other) continue;
-    const k = (out ? '→ ' : '← ') + e.relation;
+    const k = (out ? '\u2192 ' : '\u2190 ') + e.relation;
     (groups.get(k) || groups.set(k, []).get(k)).push(other);
   }
   if (!groups.size) console.log(msg('graph-query.no_edges'));
@@ -117,8 +131,8 @@ function cmdPath() {
   const a = one(g, rest[0]), b = one(g, rest[1]);
   const adj = new Map();
   for (const e of g.edges) {
-    (adj.get(e.source) || adj.set(e.source, []).get(e.source)).push([e.target, e.relation + ' →']);
-    (adj.get(e.target) || adj.set(e.target, []).get(e.target)).push([e.source, '← ' + e.relation]);
+    (adj.get(e.source) || adj.set(e.source, []).get(e.source)).push([e.target, e.relation + ' \u2192']);
+    (adj.get(e.target) || adj.set(e.target, []).get(e.target)).push([e.source, '\u2190 ' + e.relation]);
   }
   const prev = new Map([[a.id, null]]), queue = [a.id];
   while (queue.length && !prev.has(b.id)) {
@@ -133,7 +147,7 @@ function cmdPath() {
   steps.forEach(([id, rel]) => console.log(`  ${rel} ${short(by.get(id))}`));
 }
 
-const list = (l, n = 4) => l.length ? `${l.length} (${l.slice(0, n).join(', ')}${l.length > n ? ', …' : ''})` : '0';
+const list = (l, n = 4) => l.length ? `${l.length} (${l.slice(0, n).join(', ')}${l.length > n ? ', \u2026' : ''})` : '0';
 
 function cmdDigest() {
   const f = path.join(GRAPHS, 'central', 'graph.json');

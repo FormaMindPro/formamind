@@ -4,16 +4,16 @@
 // A neutral name: a bridge to any OpenAI-compatible provider (DeepSeek, OpenRouter).
 //
 // Usage:
-//   node .claude/scripts/external-model-bridge.cjs --prompt-file <path> [--provider deepseek|openrouter|opencode-go|subq] [--model ...] [--max-tokens 8192] [--out <path>]
-//   node .claude/scripts/external-model-bridge.cjs --prompt "<text>" ...
+//   node .forma/scripts/external-model-bridge.cjs --prompt-file <path> [--provider deepseek|openrouter|opencode-go|subq] [--model ...] [--max-tokens 8192] [--out <path>]
+//   node .forma/scripts/external-model-bridge.cjs --prompt "<text>" ...
 //   --images <path1,path2>  - local images sent as image_url base64 parts alongside the prompt (multimodal)
 //
-// Prohibition 17 (AGENTS.md §5): only the scrubbed leaves. The CLI path scrubs --prompt/--prompt-file
+// Prohibition 17 (AGENTS.md section 5): only the scrubbed leaves. The CLI path scrubs --prompt/--prompt-file
 // and --system by the same module as the Plumb (plumb-scrub.cjs): the values from .env and VARS/ -> [[name]],
 // the patterns (addresses, tokens, paths) -> labels. A secret-like residue - a fail-closed refusal (code 2,
 // no network call is made); the fallback - to the executor of one's own family (the Agent tool), not a repeat of the request.
 //
-// The key - DEEPSEEK_API_KEY / OPENROUTER_API_KEY, read from .env in the project root (not from the process/shell - prohibition 15, AGENTS.md §5).
+// The key - DEEPSEEK_API_KEY / OPENROUTER_API_KEY, read from .env in the project root (not from the process/shell - prohibition 15, AGENTS.md section 5).
 // Prints the model's response content to stdout (or writes it to --out, if given); adds nothing extra -
 // the calling node parses the result itself, the way it would parse a subagent's text.
 //
@@ -161,8 +161,8 @@ function estimateCostUsd(provider, model, usage, root) {
 }
 
 function loadEnvKey(name) {
-  // __dirname = .claude/scripts - two levels up to the project root, where the only
-  // .env lives (prohibition 15, AGENTS.md §5: one file, no copies per engine).
+  // __dirname = .forma/scripts (or core/scripts) - two levels up to the project root, where the only
+  // .env lives (prohibition 15, AGENTS.md section 5: one file, no copies per engine).
   const envPath = path.join(__dirname, '..', '..', '.env');
   if (!fs.existsSync(envPath)) {
     throw new Error(msg('extbridge.env_not_found', { path: envPath }));

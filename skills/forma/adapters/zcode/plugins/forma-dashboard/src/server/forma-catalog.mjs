@@ -541,7 +541,8 @@ export const NODE_LAW_SPECS = [
   { kind: "helper", name: "Extractor", files: [".claude/agents/extractor.md", ".agents/plugins/forma/agents/extractor.md"] },
   { kind: "helper", name: "Describer", files: [".claude/agents/asset-describer-haiku.md", ".agents/plugins/forma/agents/asset-describer-gemini.md", ".claude/agents/asset-describer.md", ".agents/plugins/forma/agents/asset-describer.md"] },
   { kind: "helper", name: "Broker", files: [".claude/agents/broker.md", ".agents/plugins/forma/agents/broker.md"] },
-  { kind: "helper", name: "Archivist", files: [".claude/agents/archivist.md", ".agents/plugins/forma/agents/archivist.md"] }
+  { kind: "helper", name: "Archivist", files: [".claude/agents/archivist.md", ".agents/plugins/forma/agents/archivist.md"] },
+  { kind: "helper", name: "Verifier", files: [".claude/agents/verifier.md", ".agents/plugins/forma/agents/verifier.md", ".zcode/agents/verifier.md", ".dsh/agents/verifier.md"] }
 ];
 
 /** Constructive scripts/hooks vs disciplinary rules per node and helper (truth map of what enforces what). */
@@ -673,6 +674,15 @@ export const NODE_ENFORCEMENT = {
     disciplinary: [
       "\u0421\u0430\u043c\u043e\u0441\u0442\u043e\u044f\u0442\u0435\u043b\u044c\u043d\u043e \u043f\u0440\u043e\u0433\u043e\u043d\u044f\u0442\u044c docs-privacy.cjs \u043f\u043e\u0441\u043b\u0435 \u043f\u0440\u0430\u0432\u043e\u043a \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u0446\u0438\u0438 (\u0417\u0430\u043f\u0440\u0435\u0442 15/17)",
       "\u041a\u043b\u0430\u0441\u0442\u044c \u043f\u0440\u043e\u043c\u0435\u0436\u0443\u0442\u043e\u0447\u043d\u044b\u0435 \u0444\u0430\u0439\u043b\u044b \u0442\u043e\u043b\u044c\u043a\u043e \u0432 project/cards/card-NNN/work/"
+    ]
+  },
+  Verifier: {
+    constructive: [
+      "omitClaudeMd: true + read-only on tracked workspace (Read, Grep, Glob, Bash)",
+      "dispatch-node.cjs Verifier JSON contract (suite, exit_code, passed, failed, duration_ms, failing_addresses) + helper-log.cjs -> .forma/living/verifier-runs.jsonl"
+    ],
+    disciplinary: [
+      "No silent green when passed === 0 && failed === 0; isolate temp outputs to $FORMA_TEST_TMP / os.tmpdir()"
     ]
   }
 };
@@ -1047,7 +1057,7 @@ function buildRolesFromFiles(workspaceDir, dir, mod, agentsRel) {
         toolCount: tools.length
       };
     };
-    const NODE_ORDER = ["Intent", "Spec", "Kit", "Core"];
+    const NODE_ORDER = ["Intent", "Spec", "Kit", "Run", "Core"];
     const nodes = NODE_ORDER
       .map((label) => {
         const file = path.join(rolesAbs, `${label.toLowerCase()}.md`);
@@ -1122,7 +1132,8 @@ export function loadFormaCatalog(workspaceDir) {
       { label: "Extractor", files: ["extractor.md"] },
       { label: "Describer", files: ["asset-describer.md", "asset-describer-gemini.md", "asset-describer-haiku.md"] },
       { label: "Broker", files: ["broker.md"] },
-      { label: "Archivist", files: ["archivist.md"] }
+      { label: "Archivist", files: ["archivist.md"] },
+      { label: "Verifier", files: ["verifier.md"] }
     ];
     const fullNodes = NODE_LIST.map(({ label, files }) => {
       const existing = byName.get(label.toLowerCase());

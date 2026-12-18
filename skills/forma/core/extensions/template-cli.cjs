@@ -1,0 +1,965 @@
+#!/usr/bin/env node
+'use strict';
+
+// Project template manager: manifest validation, readiness/privacy check, portable packing, and multi-engine apply.
+// Core module: engine-neutral (discovers engines via engines.cjs::loadAdapters), ASCII-only, no external deps.
+// CLI:
+//   forma template list [--root <dir>] [--json]
+//   forma template check [--root <dir>] [--dir <templateDir>] [--json]
+//   forma template pack --name <name> [--root <dir>] [--out <dir>] [--version <ver>] [--description <text>] [--json]
+//   forma template apply <name-or-path> [--root <dir>] [--yes] [--json]
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const extensions = require('./extensions.cjs');
+const i18n = require('../i18n/index.cjs');
+const fsLib = require('../dashboard/lib/fs.cjs');
+const { loadAdapters } = require('../dashboard/lib/engines.cjs');
+const plumbScrub = require('../scripts/plumb-scrub.cjs');
+
+const SCHEMA = 'forma-template@1';
+const TEXT_EXT = /\.(md|txt|json|cjs|js|mjs|sh|ps1|py|yml|yaml|toml|html|css|svg)$/i;
+const KEY_PATTERNS = [
+  { name: 'private-key-block', re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/ },
+  { name: 'openrouter-key', re: /\bsk-or-v1-[a-f0-9]{32,}\b/ },
+  { name: 'api-sk-key', re: /\bsk-(?!\.\.\.)[A-Za-z0-9_-]{24,}\b/ },
+  { name: 'github-pat', re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/ },
+  { name: 'gitlab-pat', re: /\bglpat-[A-Za-z0-9_-]{20,}\b/ },
+  { name: 'google-api-key', re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
+  { name: 'typesafe-key', re: /\bjv_live_(?!\.\.\.)[A-Za-z0-9_-]{16,}\b/ },
+  { name: 'subq-key', re: /\bsubq_(?!\.\.\.)[A-Za-z0-9_-]{16,}\b/ },
+];
+
+const posix = (p) => String(p).split(path.sep).join('/');
+const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const hostOf = (u) => {
+  const m = /^[a-z][a-z0-9+.-]*:\/\/([^/\s:?#]+)/i.exec(String(u || ''));
+  return m ? m[1].toLowerCase() : null;
+};
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function writeJson(file, obj) {
+  ensureDir(path.dirname(file));
+  fs.writeFileSync(file, JSON.stringify(obj, null, 2) + '\n', 'utf8');
+}
+
+function walkFiles(dir, base = dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (e.name === '.git' || e.name === 'node_modules' || e.name === '.sessions') continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) walkFiles(full, base, out);
+    else if (e.isFile()) out.push(posix(path.relative(base, full)));
+  }
+  return out;
+}
+
+function skeletonOf(text) {
+  let fence = false;
+  let h1 = 0;
+  let h2 = 0;
+  for (const line of String(text || '').split(/\r?\n/)) {
+    if (/^(```|~~~)/.test(line)) { fence = !fence; continue; }
+    if (fence) continue;
+    if (/^# /.test(line)) h1++;
+    else if (/^## /.test(line)) h2++;
+  }
+  return { h1, h2 };
+}
+
+function validateManifest(manifest) {
+  const errors = [];
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    return ['manifest must be a JSON object'];
+  }
+  if (manifest.schema !== SCHEMA) {
+    errors.push(`schema must be "${SCHEMA}", got "${String(manifest.schema || '')}"`);
+  }
+  if (typeof manifest.name !== 'string' || !/^[a-z0-9][a-z0-9._-]*$/i.test(manifest.name.trim())) {
+    errors.push('name must be a non-empty alphanumeric/hyphen/dot identifier');
+  }
+  if (typeof manifest.version !== 'string' || !/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(manifest.version.trim())) {
+    errors.push('version must be a valid semver string (e.g. 0.1.0)');
+  }
+  if (manifest.description !== undefined && typeof manifest.description !== 'string') {
+    errors.push('description must be a string');
+  }
+  if (manifest.route !== undefined && (typeof manifest.route !== 'string' || !manifest.route.trim())) {
+    errors.push('route must be a non-empty path string');
+  }
+  if (manifest.extensionsLayer !== undefined && manifest.extensionsLayer !== 'template') {
+    errors.push('extensionsLayer must be "template"');
+  }
+  if (manifest.configStubs !== undefined && !Array.isArray(manifest.configStubs) && typeof manifest.configStubs !== 'object') {
+    errors.push('configStubs must be an array or object');
+  }
+  if (manifest.mcp !== undefined && (typeof manifest.mcp !== 'object' || manifest.mcp === null)) {
+    errors.push('mcp must be an object');
+  }
+  if (manifest.anonymize !== undefined && typeof manifest.anonymize !== 'object' && typeof manifest.anonymize !== 'boolean') {
+    errors.push('anonymize must be an object or boolean');
+  }
+  return errors;
+}
+
+function readLegacyVersion(tplDir) {
+  try {
+    for (const e of fs.readdirSync(tplDir, { withFileTypes: true })) {
+      if (!e.isDirectory() || !e.name.endsWith('-plugin')) continue;
+      const pj = path.join(tplDir, e.name, 'plugin.json');
+      if (fs.existsSync(pj)) {
+        const doc = readJson(pj);
+        if (doc && doc.version) return String(doc.version);
+      }
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
+function readTemplateMeta(tplDir, name) {
+  const mf = path.join(tplDir, 'template.json');
+  if (fs.existsSync(mf)) {
+    try {
+      const doc = readJson(mf);
+      return {
+        name: doc.name || name,
+        version: doc.version || null,
+        description: doc.description || '',
+        kind: 'manifest',
+        schema: doc.schema || null,
+        dir: tplDir,
+      };
+    } catch { /* fall through */ }
+  }
+  let title = '';
+  const readme = path.join(tplDir, 'README.md');
+  if (fs.existsSync(readme)) {
+    const line = fs.readFileSync(readme, 'utf8').split(/\r?\n/).find((l) => l.trim() && !l.startsWith('#'));
+    if (line) title = line.trim().slice(0, 120);
+  }
+  return {
+    name,
+    version: readLegacyVersion(tplDir),
+    description: title,
+    kind: fs.existsSync(path.join(tplDir, 'skills', name, 'template')) ? 'plugin' : 'directory',
+    schema: null,
+    dir: tplDir,
+  };
+}
+
+function templateSearchDirs(root, opts = {}) {
+  const dirs = [];
+  const add = (d, scope) => {
+    if (!d) return;
+    const abs = path.resolve(d);
+    if (!dirs.some((x) => x.dir === abs)) dirs.push({ dir: abs, scope });
+  };
+  if (opts.templatesDir) add(opts.templatesDir, 'builtin');
+  add(path.join(root, 'project', 'templates'), 'local');
+  add(path.join(root, '.forma', 'protocol', 'templates'), 'builtin');
+  add(path.join(root, '.forma', 'templates'), 'builtin');
+  add(path.resolve(__dirname, '..', '..', '..', '..', 'templates'), 'builtin');
+  return dirs;
+}
+
+function readCurrentTemplate(root) {
+  const p = i18n.projectMdPath(root);
+  if (!p) return { name: null, source: null, status: null, present: false };
+  const raw = fs.readFileSync(p, 'utf8');
+  const tbl = i18n.reader(raw).table('template');
+  const clean = (v) => {
+    const s = v ? String(v).trim() : '';
+    if (!s || s === '-' || s === '\u2014' || s === 'none' || s === '\u043d\u0435\u0442') return null;
+    return s;
+  };
+  const statusRaw = tbl ? i18n.rowValue(tbl, 'status') : null;
+  return {
+    name: tbl ? clean(i18n.rowValue(tbl, 'name')) : null,
+    source: tbl ? clean(i18n.rowValue(tbl, 'source')) : null,
+    status: statusRaw ? String(statusRaw).trim() : null,
+    present: true,
+    path: posix(path.relative(root, p)),
+  };
+}
+
+function listTemplates(opts = {}) {
+  const root = path.resolve(opts.root || opts.dir || process.cwd());
+  const current = readCurrentTemplate(root);
+  const seen = new Set();
+  const templates = [];
+  for (const { dir, scope } of templateSearchDirs(root, opts)) {
+    if (!fs.existsSync(dir)) continue;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!e.isDirectory() || e.name.startsWith('_') || e.name.startsWith('.')) continue;
+      if (seen.has(e.name)) continue;
+      const full = path.join(dir, e.name);
+      const hasContent = fs.existsSync(path.join(full, 'template.json'))
+        || fs.existsSync(path.join(full, 'ROUTE.md'))
+        || fs.existsSync(path.join(full, 'project', 'config', 'ROUTE.md'))
+        || fs.existsSync(path.join(full, 'skills', e.name, 'template'));
+      if (!hasContent) continue;
+      seen.add(e.name);
+      templates.push({ ...readTemplateMeta(full, e.name), scope });
+    }
+  }
+  return { ok: true, root, current, templates };
+}
+
+function resolveTemplateDir(target, root, opts = {}) {
+  if (!target) return null;
+  const raw = String(target).trim();
+  const asPath = path.isAbsolute(raw) ? raw : path.resolve(root, raw);
+  if (fs.existsSync(asPath) && fs.statSync(asPath).isDirectory()) {
+    return { dir: asPath, name: path.basename(asPath), resolvedBy: 'path' };
+  }
+  for (const { dir } of templateSearchDirs(root, opts)) {
+    const cand = path.join(dir, raw);
+    if (fs.existsSync(cand) && fs.statSync(cand).isDirectory()) {
+      return { dir: cand, name: raw, resolvedBy: 'name' };
+    }
+  }
+  return null;
+}
+
+function findRouteFile(root, tplDir) {
+  if (tplDir) {
+    const name = path.basename(tplDir);
+    const cands = [
+      path.join(tplDir, 'ROUTE.md'),
+      path.join(tplDir, 'project', 'config', 'ROUTE.md'),
+      path.join(tplDir, 'skills', name, 'template', 'project', 'config', 'ROUTE.md'),
+    ];
+    return cands.find((c) => fs.existsSync(c)) || null;
+  }
+  const f = fsLib.projectFile(root, 'ROUTE.md');
+  return fs.existsSync(f) ? f : null;
+}
+
+const CODE_EXT = /\.(cjs|js|mjs|sh|ps1|py)$/i;
+const CRED_LITERAL_RE = /\b(?:password|passwd|pwd|token|secret|api[_-]?key|\u043f\u0430\u0440\u043e\u043b\u044c|\u043a\u043b\u044e\u0447)\w*\s*[:=]\s*["'](?!\[\[)[^"'\s]{4,}["']/i;
+
+function checkResidue(text, rel, secrets) {
+  if (!CODE_EXT.test(rel)) return plumbScrub.residue(text, secrets);
+  const why = [];
+  for (const value of secrets.keys()) {
+    if (text.includes(value)) { why.push('secret value remains'); break; }
+  }
+  if (/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.test(text)) why.push('e-mail remains');
+  if (CRED_LITERAL_RE.test(text)) why.push('credential assignment remains');
+  for (const m of text.matchAll(/\b[A-Za-z0-9]{24,}\b/g)) {
+    if (/\d/.test(m[0]) && /[A-Za-z]/.test(m[0])) { why.push('long token-like string remains'); break; }
+  }
+  return why;
+}
+
+function scanPrivacy(text, rel, secrets, siteHosts) {
+  const findings = [];
+  const reasons = checkResidue(text, rel, secrets);
+  for (const r of reasons) {
+    findings.push({ address: rel, expected: 'no secret or PII residue', found: r });
+  }
+  for (const h of siteHosts) {
+    if (new RegExp(`\\b${escRe(h)}\\b`, 'i').test(text)) {
+      findings.push({ address: rel, expected: 'site host anonymized (<site-host>)', found: 'project host literal remains' });
+      break;
+    }
+  }
+  for (const pat of KEY_PATTERNS) {
+    if (pat.re.test(text)) {
+      findings.push({ address: rel, expected: 'no credential pattern', found: pat.name });
+    }
+  }
+  if (/\/(?:home|Users)\/[^\s,;)"'`]+/.test(text) || /\b[A-Za-z]:\\Users\\[^\s,;)"'`]+/i.test(text)) {
+    findings.push({ address: rel, expected: 'no local home directory path', found: 'local home path remains' });
+  }
+  return findings;
+}
+
+function checkMcpFile(file, rel, findings) {
+  let doc;
+  try { doc = readJson(file); } catch (e) {
+    findings.push({ address: rel, expected: 'valid JSON', found: e.message });
+    return;
+  }
+  const servers = (doc && (doc.servers || doc.mcpServers)) || {};
+  for (const [sname, srv] of Object.entries(servers)) {
+    if (!srv || typeof srv !== 'object') continue;
+    if (srv.env && typeof srv.env === 'object' && Object.keys(srv.env).length) {
+      findings.push({ address: `${rel}#${sname}.env`, expected: 'envNames array without secret values', found: 'inline env object present' });
+    }
+    if (srv.headers && typeof srv.headers === 'object' && Object.keys(srv.headers).length) {
+      findings.push({ address: `${rel}#${sname}.headers`, expected: 'headerNames array without token values', found: 'inline headers object present' });
+    }
+  }
+}
+
+function checkTemplate(opts = {}) {
+  const root = path.resolve(opts.root || process.cwd());
+  const tplDir = opts.dir || opts.templateDir ? path.resolve(opts.dir || opts.templateDir) : null;
+  const findings = [];
+  const target = tplDir ? posix(tplDir) : posix(root);
+
+  if (tplDir && !fs.existsSync(tplDir)) {
+    findings.push({ address: target, expected: 'existing template directory', found: 'directory missing' });
+    return { ok: false, target, route: null, manifest: null, scannedFiles: 0, findings };
+  }
+
+  // 1. template.json (or project/config/TEMPLATE.json)
+  let manifestPath = null;
+  if (tplDir) {
+    const p = path.join(tplDir, 'template.json');
+    if (fs.existsSync(p)) manifestPath = p;
+  } else {
+    const cands = [path.join(root, 'project', 'config', 'TEMPLATE.json'), path.join(root, 'template.json')];
+    manifestPath = cands.find((c) => fs.existsSync(c)) || null;
+  }
+  let manifest = null;
+  if (manifestPath) {
+    const relMf = posix(path.relative(tplDir || root, manifestPath));
+    try {
+      manifest = readJson(manifestPath);
+      for (const err of validateManifest(manifest)) {
+        findings.push({ address: relMf, expected: 'valid template.json manifest', found: err });
+      }
+    } catch (e) {
+      findings.push({ address: relMf, expected: 'valid JSON', found: e.message });
+    }
+  }
+
+  // 2. ROUTE.md presence and structure
+  const routeFile = findRouteFile(root, tplDir);
+  let routeRel = null;
+  if (!routeFile) {
+    findings.push({
+      address: tplDir ? 'ROUTE.md' : 'project/config/ROUTE.md',
+      expected: 'template ROUTE.md file',
+      found: 'file missing',
+    });
+  } else {
+    routeRel = posix(path.relative(tplDir || root, routeFile));
+    const routeText = fs.readFileSync(routeFile, 'utf8');
+    const sk = skeletonOf(routeText);
+    if (!routeText.trim()) {
+      findings.push({ address: routeRel, expected: 'non-empty ROUTE.md', found: 'empty file' });
+    } else {
+      if (sk.h1 < 1) findings.push({ address: routeRel, expected: 'at least one # heading', found: `${sk.h1} heading(s)` });
+      if (sk.h2 < 1) findings.push({ address: routeRel, expected: 'at least one ## section (Steps/Passed/Choice points)', found: `${sk.h2} section(s)` });
+    }
+  }
+
+  // 3. Privacy / leak scan via plumb-scrub.cjs
+  const siteHosts = new Set();
+  const secrets = plumbScrub.loadSecrets(root, siteHosts);
+  const scanFiles = [];
+  if (tplDir) {
+    for (const rel of walkFiles(tplDir)) {
+      if (TEXT_EXT.test(rel)) scanFiles.push({ abs: path.join(tplDir, rel), rel });
+    }
+  } else {
+    const extTplDir = path.join(root, extensions.ROOT_DIR, 'template');
+    for (const rel of walkFiles(extTplDir)) {
+      if (TEXT_EXT.test(rel)) scanFiles.push({ abs: path.join(extTplDir, rel), rel: posix(path.join(extensions.ROOT_DIR, 'template', rel)) });
+    }
+    if (routeFile) scanFiles.push({ abs: routeFile, rel: routeRel });
+    if (manifestPath) scanFiles.push({ abs: manifestPath, rel: posix(path.relative(root, manifestPath)) });
+    const tplMcp = path.join(root, 'project', 'config', 'template-mcp.json');
+    if (fs.existsSync(tplMcp)) scanFiles.push({ abs: tplMcp, rel: 'project/config/template-mcp.json' });
+  }
+
+  for (const item of scanFiles) {
+    const text = fs.readFileSync(item.abs, 'utf8');
+    findings.push(...scanPrivacy(text, item.rel, secrets, siteHosts));
+    if (path.basename(item.abs) === 'mcp.json' || path.basename(item.abs) === 'template-mcp.json') {
+      checkMcpFile(item.abs, item.rel, findings);
+    }
+  }
+
+  return {
+    ok: findings.length === 0,
+    target,
+    route: routeRel,
+    manifest: manifest ? { name: manifest.name, version: manifest.version, schema: manifest.schema } : null,
+    scannedFiles: scanFiles.length,
+    findings,
+  };
+}
+
+function anonymizeContent(text, rel, secrets, siteHosts, root, totals) {
+  let out = String(text || '');
+  // Replace site hosts cleanly with <site-host> before full scrub so URLs keep readable host template
+  for (const h of siteHosts) {
+    out = out.replace(new RegExp(`\\b${escRe(h)}\\b`, 'gi'), () => {
+      totals.site = (totals.site || 0) + 1;
+      return '<site-host>';
+    });
+  }
+  const scrubbed = plumbScrub.scrub(out, secrets, siteHosts, { root });
+  for (const [k, v] of Object.entries(scrubbed.counts || {})) {
+    totals[k] = (totals[k] || 0) + Number(v || 0);
+  }
+  const rem = checkResidue(scrubbed.text, rel, secrets);
+  if (rem.length) {
+    throw new Error(`refused to pack ${rel}: secret residue remains (${rem.join(', ')})`);
+  }
+  for (const pat of KEY_PATTERNS) {
+    if (pat.re.test(scrubbed.text)) {
+      throw new Error(`refused to pack ${rel}: sensitive pattern remains (${pat.name})`);
+    }
+  }
+  return scrubbed.text;
+}
+
+function collectMcpSanitized(root, secrets, siteHosts, totals) {
+  const rawFiles = [path.join(root, '.mcp.json')];
+  for (const a of loadAdapters(root)) {
+    const list = a && a.sources && Array.isArray(a.sources.mcpConfigs) ? a.sources.mcpConfigs : [];
+    for (const rel of list) rawFiles.push(path.join(root, rel));
+  }
+  const tplMcp = path.join(root, 'project', 'config', 'template-mcp.json');
+  if (fs.existsSync(tplMcp)) rawFiles.push(tplMcp);
+
+  const servers = {};
+  const seen = new Set();
+  for (const file of rawFiles) {
+    const abs = path.resolve(file);
+    if (seen.has(abs) || !fs.existsSync(abs)) continue;
+    seen.add(abs);
+    let doc;
+    try { doc = readJson(abs); } catch { continue; }
+    const map = (doc && (doc.mcpServers || doc.servers)) || {};
+    for (const [name, srv] of Object.entries(map)) {
+      if (!srv || typeof srv !== 'object') continue;
+      const entry = { type: srv.type || (srv.url || srv.urlTemplate ? 'http' : 'stdio') };
+      if (srv.urlTemplate) {
+        entry.urlTemplate = anonymizeContent(srv.urlTemplate, `mcp:${name}`, secrets, siteHosts, root, totals);
+      } else if (srv.url) {
+        const h = hostOf(srv.url);
+        const templated = h ? srv.url.replace(new RegExp(escRe(h), 'gi'), '<site-host>') : srv.url;
+        entry.urlTemplate = anonymizeContent(templated, `mcp:${name}`, secrets, siteHosts, root, totals);
+      }
+      if (srv.command) entry.command = String(srv.command);
+      if (Array.isArray(srv.args)) {
+        entry.args = srv.args.map((x) => anonymizeContent(String(x), `mcp:${name}`, secrets, siteHosts, root, totals));
+      }
+      const envNames = Array.isArray(srv.envNames)
+        ? srv.envNames
+        : (srv.env && typeof srv.env === 'object' ? Object.keys(srv.env) : []);
+      if (envNames.length) entry.envNames = [...new Set(envNames)];
+      const headerNames = Array.isArray(srv.headerNames)
+        ? srv.headerNames
+        : (srv.headers && typeof srv.headers === 'object' ? Object.keys(srv.headers) : []);
+      if (headerNames.length) entry.headerNames = [...new Set(headerNames)];
+      servers[name] = entry;
+    }
+  }
+  return {
+    note: 'Connector manifest: names, types, URL templates and variable names only. Values live in project .env.',
+    servers,
+  };
+}
+
+function packTemplate(opts = {}) {
+  const root = path.resolve(opts.root || process.cwd());
+  const current = readCurrentTemplate(root);
+  const name = String(opts.name || current.name || '').trim();
+  if (!name || name === 'none') {
+    throw new Error('template name is required (--name <name>)');
+  }
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name)) {
+    throw new Error(`invalid template name: ${name}`);
+  }
+  const routeSrc = fsLib.projectFile(root, 'ROUTE.md');
+  if (!fs.existsSync(routeSrc)) {
+    throw new Error('project/config/ROUTE.md not found; cannot pack template without a route');
+  }
+
+  const outDir = opts.out ? path.resolve(opts.out) : path.join(root, 'project', 'templates', name);
+  const siteHosts = new Set();
+  const secrets = plumbScrub.loadSecrets(root, siteHosts);
+  const totals = {};
+  const written = [];
+
+  // Read optional project/config/TEMPLATE.json for metadata defaults
+  let projectMeta = {};
+  const projTplJson = path.join(root, 'project', 'config', 'TEMPLATE.json');
+  if (fs.existsSync(projTplJson)) {
+    try { projectMeta = readJson(projTplJson) || {}; } catch { projectMeta = {}; }
+  }
+
+  const version = String(opts.version || projectMeta.version || '0.1.0');
+  const description = String(opts.description || projectMeta.description || '');
+
+  // Prepare clean staging dir first so fail-closed errors leave outDir untouched
+  const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-pack-'));
+  try {
+    const putText = (rel, text) => {
+      const dst = path.join(stageDir, ...rel.split('/'));
+      ensureDir(path.dirname(dst));
+      fs.writeFileSync(dst, text, 'utf8');
+      written.push(rel);
+    };
+    const putFile = (src, rel) => {
+      const dst = path.join(stageDir, ...rel.split('/'));
+      ensureDir(path.dirname(dst));
+      if (TEXT_EXT.test(src)) {
+        const clean = anonymizeContent(fs.readFileSync(src, 'utf8'), rel, secrets, siteHosts, root, totals);
+        fs.writeFileSync(dst, clean, 'utf8');
+      } else {
+        fs.copyFileSync(src, dst);
+      }
+      written.push(rel);
+    };
+
+    // 1. ROUTE.md
+    const routeText = anonymizeContent(fs.readFileSync(routeSrc, 'utf8'), 'ROUTE.md', secrets, siteHosts, root, totals);
+    putText('ROUTE.md', routeText);
+
+    // 2. goals/
+    const goalsDir = path.join(root, 'project', 'goals');
+    for (const rel of walkFiles(goalsDir)) {
+      if (!/\.md$/i.test(rel)) continue;
+      putFile(path.join(goalsDir, rel), posix(path.join('goals', rel)));
+    }
+
+    // 3. project/extensions/template/
+    const extTplDir = path.join(root, extensions.ROOT_DIR, 'template');
+    for (const rel of walkFiles(extTplDir)) {
+      putFile(path.join(extTplDir, rel), posix(path.join('extensions', rel)));
+    }
+
+    // 4. configStubs (if declared in project/config/TEMPLATE.json)
+    const configStubs = [];
+    if (Array.isArray(projectMeta.configStubs)) {
+      for (const stubRel of projectMeta.configStubs) {
+        const relNorm = posix(String(stubRel));
+        const absStub = path.join(root, ...relNorm.split('/'));
+        if (!fs.existsSync(absStub) || !fs.statSync(absStub).isFile()) continue;
+        const base = path.basename(relNorm);
+        putFile(absStub, posix(path.join('config', base)));
+        configStubs.push(relNorm);
+      }
+    }
+
+    // 5. mcp.json
+    const mcpDoc = collectMcpSanitized(root, secrets, siteHosts, totals);
+    const serverNames = Object.keys(mcpDoc.servers);
+    if (serverNames.length) {
+      putText('mcp.json', JSON.stringify(mcpDoc, null, 2) + '\n');
+    }
+
+    // 6. template.json
+    const manifest = {
+      schema: SCHEMA,
+      name,
+      version,
+      description,
+      route: 'project/config/ROUTE.md',
+      extensionsLayer: 'template',
+      configStubs,
+      mcp: serverNames.length ? { file: 'mcp.json', servers: serverNames } : { servers: [] },
+      anonymize: { scrubber: 'plumb-scrub', counts: totals },
+    };
+    const errs = validateManifest(manifest);
+    if (errs.length) throw new Error(`invalid template manifest: ${errs.join('; ')}`);
+    putText('template.json', JSON.stringify(manifest, null, 2) + '\n');
+
+    ensureDir(outDir);
+    for (const rel of written) {
+      const s = path.join(stageDir, ...rel.split('/'));
+      const d = path.join(outDir, ...rel.split('/'));
+      ensureDir(path.dirname(d));
+      fs.copyFileSync(s, d);
+    }
+
+    return { ok: true, outDir: posix(outDir), manifest, files: written.sort(), scrubCounts: totals };
+  } finally {
+    fs.rmSync(stageDir, { recursive: true, force: true });
+  }
+}
+
+function updateProjectTemplateBlock(root, { name, source, status }) {
+  const f = i18n.projectMdPath(root);
+  if (!f) return false;
+  let text = fs.readFileSync(f, 'utf8');
+  const current = readCurrentTemplate(root);
+  const nextStatus = current.status && /verified ready/i.test(current.status) ? current.status : `\`${status}\``;
+  text = i18n.setRow(text, 'name', `\`${name}\``);
+  text = i18n.setRow(text, 'source', source);
+  text = i18n.setRow(text, 'status', nextStatus);
+  fs.writeFileSync(f, text, 'utf8');
+  return true;
+}
+
+function findPrimaryRoleEngine(root) {
+  const adapters = loadAdapters(root);
+  if (adapters.length) {
+    const primary = adapters.find((a) => {
+      const src = a.sources || {};
+      const scriptsDir = src.scriptsDir || posix(path.join(a.dir, 'scripts'));
+      const hasGen = fs.existsSync(path.join(root, ...scriptsDir.split('/'), 'gen-roles.cjs'));
+      return !hasGen && src.runRolesDir === posix(path.join(a.dir, 'agents', 'run'));
+    });
+    if (primary) return [String(primary.dir).replace(/^\./, '')];
+    return adapters.map((a) => String(a.dir).replace(/^\./, ''));
+  }
+  return Object.keys(extensions.engineDirs(root));
+}
+
+function applyTemplate(target, opts = {}) {
+  const root = path.resolve(opts.root || process.cwd());
+  const yes = !!opts.yes;
+  const resolved = resolveTemplateDir(target, root, opts);
+  if (!resolved) {
+    throw new Error(`template not found: ${target}`);
+  }
+  const tplDir = resolved.dir;
+  const mfPath = path.join(tplDir, 'template.json');
+  let manifest = null;
+  if (fs.existsSync(mfPath)) {
+    manifest = readJson(mfPath);
+    const errs = validateManifest(manifest);
+    if (errs.length) throw new Error(`invalid template.json in ${tplDir}: ${errs.join('; ')}`);
+  }
+
+  const name = (manifest && manifest.name) || resolved.name;
+  const version = (manifest && manifest.version) || readLegacyVersion(tplDir);
+  const written = [];
+  const kept = [];
+
+  const copyEntry = (src, relDst, overwrite) => {
+    const dst = path.join(root, ...relDst.split('/'));
+    if (fs.existsSync(dst) && !overwrite) {
+      kept.push(relDst);
+      return false;
+    }
+    ensureDir(path.dirname(dst));
+    fs.copyFileSync(src, dst);
+    written.push(relDst);
+    return true;
+  };
+
+  const legacyBase = path.join(tplDir, 'skills', name, 'template');
+  if (manifest || fs.existsSync(path.join(tplDir, 'ROUTE.md')) || fs.existsSync(path.join(tplDir, 'extensions'))) {
+    // 1. ROUTE.md
+    const routeSrc = [path.join(tplDir, 'ROUTE.md'), path.join(tplDir, 'project', 'config', 'ROUTE.md')].find((p) => fs.existsSync(p));
+    if (routeSrc) copyEntry(routeSrc, 'project/config/ROUTE.md', yes);
+
+    // 2. goals/
+    const goalsSrc = path.join(tplDir, 'goals');
+    for (const rel of walkFiles(goalsSrc)) {
+      copyEntry(path.join(goalsSrc, rel), posix(path.join('project', 'goals', rel)), yes);
+    }
+
+    // 3. config/ stubs (never overwrite PROJECT.md)
+    const cfgSrc = path.join(tplDir, 'config');
+    for (const rel of walkFiles(cfgSrc)) {
+      if (rel === 'PROJECT.md') continue;
+      copyEntry(path.join(cfgSrc, rel), posix(path.join('project', 'config', rel)), yes);
+    }
+
+    // 4. extensions/ -> project/extensions/template/
+    const extSrc = path.join(tplDir, 'extensions');
+    for (const rel of walkFiles(extSrc)) {
+      copyEntry(path.join(extSrc, rel), posix(path.join(extensions.ROOT_DIR, 'template', rel)), yes);
+    }
+
+    // 5. mcp.json -> project/config/template-mcp.json
+    const mcpSrc = path.join(tplDir, 'mcp.json');
+    if (fs.existsSync(mcpSrc)) {
+      copyEntry(mcpSrc, 'project/config/template-mcp.json', yes);
+    }
+  } else if (fs.existsSync(legacyBase)) {
+    // Legacy plugin template layout -> project/extensions/template/ + project/
+    const projSrc = path.join(legacyBase, 'project');
+    for (const rel of walkFiles(projSrc)) {
+      if (rel === 'config/PROJECT.md' || rel === 'PROJECT.md') continue;
+      copyEntry(path.join(projSrc, rel), posix(path.join('project', rel)), yes);
+    }
+    const scriptsSrc = path.join(legacyBase, 'scripts');
+    for (const rel of walkFiles(scriptsSrc)) {
+      copyEntry(path.join(scriptsSrc, rel), posix(path.join(extensions.ROOT_DIR, 'template', 'shared', 'scripts', rel)), yes);
+    }
+    const ownSkill = path.join(tplDir, 'skills', name, 'SKILL.md');
+    if (fs.existsSync(ownSkill)) {
+      copyEntry(ownSkill, posix(path.join(extensions.ROOT_DIR, 'template', 'shared', 'skills', name, 'SKILL.md')), yes);
+    }
+    const ownMcp = path.join(legacyBase, 'mcp.json');
+    if (fs.existsSync(ownMcp)) {
+      copyEntry(ownMcp, posix(path.join(extensions.ROOT_DIR, 'template', 'shared', 'skills', name, 'mcp.json')), yes);
+    }
+    const skillsDir = path.join(tplDir, 'skills');
+    if (fs.existsSync(skillsDir)) {
+      for (const e of fs.readdirSync(skillsDir, { withFileTypes: true })) {
+        if (!e.isDirectory() || e.name === name) continue;
+        const sub = path.join(skillsDir, e.name);
+        for (const rel of walkFiles(sub)) {
+          copyEntry(path.join(sub, rel), posix(path.join(extensions.ROOT_DIR, 'template', 'shared', 'skills', e.name, rel)), yes);
+        }
+      }
+    }
+    const runSrc = path.join(legacyBase, 'agents', 'run');
+    if (fs.existsSync(runSrc)) {
+      const targetEngines = findPrimaryRoleEngine(root);
+      for (const rel of walkFiles(runSrc)) {
+        if (!/\.md$/i.test(rel)) continue;
+        for (const eng of targetEngines) {
+          copyEntry(path.join(runSrc, rel), posix(path.join(extensions.ROOT_DIR, 'template', eng, 'agents', 'run', rel)), yes);
+        }
+      }
+    }
+  } else {
+    throw new Error(`unrecognized template layout at ${tplDir}`);
+  }
+
+  const syncResult = extensions.sync(root);
+  const sourceStr = version ? `\`${name}@${version}\`` : `forma template, \`${name}\``;
+  const projectUpdated = updateProjectTemplateBlock(root, { name, source: sourceStr, status: 'forming with the human' });
+
+  return {
+    ok: true,
+    name,
+    version,
+    source: sourceStr,
+    templateDir: posix(tplDir),
+    written,
+    kept,
+    syncResult,
+    projectUpdated,
+  };
+}
+
+function parseCliArgs(argv) {
+  const opts = {};
+  const rest = [];
+  const flags = new Set(['json', 'yes', 'help', 'selftest']);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-h') { opts.help = true; continue; }
+    const m = /^--([^=]+)(?:=(.*))?$/.exec(a);
+    if (!m) { rest.push(a); continue; }
+    if (flags.has(m[1])) opts[m[1]] = true;
+    else opts[m[1]] = m[2] !== undefined ? m[2] : argv[++i];
+  }
+  return { cmd: rest[0] || null, rest: rest.slice(1), opts };
+}
+
+const HELP = [
+  'forma template — manage portable project templates (Epic 10)',
+  '',
+  'Usage:',
+  '  forma template list [--root <dir>] [--json]',
+  '  forma template check [--root <dir>] [--dir <templateDir>] [--json]',
+  '  forma template pack --name <name> [--root <dir>] [--out <dir>] [--version <ver>] [--description <text>] [--json]',
+  '  forma template apply <name-or-path> [--root <dir>] [--yes] [--json]',
+  '  forma template --selftest',
+  '',
+].join('\n');
+
+function printResult(res, json) {
+  if (json) {
+    process.stdout.write(JSON.stringify(res, null, 2) + '\n');
+    return;
+  }
+  if (res.templates) {
+    const cur = res.current || {};
+    console.log(`Current project template: ${cur.name || 'none'} (source: ${cur.source || '-'}, status: ${cur.status || '-'})`);
+    if (!res.templates.length) {
+      console.log('Available templates: none');
+      return;
+    }
+    console.log('Available templates:');
+    for (const t of res.templates) {
+      console.log(`  - ${t.name}${t.version ? '@' + t.version : ''} [${t.kind}/${t.scope}]${t.description ? ' — ' + t.description : ''}`);
+    }
+    return;
+  }
+  if (Array.isArray(res.findings)) {
+    console.log(`template check (${res.target}): ${res.ok ? 'PASS' : 'FAIL'} (${res.scannedFiles} file(s) scanned, ${res.findings.length} finding(s))`);
+    for (const f of res.findings) {
+      console.log(`  - ${f.address} — expected: ${f.expected} — found: ${f.found}`);
+    }
+    return;
+  }
+  if (res.outDir) {
+    console.log(`template pack: ${res.manifest.name}@${res.manifest.version} -> ${res.outDir} (${res.files.length} file(s))`);
+    return;
+  }
+  if (res.syncResult) {
+    console.log(`template apply: ${res.name}${res.version ? '@' + res.version : ''} (written ${res.written.length}, kept ${res.kept.length}, synced ${res.syncResult.written.length})`);
+  }
+}
+
+function selftest() {
+  const base = process.env.FORMA_TEST_TMP || os.tmpdir();
+  ensureDir(base);
+  const tmp = fs.mkdtempSync(path.join(base, 'forma-tpl-cli-'));
+  const failures = [];
+  const expect = (cond, msg) => { if (!cond) failures.push(msg); };
+  try {
+    const srcRoot = path.join(tmp, 'src');
+    const dstRoot = path.join(tmp, 'dst');
+    const packDir = path.join(tmp, 'packed', 'demo-tpl');
+
+    const setupAdapters = (rootDir) => {
+      for (const eng of ['eng-a', 'eng-b']) {
+        const dir = path.join(rootDir, '.' + eng);
+        ensureDir(dir);
+        fs.writeFileSync(path.join(dir, 'forma-adapter.cjs'), [
+          `'use strict';`,
+          `module.exports = {`,
+          `  engine: '${eng}',`,
+          `  sources: { skillsDir: '.${eng}/skills', scriptsDir: '.${eng}/scripts', runRolesDir: '.${eng}/agents/run' }`,
+          `};`,
+        ].join('\n'));
+      }
+    };
+
+    setupAdapters(srcRoot);
+    ensureDir(path.join(srcRoot, 'project', 'config'));
+    ensureDir(path.join(srcRoot, 'project', 'goals', 'goal-01'));
+    ensureDir(path.join(srcRoot, 'project', 'extensions', 'template', 'shared', 'skills', 'demo-skill'));
+    ensureDir(path.join(srcRoot, 'project', 'extensions', 'template', 'shared', 'scripts'));
+    fs.writeFileSync(path.join(srcRoot, '.env'), 'DEMO_SECRET=SuperSecretTokenValue99\nSITE_URL=https://client-shop.example.org/app\n');
+    fs.writeFileSync(path.join(srcRoot, '.mcp.json'), JSON.stringify({
+      mcpServers: {
+        site: { type: 'http', url: 'https://client-shop.example.org/mcp', headers: { Authorization: 'Bearer SuperSecretTokenValue99' } },
+      },
+    }));
+    fs.writeFileSync(path.join(srcRoot, 'project', 'config', 'PROJECT.md'), [
+      '# Project configuration',
+      '**Project template** <!-- k:template -->:',
+      '| Field | Value |',
+      '|---|---|',
+      '| Name <!-- k:name --> | — |',
+      '| Source <!-- k:source --> | — |',
+      '| Status <!-- k:status --> | `none` |',
+    ].join('\n'));
+    fs.writeFileSync(path.join(srcRoot, 'project', 'config', 'ROUTE.md'), '# Route\n\n## Steps\n\n| N | Step |\n|---|---|\n| 1 | Build |\n');
+    fs.writeFileSync(path.join(srcRoot, 'project', 'goals', 'goal-01', 'GOAL.md'), '# Goal 01\n\nConnect https://client-shop.example.org/app with SuperSecretTokenValue99.\n');
+    fs.writeFileSync(path.join(srcRoot, 'project', 'extensions', 'template', 'shared', 'skills', 'demo-skill', 'SKILL.md'), '---\nname: demo-skill\n---\n# Demo\n');
+    fs.writeFileSync(path.join(srcRoot, 'project', 'extensions', 'template', 'shared', 'scripts', 'helper.cjs'), `'use strict';\nconst x = 1;\n`);
+
+    const l1 = listTemplates({ root: srcRoot });
+    expect(l1.ok && l1.current.present, 'listTemplates reads PROJECT.md');
+
+    const cClean = checkTemplate({ root: srcRoot });
+    expect(cClean.ok, 'clean project template passes check: ' + JSON.stringify(cClean.findings));
+
+    const dirtyFile = path.join(srcRoot, 'project', 'extensions', 'template', 'shared', 'scripts', 'dirty.cjs');
+    fs.writeFileSync(dirtyFile, `const tok = "SuperSecretTokenValue99"; // mail dev@client.example.org\n`);
+    const cDirty = checkTemplate({ root: srcRoot });
+    expect(!cDirty.ok && cDirty.findings.length >= 2, 'dirty extension file fails check');
+    fs.rmSync(dirtyFile);
+
+    const packed = packTemplate({ root: srcRoot, name: 'demo-tpl', out: packDir, version: '1.2.0', description: 'Demo template' });
+    expect(packed.ok, 'packTemplate succeeds');
+    expect(fs.existsSync(path.join(packDir, 'template.json')), 'template.json created');
+    expect(fs.existsSync(path.join(packDir, 'ROUTE.md')), 'ROUTE.md packed');
+    expect(fs.existsSync(path.join(packDir, 'mcp.json')), 'mcp.json packed');
+    const packedGoal = fs.readFileSync(path.join(packDir, 'goals', 'goal-01', 'GOAL.md'), 'utf8');
+    expect(!packedGoal.includes('SuperSecretTokenValue99') && !packedGoal.includes('client-shop.example.org'), 'packed goal anonymized');
+    const packedMcp = fs.readFileSync(path.join(packDir, 'mcp.json'), 'utf8');
+    expect(!packedMcp.includes('SuperSecretTokenValue99') && packedMcp.includes('headerNames'), 'packed mcp has headerNames without secret');
+
+    const cPacked = checkTemplate({ root: srcRoot, dir: packDir });
+    expect(cPacked.ok, 'packed template directory passes checkTemplate: ' + JSON.stringify(cPacked.findings));
+
+    // Apply to a fresh multi-engine destination project
+    setupAdapters(dstRoot);
+    ensureDir(path.join(dstRoot, 'project', 'config'));
+    fs.writeFileSync(path.join(dstRoot, 'project', 'config', 'PROJECT.md'), fs.readFileSync(path.join(srcRoot, 'project', 'config', 'PROJECT.md'), 'utf8'));
+
+    const applied = applyTemplate(packDir, { root: dstRoot, yes: true });
+    expect(applied.ok, 'applyTemplate succeeds');
+    expect(fs.existsSync(path.join(dstRoot, 'project', 'config', 'ROUTE.md')), 'ROUTE.md applied');
+    expect(fs.existsSync(path.join(dstRoot, 'project', 'extensions', 'template', 'shared', 'skills', 'demo-skill', 'SKILL.md')), 'template extension laid');
+    expect(fs.existsSync(path.join(dstRoot, '.eng-a', 'skills', 'demo-skill', 'SKILL.md')), 'synced to engine A skills');
+    expect(fs.existsSync(path.join(dstRoot, '.eng-b', 'skills', 'demo-skill', 'SKILL.md')), 'synced to engine B skills');
+    expect(fs.existsSync(path.join(dstRoot, '.eng-a', 'scripts', 'helper.cjs')), 'synced to engine A scripts');
+    expect(fs.existsSync(path.join(dstRoot, '.eng-b', 'scripts', 'helper.cjs')), 'synced to engine B scripts');
+    const curAfter = readCurrentTemplate(dstRoot);
+    expect(curAfter.name === 'demo-tpl' && /1\.2\.0/.test(curAfter.source || ''), 'PROJECT.md k:template updated');
+  } catch (e) {
+    failures.push('unexpected error: ' + (e && e.stack ? e.stack : String(e)));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  if (failures.length) {
+    console.error(`template-cli selftest: FAIL (${failures.length})`);
+    for (const f of failures) console.error('  - ' + f);
+    return 1;
+  }
+  console.log('template-cli selftest: PASS');
+  return 0;
+}
+
+function main(argv, envOpts = {}) {
+  const { cmd, rest, opts } = parseCliArgs(argv);
+  if (opts.selftest) return selftest();
+  if (opts.help || cmd === 'help' || !cmd) {
+    process.stdout.write(HELP);
+    return cmd || opts.help ? 0 : 2;
+  }
+  try {
+    if (cmd === 'list') {
+      const res = listTemplates({ root: opts.root || opts.dir, templatesDir: envOpts.templatesDir });
+      printResult(res, !!opts.json);
+      return 0;
+    }
+    if (cmd === 'check') {
+      const res = checkTemplate({ root: opts.root, dir: opts.dir });
+      printResult(res, !!opts.json);
+      return res.ok ? 0 : 1;
+    }
+    if (cmd === 'pack') {
+      const res = packTemplate({
+        root: opts.root || opts.dir,
+        name: opts.name || rest[0],
+        out: opts.out,
+        version: opts.version,
+        description: opts.description,
+      });
+      printResult(res, !!opts.json);
+      return 0;
+    }
+    if (cmd === 'apply') {
+      const target = rest[0] || opts.name;
+      if (!target) throw new Error('usage: forma template apply <name-or-path> [--root <dir>] [--yes]');
+      const res = applyTemplate(target, { root: opts.root || opts.dir, yes: !!opts.yes, templatesDir: envOpts.templatesDir });
+      printResult(res, !!opts.json);
+      return 0;
+    }
+    console.error(`Unknown template subcommand: ${cmd}\n\n${HELP}`);
+    return 2;
+  } catch (e) {
+    if (opts.json) {
+      process.stdout.write(JSON.stringify({ ok: false, error: e.message || String(e) }, null, 2) + '\n');
+    } else {
+      console.error(`template ${cmd}: ${e.message || String(e)}`);
+    }
+    return 1;
+  }
+}
+
+module.exports = {
+  SCHEMA,
+  validateManifest,
+  listTemplates,
+  checkTemplate,
+  packTemplate,
+  applyTemplate,
+  selftest,
+  main,
+};
+
+if (require.main === module) {
+  process.exitCode = main(process.argv.slice(2));
+}

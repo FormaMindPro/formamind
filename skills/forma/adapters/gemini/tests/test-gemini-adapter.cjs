@@ -101,7 +101,7 @@ it('.agents/rules/gemini-8.md exists and holds the Plumb rules and the engine ru
   assert.match(txt, /^@AGENTS\.md/m, 'the @AGENTS.md import must be there');
   assert.match(txt, /#\s*8\.\s*Engine architecture in Antigravity/, 'the section 8 heading must be there');
   assert.match(txt, /###\s*The Plumb/, 'the The Plumb section must be there');
-  assert.match(txt, /gemini-3\.8-flash/, "the built-in Plumb" + String.fromCharCode(39) + "s model must be named");
+  assert.match(txt, /gemini-4-hydrogen/, "the built-in Plumb" + String.fromCharCode(39) + "s model must be named");
   assert.match(txt, /plumb-scrub\.cjs/, 'the scrubbing script must be named');
   assert.match(txt, /gemini:/, 'the engine tag must be named');
 });

@@ -25,7 +25,7 @@ for (const key of Object.keys(require.cache)) {
 
 const { readSpendCards, groupEpics, cardTotals } = require('./data/cards.cjs');
 const { buildSpend } = require('./data/spend.cjs');
-const { readNodeConfig } = require('./data/nodes.cjs');
+const { readNodeConfig, buildNodesState } = require('./data/nodes.cjs');
 const { readFormaCatalog } = require('./data/forma.cjs');
 const { buildGraphify, graphsBuilt } = require('./data/graphify.cjs');
 const { readSessionEconomy, readDialog } = require('./data/dialog.cjs');
@@ -40,6 +40,9 @@ const { buildDocs } = require('./data/docs.cjs');
 const { buildEngineMap } = require('./data/engine-map.cjs');
 const { buildModels } = require('./data/models.cjs');
 const { buildRoles } = require('./data/roles.cjs');
+const { buildHelpers } = require('./data/helpers.cjs');
+const { buildWaves } = require('./data/waves.cjs');
+const { buildSections } = require('./data/sections.cjs');
 
 /** The structure tree is re-read every time: the server hot-reloads only `generate.js`. */
 function readStructure(projectRoot) {
@@ -58,6 +61,7 @@ function buildData(projectRoot) {
   const epics = groupEpics(cards);
   const totals = cardTotals(cards, epics);
   const { byNode, economy } = buildSpend(projectRoot, cards);
+  const waves = buildWaves(projectRoot);
   return {
     generatedAt: new Date().toISOString(),
     totals,
@@ -70,6 +74,7 @@ function buildData(projectRoot) {
     dialog: readDialog(projectRoot),
     bort: buildBort(projectRoot),
     nodeConfig: readNodeConfig(projectRoot),
+    nodesState: buildNodesState(projectRoot),
     formaCatalog: readFormaCatalog(projectRoot),
     ...buildGraphify(projectRoot),
     subagents: readSubagentsRegistry(projectRoot),
@@ -84,16 +89,24 @@ function buildData(projectRoot) {
     engineMap: buildEngineMap(projectRoot),
     modelsCatalog: buildModels(projectRoot),
     rolesCatalog: buildRoles(projectRoot),
+    helpers: buildHelpers(projectRoot),
+    waves,
+    sections: buildSections(projectRoot, { waves }),
     graphsBuilt: graphsBuilt(projectRoot),
   };
 }
 
 module.exports = { buildData };
 
-/** CLI: build the data and write it into the `.forma/dashboard/.cache/data.json` cache. */
+/** CLI: build the data and write it into the `.forma/dashboard/.cache/data.json` cache (or `--out <file>`). */
 function main() {
-  const root = path.resolve(__dirname, '..', '..');
-  const outFile = path.join(__dirname, '.cache', 'data.json');
+  const argv = process.argv.slice(2);
+  let root = path.resolve(__dirname, '..', '..');
+  let outFile = path.join(__dirname, '.cache', 'data.json');
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--root' && argv[i + 1]) root = path.resolve(argv[++i]);
+    else if (argv[i] === '--out' && argv[i + 1]) outFile = path.resolve(argv[++i]);
+  }
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   const data = buildData(root);
   fs.writeFileSync(outFile, JSON.stringify(data, null, 2), 'utf8');

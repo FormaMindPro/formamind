@@ -2,7 +2,7 @@
 // Handing a card to the next node in one call: status + assignee + the stage line + the board check (AGENTS.md §6–7).
 //
 //   node .forma/board/card-move.cjs <card> --to kit|run|intent|accept|close --note "<what is done>" [--node <node>] [--dry] [--allow-no-role]
-//                                 [--duration-ms MS --agent-id <id> [--tokens N] [--cache-read R] [--turns K] [--engine <engine tag>]]
+//                                 [--agent-id <id> [--duration-ms MS] [--tokens N] [--cache-read R] [--turns K] [--engine <engine tag>]]
 //                                 [--kit "<text>"|-] [--result "<text>"|-] [--session-spend <NNN>]
 //   node .forma/board/card-move.cjs <card> --stage <key> --node <node> --note "<what>" [--dry] - the stage line only, no move
 //
@@ -27,8 +27,9 @@
 //           --node names whose line it is (the table §7 does not cover a no-move call - no default), the spend
 //           and section flags are not accepted. An unknown key or a missing text - a stop before any write.
 // The spend (AGENTS.md §3, ECONOMY.md) - the caller writes it right after the node's return; the same call also appends the spend line:
-//           --duration-ms MS (seconds are rounded), --agent-id <id of the call>; both are needed. N, R and O are read from the call's transcript
-//           (as `claude-economy.cjs line`); --tokens N - the fallback value: with it the line is written as is, without reading the transcript.
+//           --agent-id <id of the call> is required; --duration-ms MS (seconds are rounded) is optional when --agent-id is given (computed
+//           from transcript timestamps or cache/ledger fallback, otherwise "unknown s"). N, R and O are read from the call's transcript
+//           (via the engine adapter's usage parser); --tokens N - the fallback value: with it the line is written as is, without reading the transcript.
 //           No transcript and no --tokens - N, R and O = unknown with the reason in the description, not zero.
 //           --cache-read R - otherwise "(cache-read unknown)" with the reason in the description; --turns K - "K turns"; --engine - the engine tag; without it - the engine whose transcripts are the newest (the adapters), otherwise the only adapter.
 //           The spend line goes from the `--node` node (the one whose call returned), before the stage line. Without these flags no spend is written.
@@ -75,7 +76,7 @@ const crypto = require('crypto');
 const { makeCli } = require('../dashboard/lib/cli.cjs');
 const { cardFiles, parseFrontmatter, frontmatterBlock, zoneHeadingIn, labelsOf, createdDay } = require('../dashboard/lib/card.cjs');
 const { cardProblems: routeStageProblems } = require('./checks/route-stage.cjs');
-const { checkTransition } = require('../rules/guard-route-transition.cjs');
+const { checkTransition, cleanCardForRun } = require('../rules/guard-route-transition.cjs');
 const { checkRunRole } = require('../rules/guard-run-role.cjs');
 const { checkCycleVolume } = require('../rules/guard-cycle-volume.cjs');
 const { missingUnits, unitsOf } = require('./checks/kit-completeness-gate.cjs');
@@ -131,10 +132,11 @@ Flags:
                          change, --node names whose line it is.
   --node <name>          Whose line; by default the node making the handover
                          (for --to intent - the previous executor).
-  --duration-ms MS       The spend line (AGENTS.md §3): the duration and the
-  --agent-id <id>        call id - both required for a spend line; N, R and O
-  --tokens N             are read from the call's transcript, --tokens N is
-                         the fallback (the line written as is).
+  --agent-id <id>        The spend line (AGENTS.md §3): call id is required;
+  --duration-ms MS       duration is optional with --agent-id (computed from transcript
+  --tokens N             timestamps or cache/ledger fallback, else "unknown s").
+                         N, R and O are read from the call's transcript; --tokens N
+                         is the manual override.
   --cache-read R         The cache-read tokens; without it - "(cache-read
                          unknown)" with the reason in the description.
   --turns K              The number of turns; --engine <tag> - the engine
@@ -236,35 +238,52 @@ function refreshDashboardCache() {
   } catch {}
 }
 
+// Resolve a core or engine script without hardcoding any engine directory: check .forma/scripts/ first,
+// then each active adapter's sources.scriptsDir via engines.cjs.
+function resolveScript(name) {
+  const coreCand = path.join(ROOT, '.forma', 'scripts', name);
+  if (fs.existsSync(coreCand)) return coreCand;
+  try {
+    const E = require('../dashboard/lib/engines.cjs');
+    for (const a of E.loadAdapters(ROOT)) {
+      const sdir = E.sourcesOf(a).scriptsDir;
+      if (!sdir) continue;
+      const cand = path.join(ROOT, ...String(sdir).split('/'), name);
+      if (fs.existsSync(cand)) return cand;
+    }
+  } catch {}
+  return null;
+}
+
 // The resources registry refresh at a handover: a detached quiet pass of resources.cjs auto
 // (--no-vision on the check, the full pass on accept/core-close); a missing script or a failure
 // never breaks the move.
 function autoResources(extraArgs) {
   try {
-    const script = path.join(ROOT, '.claude', 'scripts', 'resources.cjs');
-    if (!fs.existsSync(script)) return;
+    const script = resolveScript('resources.cjs');
+    if (!script) return;
     require('child_process').spawn(process.execPath, [script, 'auto', ...extraArgs], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } catch {}
 }
 
 function touchAutoGraphs() {
   try {
-    const script = path.join(ROOT, '.claude', 'scripts', 'auto-graphs.cjs');
-    if (!fs.existsSync(script)) return;
+    const script = resolveScript('auto-graphs.cjs');
+    if (!script) return;
     require('child_process').spawn(process.execPath, [script, 'touch'], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } catch {}
 }
 function syncBrokerBg() {
   try {
-    const script = path.join(ROOT, '.claude', 'scripts', 'broker-sync.cjs');
-    if (!fs.existsSync(script)) return;
+    const script = resolveScript('broker-sync.cjs');
+    if (!script) return;
     require('child_process').spawn(process.execPath, [script, '--bg', '--ttl-hours', '12'], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } catch {}
 }
 function syncArchivistBg(event, cardArg) {
   try {
-    const script = path.join(ROOT, '.claude', 'scripts', 'archivist-sync.cjs');
-    if (!fs.existsSync(script)) return;
+    const script = resolveScript('archivist-sync.cjs');
+    if (!script) return;
     const args = [script, '--bg', '--event', event || 'idle'];
     if (cardArg) args.push('--card', String(cardArg));
     require('child_process').spawn(process.execPath, args, { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
@@ -410,6 +429,13 @@ function selftest() {
     const { lastStage } = require('./cycle-report.cjs');
     check('(l) cycle-report reads a timed stage line', /: stage exec — the kit is ready\.$/.test(lastStage('## History\n' + sl + '\n') || ''));
     check('(l) cycle-report reads an untimed stage line', /: stage exec — the kit is ready\.$/.test(lastStage('## History\n- `Kit`, ' + day + ': stage exec — the kit is ready.\n') || ''));
+    // (m) route-6 from Intent/Spec, stage-skip prevention on route-2/5/6/7, and Plumb not called marker
+    check('(m) route-6 from Intent with kit is allowed', checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', labels: ['route-6'], hasKit: true }).allowed === true);
+    check('(m) route-6 from Intent without kit is blocked', checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', labels: ['route-6'], hasKit: false }).allowed === false);
+    check('(m) stage skip accept from backlog on route-6 is blocked', checkTransition({ to: 'accept', status: 'backlog', assignee: 'Spec', labels: ['route-6'] }).allowed === false);
+    check('(m) stage skip close from todo on route-7 is blocked', checkTransition({ to: 'close', status: 'todo', assignee: 'Kit', labels: ['route-7'] }).allowed === false);
+    check('(m) Plumb with HH:MM satisfies hasPlumbReading', hasPlumbReading('- `Plumb`, ' + day + ' 10:00: jev — role x.'));
+    check('(m) Plumb not called satisfies hasPlumbReading', hasPlumbReading('- `Spec`, ' + day + ' 10:00: stage card — Plumb not called.'));
     const failed = results.filter((r) => !r.ok);
     console.log((failed.length ? '✗ ' : '✓ ') + (failed.length
       ? 'mismatch: ' + failed.map((r) => r.name).join('; ')
@@ -461,10 +487,12 @@ function budgetOf(task) {
   const f = row.split('|').map((s) => s.trim());
   return f.length >= 4 && /^\d+$/.test(f[3]) ? Number(f[3]) : null;
 }
-/** A Plumb reading in History: `- `Plumb`, YYYY-MM-DD: ...`, written by the driver (`plumb-run.cjs --write`).
- *  The reading precedes the route-7 handover to execution (AGENTS.md §2); no line - the role was not measured. */
+/** A Plumb reading in History: `- `Plumb`, YYYY-MM-DD[ HH:MM]: ...` or explicit `Plumb not called` marker.
+ *  Precedes the handover to execution on route-5/route-6/route-7 (AGENTS.md §2); no marker - role was not measured. */
 function hasPlumbReading(hist) {
-  return /^-\s*`Plumb`\s*,\s*\d{4}-\d{2}-\d{2}:/m.test(String(hist || ''));
+  const s = String(hist || '');
+  return /^\s*-\s*`Plumb`\s*,\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?:/m.test(s)
+    || /\bPlumb not called\b/i.test(s);
 }
 /** The gate: at the used-up budget the pass is blocked; --override is the caller's decision, handled by the caller. */
 function budgetGate({ attempts, budget }) {
@@ -769,57 +797,184 @@ function activeEngineTag() {
   return tags.length === 1 ? tags[0].tag : '';
 }
 
-// The spend: --duration-ms and --agent-id are required; --tokens - the fallback value when the call's transcript is absent
+// The spend: --agent-id is required; --duration-ms is optional (computed from transcript timestamps or cache/ledger fallback);
+// --tokens - the manual override when the call's transcript/fallback is absent
 const tokens = arg('tokens'), durationMs = arg('duration-ms'), agentId = arg('agent-id');
-const cacheRead = arg('cache-read'), turns = arg('turns'), engine = arg('engine') || activeEngineTag();
+const cacheRead = arg('cache-read'), turns = arg('turns'), explicitEngine = arg('engine'), engine = explicitEngine || activeEngineTag();
 const spendGiven = [tokens, durationMs, agentId].some((v) => v != null);
 if (spendGiven) {
-  if (durationMs == null || agentId == null) die(msg('board.card-move.spend_need_duration_agent'));
-  const num = { ...(tokens != null && { tokens }), 'duration-ms': durationMs, ...(cacheRead != null && { 'cache-read': cacheRead }), ...(turns != null && { turns }) };
+  if (agentId == null) die(msg('board.card-move.spend_need_duration_agent'));
+  const num = {
+    ...(tokens != null && { tokens }),
+    ...(durationMs != null && { 'duration-ms': durationMs }),
+    ...(cacheRead != null && { 'cache-read': cacheRead }),
+    ...(turns != null && { turns }),
+  };
   for (const [k, v] of Object.entries(num)) if (!/^\d+$/.test(v)) die(msg('board.card-move.need_int', { k, v }));
   if (!/^[\w.:-]+$/.test(agentId)) die(msg('board.card-move.bad_agent_id', { agentId }));
   if (!engine) die(msg('board.card-move.no_engine'));
   if (!/^[a-z][\w-]*$/.test(engine)) die(msg('board.card-move.bad_engine_tag', { engine }));
 }
 // Without --tokens, N, R and O are read from the call's transcript: the adapter of the engine knows the layout and the step parsing
-// (`findTranscript` → the adapter's `findSubagent`/`stepOf`; without `findSubagent` - the `agent-<id>.jsonl` layout over the sessions);
+// (`findTranscript` -> the adapter's `findSubagent`/`stepOf`; without `findSubagent` - the `agent-<id>.jsonl` layout over the sessions);
 // read-only. The steps of one record are deduplicated by requestId (otherwise an overstatement).
-// No transcript - N, R and O stay unknown with the reason in the description, not zero.
-function readTranscript(agentId, tag) {
-  const { findTranscript } = require('../dashboard/subagent-transcript.cjs');
+// No transcript (or missing duration) falls back to .forma/dashboard/.cache/*-usage.json and adapters' .ledger/calls.jsonl;
+// still absent - N, R, O or T stay unknown with the reason in the description, not zero.
+function readTranscript(agentId, tag, allowAnyEngine = false) {
+  let findTranscript;
+  try { ({ findTranscript } = require('../dashboard/subagent-transcript.cjs')); } catch { return null; }
   if (!/^[A-Za-z0-9_-]+$/.test(agentId)) return null;
-  const found = findTranscript(agentId, ROOT, tag);
+  const found = findTranscript(agentId, ROOT, tag) || (allowAnyEngine ? findTranscript(agentId, ROOT, null) : null);
   if (!found || typeof found.parseUsage !== 'function') return null;
   let lines = [];
   try { lines = fs.readFileSync(found.file, 'utf8').split('\n'); } catch { return null; }
   const seen = new Set(), sum = { in: 0, write: 0, read: 0, out: 0 };
-  let steps = 0;
+  let steps = 0, hasIn = false, hasOut = false, hasRead = false;
+  let stepFirstTs = null, stepLastTs = null, anyFirstTs = null, anyLastTs = null;
+  const numOrNull = (x) => (x != null && Number.isFinite(Number(x)) ? Number(x) : null);
+  const trackTs = (rawTs, isStep) => {
+    if (!rawTs) return;
+    const ms = Date.parse(rawTs);
+    if (!Number.isFinite(ms)) return;
+    if (anyFirstTs == null || ms < anyFirstTs) anyFirstTs = ms;
+    if (anyLastTs == null || ms > anyLastTs) anyLastTs = ms;
+    if (isStep) {
+      if (stepFirstTs == null || ms < stepFirstTs) stepFirstTs = ms;
+      if (stepLastTs == null || ms > stepLastTs) stepLastTs = ms;
+    }
+  };
   for (const ln of lines) {
-    if (!found.stepOf && !ln.includes('cache_read_input_tokens')) continue;
+    if (!ln.trim()) continue;
     let j; try { j = JSON.parse(ln); } catch { continue; }
-    let u, key;
+    trackTs(j.created_at || j.timestamp || j.completedAt || null, false);
+    if (!found.stepOf && !ln.includes('cache_read_input_tokens')) continue;
+    let u, key, stepTs = null;
     if (typeof found.stepOf === 'function') {
       let st = null;
       try { st = found.stepOf(j); } catch { st = null; }
       if (!st || !st.usage) continue;
       u = st.usage; key = st.requestId;
+      stepTs = st.timestamp || j.created_at || j.timestamp || j.completedAt || null;
     } else {
       u = j.message && j.message.usage;
       if (!u || u.cache_read_input_tokens == null) continue;
       key = j.requestId || j.uuid;
+      stepTs = j.timestamp || j.created_at || j.completedAt || null;
     }
     if (key != null) { if (seen.has(key)) continue; seen.add(key); }
     const p = found.parseUsage(u);
-    if (![p.tokens_in, p.tokens_out, p.cache_read, p.cache_write].every((x) => x != null && Number.isFinite(Number(x)))) return null;
-    sum.in += Number(p.tokens_in); sum.write += Number(p.cache_write); sum.read += Number(p.cache_read); sum.out += Number(p.tokens_out);
+    const tIn = numOrNull(p.tokens_in);
+    const tOut = numOrNull(p.tokens_out);
+    const tRead = numOrNull(p.cache_read);
+    const tWrite = numOrNull(p.cache_write);
+    // Do not require cache_write != null: when tokens_in or tokens_out are finite, treat missing cache_write as 0.
+    if (tIn == null && tOut == null) return null;
+    if (tIn != null) { sum.in += tIn; hasIn = true; }
+    if (tOut != null) { sum.out += tOut; hasOut = true; }
+    if (tRead != null) { sum.read += tRead; hasRead = true; }
+    sum.write += tWrite != null ? tWrite : 0;
+    trackTs(stepTs, true);
     steps++;
   }
-  return steps ? { input: sum.in, cacheCreate: sum.write, cacheRead: sum.read, output: sum.out } : null;
+  if (!steps || (!hasIn && !hasOut)) return null;
+  let durationS = null;
+  if (stepFirstTs != null && stepLastTs != null && (steps >= 2 || stepLastTs > stepFirstTs)) {
+    durationS = Math.round((stepLastTs - stepFirstTs) / 1000);
+  } else if (anyFirstTs != null && anyLastTs != null && anyLastTs > anyFirstTs) {
+    durationS = Math.round((anyLastTs - anyFirstTs) / 1000);
+  }
+  return {
+    input: sum.in,
+    cacheCreate: sum.write,
+    cacheRead: hasRead ? sum.read : null,
+    output: hasOut ? sum.out : null,
+    total: sum.in + sum.write + (hasRead ? sum.read : 0) + (hasOut ? sum.out : 0),
+    durationS,
+  };
 }
-let fromTr = null, trWhy = '';
-if (spendGiven && tokens == null) {
-  fromTr = readTranscript(agentId, engine);
-  if (!fromTr) trWhy = msg('board.card-move.tr_why');
+// Fallback hydration from .forma/dashboard/.cache/*-usage.json and active adapters' .ledger/calls.jsonl.
+function readFallbackSpend(agentId) {
+  const numOrNull = (x) => (x != null && Number.isFinite(Number(x)) ? Number(x) : null);
+  const raw = String(agentId || '');
+  const bare = raw.replace(/^(?:gemini_|agent_)/, '');
+  const matchesId = (item) => {
+    if (!item || typeof item !== 'object') return false;
+    const cid = item.conversationId != null ? String(item.conversationId) : '';
+    const iid = item.id != null ? String(item.id) : '';
+    return cid === raw || iid === raw || cid === bare || iid === bare;
+  };
+  let best = null;
+  const mergeRecord = (rec) => {
+    const tIn = numOrNull(rec.input ?? rec.input_tokens ?? rec.tokens_in);
+    const tOut = numOrNull(rec.output ?? rec.output_tokens ?? rec.tokens_out);
+    const tRead = numOrNull(rec.cacheRead ?? rec.cache_read ?? rec.cache_read_tokens);
+    const tWrite = numOrNull(rec.cacheWrite ?? rec.cache_write ?? rec.cache_write_tokens);
+    const tTot = numOrNull(rec.tokens);
+    const dS = numOrNull(rec.duration_s);
+    const dMs = numOrNull(rec.duration_ms ?? rec.durationMs);
+    const durationS = dS != null ? Math.round(dS) : (dMs != null ? Math.round(dMs / 1000) : null);
+    const hasTok = tIn != null || tOut != null || tTot != null;
+    if (!hasTok && durationS == null) return;
+    if (!best) best = { input: null, cacheCreate: 0, cacheRead: null, output: null, total: null, durationS: null };
+    if (hasTok && best.total == null) {
+      best.input = tIn != null ? tIn : 0;
+      best.output = tOut;
+      best.cacheRead = tRead;
+      best.cacheCreate = tWrite != null ? tWrite : 0;
+      best.total = tTot != null ? tTot : (best.input + (tOut || 0) + (tRead || 0) + best.cacheCreate);
+    }
+    if (durationS != null && best.durationS == null) best.durationS = durationS;
+  };
+  const cacheDir = path.join(ROOT, '.forma', 'dashboard', '.cache');
+  try {
+    if (fs.existsSync(cacheDir)) {
+      const files = fs.readdirSync(cacheDir).filter((n) => n.endsWith('-usage.json')).sort();
+      for (const name of files) {
+        let data;
+        try { data = JSON.parse(fs.readFileSync(path.join(cacheDir, name), 'utf8')); } catch { continue; }
+        const calls = Array.isArray(data && data.calls) ? data.calls : [];
+        for (const c of calls) if (matchesId(c)) mergeRecord(c);
+      }
+    }
+  } catch {}
+  try {
+    const E = require('../dashboard/lib/engines.cjs');
+    for (const a of E.loadAdapters(ROOT)) {
+      const ledgerFile = path.join(ROOT, a.dir, '.ledger', 'calls.jsonl');
+      if (!fs.existsSync(ledgerFile)) continue;
+      let lines = [];
+      try { lines = fs.readFileSync(ledgerFile, 'utf8').split(/\r?\n/); } catch { continue; }
+      let lastMatch = null;
+      for (const ln of lines) {
+        if (!ln.trim()) continue;
+        let item;
+        try { item = JSON.parse(ln); } catch { continue; }
+        if (matchesId(item)) lastMatch = item;
+      }
+      if (lastMatch) mergeRecord(lastMatch);
+    }
+  } catch {}
+  return best;
+}
+let resolvedTok = null, resolvedDurationS = null, trWhy = '';
+if (spendGiven) {
+  const needTok = tokens == null;
+  const needDur = durationMs == null;
+  if (needTok || needDur) {
+    const tr = readTranscript(agentId, engine, !explicitEngine);
+    if (tr) {
+      if (needTok) resolvedTok = tr;
+      if (needDur && tr.durationS != null) resolvedDurationS = tr.durationS;
+    }
+    if ((needTok && !resolvedTok) || (needDur && resolvedDurationS == null)) {
+      const fb = readFallbackSpend(agentId);
+      if (fb) {
+        if (needTok && fb.total != null) resolvedTok = fb;
+        if (needDur && resolvedDurationS == null && fb.durationS != null) resolvedDurationS = fb.durationS;
+      }
+    }
+    if (needTok && !resolvedTok) trWhy = msg('board.card-move.tr_why');
+  }
 }
 
 // The sections: only on "their own" handovers, so the text does not land in the wrong zone
@@ -829,7 +984,7 @@ for (const [k, v] of [['kit', kitText], ['result', resultText]]) {
 }
 if (kitText != null && to !== 'run') die(msg('board.card-move.kit_only_run'));
 if (resultText != null && to !== 'intent') die(msg('board.card-move.result_only_intent'));
-if (flag('allow-no-role') && to !== 'run') die('--allow-no-role is accepted only with --to run: it is the named mechanical exception to the Run-role gate (guard-run-role.cjs)');
+if (flag('allow-no-role') && !['run', 'intent', 'accept', 'close'].includes(to)) die('--allow-no-role is accepted only with --to run: it is the named mechanical exception to the Run-role gate (guard-run-role.cjs)');
 if (flag('skip-broker-check') && to !== 'run') die('--skip-broker-check is accepted only with --to run: it skips only the Broker trail check, for backward-compatible tests');
 if (kitText === '-' && resultText === '-') die(msg('board.card-move.one_stdin'));
 const zoneBody = (v, what) => {
@@ -877,9 +1032,10 @@ const originalText = text;
 const fm = parseFrontmatter(text);
 
 // 1a. The route gate (AGENTS.md section 2, prohibition 12): no direct return to `run` bypassing `Kit`.
-// Legal from the kitting state (Kit holds the card), from `Spec` on `route-6` with a filled Kit, and from execution (in-progress, the same live call);
-// a card that left execution is reassembled by Kit first. A legacy card without state is not judged.
-const hasKit = Boolean((kitBody != null ? kitBody : zoneText(text, 'kit') || '').trim());
+// Legal from the kitting state (Kit holds the card), from `Spec` or `Intent` on `route-6` with a filled Kit, and from execution (in-progress, the same live call);
+// also blocks stage skips from backlog/todo to accept/close on production routes (route-2, route-5, route-6, route-7).
+const existingKitNonEmpty = Boolean((zoneText(text, 'kit') || '').trim());
+const hasKit = Boolean((kitText && kitText.trim()) || existingKitNonEmpty);
 const routeGate = checkTransition({ to, status: fm.status, assignee: fm.assignee, labels: labelsOf(text), hasKit });
 if (!routeGate.allowed) die(routeGate.reason);
 
@@ -898,7 +1054,16 @@ if (to === 'run' && fm.epic) {
 const override = flag('override');
 let budgetBlocked = false;
 if (to === 'kit') {
-  const executor = executorOf(labelsOf(text));
+  const labels = labelsOf(text);
+  const approvalRoute = labels.find((l) => l === 'route-4' || l === 'route-5');
+  if (approvalRoute) {
+    const histBody = zoneText(text, 'history') || '';
+    const approvalRe = new RegExp('(?:stage\\s+approve\\b|' + i18n.alt('hist.approved') + ')', 'i');
+    if (!approvalRe.test(histBody)) {
+      die(approvalRoute + ' -> Kit is stopped - ## History has no five-field approval line (stage approve / human approved)');
+    }
+  }
+  const executor = executorOf(labels);
   const attempts = attemptsIn(zoneText(text, 'history'), executor);
   const budget = budgetOf(zoneText(text, 'task'));
   const exhausted = budgetGate({ attempts, budget }) === 'block';
@@ -925,10 +1090,11 @@ if (to === 'run') {
   if (labels.includes('route-4')) assignee = 'Kit';
   else if (labels.includes('route-0') || labels.includes('route-1')) assignee = 'Intent';
 
-  // The route-7 handover to execution follows the Plumb reading (§2): the role was measured before Run takes it.
-  // The line is written by the driver (`plumb-run.cjs --write`) into the History zone; its absence stops the move.
-  if (labels.includes('route-7') && !hasPlumbReading(zoneText(text, 'history'))) {
-    die('route-7 -> Run is stopped - the History has no Plumb line (the role measurement before execution); '
+  // The route-5/route-6/route-7 handover to execution follows the Plumb reading (§2): the role was measured (or explicitly
+  // marked `Plumb not called`) before Run takes it, unless `--allow-no-role` is passed.
+  const plumbRoute = labels.find((l) => l === 'route-5' || l === 'route-6' || l === 'route-7');
+  if (plumbRoute && !flag('allow-no-role') && !hasPlumbReading(zoneText(text, 'history'))) {
+    die(plumbRoute + ' -> Run is stopped - the History has no Plumb line or "Plumb not called" marker (the role measurement before execution); '
       + 'measure the role first (plumb-run.cjs --write)');
   }
 
@@ -966,6 +1132,25 @@ if (to === 'run') {
   } else {
     if (ghArg && ghArg !== gh.hash) die(msg('board.card-move.gate_hash_mismatch', { id: cardId, got: ghArg, expected: gh.hash }));
     if (ghArg && !lastGateHash(zoneText(text, 'history')) && !/gate-hash:/i.test(note)) note = `${note} (gate-hash: ${gh.hash})`;
+  }
+}
+
+// Kit-completeness gate on --to intent|accept|close for production routes (route-2, route-5, route-6, route-7),
+// unless History carries an `exception:` entry or `--allow-no-role` is passed.
+if (['intent', 'accept', 'close'].includes(to)) {
+  const labels = labelsOf(text);
+  const prodRoute = labels.find((l) => l === 'route-2' || l === 'route-5' || l === 'route-6' || l === 'route-7');
+  if (prodRoute) {
+    const histBody = zoneText(text, 'history') || '';
+    const hasException = /\bexception:/i.test(histBody);
+    if (!hasException && !flag('allow-no-role')) {
+      const missing = kitGateProblems(zoneText(text, 'kit'));
+      if (missing.length) {
+        die('the handover to ' + to + ' is stopped - ## Kit on ' + prodRoute + ' misses unit(s): '
+          + missing.join(', ') + ' (' + missing.length + ' of 6); expected: all six kit units filled '
+          + '(Role, Skill, Tool, Access, Data, Model), or an exception: line in ## History, or --allow-no-role');
+      }
+    }
   }
 }
 
@@ -1024,11 +1209,13 @@ const n = note.replace(/\.?\s*$/, '.');
 const bypass = budgetBlocked ? `\n- \`${node}\`, ${day}: budget override — ${n}` : '';
 const spend = !spendGiven ? '' : formatSpendLine({
   node, date: day,
-  tokens: fromTr ? fromTr.input + fromTr.cacheCreate + fromTr.cacheRead + fromTr.output : (tokens != null ? Number(tokens) : null),
-  cache_read: cacheRead != null ? Number(cacheRead) : (fromTr ? fromTr.cacheRead : null),
-  tokens_out: fromTr ? fromTr.output : undefined,
-  duration_s: Math.round(Number(durationMs) / 1000), turns: turns != null ? Number(turns) : undefined,
-  call_id: agentId, engine, desc: n + (cacheRead != null || fromTr || trWhy ? '' : msg('board.card-move.cache_read_unknown')) + trWhy,
+  tokens: tokens != null ? Number(tokens) : (resolvedTok ? resolvedTok.total : null),
+  cache_read: cacheRead != null ? Number(cacheRead) : (resolvedTok ? resolvedTok.cacheRead : null),
+  tokens_out: tokens != null ? undefined : (resolvedTok ? resolvedTok.output : undefined),
+  duration_s: durationMs != null ? Math.round(Number(durationMs) / 1000) : resolvedDurationS,
+  turns: turns != null ? Number(turns) : undefined,
+  call_id: agentId, engine,
+  desc: n + (cacheRead != null || (resolvedTok && resolvedTok.cacheRead != null) || trWhy ? '' : msg('board.card-move.cache_read_unknown')) + trWhy,
 }).replace(/^/, '- ') + '\n';
 const sessionLines = sessionSpendArg == null ? '' : sessionSpendLines(sessionSpendArg.padStart(3, '0'))
   .filter((l) => !text.includes(l.split(' — ')[0])).map((l) => l + '\n').join('');
@@ -1076,6 +1263,24 @@ try {
 }
 console.log(path.relative(ROOT, target).replace(/\\/g, '/'));
 
+// On --to run, write the clean history-stripped card (prohibition 7) to .forma/living/task-clean/<card-NNN>.md
+// and also to project/cards/<card-NNN>/work/task-clean.md when the card's material directory already exists.
+if (to === 'run') {
+  try {
+    const cleanText = cleanCardForRun(text);
+    const cardShort = (cardId.match(/^(card-\d+)/) || [])[1] || cardId;
+    const livingCleanDir = path.join(ROOT, '.forma', 'living', 'task-clean');
+    fs.mkdirSync(livingCleanDir, { recursive: true });
+    fs.writeFileSync(path.join(livingCleanDir, cardShort + '.md'), cleanText, 'utf8');
+    const cardMatDir = path.join(ROOT, 'project', 'cards', cardShort);
+    if (fs.existsSync(cardMatDir) && fs.statSync(cardMatDir).isDirectory()) {
+      const workDir = path.join(cardMatDir, 'work');
+      fs.mkdirSync(workDir, { recursive: true });
+      fs.writeFileSync(path.join(workDir, 'task-clean.md'), cleanText, 'utf8');
+    }
+  } catch {}
+}
+
 // 6b. The dashboard cache invalidation / recalculation at a card update
 refreshDashboardCache();
 console.log(`ok: ${cardId} → ${t.status}/${assignee} · stage ${t.stage}`);
@@ -1096,6 +1301,15 @@ if (to === 'close') {
     const count = doneCoreCount(path.join(BOARD, 'done'), epic);
     const note = count >= cycleVol ? msg('board.card-move.cycle_time') : msg('board.card-move.cycle_accumulating');
     console.log(msg('board.card-move.cycle_line', { epic, count, vol: cycleVol, note }));
+    if (count >= Math.max(1, cycleVol - 1)) {
+      try {
+        const precollect = path.join(ROOT, '.forma', 'board', 'core-precollect.cjs');
+        if (fs.existsSync(precollect)) {
+          require('child_process').spawn(process.execPath, [precollect, '--root', ROOT, '--epic', epic],
+            { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+        }
+      } catch {}
+    }
   }
   // The local backlog scan of the closed card (backlog.cjs's shared matcher): the Result's follow-up
   // observations are printed with the open-a-card hint - a reminder only; the move never aborts here,

@@ -4,7 +4,7 @@
 
 ## Root rules (Contract 1: constructive)
 
-Корень читает `AGENTS.md` — единственный закон, обёртки нет. Роли узлов — `.zcode/agents/` (зеркало `.claude/agents/`, собирает `node .zcode/scripts/gen-roles.cjs`; дополнительные профили зоны — `verifier.md`, `run/run-protocol-rust.md`). Скиллы движок читает нативно из `.forma/skills/`, копий не держит. Общие скрипты ядра предпочитаются из `.forma/scripts/` с откатом к `.claude/scripts/` (зависимость по имени, не владение).
+Корень читает `AGENTS.md` — единственный закон, обёртки нет. Роли узлов — `.zcode/agents/` (зеркало `.claude/agents/`, собирает `node .zcode/scripts/gen-roles.cjs`; дополнительные профили зоны — `verifier.md`, `run/run-protocol-rust.md`). Скиллы движок читает нативно из `.forma/skills/`, копий не держит. Общие скрипты ядра берутся из `.forma/scripts/` (зависимость по имени, не владение).
 
 ## Isolation of nodes (Contract 2: constructive)
 
@@ -12,11 +12,11 @@
 
 **Деградированный режим** (`degraded-mode.md`): пока роли не зарегистрированы, стадии идут в одном контексте под метками `[STAGE: SPEC] → [STAGE: KIT] → [STAGE: RUN] → [STAGE: INTENT]`, проверки — по осмотрённым фактам, деградация объявляется человеку до старта. Реестр типов агента читается в начале сессии: факт проверяется, не предполагается.
 
-**Диспетч-промпты** (§4, §6): `node .forma/scripts/dispatch-prompt.cjs --node <Intent|Spec|Kit|Run|Core> --card <путь> [--marker <маркер>] [--note "текст"]` (резервный путь — `.claude/scripts/dispatch-prompt.cjs`) — одно аудируемое место. Шаблон несёт маркер первой строкой, адрес карточки (вся инструкция — карточка) и формат возврата; `--note` проходит скраб скриптом, не моделью (запрет 17): секретоподобный остаток — отказ fail-closed. Диспетчер зоны собирает промпты этим скриптом, не от руки.
+**Диспетч-промпты** (§4, §6): `node .forma/scripts/dispatch-prompt.cjs --node <Intent|Spec|Kit|Run|Core> --card <путь> [--marker <маркер>] [--note "текст"]` — одно аудируемое место. Шаблон несёт маркер первой строкой, адрес карточки (вся инструкция — карточка) и формат возврата; `--note` проходит скраб скриптом, не моделью (запрет 17): секретоподобный остаток — отказ fail-closed. Диспетчер зоны собирает промпты этим скриптом, не от руки.
 
 ## Main session = `Intent` (§1) (Contract 3: constructive)
 
-Главная сессия читает `agents/intent.md` первым действием. Ворота старта (§3) и дайджест беклога доставляют конфиг-хуки `.zcode/config.json` (`hooks.enabled`, `SessionStart`, matcher `startup|resume|clear|compact`): `node .forma/i18n/cli.cjs gate --json`, `... backlog --json`; ответ строгим JSON хост вкладывает в контекст. Ворота конструктивны: не блокируют, при ненастроенном проекте открывают карточку настройки, пустой беклог молчит. Недоверенный хук молча не исполняется. Роль `Intent` хуком не доставляется — читается вручную.
+Главная сессия читает `agents/intent.md` первым действием. Ворота старта (§3) и дайджест беклога доставляют конфиг-хуки `.zcode/config.json` (`hooks.enabled`, `SessionStart`, matcher `startup|resume|clear|compact`): `node .forma/i18n/cli.cjs gate --json`, `... backlog --json`; ответ строгим JSON хост вкладывает в контекст. На том же `SessionStart` фоново запускаются `.forma/scripts/broker-sync.cjs --bg --ttl-hours 12` и `.forma/scripts/archivist-sync.cjs --bg --event idle`, а на `PostToolUse` по файловым инструментам записи — `.forma/scripts/auto-graphs.cjs touch`. Ворота конструктивны: не блокируют, при ненастроенном проекте открывают карточку настройки, пустой беклог молчит. Недоверенный хук молча не исполняется. Роль `Intent` хуком не доставляется — читается вручную.
 
 ## Host facts (observed on ZCode 0.18.0)
 
@@ -42,7 +42,7 @@
 
 ## Deletion and boundary guards (§1, §2, §5, §6) (Contract 6: constructive)
 
-`.zcode/config.json` подключает два хука `PreToolUse`: `Bash` → `.zcode/hooks/guard-destructive.cjs` и `Write|Edit|MultiEdit|Read|write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|read_file` → `.zcode/hooks/guard-write-boundaries.cjs`. Оба хука сначала вызывают нативный ускоритель `.forma/bin/forma-core.exe` (`forma-core` на POSIX) командой `guard PreToolUse` (отключается флагом `FORMA_DISABLE_NATIVE=1`), а при отсутствии бинарника, ошибке, таймауте или невалидном ответе прозрачно откатываются на JS-ядро: `.forma/rules/guard-delete.cjs` (fail-closed для удаления) и логику `guard-write-boundaries.cjs` (write-law, write-cards, run-boundaries, границы `verifier`, kit-scope, прямой вызов внешних CLI-агентов и PreToolUse-скан реквизитов через `.forma/board/checks/credentials-zone.cjs`). Реестр `protected-paths.json` (`.zcode` и `zcode-8.md` в нём), рекурсивные маски и разовый маркер сохраняются. Отказ — код 2 и stderr, хост превращает его в `permissionDecision: "deny"`. Фразу человека ловит `UserPromptSubmit` `.zcode/hooks/unlock-delete.cjs` и ставит `.zcode/.state/.delete-unlock` в своей зоне; охрана гасит маркер на первом разрешённом действии, следующее снова отклоняется. Все три хука несут `--selftest`. Недоверенный хук молча не срабатывает — после правки `.zcode/config.json` доверие выдаётся заново; состояние называет `node .zcode/scripts/hooks-trust.cjs` (красная строка, ненулевой код).
+`.zcode/config.json` подключает шелл-хуки `PreToolUse` (`Bash` и `PowerShell|pwsh|powershell|run_command|cmd`) → `.zcode/hooks/guard-destructive.cjs`, файловые хуки `PreToolUse` (`Write|Edit|MultiEdit|Read|write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|read_file`) → `.zcode/hooks/guard-write-boundaries.cjs` и `PostToolUse` для файловой записи → `.forma/scripts/auto-graphs.cjs touch`. Оба `PreToolUse`-хука сначала вызывают нативный ускоритель `.forma/bin/forma-core.exe` (`forma-core` на POSIX) командой `guard PreToolUse` (отключается флагом `FORMA_DISABLE_NATIVE=1`), а при отсутствии бинарника, ошибке, таймауте или невалидном ответе прозрачно откатываются на JS-ядро: `.forma/rules/guard-delete.cjs` (fail-closed для удаления) и логику `guard-write-boundaries.cjs` (write-law, write-cards, run-boundaries, границы `verifier`, kit-scope, прямой вызов внешних CLI-агентов и PreToolUse-скан реквизитов через `.forma/board/checks/credentials-zone.cjs`). Реестр `protected-paths.json` (`.zcode` и `zcode-8.md` в нём), рекурсивные маски и разовый маркер сохраняются. Отказ — код 2 и stderr, хост превращает его в `permissionDecision: "deny"`. Фразу человека ловит `UserPromptSubmit` `.zcode/hooks/unlock-delete.cjs` и ставит `.zcode/.state/.delete-unlock` в своей зоне; охрана гасит маркер на первом разрешённом действии, следующее снова отклоняется. Все три хука несут `--selftest`. Недоверенный хук молча не срабатывает — после правки `.zcode/config.json` доверие выдаётся заново; состояние называет `node .zcode/scripts/hooks-trust.cjs` (красная строка, ненулевой код).
 
 ## The board and the card path (Contract 7: constructive)
 
@@ -72,13 +72,13 @@
 
 | Узел | Модель | Усилие |
 | --- | --- | --- |
-| Intent | `account:zai-start-plan/GLM-5.3-Flash` | high |
-| Spec | `opencode-go-chat/deepseek-v4.1-flash` | high |
-| Kit | `account:zai-individual-coding-plan/GLM-5.3-Flash` | high |
-| Run | `opencode-go-chat/deepseek-v4.1-flash` | high |
-| Core | `account:zai-start-plan/GLM-5.3-Flash` | high |
+| Intent | `GLM-5.3-Flash` (`account:zai-individual-coding-plan/GLM-5.3-Flash`) | high |
+| Spec | `GLM-5.3-Flash` (`account:zai-individual-coding-plan/GLM-5.3-Flash` / OpenCode Go `opencode-go-chat/deepseek-v4.1-flash`) | high |
+| Kit | `GLM-5.3-Flash` (`account:zai-individual-coding-plan/GLM-5.3-Flash`) | high |
+| Run | `GLM-5.3-Flash` (`account:zai-individual-coding-plan/GLM-5.3-Flash` / OpenCode Go `opencode-go-chat/deepseek-v4.1-flash`) | high |
+| Core | `GLM-5.3-Flash` (`account:zai-individual-coding-plan/GLM-5.3-Flash`) | high |
 
-Рантайм один — GLM (Z.AI), уровни `low | high | max`. Модель зеркала ставит генератор: узел — из объявления зоны (launchable-адрес с суффиксом усилия); роль вне узлов — первый кандидат привязки `project/config/models.json` или `default_model` строки zcode, голым id. Нечитаемый реестр или объявление — падение с именем файла, дефолта из памяти нет. Перегенерация — генератором, сверка `--check`; усилие строки вызова правит вызывающий узел по §3.
+Рантайм зоны — GLM (Z.AI) по `account:zai-individual-coding-plan/GLM-5.3-Flash` (дефолт `nodeModels` в `.zcode/forma-adapter.cjs`), внешний канал привязки в проектном реестре — OpenCode Go (`opencode-go-chat/deepseek-v4.1-flash`), уровни `low | high | max`. Модель зеркала ставит генератор: узел — из объявления зоны (launchable-адрес с суффиксом усилия); роль вне узлов — первый кандидат привязки `project/config/models.json` или `default_model` строки zcode, голым id. Нечитаемый реестр или объявление — падение с именем файла, дефолта из памяти нет. Перегенерация — генератором, сверка `--check`; усилие строки вызова правит вызывающий узел по §3.
 
 ## Zone of edits
 

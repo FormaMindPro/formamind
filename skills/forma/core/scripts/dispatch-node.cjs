@@ -7,7 +7,7 @@
  * Resolution order:
  *   Layer 3: card `## Kit` -> `Model:` unit (explicit address/effort/profile/channel)
  *   Layer 2: `project/config/models.json` (`task_profiles` when profile given, else `role_bindings`)
- *   Layer 1: zone adapter `nodeModels` default (`.agents/forma-adapter.cjs`, `.zcode/forma-adapter.cjs`, `.claude/forma-adapter.cjs`)
+ *   Layer 1: zone adapter `nodeModels` default (discovered via `.forma/dashboard/lib/engines.cjs`)
  *
  * Automatic fallback:
  *   When Layer 3 or Layer 2 fails or is unavailable (malformed address, missing from snapshot,
@@ -16,15 +16,15 @@
  *   an explicit structured notification: { fallback: true, reason, from, to }.
  *
  * Usage:
- *   node .claude/scripts/dispatch-node.cjs --node <Intent|Spec|Kit|Run|Core> --card <path>
+ *   node .forma/scripts/dispatch-node.cjs --node <Intent|Spec|Kit|Run|Core> --card <path>
  *        --marker <holding course|counting cost|assembling|preserving>
- *        [--engine <agents|gemini|zcode|claude>] [--snapshot <path>] [--profile <id>]
+ *        [--engine <engine-id>] [--snapshot <path>] [--profile <id>]
  *        [--transport <harness|cli|bridge>] [--cli-bin <path>] [--cli-flavor <qwen-code|qwen-preview>]
  *        [--note "..."] [--with-task] [--probe] [--allow-no-role]
  *        [--exec] [--timeout-ms <ms>] [--root <dir>] [--verify-json] [--out-file <path>]
- *   node .claude/scripts/dispatch-node.cjs --node Plumb --card <path> [--plumb-dry]
+ *   node .forma/scripts/dispatch-node.cjs --node Plumb --card <path> [--engine <engine-id>] [--plumb-dry]
  *        [--root <dir>] [--timeout-ms <ms>]
- *   node .claude/scripts/dispatch-node.cjs --self-test
+ *   node .forma/scripts/dispatch-node.cjs --self-test
  *
  * Plumb (a measure, not a node): `--node Plumb` (or `--plumb`) runs core/plumb/plumb-run.cjs in
  * read-only - never `--write`, so no line is added to the card's `## History`, and the card is not
@@ -41,13 +41,14 @@
  * on disk and ENOENT at spawn) are named refusals with exit 2 - never a fallback; other spawn
  * errors, nonzero exits and timeouts fall back to the zone default as before.
  *
- * Helper post-checks (Extractor / Describer / Archivist): a helper is detected by `--node`
+ * Helper post-checks (Extractor / Describer / Archivist / Verifier): a helper is detected by `--node`
  * (those names dispatch as Run for model resolution), by the card's Role unit, or by the card
  * file name. After an executed (--exec) transport returns, its output is checked constructively:
  * Extractor/Describer output must parse as JSON when JSON is expected (--verify-json, or a JSON
- * contract in the prompt/card) and a named --out-file must exist on disk; Archivist runs the
- * docs-privacy check (docs-privacy.cjs) and is refused fail-closed on a finding. The check rides
- * in output.helperCheck; a failed contract is a refusal (exit 2) with the output attached.
+ * contract in the prompt/card) and a named --out-file must exist on disk; Verifier must return strict
+ * JSON with `suite`, `exit_code`, `passed`, `failed`, `duration_ms`, and `failing_addresses`;
+ * Archivist runs the docs-privacy check (docs-privacy.cjs) and is refused fail-closed on a finding.
+ * The check rides in output.helperCheck; a failed contract is a refusal (exit 2) with the output attached.
  */
 
 const fs = require('fs');
@@ -57,8 +58,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('child_process');
 
 // Sibling loader: the core layout (.forma/scripts or core/scripts) keeps siblings beside this file;
-// if a module-not-found happens when invoked elsewhere, walk up checking .forma/scripts, core/scripts,
-// and the legacy .claude/scripts layout.
+// if a module-not-found happens when invoked elsewhere, walk up checking .forma/scripts and core/scripts.
 function loadSibling(name) {
   try {
     return require('./' + name);
@@ -70,7 +70,6 @@ function loadSibling(name) {
         const candidates = [
           path.join(d, '.forma', 'scripts', name),
           path.join(d, '.forma', 'protocol', 'skills', 'forma', 'core', 'scripts', name),
-          path.join(d, '.claude', 'scripts', name),
         ];
         for (const cand of candidates) {
           if (fs.existsSync(cand)) return require(cand);
@@ -92,7 +91,7 @@ try {
 } catch {
   brokerPreset = null;
 }
-// The route gate (AGENTS.md section 2): installed layout (.claude/scripts -> .forma/rules) first, then the
+// The route gate (AGENTS.md section 2): installed layout (.forma/scripts -> .forma/rules) first, then the
 // protocol source (.forma/protocol/skills/forma/core/rules); the same dual-path rule the other core readers use.
 const ROUTE_GUARD = [
   path.resolve(__dirname, '../rules/guard-route-transition.cjs'),
@@ -125,9 +124,23 @@ const EFFORT_LEVELS = ['low', 'medium', 'high', 'max', 'xhigh'];
 const HARNESS_LEVELS = ['low', 'high', 'max'];
 const CLI_FLAVORS = ['qwen-code', 'qwen-preview'];
 
-// The zones of the engines that dispatch. ENGINE_ZONES is derived per project root from the registry
-// rows (`.forma/engines.json`, producers.dispatch), never declared here by hand: dir = row.zone,
-// registryKeys = row.dispatch plus the row id, without duplicates.
+function resolveEnginesLib(root) {
+  const candidates = [
+    root && path.join(root, '.forma', 'dashboard', 'lib', 'engines.cjs'),
+    path.resolve(__dirname, '../dashboard/lib/engines.cjs'),
+    path.resolve(__dirname, '../../.forma/dashboard/lib/engines.cjs'),
+    path.resolve(__dirname, '../../../core/dashboard/lib/engines.cjs'),
+  ].filter(Boolean);
+  for (const cand of candidates) {
+    if (fs.existsSync(cand)) {
+      try { return require(cand); } catch { /* ignore */ }
+    }
+  }
+  return null;
+}
+
+// The zones of the engines that dispatch. Derived per project root from `.forma/engines.json`
+// (producers.dispatch) and discovered adapters via `engines.cjs::loadAdapters(root)`.
 function readEngineRows(root) {
   try {
     const doc = JSON.parse(fs.readFileSync(path.join(root, '.forma', 'engines.json'), 'utf8'));
@@ -148,7 +161,28 @@ function engineZones(root) {
     }
     for (const alias of keys) zones[alias] = { dir: row.zone, registryKeys: keys };
   }
+  const enginesLib = resolveEnginesLib(root);
+  if (enginesLib && typeof enginesLib.loadAdapters === 'function') {
+    for (const adapter of enginesLib.loadAdapters(root)) {
+      const keys = [];
+      const dirAlias = adapter.dir ? String(adapter.dir).replace(/^\./, '') : '';
+      const idAlias = typeof enginesLib.idOf === 'function' ? enginesLib.idOf(adapter) : adapter.id;
+      for (const raw of [idAlias, adapter.engine, adapter.spendTag, dirAlias]) {
+        const alias = String(raw || '').trim().toLowerCase();
+        if (alias && alias !== 'unknown' && keys.indexOf(alias) === -1) keys.push(alias);
+      }
+      for (const alias of keys) {
+        if (!zones[alias]) zones[alias] = { dir: adapter.dir, registryKeys: keys };
+      }
+    }
+  }
   return zones;
+}
+
+function defaultEngineFromRoot(root) {
+  const zones = engineZones(root);
+  const keys = Object.keys(zones);
+  return keys.length ? keys[0] : 'unknown';
 }
 
 // The DSH host runs a node as a real subagent in its own process: the dispatch does not spawn a
@@ -611,20 +645,21 @@ function runReactiveBroker({ broker, root, engine, node, role, failedModel, erro
   }
 }
 
-// ---- helper post-checks: Extractor / Describer output contract, Archivist docs-privacy ----
+// ---- helper post-checks: Extractor / Describer / Verifier output contract, Archivist docs-privacy ----
 
-const HELPER_NODES = ['Extractor', 'Describer', 'Archivist'];
+const HELPER_NODES = ['Extractor', 'Describer', 'Archivist', 'Verifier'];
 
 function helperFromText(s) {
   const t = String(s || '').toLowerCase();
   if (t.includes('extractor')) return 'Extractor';
   if (t.includes('archivist')) return 'Archivist';
   if (t.includes('describer')) return 'Describer';
+  if (t.includes('verifier')) return 'Verifier';
   return null;
 }
 
 /** Detect the helper of a dispatch: by --node name, by an explicit role, by the card's Role unit,
- *  or by the card file name. Returns 'Extractor' | 'Describer' | 'Archivist' | null. */
+ *  or by the card file name. Returns 'Extractor' | 'Describer' | 'Archivist' | 'Verifier' | null. */
 function detectHelper({ node, cardText, cardPath, role } = {}) {
   const byNode = HELPER_NODES.find((h) => h.toLowerCase() === String(node || '').trim().toLowerCase());
   if (byNode) return byNode;
@@ -691,18 +726,67 @@ function outFileFromSources(sources) {
   return null;
 }
 
-/** The Extractor/Describer output contract: JSON validity when JSON is expected (--verify-json or
- *  a JSON contract in the prompt/card), and existence (and JSON validity, when expected) of a
- *  named --out-file. Returns a structured result; problems are named, never a silent pass. */
+/** Parse strict JSON only (no surrounding prose, no markdown fences). */
+function parseStrictJson(text) {
+  const s = String(text == null ? '' : text).trim();
+  if (!s) return { ok: false, error: 'empty output' };
+  try {
+    return { ok: true, value: JSON.parse(s), raw: s };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+/** Validate the Verifier helper strict-JSON contract:
+ *  suite (string), exit_code (integer), passed (non-neg int|null), failed (non-neg int|null),
+ *  duration_ms (non-neg number|null), failing_addresses (array of strings). */
+function validateVerifierPayload(value) {
+  const problems = [];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return ['Verifier output must be a strict JSON object'];
+  }
+  const required = ['suite', 'exit_code', 'passed', 'failed', 'duration_ms', 'failing_addresses'];
+  for (const key of required) {
+    if (!Object.prototype.hasOwnProperty.call(value, key)) {
+      problems.push('Verifier JSON missing required field: ' + key);
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'suite') && (typeof value.suite !== 'string' || !value.suite.trim())) {
+    problems.push('Verifier JSON field "suite" must be a non-empty string');
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'exit_code') && !Number.isInteger(value.exit_code)) {
+    problems.push('Verifier JSON field "exit_code" must be an integer');
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'passed') && value.passed !== null && !(Number.isInteger(value.passed) && value.passed >= 0)) {
+    problems.push('Verifier JSON field "passed" must be a non-negative integer or null');
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'failed') && value.failed !== null && !(Number.isInteger(value.failed) && value.failed >= 0)) {
+    problems.push('Verifier JSON field "failed" must be a non-negative integer or null');
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'duration_ms') && value.duration_ms !== null && !(typeof value.duration_ms === 'number' && Number.isFinite(value.duration_ms) && value.duration_ms >= 0)) {
+    problems.push('Verifier JSON field "duration_ms" must be a non-negative number or null');
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'failing_addresses') && (!Array.isArray(value.failing_addresses) || value.failing_addresses.some((x) => typeof x !== 'string'))) {
+    problems.push('Verifier JSON field "failing_addresses" must be an array of strings');
+  }
+  return problems;
+}
+
+/** The Extractor/Describer/Verifier output contract: JSON validity when JSON is expected (--verify-json,
+ *  Verifier helper, or a JSON contract in the prompt/card), and existence (and JSON validity, when
+ *  expected) of a named --out-file. Returns a structured result; problems are named, never a silent pass. */
 function checkHelperOutput({ helper, text, prompt, cardText, root, verifyJson, outFile } = {}) {
   const problems = [];
-  const expectJson = Boolean(verifyJson)
+  const isVerifier = helper === 'Verifier';
+  const expectJson = isVerifier
+    || Boolean(verifyJson)
     || /\bjson\b/i.test(String(prompt || ''))
     || /\bjson\b/i.test(String(cardText || ''));
   let json = null;
   if (expectJson) {
-    json = extractJson(text);
-    if (!json.ok) problems.push('invalid JSON output: ' + json.error);
+    json = isVerifier ? parseStrictJson(text) : extractJson(text);
+    if (!json.ok) problems.push((isVerifier ? 'invalid strict JSON output: ' : 'invalid JSON output: ') + json.error);
+    else if (isVerifier) problems.push(...validateVerifierPayload(json.value));
   }
   const relOut = outFile || outFileFromSources([prompt, text, cardText]);
   let outInfo = null;
@@ -717,8 +801,9 @@ function checkHelperOutput({ helper, text, prompt, cardText, root, verifyJson, o
       try { fileText = fs.readFileSync(abs, 'utf8'); }
       catch (e) { problems.push('output file unreadable: ' + abs + ' (' + e.message + ')'); }
       if (fileText) {
-        const fileJson = extractJson(fileText);
+        const fileJson = isVerifier ? parseStrictJson(fileText) : extractJson(fileText);
         if (!fileJson.ok) problems.push('output file is not valid JSON: ' + fileJson.error);
+        else if (isVerifier) problems.push(...validateVerifierPayload(fileJson.value));
       }
     }
   }
@@ -769,10 +854,11 @@ function runDocsPrivacy(root, explicitChecker) {
   }
 }
 
-/** The read-only Plumb argv: the card and root first, `--dry` only when the model is all that is wanted.
- *  `--write` is never passed - the driver then prints its answer and leaves `## History` alone. */
-function plumbArgs({ card, root, dry }) {
+/** The read-only Plumb argv: the card and root first, `--engine` when known, `--dry` only when the
+ *  model is all that is wanted. `--write` is never passed - the driver leaves `## History` alone. */
+function plumbArgs({ card, root, dry, engine }) {
   const args = [card, '--root', root];
+  if (engine) args.push('--engine', String(engine));
   if (dry) args.push('--dry');
   return args;
 }
@@ -791,7 +877,8 @@ function dispatchPlumb(opts, { root, card, timeoutMs }) {
   if (!fs.existsSync(cardAbs)) return { exitCode: 2, refused: 'card is unreadable: ' + cardAbs };
   const driver = resolvePlumbDriver(root, opts.plumbDriver);
   if (!driver) return { exitCode: 2, refused: 'Plumb driver not found for a read-only dispatch' };
-  const args = plumbArgs({ card: cardAbs, root, dry: Boolean(opts.plumbDry) });
+  const engine = opts.engine || process.env.FORMA_ENGINE || null;
+  const args = plumbArgs({ card: cardAbs, root, dry: Boolean(opts.plumbDry), engine });
   const runFn = opts._spawnSync || spawnSync;
   const res = runFn(process.execPath, [driver, ...args], {
     encoding: 'utf8',
@@ -826,7 +913,7 @@ async function dispatchNode(opts) {
   const node = opts.node;
   const card = opts.card;
   const marker = opts.marker;
-  const engine = opts.engine || 'agents';
+  const engine = opts.engine || process.env.FORMA_ENGINE || defaultEngineFromRoot(root);
   const snapshot = opts.snapshot || null;
   const explicitProfile = opts.profile || null;
   const explicitTransport = opts.transport || null;
@@ -897,7 +984,7 @@ async function dispatchNode(opts) {
   if (opts.probe) {
     prompt = 'Return exactly the marker "' + marker + '" and do nothing else.';
   } else {
-    const built = build({ node: dispatchAs, card: cardAbs, marker, note: opts.note, withTask: Boolean(opts.withTask), root });
+    const built = build({ node: dispatchAs, card: cardAbs, marker, note: opts.note, withTask: Boolean(opts.withTask), root, engine: adapterInfo.engine });
     if (built.problems) return { exitCode: 1, problems: built.problems };
     if (built.refused) {
       return { exitCode: 2, refused: 'dispatch note/task refused by scrub: ' + built.refused.join('; ') };
@@ -1258,22 +1345,21 @@ async function selfTest() {
   };
 
   try {
-    // Fixture adapters for .agents, .zcode and .dsh
-    write('.agents/forma-adapter.cjs', 'module.exports = { id: "gemini", nodeModels: { Intent: { model: "gemini-4-hydrogen", effort: "medium" }, Run: { model: "gemini-4-hydrogen", effort: "low" } } };\n');
-    write('.zcode/forma-adapter.cjs', 'module.exports = { id: "zcode", nodeModels: { Intent: { model: "account:zai-start-plan/GLM-5.3-Flash", effort: "high" }, Run: { model: "opencode-go-chat/deepseek-v4.1-flash", effort: "high" } } };\n');
-    write('.dsh/forma-adapter.cjs', 'module.exports = { engine: "deepseek-harness", id: "dsh", nodeModels: { Intent: { model: "opencode-go/deepseek-v4.1-flash", effort: "max" }, Run: { model: "opencode-go/deepseek-v4.1-flash", effort: "high" } } };\n');
+    // Fixture adapters for synthetic engine zones (no real engine zone names in core tests)
+    write('.engine-a/forma-adapter.cjs', 'module.exports = { id: "alpha", nodeModels: { Intent: { model: "gemini-4-hydrogen", effort: "medium" }, Run: { model: "gemini-4-hydrogen", effort: "low" } } };\n');
+    write('.engine-b/forma-adapter.cjs', 'module.exports = { id: "beta", nodeModels: { Intent: { model: "account:zai-start-plan/GLM-5.3-Flash", effort: "high" }, Run: { model: "opencode-go-chat/deepseek-v4.1-flash", effort: "high" } } };\n');
+    write('.engine-native/forma-adapter.cjs', 'module.exports = { engine: "native-harness", id: "native-host", native: true, nodeModels: { Intent: { model: "opencode-go/deepseek-v4.1-flash", effort: "max" }, Run: { model: "opencode-go/deepseek-v4.1-flash", effort: "high" } } };\n');
     // The role catalog the Run-role gate verifies against: every Run fixture card names this profile.
-    write('.claude/agents/run/run-probe.md', '---\nname: run-probe\n---\n# run-probe\nProbe role body.\n');
+    write('.engine-a/agents/run/run-probe.md', '---\nname: run-probe\n---\n# run-probe\nProbe role body.\n');
 
     // The engine registry the dispatcher derives its zones from: rows with producers.dispatch and their aliases.
     const registryFixture = {
       schema: 'forma-engines@1',
       updated: 'fixture',
       engines: [
-        { id: 'claude', zone: '.claude', dormant: false, producers: { dispatch: true }, dispatch: ['claude'] },
-        { id: 'gemini', zone: '.agents', dormant: false, producers: { dispatch: true }, dispatch: ['gemini', 'antigravity', 'agents'] },
-        { id: 'zcode', zone: '.zcode', dormant: false, producers: { dispatch: true }, dispatch: ['zcode'] },
-        { id: 'dsh', zone: '.dsh', dormant: false, producers: { dispatch: true }, dispatch: ['dsh'] },
+        { id: 'alpha', zone: '.engine-a', dormant: false, producers: { dispatch: true }, dispatch: ['alpha', 'engine-a'] },
+        { id: 'beta', zone: '.engine-b', dormant: false, producers: { dispatch: true }, dispatch: ['beta', 'engine-b'] },
+        { id: 'native-host', zone: '.engine-native', dormant: false, producers: { dispatch: true }, dispatch: ['native-host'] },
       ],
     };
     write('.forma/engines.json', JSON.stringify(registryFixture, null, 2));
@@ -1282,8 +1368,8 @@ async function selfTest() {
     const modelsFixture = {
       role_bindings: {
         engines: {
-          agents: { run: { default: { model: 'agents/gemini-3.8-flash', effort: 'low', tier: 'light' } } },
-          zcode: { run: { default: { model: 'opencode-go-chat/deepseek-v4.1-flash', effort: 'high', tier: 'standard' } } },
+          alpha: { run: { default: { model: 'alpha/gemini-3.8-flash', effort: 'low', tier: 'light' } } },
+          beta: { run: { default: { model: 'opencode-go-chat/deepseek-v4.1-flash', effort: 'high', tier: 'standard' } } },
         },
       },
       task_profiles: [
@@ -1291,7 +1377,7 @@ async function selfTest() {
           id: 'code',
           effort: 'high',
           tier: 'standard',
-          candidates: { agents: 'agents/gemini-3.8-flash', zcode: 'opencode-go-chat/deepseek-v4.1-flash' },
+          candidates: { alpha: 'alpha/gemini-3.8-flash', beta: 'opencode-go-chat/deepseek-v4.1-flash' },
         },
       ],
     };
@@ -1305,7 +1391,7 @@ async function selfTest() {
 
     // 1. Layer 3 resolution
     await ok('layer 3 resolves card Model address and cli transport', async () => {
-      const r = await dispatchNode({ root: dir, node: 'Run', card: l3Card, marker: 'assembling', engine: 'zcode' });
+      const r = await dispatchNode({ root: dir, node: 'Run', card: l3Card, marker: 'assembling', engine: 'beta' });
       assert.equal(r.exitCode, 0);
       assert.equal(r.output.layer, 3);
       assert.equal(r.output.model, 'qwen-subscription/qwen3.8-flash');
@@ -1315,15 +1401,15 @@ async function selfTest() {
 
     // 2. Layer 2 resolution (role_bindings and task_profiles)
     await ok('layer 2 resolves role_bindings when card Model is absent', async () => {
-      const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'agents' });
+      const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'alpha' });
       assert.equal(r.exitCode, 0);
       assert.equal(r.output.layer, 2);
-      assert.equal(r.output.address, 'agents/gemini-3.8-flash$low');
+      assert.equal(r.output.address, 'alpha/gemini-3.8-flash$low');
       assert.equal(r.output.fallback, false);
     });
 
     await ok('layer 2 resolves task_profiles when profile is declared in Kit Model', async () => {
-      const r = await dispatchNode({ root: dir, node: 'Run', card: l2ProfileCard, marker: 'assembling', engine: 'zcode' });
+      const r = await dispatchNode({ root: dir, node: 'Run', card: l2ProfileCard, marker: 'assembling', engine: 'beta' });
       assert.equal(r.exitCode, 0);
       assert.equal(r.output.layer, 2);
       assert.equal(r.output.address, 'opencode-go-chat/deepseek-v4.1-flash$high');
@@ -1332,7 +1418,7 @@ async function selfTest() {
 
     // 3. Layer 1 resolution (Intent has no role_bindings entry -> zone default)
     await ok('layer 1 resolves zone default for Intent without fallback error', async () => {
-      const r = await dispatchNode({ root: dir, node: 'Intent', card: l2Card, marker: 'holding course', engine: 'agents' });
+      const r = await dispatchNode({ root: dir, node: 'Intent', card: l2Card, marker: 'holding course', engine: 'alpha' });
       assert.equal(r.exitCode, 0);
       assert.equal(r.output.layer, 1);
       assert.equal(r.output.address, 'gemini-4-hydrogen');
@@ -1345,7 +1431,7 @@ async function selfTest() {
 
     // 4. Fallback from Layer 3 malformed address -> Layer 1 with explicit structured notification
     await ok('layer 3 malformed address falls back to layer 1 with structured notification', async () => {
-      const r = await dispatchNode({ root: dir, node: 'Run', card: badL3Card, marker: 'assembling', engine: 'agents', _brokerProbe: emptyProbe });
+      const r = await dispatchNode({ root: dir, node: 'Run', card: badL3Card, marker: 'assembling', engine: 'alpha', _brokerProbe: emptyProbe });
       assert.equal(r.exitCode, 0);
       assert.equal(r.output.layer, 1);
       assert.equal(r.output.fallback, true);
@@ -1363,7 +1449,7 @@ async function selfTest() {
         node: 'Run',
         card: l3Card,
         marker: 'holding course',
-        engine: 'zcode',
+        engine: 'beta',
         exec: true,
         _brokerProbe: emptyProbe,
         _spawnSync: () => ({ error: Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' }), status: null, stdout: '', stderr: '' }),
@@ -1386,7 +1472,7 @@ async function selfTest() {
         node: 'Run',
         card: bridgeCard,
         marker: 'assembling',
-        engine: 'agents',
+        engine: 'alpha',
         exec: true,
         _brokerProbe: emptyProbe,
       });
@@ -1404,7 +1490,7 @@ async function selfTest() {
       const saved = fs.readFileSync(regPath, 'utf8');
       fs.writeFileSync(regPath, '{not json', 'utf8');
       try {
-        const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'zcode', _brokerProbe: emptyProbe });
+        const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'beta', _brokerProbe: emptyProbe });
         assert.equal(r.exitCode, 0);
         assert.equal(r.output.layer, 1);
         assert.equal(r.output.fallback, true);
@@ -1416,68 +1502,72 @@ async function selfTest() {
       }
     });
 
-    // 8. Parity between .agents and .zcode
-    await ok('parity: .agents and .zcode produce identical structure and fallback behavior', async () => {
-      const rAgents = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'agents' });
-      const rZcode = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'zcode' });
-      assert.deepEqual(Object.keys(rAgents.output).sort(), Object.keys(rZcode.output).sort());
-      assert.equal(rAgents.output.layer, rZcode.output.layer);
-      assert.equal(rAgents.output.transport, rZcode.output.transport);
-      assert.equal(rAgents.output.fallback, rZcode.output.fallback);
-      assert.equal(rAgents.output.result.spec.name, rZcode.output.result.spec.name);
+    // 8. Parity between engine zones
+    await ok('parity: two engine zones produce identical structure and fallback behavior', async () => {
+      const rAlpha = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'alpha' });
+      const rBeta = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'beta' });
+      assert.deepEqual(Object.keys(rAlpha.output).sort(), Object.keys(rBeta.output).sort());
+      assert.equal(rAlpha.output.layer, rBeta.output.layer);
+      assert.equal(rAlpha.output.transport, rBeta.output.transport);
+      assert.equal(rAlpha.output.fallback, rBeta.output.fallback);
+      assert.equal(rAlpha.output.result.spec.name, rBeta.output.result.spec.name);
     });
 
-    // 8b. DSH native transport: the host executes the node, the dispatch returns the payload for
+    // 8b. Native transport: the host executes the node, the dispatch returns the payload for
     // `subagent` instead of spawning anything.
-    await ok('dsh dispatches natively with provider, model, reasoning effort, prompt and cwd', async () => {
-      const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'dsh', _brokerProbe: emptyProbe });
+    await ok('native-host dispatches natively with provider, model, reasoning effort, prompt and cwd', async () => {
+      const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'native-host', _brokerProbe: emptyProbe });
       assert.equal(r.exitCode, 0);
-      assert.equal(r.output.engine, 'dsh');
+      assert.equal(r.output.engine, 'native-host');
       assert.equal(r.output.transport, 'native');
       assert.equal(r.output.layer, 1);
-      // The fixture registry has no dsh binding: layer 2 is absent and the resolution falls back to
-      // the zone table with a structured notification, the way every engine does without a registry.
+      // The fixture registry has no native-host binding: layer 2 is absent and resolution falls back to
+      // the zone table with a structured notification.
       assert.equal(r.output.fallback, true);
       assert.equal(r.output.from.layer, 2);
       const spec = r.output.result;
       assert.equal(spec.native, true);
       assert.equal(spec.executed, false);
       assert.equal(spec.provider, 'opencode-go');
-      assert.equal(spec.engine, 'dsh');
+      assert.equal(spec.engine, 'native-host');
       assert.equal(spec.model, 'opencode-go/deepseek-v4.1-flash');
       assert.equal(spec.reasoningEffort, 'high');
       assert.equal(spec.cwd, dir);
       assert.match(spec.prompt, /assembling/);
     });
 
-    await ok('dsh refuses a named cli transport instead of silently degrading', async () => {
+    await ok('native-host refuses a named cli transport instead of silently degrading', async () => {
       const r = await dispatchNode({
         root: dir,
         node: 'Run',
         card: l2Card,
         marker: 'assembling',
-        engine: 'dsh',
+        engine: 'native-host',
         transport: 'cli',
       });
       assert.equal(r.exitCode, 1);
       assert.match(r.problems[0], /native transport/);
     });
 
-    // 9. Zone wrapper parity (if wrappers exist in real repo)
-    await ok('parity: live .agents and .zcode wrappers invoke the same dispatcher', async () => {
+    // 9. Zone wrapper parity (discovered dynamically via engines.cjs)
+    await ok('parity: live zone wrappers invoke the same dispatcher', async () => {
       const realRoot = path.resolve(__dirname, '../..');
-      const agentsWrapper = path.join(realRoot, '.agents', 'scripts', 'dispatch-node.cjs');
-      const zcodeWrapper = path.join(realRoot, '.zcode', 'scripts', 'dispatch-node.cjs');
-      if (fs.existsSync(agentsWrapper) && fs.existsSync(zcodeWrapper)) {
-        const ra = spawnSync(process.execPath, [agentsWrapper, '--root', dir, '--node', 'Run', '--card', l2Card, '--marker', 'holding course', '--probe'], { encoding: 'utf8' });
-        const rz = spawnSync(process.execPath, [zcodeWrapper, '--root', dir, '--node', 'Run', '--card', l2Card, '--marker', 'holding course', '--probe'], { encoding: 'utf8' });
+      const enginesLib = resolveEnginesLib(realRoot);
+      const adapters = enginesLib && typeof enginesLib.loadAdapters === 'function' ? enginesLib.loadAdapters(realRoot) : [];
+      const wrappers = adapters
+        .map((a) => ({
+          id: enginesLib.idOf(a),
+          file: path.join(realRoot, ...String(enginesLib.sourcesOf(a).scriptsDir || '').split('/'), 'dispatch-node.cjs'),
+        }))
+        .filter((w) => fs.existsSync(w.file));
+      if (wrappers.length >= 2) {
+        const ra = spawnSync(process.execPath, [wrappers[0].file, '--root', dir, '--node', 'Run', '--card', l2Card, '--marker', 'holding course', '--probe'], { encoding: 'utf8' });
+        const rb = spawnSync(process.execPath, [wrappers[1].file, '--root', dir, '--node', 'Run', '--card', l2Card, '--marker', 'holding course', '--probe'], { encoding: 'utf8' });
         assert.equal(ra.status, 0, ra.stderr);
-        assert.equal(rz.status, 0, rz.stderr);
+        assert.equal(rb.status, 0, rb.stderr);
         const ja = JSON.parse(ra.stdout);
-        const jz = JSON.parse(rz.stdout);
-        assert.deepEqual(Object.keys(ja).sort(), Object.keys(jz).sort());
-        assert.equal(ja.engine, 'agents');
-        assert.equal(jz.engine, 'zcode');
+        const jb = JSON.parse(rb.stdout);
+        assert.deepEqual(Object.keys(ja).sort(), Object.keys(jb).sort());
       }
     });
     // 10. CLI command builder for Qwen & OpenCode + stdio ignore + stdout error detection
@@ -1499,7 +1589,7 @@ async function selfTest() {
         node: 'Run',
         card: l3Card,
         marker: 'holding course',
-        engine: 'agents',
+        engine: 'alpha',
         exec: true,
         _brokerProbe: emptyProbe,
         _spawnSync: (_cmd, _args, spawnOpts) => {
@@ -1553,7 +1643,7 @@ async function selfTest() {
         node: 'Run',
         card: l3Card,
         marker: 'holding course',
-        engine: 'zcode',
+        engine: 'beta',
         transport: 'cli',
         exec: true,
         cliFlavor: 'bogus',
@@ -1574,7 +1664,7 @@ async function selfTest() {
         node: 'Run',
         card: l3Card,
         marker: 'holding course',
-        engine: 'zcode',
+        engine: 'beta',
         exec: true,
         cliBin: missingBin,
         cliFlavor: 'qwen-preview',
@@ -1592,7 +1682,7 @@ async function selfTest() {
         node: 'Run',
         card: l3Card,
         marker: 'holding course',
-        engine: 'zcode',
+        engine: 'beta',
         exec: true,
         _brokerProbe: emptyProbe,
         _spawnSync: () => ({ error: Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' }),
@@ -1609,13 +1699,13 @@ async function selfTest() {
       const noRoleCard = write('cards/no-role.md', '---\nid: "c9"\n---\n# c9\n\n## Task\nTest\n\n## Kit\n- Model: profile: code\n');
       let spawned = false;
       const denied = await dispatchNode({
-        root: dir, node: 'Run', card: noRoleCard, marker: 'assembling', engine: 'agents', exec: true,
+        root: dir, node: 'Run', card: noRoleCard, marker: 'assembling', engine: 'alpha', exec: true,
         _spawnSync: () => { spawned = true; return { status: 0, stdout: 'x', stderr: '' }; },
       });
       assert.equal(denied.exitCode, 2);
       assert.match(denied.refused, /valid Role in ## Kit/);
       assert.equal(spawned, false, 'no runner is spawned on a role-gate deny');
-      const okRun = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'agents' });
+      const okRun = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'alpha' });
       assert.equal(okRun.exitCode, 0);
       assert.match(okRun.output.result.spec.script, /Probe role body/);
       assert.doesNotMatch(okRun.output.result.spec.script, /name: run-probe/);
@@ -1625,6 +1715,7 @@ async function selfTest() {
     // from prose: one JSON value is pulled out, no silent pass on prose without JSON.
     await ok('helper detection by node, role unit and file name; extractJson pulls one value from prose', () => {
       assert.equal(detectHelper({ node: 'extractor' }), 'Extractor');
+      assert.equal(detectHelper({ node: 'verifier' }), 'Verifier');
       assert.equal(detectHelper({ node: 'Run', cardText: '## Kit\n- Role: run-extractor-x\n' }), 'Extractor');
       assert.equal(detectHelper({ node: 'Run', cardPath: path.join(dir, 'cards', 'asset-describer-1.md') }), 'Describer');
       assert.equal(detectHelper({ node: 'Run', cardText: '## Kit\n- Role: run-probe\n' }), null);
@@ -1635,10 +1726,10 @@ async function selfTest() {
     // 18. Extractor JSON contract: valid JSON in prose passes; invalid JSON is refused (exit 2)
     // with the structured check attached to the output.
     await ok('extractor helper: valid JSON passes, invalid JSON is refused with the check attached', async () => {
-      write('.claude/agents/run/run-extractor.md', '---\nname: run-extractor\n---\n# run-extractor\n');
+      write('.engine-a/agents/run/run-extractor.md', '---\nname: run-extractor\n---\n# run-extractor\n');
       const helperCard = write('cards/helper-extractor.md', '---\nid: "h1"\n---\n# h1\n\n## Task\nExtract as JSON.\n\n## Kit\n- Role: run-extractor\n- Model: `qwen-subscription/qwen3.8-flash` (channel: cli, effort: high)\n');
       const good = await dispatchNode({
-        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'zcode', exec: true, verifyJson: true,
+        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'beta', exec: true, verifyJson: true,
         _spawnSync: () => ({ status: 0, stdout: 'result: {"ok":true} done', stderr: '' }),
       });
       assert.equal(good.exitCode, 0, JSON.stringify(good));
@@ -1646,7 +1737,7 @@ async function selfTest() {
       assert.equal(good.output.helperCheck.ok, true);
       assert.deepEqual(good.output.helperCheck.json.value, { ok: true });
       const bad = await dispatchNode({
-        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'zcode', exec: true, verifyJson: true,
+        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'beta', exec: true, verifyJson: true,
         _spawnSync: () => ({ status: 0, stdout: 'not json at all', stderr: '' }),
       });
       assert.equal(bad.exitCode, 2);
@@ -1658,7 +1749,7 @@ async function selfTest() {
     await ok('extractor helper: a named --out-file must exist on disk', async () => {
       const helperCard = path.join(dir, 'cards', 'helper-extractor.md');
       const withFile = await dispatchNode({
-        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'zcode', exec: true, verifyJson: true, outFile: 'out/result.json',
+        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'beta', exec: true, verifyJson: true, outFile: 'out/result.json',
         _spawnSync: () => {
           const abs = path.join(dir, 'out', 'result.json');
           fs.mkdirSync(path.dirname(abs), { recursive: true });
@@ -1669,7 +1760,7 @@ async function selfTest() {
       assert.equal(withFile.exitCode, 0, JSON.stringify(withFile));
       assert.equal(withFile.output.helperCheck.outFile.exists, true);
       const missing = await dispatchNode({
-        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'zcode', exec: true, verifyJson: true, outFile: 'out/nope.json',
+        root: dir, node: 'Extractor', card: helperCard, marker: 'assembling', engine: 'beta', exec: true, verifyJson: true, outFile: 'out/nope.json',
         _spawnSync: () => ({ status: 0, stdout: '{}', stderr: '' }),
       });
       assert.equal(missing.exitCode, 2);
@@ -1678,11 +1769,11 @@ async function selfTest() {
 
     // 20. Archivist docs-privacy post-check: clean passes; a finding refuses fail-closed.
     await ok('archivist helper: docs-privacy runs after exec and a finding refuses fail-closed', async () => {
-      write('.claude/agents/run/run-archivist.md', '---\nname: run-archivist\n---\n# run-archivist\n');
+      write('.engine-a/agents/run/run-archivist.md', '---\nname: run-archivist\n---\n# run-archivist\n');
       const archCard = write('cards/helper-archivist.md', '---\nid: "h2"\n---\n# h2\n\n## Task\nArchive the docs.\n\n## Kit\n- Role: run-archivist\n- Model: `qwen-subscription/qwen3.8-flash` (channel: cli, effort: high)\n');
       write('.forma/board/checks/docs-privacy.cjs', 'module.exports = { id: "docs-privacy", run: () => [] };\n');
       const clean = await dispatchNode({
-        root: dir, node: 'Archivist', card: archCard, marker: 'assembling', engine: 'zcode', exec: true,
+        root: dir, node: 'Archivist', card: archCard, marker: 'assembling', engine: 'beta', exec: true,
         _spawnSync: () => ({ status: 0, stdout: 'archived', stderr: '' }),
       });
       assert.equal(clean.exitCode, 0, JSON.stringify(clean));
@@ -1690,7 +1781,7 @@ async function selfTest() {
       assert.equal(clean.output.helperCheck.docsPrivacy.ok, true);
       write('.forma/board/checks/docs-privacy.cjs', 'module.exports = { id: "docs-privacy", run: () => ["project/docs/x.md: synthetic secret finding"] };\n');
       const dirty = await dispatchNode({
-        root: dir, node: 'Archivist', card: archCard, marker: 'assembling', engine: 'zcode', exec: true,
+        root: dir, node: 'Archivist', card: archCard, marker: 'assembling', engine: 'beta', exec: true,
         _spawnSync: () => ({ status: 0, stdout: 'archived', stderr: '' }),
       });
       assert.equal(dirty.exitCode, 2);
@@ -1704,7 +1795,7 @@ async function selfTest() {
       const saved = fs.readFileSync(regPath, 'utf8');
       const withPresets = Object.assign({}, JSON.parse(saved), {
         harness_presets: {
-          gemini: {
+          alpha: {
             active_preset: 'tier2',
             presets: {
               tier2: { nodes: { Run: 'antigravity/gemini-4-hydrogen-medium (medium)' } },
@@ -1715,20 +1806,20 @@ async function selfTest() {
       });
       fs.writeFileSync(regPath, JSON.stringify(withPresets, null, 2), 'utf8');
       try {
-        const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'agents' });
+        const r = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'alpha' });
         assert.equal(r.exitCode, 0);
         assert.equal(r.output.layer, 2);
         assert.equal(r.output.model, 'antigravity/gemini-4-hydrogen-medium');
         assert.equal(r.output.effort, 'medium');
         assert.equal(r.output.transport, 'cli');
-        assert.match(r.output.source, /harness_presets\.gemini\.presets\.tier2\.nodes\.Run/);
+        assert.match(r.output.source, /harness_presets\.alpha\.presets\.tier2\.nodes\.Run/);
 
-        withPresets.harness_presets.gemini.active_preset = 'custom';
+        withPresets.harness_presets.alpha.active_preset = 'custom';
         fs.writeFileSync(regPath, JSON.stringify(withPresets, null, 2), 'utf8');
-        const rCustom = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'agents' });
+        const rCustom = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'alpha' });
         assert.equal(rCustom.exitCode, 0);
         assert.equal(rCustom.output.layer, 2);
-        assert.equal(rCustom.output.address, 'agents/gemini-3.8-flash$low');
+        assert.equal(rCustom.output.address, 'alpha/gemini-3.8-flash$low');
         assert.match(rCustom.output.source, /role_bindings/);
       } finally {
         fs.writeFileSync(regPath, saved, 'utf8');
@@ -1782,7 +1873,7 @@ async function selfTest() {
         node: 'Run',
         card: l3Card,
         marker: 'assembling',
-        engine: 'zcode',
+        engine: 'beta',
         cliBin: cmdBin,
         exec: true,
         _platform: 'win32',
@@ -1812,7 +1903,7 @@ async function selfTest() {
           },
         ],
         harness_presets: {
-          zcode: {
+          beta: {
             active_preset: 'tier2',
             presets: {
               tier2: { nodes: { Run: 'opencode-go-chat/deepseek-v4.1-flash (high)' } },
@@ -1831,7 +1922,7 @@ async function selfTest() {
           node: 'Run',
           card: l3Card,
           marker: 'holding course',
-          engine: 'zcode',
+          engine: 'beta',
           exec: true,
           _brokerProbe: liveProbe,
           _spawnSync: () => ({ error: Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' }), status: null, stdout: '', stderr: '' }),
@@ -1849,7 +1940,7 @@ async function selfTest() {
           node: 'Run',
           card: bridgeCard,
           marker: 'assembling',
-          engine: 'zcode',
+          engine: 'beta',
           exec: true,
           _brokerProbe: liveProbe,
         });
@@ -1863,7 +1954,7 @@ async function selfTest() {
           node: 'Run',
           card: l3Card,
           marker: 'holding course',
-          engine: 'zcode',
+          engine: 'beta',
           exec: true,
           _brokerPreset: null,
           _spawnSync: () => ({ status: 1, stdout: '', stderr: 'boom' }),
@@ -1874,6 +1965,46 @@ async function selfTest() {
       } finally {
         fs.writeFileSync(regPath, saved, 'utf8');
       }
+    });
+
+    // 24. Verifier helper strict-JSON contract
+    await ok('verifier helper validates strict JSON and rejects prose or missing fields', async () => {
+      const verifierCard = write('cards/helper-verifier.md', '---\nid: "h3"\n---\n# h3\n\n## Task\nRun suite.\n\n## Kit\n- Role: verifier\n- Model: `qwen-subscription/qwen3.8-flash` (channel: cli, effort: high)\n');
+      const goodPayload = JSON.stringify({
+        suite: 'unit',
+        exit_code: 0,
+        passed: 12,
+        failed: 0,
+        duration_ms: 340,
+        failing_addresses: [],
+      });
+      const good = await dispatchNode({
+        root: dir, node: 'Verifier', card: verifierCard, marker: 'holding course', engine: 'beta', exec: true,
+        _spawnSync: () => ({ status: 0, stdout: goodPayload, stderr: '' }),
+      });
+      assert.equal(good.exitCode, 0, JSON.stringify(good));
+      assert.equal(good.output.helper, 'Verifier');
+      assert.equal(good.output.helperCheck.ok, true);
+
+      const proseWrapped = await dispatchNode({
+        root: dir, node: 'Verifier', card: verifierCard, marker: 'holding course', engine: 'beta', exec: true,
+        _spawnSync: () => ({ status: 0, stdout: 'Result: ' + goodPayload, stderr: '' }),
+      });
+      assert.equal(proseWrapped.exitCode, 2);
+      assert.match(proseWrapped.refused, /helper output contract failed \(Verifier\)/);
+
+      const missingField = await dispatchNode({
+        root: dir, node: 'Verifier', card: verifierCard, marker: 'holding course', engine: 'beta', exec: true,
+        _spawnSync: () => ({ status: 0, stdout: JSON.stringify({ suite: 'unit', exit_code: 0 }), stderr: '' }),
+      });
+      assert.equal(missingField.exitCode, 2);
+      assert.ok(missingField.output.helperCheck.problems.some((p) => p.includes('failing_addresses')));
+    });
+
+    // 25. plumbArgs forwards --engine when known and omits it when absent
+    await ok('plumbArgs includes --engine only when known', () => {
+      assert.deepEqual(plumbArgs({ card: 'c.md', root: 'r', dry: false }), ['c.md', '--root', 'r']);
+      assert.deepEqual(plumbArgs({ card: 'c.md', root: 'r', dry: true, engine: 'beta' }), ['c.md', '--root', 'r', '--engine', 'beta', '--dry']);
     });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -1959,6 +2090,8 @@ module.exports = {
   HELPER_NODES,
   detectHelper,
   extractJson,
+  parseStrictJson,
+  validateVerifierPayload,
   checkHelperOutput,
   runDocsPrivacy,
 };

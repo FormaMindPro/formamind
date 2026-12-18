@@ -12,10 +12,10 @@
  * against the previous snapshot. No LLM calls; secrets never enter outputs (prohibition 15).
  *
  * Usage:
- *   node .claude/scripts/broker-sync.cjs --sync [--ttl-hours 12] [--force] [--no-net] [--json] [--root <dir>]
- *   node .claude/scripts/broker-sync.cjs --bg [--ttl-hours 12] [--root <dir>]
- *   node .claude/scripts/broker-sync.cjs --repair [--apply] [--json] [--root <dir>]
- *   node .claude/scripts/broker-sync.cjs --self-test
+ *   node .forma/scripts/broker-sync.cjs --sync [--ttl-hours 12] [--force] [--no-net] [--json] [--root <dir>]
+ *   node .forma/scripts/broker-sync.cjs --bg [--ttl-hours 12] [--root <dir>]
+ *   node .forma/scripts/broker-sync.cjs --repair [--apply] [--json] [--root <dir>]
+ *   node .forma/scripts/broker-sync.cjs --self-test
  *
  * Code ASCII (prohibition 19); no project traces (prohibition 16).
  */
@@ -28,8 +28,10 @@ const { spawn, spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 const DEFAULT_TTL_HOURS = 12;
+const REGISTRY_WRITE_TTL_MS = 24 * 3600 * 1000;
 const STALE_LOCK_MS = 10 * 60 * 1000;
 const EXTRA_CLI_BINS = ['ollama', 'openrouter', 'gemini'];
+const TRACKED_ENV_KEYS = ['SUBQ_API_KEY', 'TYPESAFE_API_KEY', 'OPENCODE_GO_API_KEY'];
 
 function parseArgs(argv) {
   const o = { sync: false, bg: false, repair: false, apply: false, force: false, noNet: false, json: false, selfTest: false, ttlHours: DEFAULT_TTL_HOURS, root: null };
@@ -73,13 +75,43 @@ function isFresh(file, ttlHours) {
   }
 }
 
-function probeExtraClis() {
+function probeOllama(runner) {
+  const exec = typeof runner === 'function' ? runner : (bin, args) => spawnSync(bin, args, { encoding: 'utf8', shell: true, timeout: 4000, windowsHide: true });
+  const verRes = exec('ollama', ['--version']);
+  const combined = String((verRes && verRes.stdout) || '') + '\n' + String((verRes && verRes.stderr) || '');
+  const verMatch = /ollama version is\s+([^\r\n]+)/i.exec(combined);
+  const firstNonWarn = combined.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !/^warning:/i.test(l) && !/could not connect/i.test(l));
+  const binaryPresent = Boolean((verRes && verRes.status === 0) || verMatch || /ollama version/i.test(combined));
+  if (!binaryPresent) return null;
+  const version = verMatch ? verMatch[1].trim().slice(0, 64) : (firstNonWarn ? firstNonWarn.slice(0, 64) : 'present');
+  const listRes = exec('ollama', ['list']);
+  const listErr = String((listRes && listRes.stderr) || '');
+  const daemonRunning = Boolean(listRes && listRes.status === 0 && !/could not connect/i.test(listErr));
+  const models = [];
+  if (daemonRunning) {
+    for (const raw of String((listRes && listRes.stdout) || '').split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || /^NAME\b/i.test(line)) continue;
+      const name = line.split(/\s+/)[0];
+      if (name) models.push(name);
+    }
+  }
+  return { id: 'ollama', found: true, binaryPresent: true, daemonRunning, version, models };
+}
+
+function probeExtraClis(opts) {
+  const o = opts || {};
   const out = [];
   for (const bin of EXTRA_CLI_BINS) {
+    if (bin === 'ollama') {
+      const ol = probeOllama(o._mockOllama);
+      if (ol) out.push(ol);
+      continue;
+    }
     const r = spawnSync(bin, ['--version'], { encoding: 'utf8', shell: true, timeout: 4000, windowsHide: true });
     if (r.status === 0) {
       const txt = String(r.stdout || r.stderr || '').trim().split(/\r?\n/)[0] || 'present';
-      out.push({ id: bin, found: true, version: txt.slice(0, 64) });
+      out.push({ id: bin, found: true, binaryPresent: true, version: txt.slice(0, 64) });
     }
   }
   return out;
@@ -206,12 +238,235 @@ function fetchOpenRouterCatalog(timeoutMs = 12000) {
   });
 }
 
+function parseAgyModelsOutput(stdout) {
+  const seen = new Set();
+  const models = [];
+  for (const raw of String(stdout || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#') || /^using\b/i.test(line)) continue;
+    const head = line.split('\t')[0].trim();
+    if (!head || seen.has(head.toLowerCase())) continue;
+    seen.add(head.toLowerCase());
+    models.push(head);
+  }
+  return models;
+}
+
 function fetchAgyModels() {
   const t0 = Date.now();
   const r = spawnSync('agy', ['models'], { encoding: 'utf8', shell: true, timeout: 10000, windowsHide: true });
   if (r.status !== 0 || !r.stdout) return { ok: false, ms: Date.now() - t0, models: [] };
-  const models = String(r.stdout).split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && !/^using\b/i.test(l));
+  const models = parseAgyModelsOutput(r.stdout);
   return { ok: true, ms: Date.now() - t0, count: models.length, models };
+}
+
+function normalizePoolKey(address) {
+  const raw = String(address || '').trim();
+  const lower = raw.toLowerCase();
+  if (/^openrouter[:/]+/.test(lower)) {
+    return 'openrouter:' + lower.replace(/^openrouter[:/]+/, '');
+  }
+  return lower;
+}
+
+function mergeCatalogPools(ocModels, orModels) {
+  const seen = new Map();
+  for (const m of [...(ocModels || []), ...(orModels || [])]) {
+    if (!m || !m.address) continue;
+    const key = normalizePoolKey(m.address);
+    const prev = seen.get(key);
+    if (!prev) {
+      seen.set(key, { ...m });
+    } else {
+      if (prev.priceIn1M == null && m.priceIn1M != null) prev.priceIn1M = m.priceIn1M;
+      if (prev.priceOut1M == null && m.priceOut1M != null) prev.priceOut1M = m.priceOut1M;
+      if (prev.context == null && m.context != null) prev.context = m.context;
+      if (!prev.free && m.free) { prev.free = true; prev.priceClass = 'free'; }
+      if (!prev.vision && m.vision) prev.vision = true;
+      if (!prev.video && m.video) prev.video = true;
+      if (!prev.pdf && m.pdf) prev.pdf = true;
+      if (!prev.reasoning && m.reasoning) prev.reasoning = true;
+    }
+  }
+  return [...seen.values()];
+}
+
+function readExtraEnvKeyPresence(root, existingKeys, names) {
+  const out = { ...(existingKeys || {}) };
+  const envFile = path.join(root, '.env');
+  const present = new Set();
+  if (fs.existsSync(envFile)) {
+    try {
+      for (const raw of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eq = line.indexOf('=');
+        if (eq <= 0) continue;
+        const k = line.slice(0, eq).trim();
+        const v = line.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
+        if (k && v.length > 0) present.add(k);
+      }
+    } catch { /* ignore */ }
+  }
+  for (const name of names || []) {
+    if (out[name] === undefined) out[name] = present.has(name);
+    else if (present.has(name)) out[name] = true;
+  }
+  return out;
+}
+
+function resolveActiveEngine(root, registry, cliList) {
+  const enginesFile = readJson(path.join(root, '.forma', 'engines.json'), { engines: [] });
+  const formaEngines = Array.isArray(enginesFile.engines) ? enginesFile.engines : [];
+  const regEngines = Array.isArray(registry && registry.engines) ? registry.engines : [];
+  const regMap = new Map(regEngines.filter((e) => e && e.id).map((e) => [String(e.id), e]));
+  const presets = (registry && registry.harness_presets) || {};
+  const cliSet = new Set((cliList || []).map((c) => c.id));
+
+  const isEligible = (id) => {
+    const fRow = formaEngines.find((r) => r && r.id === id);
+    if (fRow && fRow.dormant) return false;
+    const rRow = regMap.get(id);
+    if (rRow && (rRow.status === 'unavailable' || rRow.status === 'asleep')) return false;
+    return true;
+  };
+
+  if (cliSet.has('antigravity') && isEligible('gemini') && presets.gemini) return 'gemini';
+  for (const row of formaEngines) {
+    if (!row || !row.id || !isEligible(row.id)) continue;
+    if (presets[row.id]) return row.id;
+  }
+  for (const id of Object.keys(presets)) {
+    if (isEligible(id)) return id;
+  }
+  for (const row of formaEngines) {
+    if (row && row.id && isEligible(row.id)) return row.id;
+  }
+  return Object.keys(presets)[0] || null;
+}
+
+function buildEnginesHealth(root, registry, cliList) {
+  const enginesFile = readJson(path.join(root, '.forma', 'engines.json'), { engines: [] });
+  const formaEngines = Array.isArray(enginesFile.engines) ? enginesFile.engines : [];
+  const regEngines = Array.isArray(registry && registry.engines) ? registry.engines : [];
+  const presets = (registry && registry.harness_presets) || {};
+  const cliById = new Map((cliList || []).map((c) => [c.id, c]));
+  const seenIds = new Set();
+  const list = [];
+  const addId = (id, fRow, rRow) => {
+    if (!id || seenIds.has(id)) return;
+    seenIds.add(id);
+    const cli = cliById.get(id) || (id === 'gemini' ? cliById.get('antigravity') : null);
+    const dormant = Boolean(fRow && fRow.dormant);
+    const registryStatus = rRow ? String(rRow.status || 'unknown') : 'unknown';
+    const presetBlock = presets[id] || null;
+    const healthy = !dormant && registryStatus !== 'unavailable' && registryStatus !== 'asleep' && (Boolean(cli && cli.daemonRunning !== false) || Boolean(presetBlock));
+    list.push({
+      id,
+      label: (fRow && fRow.label) || id,
+      zone: (fRow && fRow.zone) || null,
+      dormant,
+      registryStatus,
+      cliFound: Boolean(cli),
+      cliVersion: cli ? (cli.version || null) : null,
+      cliLayer: cli ? (cli.layer || null) : null,
+      presetConfigured: Boolean(presetBlock),
+      activePreset: presetBlock && presetBlock.active_preset ? presetBlock.active_preset : null,
+      healthy,
+    });
+  };
+  for (const fRow of formaEngines) {
+    if (!fRow || !fRow.id) continue;
+    addId(fRow.id, fRow, regEngines.find((r) => r && r.id === fRow.id));
+  }
+  for (const rRow of regEngines) {
+    if (!rRow || !rRow.id) continue;
+    addId(rRow.id, null, rRow);
+  }
+  return list;
+}
+
+function aggregateBrokerIncidents(root) {
+  const file = path.join(root, '.forma', 'living', 'broker-events.jsonl');
+  const out = { total: 0, recent: [], byClass: {}, byModel: {} };
+  if (!fs.existsSync(file)) return out;
+  let lines = [];
+  try { lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.trim()); } catch { return out; }
+  const parsed = [];
+  for (const line of lines) {
+    try {
+      const obj = JSON.parse(line);
+      if (!obj || typeof obj !== 'object') continue;
+      out.total += 1;
+      const cls = String(obj.class || obj.kind || obj.event || 'unknown');
+      out.byClass[cls] = (out.byClass[cls] || 0) + 1;
+      const mdl = obj.model || obj.failedModel || obj.address || null;
+      if (mdl) out.byModel[String(mdl)] = (out.byModel[String(mdl)] || 0) + 1;
+      parsed.push({
+        ts: obj.ts || obj.at || null,
+        class: cls,
+        node: obj.node || null,
+        model: mdl,
+        replacement: obj.replacement || null,
+      });
+    } catch { /* skip malformed line */ }
+  }
+  out.recent = parsed.slice(-10);
+  return out;
+}
+
+function maybeAutoSyncRegistry(root, registryFile, registry, prevIndex, opts) {
+  if (opts && opts._skipRegistryWrite) {
+    return { attempted: false, ok: true, ttlHours: 24, reason: 'skipped_by_option' };
+  }
+  const resources = registry && registry.registry && registry.registry.resources;
+  const scannedDate = (resources && resources.scanned) || (registry && registry.registry && registry.registry.updated) || null;
+  let lastMs = 0;
+  if (prevIndex && prevIndex.registrySync && prevIndex.registrySync.lastWriteAt) {
+    const t = Date.parse(prevIndex.registrySync.lastWriteAt);
+    if (Number.isFinite(t)) lastMs = Math.max(lastMs, t);
+  }
+  if (scannedDate && /^\d{4}-\d{2}-\d{2}$/.test(String(scannedDate))) {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (String(scannedDate) === todayStr) {
+      return { attempted: false, ok: true, ttlHours: 24, lastScanned: scannedDate, reason: 'ttl_fresh_24h' };
+    }
+    const t = Date.parse(String(scannedDate) + 'T00:00:00Z');
+    if (Number.isFinite(t)) lastMs = Math.max(lastMs, t);
+  }
+  if (lastMs > 0 && (Date.now() - lastMs) < REGISTRY_WRITE_TTL_MS) {
+    return { attempted: false, ok: true, ttlHours: 24, lastScanned: scannedDate, reason: 'ttl_fresh_24h' };
+  }
+  const scannerCandidates = [
+    path.join(__dirname, 'resource-scanner.cjs'),
+    path.join(root, '.forma', 'scripts', 'resource-scanner.cjs'),
+  ];
+  const scannerPath = scannerCandidates.find((p) => fs.existsSync(p));
+  if (!scannerPath) {
+    return { attempted: false, ok: false, ttlHours: 24, lastScanned: scannedDate, reason: 'scanner_not_found' };
+  }
+  try {
+    const r = spawnSync(process.execPath, [scannerPath, '--scan', '--write', '--root', root, '--registry', registryFile], {
+      cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true,
+    });
+    const nowIso = new Date().toISOString();
+    return {
+      attempted: true,
+      ok: r.status === 0,
+      ttlHours: 24,
+      lastWriteAt: r.status === 0 ? nowIso : null,
+      lastScanned: r.status === 0 ? nowIso.slice(0, 10) : scannedDate,
+      reason: r.status === 0 ? 'updated' : ('exit_' + r.status),
+    };
+  } catch (err) {
+    return {
+      attempted: true,
+      ok: false,
+      ttlHours: 24,
+      lastScanned: scannedDate,
+      reason: String((err && err.message) || 'scanner_error').slice(0, 120),
+    };
+  }
 }
 
 function pickBestOnline(pool, envKeys, cliSet, filterFn) {
@@ -248,17 +503,22 @@ function pickBestOnline(pool, envKeys, cliSet, filterFn) {
   }));
 }
 
-function buildThreeTierMatrix(registry, pool, envKeys, cliFound, agyModels) {
+function buildThreeTierMatrix(registry, pool, envKeys, cliFound, agyModels, activeEngineArg) {
   const cliSet = new Set(cliFound.map((c) => c.id));
+  const ollamaEntry = cliFound.find((c) => c.id === 'ollama');
+  const ollamaLive = Boolean(ollamaEntry && ollamaEntry.daemonRunning);
   const roles = Array.isArray(registry && registry.service_roles) ? registry.service_roles : [];
   const rolePrimary = (id) => {
     const row = roles.find((r) => r && r.id === id);
     return row && row.primary ? String(row.primary).split(/\s+/)[0] : null;
   };
   const presets = (registry && registry.harness_presets) || {};
-  const activeEngine = cliSet.has('antigravity') ? 'gemini' : (cliSet.has('claude') ? 'claude' : 'zcode');
+  const activeEngine = activeEngineArg || Object.keys(presets)[0] || 'zcode';
   const activeNodes = (presets[activeEngine] && presets[activeEngine].presets && presets[activeEngine].presets[presets[activeEngine].active_preset] && presets[activeEngine].presets[presets[activeEngine].active_preset].nodes) || {};
-  const localDefault = agyModels.length ? 'antigravity/' + agyModels[0] : (cliSet.has('ollama') ? 'ollama (local)' : 'session-engine (local)');
+  const cleanAgy = (agyModels || []).map((m) => String(m).split('\t')[0].trim()).filter(Boolean);
+  const localDefault = cleanAgy.length
+    ? (cleanAgy[0].toLowerCase().startsWith('antigravity/') ? cleanAgy[0] : 'antigravity/' + cleanAgy[0])
+    : (ollamaLive ? (ollamaEntry.models && ollamaEntry.models[0] ? 'ollama/' + ollamaEntry.models[0] : 'ollama (local)') : 'session-engine (local)');
 
   const pickSpectrum = (label, presetVal, filterFn, localVal) => {
     const tier2 = pickBestOnline(pool, envKeys, cliSet, filterFn);
@@ -273,19 +533,19 @@ function buildThreeTierMatrix(registry, pool, envKeys, cliFound, agyModels) {
   return {
     fast_cheap: pickSpectrum(
       'fast_cheap',
-      activeNodes.Run || 'opencode-go/deepseek-v4.1-flash',
+      activeNodes.Run || 'opencode-go-chat/deepseek-v4.1-flash',
       (m) => /flash|haiku|mini|nano|lite|hy4-flash|mimo|ember|savant/i.test(m.id) && (m.free || (m.priceIn1M != null && m.priceIn1M <= 0.35)),
       localDefault
     ),
     vision: pickSpectrum(
       'vision',
-      rolePrimary('asset-describer') || 'opencode-go/muse-ember-1.1-free',
+      rolePrimary('asset-describer') || 'opencode-go/hy4-flash',
       (m) => m.vision && (m.free || m.provider === 'opencode-go' || (m.priceIn1M != null && m.priceIn1M <= 0.5)),
       'gemini-flash-lite (local)'
     ),
     reasoning: pickSpectrum(
       'reasoning',
-      activeNodes.Spec || activeNodes.Core || 'opencode-go/deepseek-v4-pro',
+      activeNodes.Spec || activeNodes.Core || 'opencode-go-chat/deepseek-v4.1-flash',
       (m) => /pro|sonnet|opus|max|plus|savant|r1|deepseek-v4/i.test(m.id) && !/image/i.test(m.id),
       localDefault
     ),
@@ -299,7 +559,7 @@ function buildThreeTierMatrix(registry, pool, envKeys, cliFound, agyModels) {
       spectrum: 'local',
       tier1_preset: cliSet.has('antigravity') ? 'gemini-4-hydrogen (local)' : localDefault,
       tier2_online: pickBestOnline(pool, envKeys, cliSet, (m) => m.free),
-      tier3_local: cliSet.has('ollama') ? 'ollama (offline)' : 'deterministic-scripts (no-model)'
+      tier3_local: ollamaLive ? 'ollama (offline)' : 'deterministic-scripts (no-model)'
     }
   };
 }
@@ -339,25 +599,57 @@ async function runSync(opts) {
   const scanner = require('./resource-scanner.cjs');
   const registryFile = path.join(root, 'project', 'config', 'models.json');
   const dateStr = new Date().toISOString().slice(0, 10);
-  const scanRes = scanner.scanAll(root, registryFile, dateStr, { scanSystem: true });
+  const prev = readJson(outFile, null);
+  let scanRes = scanner.scanAll(root, registryFile, dateStr, { scanSystem: true });
   if (scanRes.error) return { error: scanRes.error, code: scanRes.code || 2 };
+
+  const registrySync = maybeAutoSyncRegistry(root, registryFile, scanRes.registry, prev, opts);
+  if (registrySync.attempted && registrySync.ok) {
+    const refreshed = scanner.scanAll(root, registryFile, dateStr, { scanSystem: true });
+    if (!refreshed.error) scanRes = refreshed;
+  }
+
+  scanRes.envKeys = readExtraEnvKeyPresence(root, scanRes.envKeys, TRACKED_ENV_KEYS);
 
   const cliList = Object.entries(scanRes.cli || {})
     .filter(([, v]) => v && v.found)
     .map(([id, v]) => ({ id, version: v.version || null, layer: v.layer || null }));
-  const extraCli = probeExtraClis();
+  const extraCli = probeExtraClis(opts);
   for (const ec of extraCli) {
-    if (!cliList.some((c) => c.id === ec.id)) cliList.push({ id: ec.id, version: ec.version, layer: 'os-path' });
+    if (!cliList.some((c) => c.id === ec.id)) {
+      const entry = { id: ec.id, version: ec.version, layer: 'os-path' };
+      if (ec.id === 'ollama') {
+        entry.binaryPresent = Boolean(ec.binaryPresent);
+        entry.daemonRunning = Boolean(ec.daemonRunning);
+        entry.models = Array.isArray(ec.models) ? ec.models : [];
+      }
+      cliList.push(entry);
+    }
   }
 
   const oc = opts._mockOpencode || fetchOpencodeCatalog();
   const or = opts._mockOpenRouter || (opts.noNet ? { ok: false, error: 'disabled (--no-net)', models: [] } : await fetchOpenRouterCatalog());
-  const agy = opts._mockAgy || fetchAgyModels();
+  const agyRaw = opts._mockAgy || fetchAgyModels();
+  const agy = { ...agyRaw, models: parseAgyModelsOutput((agyRaw.models || []).join('\n')) };
+  const ollamaCli = cliList.find((c) => c.id === 'ollama');
+
+  const activeEngine = resolveActiveEngine(root, scanRes.registry, cliList);
 
   let presetAudit = null;
+  let nodeOptimality = {
+    engine: activeEngine,
+    preset: null,
+    verdict: 'unknown',
+    kindMismatchesCount: 0,
+    overProvisionedCount: 0,
+    underProvisionedCount: 0,
+    kindMismatches: [],
+    overProvisioned: [],
+    underProvisioned: [],
+  };
   try {
     const bp = require('./broker-preset.cjs');
-    const a = bp.auditPreset({ root, noProbe: true });
+    const a = bp.auditPreset({ root, engine: activeEngine, noProbe: true });
     presetAudit = {
       engine: a.engine,
       preset: a.preset,
@@ -365,19 +657,29 @@ async function runSync(opts) {
       findingsCount: (a.findings || []).length,
       findings: (a.findings || []).slice(0, 10)
     };
+    const opt = a.optimality || {};
+    nodeOptimality = {
+      engine: a.engine,
+      preset: a.preset,
+      verdict: a.verdict,
+      kindMismatchesCount: (opt.kindMismatches || []).length,
+      overProvisionedCount: (opt.overProvisioned || []).length,
+      underProvisionedCount: (opt.underProvisioned || []).length,
+      kindMismatches: opt.kindMismatches || [],
+      overProvisioned: opt.overProvisioned || [],
+      underProvisioned: opt.underProvisioned || [],
+    };
   } catch { /* optional */ }
 
-  const seen = new Map();
-  for (const m of [...(oc.models || []), ...(or.models || [])]) {
-    if (!seen.has(m.address)) seen.set(m.address, m);
-  }
-  const pool = [...seen.values()];
+  const pool = mergeCatalogPools(oc.models || [], or.models || []);
+  const enginesHealth = buildEnginesHealth(root, scanRes.registry, cliList);
+  const incidents = aggregateBrokerIncidents(root);
 
-  const prev = readJson(outFile, null);
   const index = {
-    version: 1,
+    version: 2,
     updatedAt: new Date().toISOString(),
     ttlHours: opts.ttlHours,
+    activeEngine,
     cli: cliList,
     env: {
       keys: scanRes.envKeys,
@@ -388,11 +690,16 @@ async function runSync(opts) {
       opencode: { ok: oc.ok, count: (oc.models || []).length, ms: oc.ms || 0, error: oc.error || null },
       openrouter: { ok: or.ok, count: (or.models || []).length, ms: or.ms || 0, error: or.error || null },
       antigravity: { ok: agy.ok, count: (agy.models || []).length, ms: agy.ms || 0 },
+      ollama: ollamaCli ? { ok: Boolean(ollamaCli.daemonRunning), binaryPresent: true, daemonRunning: Boolean(ollamaCli.daemonRunning), count: (ollamaCli.models || []).length, models: ollamaCli.models || [] } : { ok: false, binaryPresent: false, daemonRunning: false, count: 0, models: [] },
       goCost: scanRes.goCost
     },
-    tiers: buildThreeTierMatrix(scanRes.registry, pool, scanRes.envKeys, cliList, agy.models || []),
+    tiers: buildThreeTierMatrix(scanRes.registry, pool, scanRes.envKeys, cliList, agy.models || [], activeEngine),
     highlights: buildHighlights(pool, scanRes.envKeys, cliList),
-    presetHealth: presetAudit
+    presetHealth: presetAudit,
+    enginesHealth,
+    nodeOptimality,
+    incidents,
+    registrySync
   };
   index.diff = computeDiff(prev, index);
 
@@ -431,16 +738,37 @@ async function selfTest() {
   try {
     fs.mkdirSync(path.join(dir, 'project', 'config'), { recursive: true });
     fs.mkdirSync(path.join(dir, '.forma', 'living'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.forma', 'engines.json'), JSON.stringify({
+      engines: [
+        { id: 'dormant-eng', zone: '.dormant', dormant: true, label: 'Dormant' },
+        { id: 'unavail-eng', zone: '.unavail', dormant: false, label: 'Unavail' },
+        { id: 'opencode', zone: '.opencode', dormant: false, label: 'OpenCode' }
+      ]
+    }, null, 2), 'utf8');
     fs.writeFileSync(path.join(dir, '.env'),
-      `OPENROUTER_API_KEY=${secretMarker}\nOPENCODE_API_KEY=${secretMarker}\nFORMA_RES_OPENCODE=opencode-go\nMCP_RELAY_URL=https://admin:${secretMarker}@relay.example.org/hook?k=${secretMarker}\n`,
+      `OPENROUTER_API_KEY=${secretMarker}\nOPENCODE_API_KEY=${secretMarker}\nSUBQ_API_KEY=${secretMarker}\nTYPESAFE_API_KEY=${secretMarker}\nOPENCODE_GO_API_KEY=\nFORMA_RES_OPENCODE=opencode-go\nMCP_RELAY_URL=https://admin:${secretMarker}@relay.example.org/hook?k=${secretMarker}\n`,
       'utf8');
+    const todayStr = new Date().toISOString().slice(0, 10);
     fs.writeFileSync(path.join(dir, 'project', 'config', 'models.json'), JSON.stringify({
-      registry: { name: 'models', version: 1 },
-      engines: [{ id: 'opencode', status: 'active', presence: null, presence_note: 'test' }],
+      registry: { name: 'models', version: 1, updated: todayStr, resources: { scanned: todayStr } },
+      engines: [
+        { id: 'dormant-eng', status: 'active', presence: null },
+        { id: 'unavail-eng', status: 'unavailable', presence: null },
+        { id: 'opencode', status: 'active', presence: null, presence_note: 'test' }
+      ],
       service_roles: [{ id: 'asset-describer', primary: 'opencode-go/muse-ember-1.1-free' }],
-      models: []
+      harness_presets: {
+        'unavail-eng': { active_preset: 'default', presets: { default: { nodes: { Run: 'missing/x' } } } },
+        opencode: { active_preset: 'default', presets: { default: { nodes: { Intent: 'opencode-go/muse-ember-1.1-free', Spec: 'opencode-go/muse-ember-1.1-free', Kit: 'opencode-go/muse-ember-1.1-free', Run: 'opencode-go/muse-ember-1.1-free', Core: 'opencode-go/muse-ember-1.1-free' } } } }
+      },
+      models: [
+        { address: 'opencode-go/muse-ember-1.1-free', engine: 'opencode', kind: 'text', tier: 'standard', price_class: 'subscription', status: 'available' }
+      ]
     }, null, 2), 'utf8');
     fs.writeFileSync(indexPathFor(dir), JSON.stringify({ highlights: { freeTop: [] } }), 'utf8');
+    fs.writeFileSync(path.join(dir, '.forma', 'living', 'broker-events.jsonl'),
+      JSON.stringify({ ts: todayStr, class: 'rate_limit', node: 'Run', model: 'openrouter:deepseek/deepseek-v4-flash' }) + '\n',
+      'utf8');
 
     const mockOr = {
       ok: true, ms: 5,
@@ -453,13 +781,31 @@ async function selfTest() {
     };
     const mockOc = {
       ok: true, ms: 4,
-      models: parseOpencodeVerbose('opencode-go/muse-ember-1.1-free\n{"id":"muse-ember-1.1-free","providerID":"opencode-go","cost":{"input":0,"output":0},"limit":{"context":1048576,"output":270000},"capabilities":{"input":{"text":true,"image":true}}}\n')
+      models: parseOpencodeVerbose(
+        'opencode-go/muse-ember-1.1-free\n{"id":"muse-ember-1.1-free","providerID":"opencode-go","cost":{"input":0,"output":0},"limit":{"context":1048576,"output":270000},"capabilities":{"input":{"text":true,"image":true}}}\n' +
+        'openrouter/deepseek/deepseek-v4-flash\n{"id":"deepseek/deepseek-v4-flash","providerID":"openrouter","cost":{"input":0.05,"output":0.1},"limit":{"context":131072,"output":8192},"capabilities":{"input":{"text":true}}}\n'
+      )
     };
-    const res = await runSync({ root: dir, force: true, ttlHours: 12, _mockOpenRouter: mockOr, _mockOpencode: mockOc, _mockAgy: { ok: true, ms: 1, models: ['Gemini 4 Hydrogen'] } });
+    const mockOllama = (bin, args) => {
+      if (args[0] === '--version') return { status: 0, stdout: 'ollama version is 0.6.0\n', stderr: '' };
+      return { status: 1, stdout: '', stderr: 'Error: could not connect to a running Ollama instance' };
+    };
+    const res = await runSync({
+      root: dir, force: true, ttlHours: 12,
+      _mockOpenRouter: mockOr, _mockOpencode: mockOc, _mockOllama: mockOllama,
+      _mockAgy: { ok: true, ms: 1, models: ['antigravity/gemini-4-neon-high\tGemini 4 Neon (High)'] }
+    });
     const rawOut = fs.readFileSync(indexPathFor(dir), 'utf8');
-    check('sync produces index file', !res.error && fs.existsSync(indexPathFor(dir)));
+    check('sync produces index v2 file', !res.error && res.version === 2 && fs.existsSync(indexPathFor(dir)));
     check('secret value never leaked into broker-index.json', !rawOut.includes(secretMarker));
     check('endpoint sanitized to hostname only', res.env.endpoints.MCP_RELAY_URL === 'relay.example.org');
+    check('tracked env keys SUBQ/TYPESAFE/OPENCODE_GO checked by boolean', res.env.keys.SUBQ_API_KEY === true && res.env.keys.TYPESAFE_API_KEY === true && res.env.keys.OPENCODE_GO_API_KEY === false);
+    check('fetchAgyModels strips tab suffix from tier3_local', !String(res.tiers.fast_cheap.tier3_local).includes('\t') && res.tiers.fast_cheap.tier3_local === 'antigravity/gemini-4-neon-high');
+    check('ollama separates binary presence from offline daemon', res.sources.ollama.binaryPresent === true && res.sources.ollama.daemonRunning === false);
+    check('activeEngine skips dormant and unavailable engines', res.activeEngine === 'opencode' && res.presetHealth && res.presetHealth.engine === 'opencode');
+    check('openrouter:x and openrouter/x deduplicated in pool', mergeCatalogPools(mockOc.models, mockOr.models).filter((m) => /deepseek-v4-flash/.test(m.address)).length === 1);
+    check('v2 telemetry includes enginesHealth, nodeOptimality, incidents, registrySync',
+      Array.isArray(res.enginesHealth) && res.nodeOptimality && res.incidents && res.incidents.total === 1 && res.registrySync && res.registrySync.ok === true);
     check('3-tier matrix builds vision + fast_cheap', Boolean(res.tiers.vision.tier1_preset) && res.tiers.fast_cheap.tier2_online.length >= 1);
     check('diff catches newly appeared free model', res.diff.addedFree.includes('openrouter:vendor/new-vision:free'));
     const skipped = await runSync({ root: dir, force: false, ttlHours: 12 });
@@ -498,4 +844,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { runSync, runBg, parseOpencodeVerbose, parseOpenRouterPayload, buildThreeTierMatrix };
+module.exports = { runSync, runBg, parseOpencodeVerbose, parseOpenRouterPayload, parseAgyModelsOutput, mergeCatalogPools, resolveActiveEngine, buildThreeTierMatrix };

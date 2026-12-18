@@ -15,6 +15,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const guard = require('./guard-run-boundaries.cjs');
+const kitGuard = require('./guard-kit-scope.cjs');
+const coreCycleGuard = require('./guard-core-cycle.cjs');
 
 const PROTOCOL_ROOT = [
   path.join(__dirname, '..', '..', '..', '..', '..'),
@@ -201,5 +203,77 @@ test('guard-run-boundaries: the hook CLI denies a Run CLAUDE.md write and exits 
     assert.equal(ok.stdout, '');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---- shell parity with guard.rs: stripQuotedStrings, => / ->, node -e / python -c, --to targets, dispatch-node ----
+
+test('guard-run-boundaries & guard-kit-scope: => and -> are not redirections, quoted redirects are ignored', () => {
+  assert.equal(guard.stripQuotedStrings('echo "A -> B" AGENTS.md'), 'echo "" AGENTS.md');
+  assert.equal(guard.isWriteCommand('echo a => b'), false);
+  assert.equal(guard.isWriteCommand('echo a -> b'), false);
+  assert.equal(guard.isWriteCommand('echo "a > AGENTS.md"'), false);
+  assert.equal(guard.isWriteCommand('echo hi 2>&1'), false);
+  assert.equal(guard.isWriteCommand('echo hi > out.txt'), true);
+  assert.equal(kitGuard.isWriteCommand('node -e "const f = (x) => x + 1"'), false);
+  assert.equal(run('Bash', { command: 'echo "AGENTS.md" => ok' }).decision, 'allow');
+  assert.equal(kitGuard.guardKitScope({ agent_type: 'kit', tool_name: 'Bash', tool_input: { command: 'node -e "console.log(\'project/src/app.js\')"' } }, OPTS).decision, 'allow');
+});
+
+test('guard-run-boundaries & guard-kit-scope: node -e / python -c require write-API', () => {
+  assert.equal(guard.isWriteCommand('node -e "console.log(\'AGENTS.md\')"'), false);
+  assert.equal(guard.isWriteCommand('python3 -c "print(open(\'AGENTS.md\', \'r\').read())"'), false);
+  assert.equal(guard.isWriteCommand('node -e "require(\'fs\').writeFileSync(\'AGENTS.md\', \'x\')"'), true);
+  assert.equal(guard.isWriteCommand('python3 -c "open(\'AGENTS.md\', \'w\').write(\'x\')"'), true);
+  assert.equal(run('Bash', { command: 'node -e "console.log(\'AGENTS.md\')"' }).decision, 'allow');
+  assert.equal(run('Bash', { command: 'node -e "require(\'fs\').writeFileSync(\'AGENTS.md\', \'x\')"' }).decision, 'deny');
+  assert.equal(run('Bash', { command: 'python3 -c "open(\'GOAL.md\', \'w\').write(\'x\')"' }).decision, 'deny');
+  assert.equal(kitGuard.guardKitScope({ agent_type: 'kit', tool_name: 'Bash', tool_input: { command: 'node -e "require(\'fs\').unlinkSync(\'project/src/app.js\')"' } }, OPTS).decision, 'deny');
+});
+
+test('guard-run-boundaries: Run and Verifier block card-move --to done|close|accept|core-close', () => {
+  for (const agent of ['run', 'verifier']) {
+    for (const target of ['done', 'close', 'accept', 'core-close']) {
+      const r = guard.guardRunBoundaries({
+        agent_type: agent,
+        tool_name: 'Bash',
+        tool_input: { command: 'node .forma/board/card-move.cjs 990 --to ' + target },
+      }, OPTS);
+      assert.equal(r.decision, 'deny', agent + ' --to ' + target);
+    }
+  }
+});
+
+test('guard-run-boundaries: dispatch-node.cjs bypass only allowed at script position', () => {
+  assert.equal(run('Bash', { command: 'node .forma/scripts/dispatch-node.cjs --node Run --cli claude' }).decision, 'allow');
+  assert.equal(run('Bash', { command: 'claude -p "use dispatch-node.cjs"' }).decision, 'deny');
+  assert.equal(run('Bash', { command: 'node -e "console.log(\'dispatch-node.cjs\')" && claude -p "hi"' }).decision, 'deny');
+});
+
+test('guard-core-cycle (Claude hook): denies Core when accepted < volume, allows non-Core or --force', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-claude-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'project', 'config'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.devtool', 'features', 'done'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'project', 'config', 'PROJECT.md'), '| <!-- k:volume --> | 25 |\n');
+    const denyRes = coreCycleGuard.guardCoreCycle({
+      tool_name: 'Agent',
+      tool_input: { subagent_type: 'core', prompt: 'close cycle' },
+    }, { root: dir });
+    assert.equal(denyRes.decision, 'deny');
+
+    const otherRes = coreCycleGuard.guardCoreCycle({
+      tool_name: 'Task',
+      tool_input: { subagent_type: 'run-protocol-adapters', prompt: 'work' },
+    }, { root: dir });
+    assert.equal(otherRes.decision, 'allow');
+
+    const forceRes = coreCycleGuard.guardCoreCycle({
+      tool_name: 'Agent',
+      tool_input: { subagent_type: 'core', prompt: 'close --force' },
+    }, { root: dir });
+    assert.equal(forceRes.decision, 'allow');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

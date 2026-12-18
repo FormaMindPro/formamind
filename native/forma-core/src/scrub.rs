@@ -115,18 +115,26 @@ impl Mode {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Default,
+    Plumb,
+}
+
 struct CliArgs {
     file: Option<String>,
     stdin: bool,
     root: Option<String>,
+    site: Vec<String>,
     mode: Mode,
+    format: Format,
     help: bool,
 }
 
 fn print_usage() {
     eprintln!(
         "Usage:\n\
-         \x20 forma-core scrub [--file <path> | --stdin] [--root <dir>] [--mode <secrets|clean-zone|scrub|all>]"
+         \x20 forma-core scrub [--file <path> | --stdin] [--root <dir>] [--site <host[,host]>] [--mode <secrets|clean-zone|scrub|all>] [--format <default|plumb>]"
     );
 }
 
@@ -135,7 +143,9 @@ fn parse_args(args: &[String]) -> Result<CliArgs, String> {
         file: None,
         stdin: false,
         root: None,
+        site: Vec::new(),
         mode: Mode::All,
+        format: Format::Default,
         help: false,
     };
     let mut i = 0;
@@ -162,6 +172,18 @@ fn parse_args(args: &[String]) -> Result<CliArgs, String> {
                 }
                 parsed.root = Some(args[i].clone());
             }
+            "--site" => {
+                i += 1;
+                if i >= args.len() {
+                    return Err("missing host(s) after --site".to_string());
+                }
+                for part in args[i].split(',') {
+                    let host = part.trim().to_ascii_lowercase();
+                    if !host.is_empty() {
+                        parsed.site.push(host);
+                    }
+                }
+            }
             "--mode" => {
                 i += 1;
                 if i >= args.len() {
@@ -169,6 +191,17 @@ fn parse_args(args: &[String]) -> Result<CliArgs, String> {
                 }
                 parsed.mode = Mode::parse(&args[i])
                     .ok_or_else(|| format!("invalid mode '{}'", args[i]))?;
+            }
+            "--format" => {
+                i += 1;
+                if i >= args.len() {
+                    return Err("missing value after --format".to_string());
+                }
+                parsed.format = match args[i].as_str() {
+                    "default" => Format::Default,
+                    "plumb" => Format::Plumb,
+                    other => return Err(format!("invalid format '{other}'")),
+                };
             }
             other => {
                 return Err(format!("unknown argument '{other}'"));
@@ -263,35 +296,244 @@ fn strip_surrounding_quotes(s: &str) -> &str {
     s
 }
 
-pub fn load_known_secrets(root: &Path) -> Vec<String> {
-    let env_path = root.join(".env");
-    let Ok(content) = fs::read_to_string(env_path) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlumbSecrets {
+    pub secrets: Vec<(String, String)>,
+    pub site_hosts: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlumbScrubResult {
+    pub text: Option<String>,
+    pub counts: BTreeMap<String, usize>,
+    pub residue: Vec<&'static str>,
+}
+
+impl PlumbScrubResult {
+    pub fn to_json(&self) -> Json {
+        let mut m = BTreeMap::new();
+        m.insert(
+            "text".to_string(),
+            match &self.text {
+                Some(s) => Json::Str(s.clone()),
+                None => Json::Null,
+            },
+        );
+        let mut counts_obj = BTreeMap::new();
+        for (k, v) in &self.counts {
+            counts_obj.insert(k.clone(), Json::Num(*v as f64));
         }
-        let body = trimmed
-            .strip_prefix("export")
-            .filter(|rest| rest.starts_with(' ') || rest.starts_with('\t'))
-            .map(str::trim_start)
-            .unwrap_or(trimmed);
-        let Some(eq_idx) = body.find('=') else {
-            continue;
-        };
-        let key = body[..eq_idx].trim();
-        if key.is_empty() || !is_env_key(key.as_bytes()) {
-            continue;
-        }
-        let val = strip_surrounding_quotes(body[eq_idx + 1..].trim());
-        if val.len() >= MIN_ENV_SECRET_LEN && !is_trivial_env_value(val) {
-            out.push(val.to_string());
+        m.insert("counts".to_string(), Json::Obj(counts_obj));
+        m.insert(
+            "residue".to_string(),
+            Json::Arr(
+                self.residue
+                    .iter()
+                    .map(|r| Json::Str((*r).to_string()))
+                    .collect(),
+            ),
+        );
+        Json::Obj(m)
+    }
+}
+
+fn trim_plumb_quotes(s: &str) -> &str {
+    let mut t = s.trim();
+    if let Some(&first) = t.as_bytes().first() {
+        if matches!(first, b'"' | b'\'' | b'`') {
+            t = &t[1..];
         }
     }
-    filter_known_secrets(&out)
+    if let Some(&last) = t.as_bytes().last() {
+        if matches!(last, b'"' | b'\'' | b'`') {
+            t = &t[..t.len() - 1];
+        }
+    }
+    t
+}
+
+fn add_named_secret(map: &mut BTreeMap<String, String>, name: &str, raw_value: &str) {
+    let val = trim_plumb_quotes(raw_value);
+    if val.len() < MIN_ENV_SECRET_LEN || is_trivial_env_value(val) {
+        return;
+    }
+    map.entry(val.to_string())
+        .or_insert_with(|| name.to_string());
+}
+
+fn host_of(url: &str) -> Option<String> {
+    if !starts_with_url_scheme(url.as_bytes()) {
+        return None;
+    }
+    extract_url_host(url).map(|h| h.to_ascii_lowercase())
+}
+
+fn is_vars_key_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')
+}
+
+fn parse_vars_kv_line(line: &str) -> Option<(&str, &str)> {
+    let mut s = line.trim();
+    if s.starts_with('-') || s.starts_with('*') {
+        s = s[1..].trim_start();
+    }
+    if s.starts_with('`') {
+        s = &s[1..];
+    }
+    let bytes = s.as_bytes();
+    let mut k_end = 0;
+    while k_end < bytes.len() && is_vars_key_char(bytes[k_end]) {
+        k_end += 1;
+    }
+    if k_end == 0 {
+        return None;
+    }
+    let key = &s[..k_end];
+    let mut rest = &s[k_end..];
+    if rest.starts_with('`') {
+        rest = &rest[1..];
+    }
+    rest = rest.trim_start_matches([' ', '\t']);
+    let first = *rest.as_bytes().first()?;
+    if first != b':' && first != b'=' {
+        return None;
+    }
+    let val = rest[1..].trim();
+    if val.is_empty() {
+        return None;
+    }
+    if first == b':'
+        && (key.eq_ignore_ascii_case("http") || key.eq_ignore_ascii_case("https"))
+        && val.starts_with("//")
+    {
+        return None;
+    }
+    Some((key, val))
+}
+
+fn parse_vars_table_line(line: &str) -> Option<(&str, &str)> {
+    let s = line.trim();
+    let after_first = s.strip_prefix('|')?;
+    let second_pipe = after_first.find('|')?;
+    let mut cell1 = after_first[..second_pipe].trim();
+    cell1 = cell1.strip_prefix('`').unwrap_or(cell1);
+    cell1 = cell1.strip_suffix('`').unwrap_or(cell1);
+    while cell1.starts_with('[') && cell1.ends_with(']') && cell1.len() >= 2 {
+        cell1 = &cell1[1..cell1.len() - 1];
+    }
+    let key = cell1.trim();
+    if key.is_empty() || !key.as_bytes().iter().all(|&b| is_vars_key_char(b)) {
+        return None;
+    }
+    let mut val = after_first[second_pipe + 1..].trim();
+    if let Some(stripped) = val.strip_suffix('|') {
+        val = stripped.trim();
+    }
+    if val.is_empty() {
+        return None;
+    }
+    Some((key, val))
+}
+
+fn collect_vars_md_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<std::path::PathBuf> = entries
+        .filter_map(|e| e.ok().map(|entry| entry.path()))
+        .collect();
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            collect_vars_md_files(&path, out);
+        } else if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+        {
+            out.push(path);
+        }
+    }
+}
+
+pub fn load_plumb_secrets(root: &Path, extra_sites: &[String]) -> PlumbSecrets {
+    let mut map: BTreeMap<String, String> = BTreeMap::new();
+    let mut site_hosts: BTreeSet<String> = BTreeSet::new();
+    for host in extra_sites {
+        let h = host.trim().to_ascii_lowercase();
+        if !h.is_empty() {
+            site_hosts.insert(h);
+        }
+    }
+
+    let env_path = root.join(".env");
+    if let Ok(content) = fs::read_to_string(env_path) {
+        for line in content.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let body = trimmed
+                .strip_prefix("export")
+                .filter(|rest| rest.starts_with(' ') || rest.starts_with('\t'))
+                .map(str::trim_start)
+                .unwrap_or(trimmed);
+            let Some(eq_idx) = body.find('=') else {
+                continue;
+            };
+            let key = body[..eq_idx].trim();
+            if key.is_empty() || !is_env_key(key.as_bytes()) {
+                continue;
+            }
+            let raw_val = body[eq_idx + 1..].trim();
+            add_named_secret(&mut map, key, raw_val);
+            if let Some(h) = host_of(trim_plumb_quotes(raw_val)) {
+                site_hosts.insert(h);
+            }
+        }
+    }
+
+    let mut vars_files = Vec::new();
+    collect_vars_md_files(&root.join("VARS"), &mut vars_files);
+    collect_vars_md_files(&root.join("project").join("VARS"), &mut vars_files);
+    for file_path in vars_files {
+        let Ok(content) = fs::read_to_string(&file_path) else {
+            continue;
+        };
+        let base = file_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("vars");
+        for line in content.lines() {
+            let parsed = parse_vars_kv_line(line).or_else(|| parse_vars_table_line(line));
+            let Some((key, raw_val)) = parsed else {
+                continue;
+            };
+            if raw_val.bytes().all(|b| matches!(b, b'-' | b':' | b' ')) {
+                continue;
+            }
+            let full_name = format!("{base}.{key}");
+            add_named_secret(&mut map, &full_name, raw_val);
+            if let Some(h) = host_of(trim_plumb_quotes(raw_val)) {
+                site_hosts.insert(h);
+            }
+        }
+    }
+
+    let mut secrets: Vec<(String, String)> = map.into_iter().collect();
+    secrets.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
+    PlumbSecrets {
+        secrets,
+        site_hosts,
+    }
+}
+
+pub fn load_known_secrets(root: &Path) -> Vec<String> {
+    load_plumb_secrets(root, &[])
+        .secrets
+        .into_iter()
+        .map(|(val, _)| val)
+        .collect()
 }
 
 fn is_env_key(bytes: &[u8]) -> bool {
@@ -2169,6 +2411,609 @@ pub fn scrub_text(text: &str, known_secrets: &[String]) -> ScrubResult {
     }
 }
 
+fn bump_count(counts: &mut BTreeMap<String, usize>, key: &str) {
+    *counts.entry(key.to_string()).or_insert(0) += 1;
+}
+
+fn match_plumb_url_span(text: &str, start: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    if start > 0 && is_word_byte(bytes[start - 1]) {
+        return None;
+    }
+    if !bytes[start].is_ascii_alphabetic() {
+        return None;
+    }
+    let mut pos = start + 1;
+    while pos < bytes.len() && pos - start < 24 {
+        let b = bytes[pos];
+        if b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-') {
+            pos += 1;
+        } else {
+            break;
+        }
+    }
+    if !bytes[pos..].starts_with(b"://") {
+        return None;
+    }
+    let body_start = pos + 3;
+    let mut end = body_start;
+    for (rel, ch) in text[body_start..].char_indices() {
+        if ch.is_whitespace() || matches!(ch, ')' | '>' | ']' | '"' | '\'' | '`') {
+            break;
+        }
+        end = body_start + rel + ch.len_utf8();
+    }
+    if end == body_start {
+        None
+    } else {
+        Some(end)
+    }
+}
+
+fn match_plumb_email_at(bytes: &[u8], at_pos: usize) -> Option<(usize, usize)> {
+    let mut local_start = at_pos;
+    while local_start > 0 && is_email_local_byte(bytes[local_start - 1]) {
+        local_start -= 1;
+    }
+    if local_start == at_pos {
+        return None;
+    }
+    let mut p = at_pos + 1;
+    let seg_start = p;
+    while p < bytes.len() && (is_word_byte(bytes[p]) || bytes[p] == b'-') {
+        p += 1;
+    }
+    if p == seg_start {
+        return None;
+    }
+    let mut dots = 0usize;
+    while p < bytes.len() && bytes[p] == b'.' {
+        let next_start = p + 1;
+        let mut next_end = next_start;
+        while next_end < bytes.len() && (is_word_byte(bytes[next_end]) || bytes[next_end] == b'-')
+        {
+            next_end += 1;
+        }
+        if next_end == next_start {
+            break;
+        }
+        dots += 1;
+        p = next_end;
+    }
+    if dots == 0 {
+        return None;
+    }
+    Some((local_start, p))
+}
+
+fn match_plumb_prefixed_token(bytes: &[u8], start: usize) -> Option<usize> {
+    const PREFIXES: &[&[u8]] = &[
+        b"sk", b"pk", b"ghp", b"gho", b"xoxa", b"xoxb", b"xoxp", b"AKIA",
+    ];
+    if !is_left_boundary(bytes, start) {
+        return None;
+    }
+    let mut after_prefix = None;
+    for prefix in PREFIXES {
+        if bytes[start..].starts_with(prefix) {
+            after_prefix = Some(start + prefix.len());
+            break;
+        }
+    }
+    let mut p = after_prefix?;
+    if p < bytes.len() && matches!(bytes[p], b'-' | b'_') {
+        p += 1;
+    }
+    let body_start = p;
+    while p < bytes.len() && is_token_byte(bytes[p]) {
+        p += 1;
+    }
+    if p - body_start < 16 || !is_right_boundary(bytes, p) {
+        return None;
+    }
+    Some(p)
+}
+
+fn match_plumb_long_token(bytes: &[u8], start: usize) -> Option<usize> {
+    if !is_left_boundary(bytes, start) || !bytes[start].is_ascii_alphanumeric() {
+        return None;
+    }
+    let mut p = start;
+    while p < bytes.len() && bytes[p].is_ascii_alphanumeric() {
+        p += 1;
+    }
+    if p - start < 32 || !is_right_boundary(bytes, p) {
+        return None;
+    }
+    Some(p)
+}
+
+fn match_plumb_ip(bytes: &[u8], start: usize) -> Option<usize> {
+    if !is_left_boundary(bytes, start) || !bytes[start].is_ascii_digit() {
+        return None;
+    }
+    let mut p = start;
+    for octet in 0..4 {
+        if octet > 0 {
+            if p >= bytes.len() || bytes[p] != b'.' {
+                return None;
+            }
+            p += 1;
+        }
+        let d_start = p;
+        while p < bytes.len() && bytes[p].is_ascii_digit() && p - d_start < 3 {
+            p += 1;
+        }
+        if p == d_start {
+            return None;
+        }
+    }
+    if !is_right_boundary(bytes, p) {
+        return None;
+    }
+    Some(p)
+}
+
+fn match_plumb_phone(bytes: &[u8], start: usize) -> Option<(usize, bool)> {
+    let digit_start = if bytes[start] == b'+' {
+        if start + 1 >= bytes.len() || !bytes[start + 1].is_ascii_digit() {
+            return None;
+        }
+        start + 1
+    } else if bytes[start].is_ascii_digit() {
+        start
+    } else {
+        return None;
+    };
+    let mut p = digit_start + 1;
+    while p < bytes.len()
+        && (bytes[p].is_ascii_digit()
+            || matches!(bytes[p], b' ' | b'\t' | b'(' | b')' | b'.' | b'-'))
+    {
+        p += 1;
+    }
+    while p > digit_start + 1 && !bytes[p - 1].is_ascii_digit() {
+        p -= 1;
+    }
+    if p - digit_start < 10 || !bytes[p - 1].is_ascii_digit() {
+        return None;
+    }
+    let digit_count = bytes[digit_start..p]
+        .iter()
+        .filter(|&&b| b.is_ascii_digit())
+        .count();
+    Some((p, digit_count >= 10))
+}
+
+fn match_plumb_win_path(text: &str, start: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    if start + 3 >= bytes.len()
+        || !is_left_boundary(bytes, start)
+        || !bytes[start].is_ascii_alphabetic()
+        || bytes[start + 1] != b':'
+        || !matches!(bytes[start + 2], b'\\' | b'/')
+    {
+        return None;
+    }
+    let body_start = start + 3;
+    let mut end = body_start;
+    for (rel, ch) in text[body_start..].char_indices() {
+        if ch.is_whitespace() || matches!(ch, ',' | ';' | ')' | '"' | '\'' | '`') {
+            break;
+        }
+        end = body_start + rel + ch.len_utf8();
+    }
+    if end > body_start {
+        Some(end)
+    } else {
+        None
+    }
+}
+
+fn match_plumb_unix_path(text: &str, start: usize) -> Option<usize> {
+    const ROOTS: &[&str] = &[
+        "home", "Users", "var", "etc", "root", "opt", "srv", "mnt",
+    ];
+    let bytes = text.as_bytes();
+    if bytes[start] != b'/' {
+        return None;
+    }
+    if start > 0 && (is_word_byte(bytes[start - 1]) || bytes[start - 1] == b'.') {
+        return None;
+    }
+    let after_slash = &text[start + 1..];
+    let mut body_start = None;
+    for root_seg in ROOTS {
+        if let Some(rest) = after_slash.strip_prefix(root_seg) {
+            if rest.starts_with('/') {
+                body_start = Some(start + 1 + root_seg.len() + 1);
+                break;
+            }
+        }
+    }
+    let body_start = body_start?;
+    let mut end = body_start;
+    for (rel, ch) in text[body_start..].char_indices() {
+        if ch.is_whitespace() || matches!(ch, ',' | ';' | ')' | '"' | '\'' | '`') {
+            break;
+        }
+        end = body_start + rel + ch.len_utf8();
+    }
+    if end > body_start {
+        Some(end)
+    } else {
+        None
+    }
+}
+
+fn has_plumb_credential_assignment(text: &str) -> bool {
+    const KEYWORDS: &[&str] = &[
+        "password",
+        "passwd",
+        "pwd",
+        "token",
+        "secret",
+        "api_key",
+        "api-key",
+        "apikey",
+        "\u{043f}\u{0430}\u{0440}\u{043e}\u{043b}\u{044c}",
+        "\u{043a}\u{043b}\u{044e}\u{0447}",
+    ];
+    let lower = text.to_lowercase();
+    let is_word_ch = |ch: char| ch.is_alphanumeric() || ch == '_';
+    for kw in KEYWORDS {
+        let mut from = 0;
+        while let Some(pos) = lower[from..].find(kw) {
+            let abs = from + pos;
+            let end = abs + kw.len();
+            let before_ok = lower[..abs]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !is_word_ch(c));
+            let after_ok = lower[end..].chars().next().is_none_or(|c| !is_word_ch(c));
+            if before_ok && after_ok {
+                let mut rest = lower[end..].trim_start();
+                if rest.starts_with(':') || rest.starts_with('=') {
+                    rest = rest[1..].trim_start();
+                    if let Some(first_val) = rest.chars().next() {
+                        if first_val != '[' {
+                            return true;
+                        }
+                    }
+                }
+            }
+            let step = lower[abs..].chars().next().map_or(1, char::len_utf8);
+            from = abs + step;
+        }
+    }
+    false
+}
+
+pub fn plumb_residue(text: &str, secrets: &[(String, String)]) -> Vec<&'static str> {
+    let mut why = Vec::new();
+    for (val, _) in secrets {
+        if !val.is_empty() && text.contains(val.as_str()) {
+            why.push("secret value remains");
+            break;
+        }
+    }
+    let bytes = text.as_bytes();
+    for (idx, &b) in bytes.iter().enumerate() {
+        if b == b'@' && match_plumb_email_at(bytes, idx).is_some() {
+            why.push("e-mail remains");
+            break;
+        }
+    }
+    if has_plumb_credential_assignment(text) {
+        why.push("credential assignment remains");
+    }
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_alphanumeric() && match_long_alnum_secret(bytes, i, 24).is_some() {
+            why.push("long token-like string remains");
+            break;
+        }
+        i += 1;
+    }
+    why
+}
+
+fn replace_plumb_hosts(
+    input: &str,
+    site_hosts: &BTreeSet<String>,
+    counts: &mut BTreeMap<String, usize>,
+) -> String {
+    let mut hosts: Vec<&str> = site_hosts.iter().map(String::as_str).collect();
+    hosts.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    let mut t = input.to_string();
+    for h in hosts {
+        if h.is_empty() {
+            continue;
+        }
+        let h_bytes = h.as_bytes();
+        let h_len = h_bytes.len();
+        let check_left = is_word_byte(h_bytes[0]);
+        let check_right = is_word_byte(h_bytes[h_len - 1]);
+        let bytes = t.as_bytes();
+        if bytes.len() < h_len {
+            continue;
+        }
+        let mut out = String::with_capacity(t.len());
+        let mut last = 0;
+        let mut i = 0;
+        while i + h_len <= bytes.len() {
+            if t.is_char_boundary(i)
+                && t.is_char_boundary(i + h_len)
+                && bytes[i..i + h_len].eq_ignore_ascii_case(h_bytes)
+            {
+                let left_ok = !check_left || is_left_boundary(bytes, i);
+                let right_ok = !check_right || is_right_boundary(bytes, i + h_len);
+                if left_ok && right_ok {
+                    out.push_str(&t[last..i]);
+                    out.push_str("[site]");
+                    last = i + h_len;
+                    i += h_len;
+                    bump_count(counts, "site");
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        if last > 0 {
+            out.push_str(&t[last..]);
+            t = out;
+        }
+    }
+    t
+}
+
+pub fn scrub_plumb(
+    text: &str,
+    secrets: &[(String, String)],
+    site_hosts: &BTreeSet<String>,
+) -> PlumbScrubResult {
+    let mut counts = BTreeMap::new();
+    let mut t = text.to_string();
+
+    // 1. Exact known secret values (longest first) -> [[NAME]].
+    for (value, name) in secrets {
+        if value.is_empty() || !t.contains(value.as_str()) {
+            continue;
+        }
+        let repl = format!("[[{name}]]");
+        let mut next = String::with_capacity(t.len());
+        let mut rest = t.as_str();
+        while let Some(idx) = rest.find(value.as_str()) {
+            next.push_str(&rest[..idx]);
+            next.push_str(&repl);
+            rest = &rest[idx + value.len()..];
+            bump_count(&mut counts, "vars");
+        }
+        next.push_str(rest);
+        t = next;
+    }
+
+    // 2a. URLs -> [site] if host in site_hosts, else [url].
+    {
+        let mut out = String::with_capacity(t.len());
+        let mut last = 0;
+        let mut i = 0;
+        let bytes = t.as_bytes();
+        while i < bytes.len() {
+            if bytes[i].is_ascii_alphabetic() {
+                if let Some(end) = match_plumb_url_span(&t, i) {
+                    let is_site = host_of(&t[i..end]).is_some_and(|h| site_hosts.contains(&h));
+                    out.push_str(&t[last..i]);
+                    if is_site {
+                        out.push_str("[site]");
+                        bump_count(&mut counts, "site");
+                    } else {
+                        out.push_str("[url]");
+                        bump_count(&mut counts, "url");
+                    }
+                    last = end;
+                    i = end;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        if last > 0 {
+            out.push_str(&t[last..]);
+            t = out;
+        }
+    }
+
+    // 2b. Bare site hosts -> [site].
+    t = replace_plumb_hosts(&t, site_hosts, &mut counts);
+
+    // 3a. Emails -> [email].
+    {
+        let mut out = String::with_capacity(t.len());
+        let mut last = 0;
+        let mut i = 0;
+        let bytes = t.as_bytes();
+        while i < bytes.len() {
+            if bytes[i] == b'@' {
+                if let Some((s, e)) = match_plumb_email_at(bytes, i) {
+                    if s >= last {
+                        out.push_str(&t[last..s]);
+                        out.push_str("[email]");
+                        last = e;
+                        i = e;
+                        bump_count(&mut counts, "email");
+                        continue;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if last > 0 {
+            out.push_str(&t[last..]);
+            t = out;
+        }
+    }
+
+    // 3b. Prefixed tokens -> [token].
+    {
+        let mut out = String::with_capacity(t.len());
+        let mut last = 0;
+        let mut i = 0;
+        let bytes = t.as_bytes();
+        while i < bytes.len() {
+            if matches!(bytes[i], b's' | b'p' | b'g' | b'x' | b'A') {
+                if let Some(e) = match_plumb_prefixed_token(bytes, i) {
+                    out.push_str(&t[last..i]);
+                    out.push_str("[token]");
+                    last = e;
+                    i = e;
+                    bump_count(&mut counts, "token");
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        if last > 0 {
+            out.push_str(&t[last..]);
+            t = out;
+        }
+    }
+
+    // 3c. Long alphanumeric tokens (32+) -> [token].
+    {
+        let mut out = String::with_capacity(t.len());
+        let mut last = 0;
+        let mut i = 0;
+        let bytes = t.as_bytes();
+        while i < bytes.len() {
+            if bytes[i].is_ascii_alphanumeric() {
+                if let Some(e) = match_plumb_long_token(bytes, i) {
+                    out.push_str(&t[last..i]);
+                    out.push_str("[token]");
+                    last = e;
+                    i = e;
+                    bump_count(&mut counts, "token");
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        if last > 0 {
+            out.push_str(&t[last..]);
+            t = out;
+        }
+    }
+
+    // 3d. IPv4 -> [ip].
+    {
+        let mut out = String::with_capacity(t.len());
+        let mut last = 0;
+        let mut i = 0;
+        let bytes = t.as_bytes();
+        while i < bytes.len() {
+            if bytes[i].is_ascii_digit() {
+                if let Some(e) = match_plumb_ip(bytes, i) {
+                    out.push_str(&t[last..i]);
+                    out.push_str("[ip]");
+                    last = e;
+                    i = e;
+                    bump_count(&mut counts, "ip");
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        if last > 0 {
+            out.push_str(&t[last..]);
+            t = out;
+        }
+    }
+
+    // 3e. Phone numbers -> [phone].
+    {
+        let mut out = String::with_capacity(t.len());
+        let mut last = 0;
+        let mut i = 0;
+        let bytes = t.as_bytes();
+        while i < bytes.len() {
+            if bytes[i] == b'+' || bytes[i].is_ascii_digit() {
+                if let Some((e, is_phone)) = match_plumb_phone(bytes, i) {
+                    if is_phone {
+                        out.push_str(&t[last..i]);
+                        out.push_str("[phone]");
+                        last = e;
+                        bump_count(&mut counts, "phone");
+                    }
+                    i = e;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        if last > 0 {
+            out.push_str(&t[last..]);
+            t = out;
+        }
+    }
+
+    // 3f. Windows paths -> [path].
+    {
+        let mut out = String::with_capacity(t.len());
+        let mut last = 0;
+        let mut i = 0;
+        let bytes = t.as_bytes();
+        while i < bytes.len() {
+            if bytes[i].is_ascii_alphabetic() {
+                if let Some(e) = match_plumb_win_path(&t, i) {
+                    out.push_str(&t[last..i]);
+                    out.push_str("[path]");
+                    last = e;
+                    i = e;
+                    bump_count(&mut counts, "path");
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        if last > 0 {
+            out.push_str(&t[last..]);
+            t = out;
+        }
+    }
+
+    // 3g. Unix paths -> [path].
+    {
+        let mut out = String::with_capacity(t.len());
+        let mut last = 0;
+        let mut i = 0;
+        let bytes = t.as_bytes();
+        while i < bytes.len() {
+            if bytes[i] == b'/' {
+                if let Some(e) = match_plumb_unix_path(&t, i) {
+                    out.push_str(&t[last..i]);
+                    out.push_str("[path]");
+                    last = e;
+                    i = e;
+                    bump_count(&mut counts, "path");
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        if last > 0 {
+            out.push_str(&t[last..]);
+            t = out;
+        }
+    }
+
+    let residue = plumb_residue(&t, secrets);
+    PlumbScrubResult {
+        text: if residue.is_empty() { Some(t) } else { None },
+        counts,
+        residue,
+    }
+}
+
 fn read_input(args: &CliArgs) -> Result<(Option<String>, String), String> {
     if args.stdin {
         let mut buf = Vec::new();
@@ -2219,6 +3064,27 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
+
+    if parsed.format == Format::Plumb {
+        let plumb_secrets = match parsed.root.as_deref() {
+            Some(r) => load_plumb_secrets(Path::new(r), &parsed.site),
+            None => {
+                let mut site_hosts = BTreeSet::new();
+                for h in &parsed.site {
+                    if !h.is_empty() {
+                        site_hosts.insert(h.clone());
+                    }
+                }
+                PlumbSecrets {
+                    secrets: Vec::new(),
+                    site_hosts,
+                }
+            }
+        };
+        let res = scrub_plumb(&text, &plumb_secrets.secrets, &plumb_secrets.site_hosts);
+        println!("{}", res.to_json().to_json_string());
+        return if res.residue.is_empty() { 0 } else { 1 };
+    }
 
     let rel_path = match &file_opt {
         Some(f) => relative_path_str(f, parsed.root.as_deref()),
@@ -2724,6 +3590,204 @@ mod tests {
             dir.join("missing.txt").to_string_lossy().to_string(),
         ]);
         assert_eq!(missing_code, 2);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn plumb_loads_env_vars_project_vars_and_site_hosts() {
+        let dir = make_temp_dir("plumb_load");
+        let env_tok = ["zq9Xw3Lp", "T7vRm2Kd", "B8nYc5HfJ"].concat();
+        let vars_pass = ["Hunter", "-Test-", "Pass-77"].concat();
+        let proj_key = ["Proj", "Secret", "998877"].concat();
+        fs::write(
+            dir.join(".env"),
+            format!("API_TOKEN={env_tok}\nSITE_URL=https://site-a.example/wp\nFLAG=true\n"),
+        )
+        .unwrap();
+        fs::create_dir_all(dir.join("VARS")).unwrap();
+        fs::write(
+            dir.join("VARS").join("credentials.md"),
+            format!(
+                "# creds\n- test_password: {vars_pass}\n| name | value |\n|---|---|\n| test_login | fakelogin_42 |\n"
+            ),
+        )
+        .unwrap();
+        fs::create_dir_all(dir.join("project").join("VARS")).unwrap();
+        fs::write(
+            dir.join("project").join("VARS").join("portal.md"),
+            format!("| [[api_key]] | `{proj_key}` |\nurl: https://portal.example/app\n"),
+        )
+        .unwrap();
+
+        let extra = vec!["custom.example".to_string()];
+        let loaded = load_plumb_secrets(&dir, &extra);
+        assert!(loaded.site_hosts.contains("site-a.example"));
+        assert!(loaded.site_hosts.contains("portal.example"));
+        assert!(loaded.site_hosts.contains("custom.example"));
+        assert!(loaded
+            .secrets
+            .iter()
+            .any(|(v, n)| v == &env_tok && n == "API_TOKEN"));
+        assert!(loaded
+            .secrets
+            .iter()
+            .any(|(v, n)| v == &vars_pass && n == "credentials.test_password"));
+        assert!(loaded
+            .secrets
+            .iter()
+            .any(|(v, n)| v == "fakelogin_42" && n == "credentials.test_login"));
+        assert!(loaded
+            .secrets
+            .iter()
+            .any(|(v, n)| v == &proj_key && n == "portal.api_key"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn plumb_scrub_masks_all_categories_and_preserves_dates() {
+        let dir = make_temp_dir("plumb_scrub");
+        let env_tok = ["zq9Xw3Lp", "T7vRm2Kd", "B8nYc5HfJ"].concat();
+        let vars_pass = ["Hunter", "-Test-", "Pass-77"].concat();
+        let site = "testsite.example";
+        let email = ["someone.fake", "@", "mailbox.example"].concat();
+        let pk_tok = ["pk", "_test_", "Ab12Cd34Ef56Gh78Ij90"].concat();
+        let raw_32 = ["a1b2c3d4e5f6g7h8", "i9j0k1l2m3n4o5p6"].concat();
+
+        fs::write(
+            dir.join(".env"),
+            format!("API_TOKEN={env_tok}\nSITE_URL=https://{site}/wp\n"),
+        )
+        .unwrap();
+        fs::create_dir_all(dir.join("VARS")).unwrap();
+        fs::write(
+            dir.join("VARS").join("credentials.md"),
+            format!("- test_password: {vars_pass}\n| test_login | fakelogin_42 |\n"),
+        )
+        .unwrap();
+
+        let loaded = load_plumb_secrets(&dir, &["extra.example".to_string()]);
+        let input = format!(
+            "login fakelogin_42 pass {vars_pass} tok {env_tok} mail {email} \
+             site https://{site}/page bare {site} extra extra.example \
+             ext https://other.example.org/docs \
+             pk {pk_tok} raw {raw_32} \
+             phone +7 912 345-67-89 ip 10.0.0.12 \
+             win C:\\Users\\Someone\\a.png nix /var/log/app.log \
+             date 2031-10-11."
+        );
+        let res = scrub_plumb(&input, &loaded.secrets, &loaded.site_hosts);
+        assert!(res.residue.is_empty(), "unexpected residue: {:?}", res.residue);
+        let out = res.text.expect("clean scrubbed text");
+        for leaked in [
+            env_tok.as_str(),
+            vars_pass.as_str(),
+            "fakelogin_42",
+            email.as_str(),
+            site,
+            "extra.example",
+            "other.example.org",
+            pk_tok.as_str(),
+            raw_32.as_str(),
+            "912 345",
+            "10.0.0.12",
+            "Someone",
+            "/var/log/app.log",
+        ] {
+            assert!(!out.contains(leaked), "leaked '{leaked}' in '{out}'");
+        }
+        assert!(out.contains("[[credentials.test_password]]"));
+        assert!(out.contains("[[credentials.test_login]]"));
+        assert!(out.contains("[[API_TOKEN]]"));
+        assert!(out.contains("[email]"));
+        assert!(out.contains("[site]"));
+        assert!(out.contains("[url]"));
+        assert!(out.contains("[token]"));
+        assert!(out.contains("[phone]"));
+        assert!(out.contains("[ip]"));
+        assert!(out.contains("[path]"));
+        assert!(out.contains("2031-10-11"), "dates must survive: {out}");
+        assert_eq!(res.counts.get("vars").copied(), Some(3));
+        assert_eq!(res.counts.get("site").copied(), Some(3));
+        assert_eq!(res.counts.get("url").copied(), Some(1));
+        assert_eq!(res.counts.get("email").copied(), Some(1));
+        assert_eq!(res.counts.get("token").copied(), Some(2));
+        assert_eq!(res.counts.get("ip").copied(), Some(1));
+        assert_eq!(res.counts.get("phone").copied(), Some(1));
+        assert_eq!(res.counts.get("path").copied(), Some(2));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn plumb_residue_catches_unscrubbed_secrets_and_assignments() {
+        let raw_27 = ["aB3dE5fG7hJ", "9kL2mN4pQ6r", "S8tU0"].concat();
+        let res_tok = scrub_plumb(&format!("use {raw_27} here"), &[], &BTreeSet::new());
+        assert!(res_tok.text.is_none());
+        assert!(res_tok
+            .residue
+            .contains(&"long token-like string remains"));
+
+        let res_assign = scrub_plumb("password: raw_secret_value", &[], &BTreeSet::new());
+        assert!(res_assign.text.is_none());
+        assert!(res_assign
+            .residue
+            .contains(&"credential assignment remains"));
+
+        let cyr_assign = "\u{043f}\u{0430}\u{0440}\u{043e}\u{043b}\u{044c}: raw_val";
+        let res_cyr = scrub_plumb(cyr_assign, &[], &BTreeSet::new());
+        assert!(res_cyr.text.is_none());
+        assert!(res_cyr
+            .residue
+            .contains(&"credential assignment remains"));
+
+        let safe_assign = scrub_plumb(
+            "password: [[DB_PASS]] token: [token]",
+            &[],
+            &BTreeSet::new(),
+        );
+        assert!(safe_assign.residue.is_empty());
+        assert!(safe_assign.text.is_some());
+    }
+
+    #[test]
+    fn cli_format_plumb_works_with_file_root_and_site() {
+        let dir = make_temp_dir("plumb_cli");
+        let secret = ["PlumbEnv", "Tok98765432"].concat();
+        fs::write(dir.join(".env"), format!("APP_KEY={secret}\n")).unwrap();
+        let input_file = dir.join("prompt.txt");
+        fs::write(&input_file, format!("call https://my.example/a with {secret}\n")).unwrap();
+
+        let code_ok = run(&[
+            "--file".to_string(),
+            input_file.to_string_lossy().to_string(),
+            "--root".to_string(),
+            dir.to_string_lossy().to_string(),
+            "--site".to_string(),
+            "my.example,other.example".to_string(),
+            "--format".to_string(),
+            "plumb".to_string(),
+        ]);
+        assert_eq!(code_ok, 0);
+
+        let bad_file = dir.join("bad.txt");
+        let raw_27 = ["aB3dE5fG7hJ", "9kL2mN4pQ6r", "S8tU0"].concat();
+        fs::write(&bad_file, format!("key={raw_27}\n")).unwrap();
+        let code_bad = run(&[
+            "--file".to_string(),
+            bad_file.to_string_lossy().to_string(),
+            "--format".to_string(),
+            "plumb".to_string(),
+        ]);
+        assert_eq!(code_bad, 1);
+
+        let bogus_fmt = run(&[
+            "--stdin".to_string(),
+            "--format".to_string(),
+            "xml".to_string(),
+        ]);
+        assert_eq!(bogus_fmt, 2);
 
         let _ = fs::remove_dir_all(&dir);
     }

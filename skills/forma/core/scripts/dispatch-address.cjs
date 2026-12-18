@@ -56,10 +56,10 @@
  * case-insensitive; the printed address keeps the spelling of its source.
  *
  * Usage:
- *   node .claude/scripts/dispatch-address.cjs --node <Intent|Spec|Kit|Run|Core> --card <path>
+ *   node .forma/scripts/dispatch-address.cjs --node <Intent|Spec|Kit|Run|Core> --card <path>
  *        --snapshot <path> --marker <marker> [--engine <id>] [--note "free text"] [--with-task]
  *        [--probe] [--root <dir>]
- *   node .claude/scripts/dispatch-address.cjs --self-test
+ *   node .forma/scripts/dispatch-address.cjs --self-test
  *
  * `--marker` has no default (dispatch-prompt.cjs refuses a build without it). `--engine` names the
  * engine column of the node defaults and the engine that executes a bare model id - the snapshot must

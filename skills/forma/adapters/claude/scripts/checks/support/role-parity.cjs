@@ -13,14 +13,21 @@ const msg = (code, params) => i18n.message(code, params, 'ru');
 const roots = require('./engine-roots.cjs');
 const { isDormant } = require('./dormant.cjs');
 
-const CORE_ROLES = ['core', 'intent', 'kit', 'run', 'spec', 'extractor'];
+const CORE_ROLES = ['core', 'intent', 'kit', 'run', 'spec', 'extractor', 'verifier', 'archivist', 'broker', 'plumb'];
+const DESCRIBER_RE = /^asset-describer(?:-[^.]+)?\.md$/;
 const RULE = '----------------------------------------------------------------------';
 
-// The five standing roles (the root rules are no longer a pair - they live in AGENTS.md, one file) - the hard list stays:
-// this is not a growing catalog, a new role is not created by itself but by the human's decision.
+// The five standing roles plus the six protocol helpers (the root rules are no longer a pair - they live in AGENTS.md,
+// one file) - the hard list stays: this is not a growing catalog, a new role is not created by itself but by the
+// human's decision.
 const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const mdFiles = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')) : []);
+
+function findDescriberFile(root, rolesDir) {
+  const files = mdFiles(path.join(root, rolesDir)).filter((f) => DESCRIBER_RE.test(f)).sort();
+  return files[0] || null;
+}
 
 // The pairs are built by the adapters (engines.cjs): the base - the engine in whose folder the check lies, paired
 // with every other engine that has a roles folder. A fourth engine wired in lands in the reconciliation without
@@ -33,6 +40,11 @@ function pairsFor(root, base, peer) {
   const core = CORE_ROLES.map((role) => ({
     name: `Agent: ${titleCase(role)}`, base: `${bRoles}/${role}.md`, peer: `${pRoles}/${role}.md`, type: 'agent',
   }));
+  const bDesc = findDescriberFile(root, bRoles) || 'asset-describer.md';
+  const pDesc = findDescriberFile(root, pRoles) || 'asset-describer.md';
+  core.push({
+    name: 'Agent: Asset-Describer', base: `${bRoles}/${bDesc}`, peer: `${pRoles}/${pDesc}`, type: 'agent',
+  });
   // The on-demand layer grows without editing this script: it scans both directories, matching by file name.
   // A file existing on one side only still enters a pair - comparePair() sees it as
   // missing_<engine>, never silently skips it.
@@ -57,6 +69,7 @@ function pathNormalizers(root) {
   for (const e of all) add(`${e.src.onDemandRolesDir || e.src.rolesDir + '/on-demand'}/`, 'AGENTS_DIR/on-demand/');
   for (const e of all) {
     add(`${e.dir}/hooks/guard-delete.sh`, 'HOOK_GUARD');
+    add(`${e.dir}/hooks/guard-delete.cjs`, 'HOOK_GUARD');
     add(`${e.dir}/hooks/guard-delete.ps1`, 'HOOK_GUARD');
     add(`${e.dir}/hooks/.delete-unlock`, 'HOOK_UNLOCK');
   }
@@ -77,7 +90,7 @@ function pathNormalizers(root) {
 const NORMALIZERS_BEFORE_PATHS = [
   [/CLAUDE\.md/g, 'ENGINE_RULES.md'],
   [/GEMINI\.md/g, 'ENGINE_RULES.md'],
-  [/\s*\((Gemini Engine|Claude Code|Kimi Engine)\)/g, ''],
+  [/\s*\((Gemini Engine|Claude Engine|Claude Code|Kimi Engine|ZCode Engine|DeepSeek Harness|DSH Engine)\)/g, ''],
 ];
 // Tool equivalence as data: each row is one action that engines name differently. A name in a row reads as the
 // row's first word in both texts; any other difference stays a drift. Add a row for a new pair — no code change.
@@ -91,6 +104,7 @@ const toolRules = (table = TOOL_EQUIVALENCE) => table.flatMap(([canon, ...names]
 
 const AGENT_NORMALIZERS = [
   [/\b[A-Za-z]+-8\.md/g, 'ENGINE_RULES.md'], // §8 of any engine is `<engine>-8.md`; named without a path it needs no adapter to be read
+  [/\basset-describer-(?:haiku|gemini|zcode|dsh|qoder)\b/g, 'asset-describer'],
   [/agents\/on-demand\//g, 'AGENTS_DIR/on-demand/'],
   [/\bagents\//g, 'AGENTS_DIR/'],
   [/(\b(intent|spec|kit|run|core)\.md\b)/g, 'AGENTS_DIR/$1'],

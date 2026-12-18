@@ -41,7 +41,7 @@ const { execFile } = require('child_process');
 const execFileP = promisify(execFile);
 
 const { walk } = require('./lib/fs.cjs');
-const { frontmatterBlock, zone } = require('./lib/card.cjs');
+const { frontmatterBlock, zone, labelsOf } = require('./lib/card.cjs');
 const { toEnglish } = require('./spend-line.cjs');
 
 const FEATURES_DIR = path.resolve(__dirname, '..', '..', '.devtool', 'features');
@@ -55,6 +55,8 @@ const ATTEMPT_RE = /^-\s*`([^`]+)`,\s*\d{4}-\d{2}-\d{2}:\s*attempt,/;
 
 // A Plumb line of either form - an attempt line or the driver's jev line.
 const PLUMB_RE = /^-\s*`Plumb`,\s*\d{4}-\d{2}-\d{2}:/;
+const PLUMB_NOT_CALLED_RE = /\bPlumb not called\b/i;
+const RUN_ROUTES = new Set(['route-5', 'route-6', 'route-7']);
 
 // The outcome of a Plumb line sits in its description - the text after the dash. The project
 // writes descriptions in its own language, so the Russian outcome markers are matched through
@@ -133,21 +135,139 @@ function budgetOf(text) {
 function readCard(file) {
   const text = fs.readFileSync(file, 'utf8');
   let runAttempts = 0;
+  let hasPlumbNotCalled = false;
   const plumbOutcomes = [];
   for (const raw of zone(text, 'history').split(/\r?\n/)) {
     const line = toEnglish(raw.trim());
     const a = ATTEMPT_RE.exec(line);
     if (a && a[1] === 'Run') runAttempts += 1;
     if (PLUMB_RE.test(line)) plumbOutcomes.push(plumbOutcome(line));
+    if (PLUMB_NOT_CALLED_RE.test(line)) hasPlumbNotCalled = true;
   }
+  const labels = labelsOf(text);
+  const route = labels.find((l) => /^route-\d+$/.test(l)) || null;
   const classified = plumbOutcomes.filter((o) => o !== null);
   return {
     file: path.basename(file),
+    route,
     runAttempts,
     budget: budgetOf(text),
     plumbOutcomes,
+    hasPlumbNotCalled,
     lastOutcome: classified.length ? classified[classified.length - 1] : null,
   };
+}
+
+function emptyPlumbTelemetry() {
+  return {
+    totalCalls: 0,
+    ok: 0,
+    subqFallbacks: 0,
+    localFallbacks: 0,
+    preflightSkips: 0,
+    scrubRefused: 0,
+    errors: 0,
+    maxPayloadBytes: 0,
+    totalTruncatedRoles: 0,
+    brokerAlerts: 0,
+  };
+}
+
+function resolveTelemetryRoot(targets, o) {
+  if (o && o.root) return path.resolve(o.root);
+  for (const t of targets || []) {
+    let cur = path.resolve(t);
+    try { if (fs.statSync(cur).isFile()) cur = path.dirname(cur); } catch {}
+    for (let i = 0; i < 6; i++) {
+      if (fs.existsSync(path.join(cur, '.forma', 'living', 'plumb-events.jsonl'))) return cur;
+      if (fs.existsSync(path.join(cur, '.forma')) || fs.existsSync(path.join(cur, '.devtool'))) return cur;
+      const up = path.dirname(cur);
+      if (up === cur) break;
+      cur = up;
+    }
+  }
+  return null;
+}
+
+/** Aggregate Plumb telemetry from `<root>/.forma/living/plumb-events.jsonl` (zeroed when absent). */
+function readPlumbTelemetry(root) {
+  const out = emptyPlumbTelemetry();
+  if (!root) return out;
+  const eventsFile = path.join(root, '.forma', 'living', 'plumb-events.jsonl');
+  let raw;
+  try { raw = fs.readFileSync(eventsFile, 'utf8'); } catch { return out; }
+  for (const line of raw.split(/\r?\n/)) {
+    const s = line.trim();
+    if (!s) continue;
+    let ev;
+    try { ev = JSON.parse(s); } catch { continue; }
+    if (!ev || typeof ev !== 'object') continue;
+    out.totalCalls += 1;
+
+    const evType = String(ev.event || ev.type || ev.kind || ev.outcome || '').toLowerCase();
+    const reason = String(ev.reason || '').toLowerCase();
+    const fb = String(ev.fallback || '').toLowerCase();
+
+    const hasAlert = Boolean(
+      ev.broker_alert || ev.brokerAlert || evType === 'broker-alert' || evType === 'broker_alert'
+      || (typeof ev.brokerAlerts === 'number' && ev.brokerAlerts > 0)
+    );
+    if (hasAlert) {
+      out.brokerAlerts += typeof ev.brokerAlerts === 'number' ? ev.brokerAlerts : 1;
+    }
+
+    const isSubq = Boolean(
+      ev.subqFallback || ev.subq_fallback || fb === 'subq'
+      || evType === 'subq-fallback' || evType === 'subq_fallback'
+      || (ev.broker_alert && typeof ev.broker_alert.to === 'string' && ev.broker_alert.to.startsWith('subq:'))
+    );
+    if (isSubq) out.subqFallbacks += 1;
+
+    const isLocal = Boolean(
+      ev.localFallback || ev.local_fallback || fb === 'local'
+      || evType === 'local-fallback' || evType === 'local_fallback'
+    );
+    if (isLocal) out.localFallbacks += 1;
+
+    const isPreflightSkip = Boolean(
+      ev.preflightSkip || ev.preflight_skip || ev.preflightSkipped
+      || evType === 'preflight-skip' || evType === 'preflight_skip'
+      || reason === 'preflight-skip' || reason === 'preflight_skip'
+    );
+    if (isPreflightSkip) out.preflightSkips += 1;
+
+    const isScrubRefused = Boolean(
+      ev.scrubRefused || ev.scrub_refused
+      || evType === 'scrub-refused' || evType === 'scrub_refused'
+      || reason === 'scrub-refused' || reason === 'scrub_refused'
+    );
+    if (isScrubRefused) out.scrubRefused += 1;
+
+    const isError = Boolean(
+      ev.error || evType === 'error' || ev.status === 'error'
+      || reason === 'error' || reason === 'bridge-error' || reason === 'bad-response'
+      || (ev.ok === false && !isLocal && !isPreflightSkip && !isScrubRefused)
+    );
+    if (isError) out.errors += 1;
+
+    const isOk = ev.ok === true || evType === 'ok' || ev.status === 'ok'
+      || (!isLocal && !isPreflightSkip && !isScrubRefused && !isError && ev.ok !== false);
+    if (isOk) out.ok += 1;
+
+    const bytes = Number(ev.payloadBytes ?? ev.payload_bytes ?? ev.bytes ?? ev.step1Bytes);
+    if (Number.isFinite(bytes) && bytes > out.maxPayloadBytes) out.maxPayloadBytes = bytes;
+
+    if (typeof ev.truncatedRoles === 'number' && Number.isFinite(ev.truncatedRoles)) {
+      out.totalTruncatedRoles += ev.truncatedRoles;
+    } else if (typeof ev.truncated_roles === 'number' && Number.isFinite(ev.truncated_roles)) {
+      out.totalTruncatedRoles += ev.truncated_roles;
+    } else if (Array.isArray(ev.truncatedRoles)) {
+      out.totalTruncatedRoles += ev.truncatedRoles.length;
+    } else if (Array.isArray(ev.truncated_roles)) {
+      out.totalTruncatedRoles += ev.truncated_roles.length;
+    }
+  }
+  return out;
 }
 
 /** a/b rounded to 4 decimals; null when the denominator is empty - never a fake zero. */
@@ -170,6 +290,11 @@ async function computeTrend(targets, o = {}) {
   for (const c of cards) for (const oc of c.plumbOutcomes) plumbLines[oc || 'unclassified'] += 1;
   const n8base = firstPass.filter((c) => c.lastOutcome !== null);
   const n8fits = n8base.filter((c) => c.lastOutcome === 'fits');
+  const missingOnRunRoutes = cards.filter(
+    (c) => RUN_ROUTES.has(c.route) && c.runAttempts >= 1 && c.plumbOutcomes.length === 0 && !c.hasPlumbNotCalled
+  ).length;
+  const notCalledExplicit = cards.filter((c) => c.hasPlumbNotCalled).length;
+  const plumbTelemetry = readPlumbTelemetry(resolveTelemetryRoot(targets, o));
 
   let n3 = { tokens: null, usd: null, note: 'not requested' };
   if (o.tally !== false) {
@@ -194,7 +319,19 @@ async function computeTrend(targets, o = {}) {
       overheadSpendShare: null,
       note: 'not computable from histories',
     },
-    n8: { fits: n8fits.length, base: n8base.length, share: frac(n8fits.length, n8base.length), plumbLines },
+    n8: {
+      fits: n8fits.length,
+      base: n8base.length,
+      share: frac(n8fits.length, n8base.length),
+      plumbLines,
+      missingOnRunRoutes,
+      notCalledExplicit,
+    },
+    plumbHealth: {
+      missingOnRunRoutes,
+      notCalledExplicit,
+      plumbTelemetry,
+    },
   };
 }
 
@@ -229,8 +366,12 @@ function report(r) {
     '    rule: cards with 2+ Run attempt lines over cards with 1+; the overhead share is not in the histories');
 
   const p = r.n8.plumbLines;
+  const ph = r.plumbHealth || { missingOnRunRoutes: 0, notCalledExplicit: 0, plumbTelemetry: emptyPlumbTelemetry() };
+  const pt = ph.plumbTelemetry || emptyPlumbTelemetry();
   L.push(`No.8 Plumb agreement: ${pct(r.n8.fits, r.n8.base)} fits among first-pass cards`,
     `    Plumb lines seen: fits ${p.fits}, below threshold ${p.belowThreshold}, returned ${p.returned}, unclassified ${p.unclassified}`,
+    `    Plumb health: missing on route-5/6/7 with Run ${ph.missingOnRunRoutes}, explicit "Plumb not called" ${ph.notCalledExplicit}`,
+    `    Plumb telemetry: calls ${pt.totalCalls}, ok ${pt.ok}, subq fallbacks ${pt.subqFallbacks}, local fallbacks ${pt.localFallbacks}, preflight skips ${pt.preflightSkips}, scrub refused ${pt.scrubRefused}, errors ${pt.errors}, max payload ${pt.maxPayloadBytes} B, truncated roles ${pt.totalTruncatedRoles}, broker alerts ${pt.brokerAlerts}`,
     '    rule: the share of fits among first-pass cards with a classified Plumb line (a card - by its last classified line)');
   return L.join('\n');
 }
@@ -303,7 +444,11 @@ function fixtureCards() {
 }
 
 async function selftest() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'core-trend-selftest-'));
+  const base = process.env.FORMA_TEST_TMP && fs.existsSync(process.env.FORMA_TEST_TMP)
+    ? process.env.FORMA_TEST_TMP
+    : os.tmpdir();
+  const dir = fs.mkdtempSync(path.join(base, 'core-trend-selftest-'));
+  const dirHealth = fs.mkdtempSync(path.join(base, 'core-trend-health-'));
   const failures = [];
   try {
     fixtureCards().forEach((body, i) => fs.writeFileSync(path.join(dir, `fixture-9${i + 1}.md`), body, 'utf8'));
@@ -316,8 +461,56 @@ async function selftest() {
     expect(r.n8.plumbLines.fits === 1 && r.n8.plumbLines.belowThreshold === 1
       && r.n8.plumbLines.returned === 1 && r.n8.plumbLines.unclassified === 0, 'No.8: Plumb lines fits 1, below 1, returned 1, unclassified 0');
     expect(r.n6.notFirstPass === 1 && r.n6.overheadSpendShare === null, 'No.6: 1 not first-pass, overhead share null');
+    expect(r.n8.missingOnRunRoutes === 0 && r.n8.notCalledExplicit === 0, 'base fixture: no missing route-5/6/7 Plumb');
+    expect(r.plumbHealth && r.plumbHealth.plumbTelemetry.totalCalls === 0, 'base fixture: empty plumbTelemetry');
+
+    const day = new Date().toISOString().slice(0, 10);
+    const doneSub = path.join(dirHealth, '.devtool', 'features', 'done');
+    const livingSub = path.join(dirHealth, '.forma', 'living');
+    fs.mkdirSync(doneSub, { recursive: true });
+    fs.mkdirSync(livingSub, { recursive: true });
+    const mk = (id, route, hist) => [
+      '---',
+      `id: "${id}"`,
+      'status: "done"',
+      `labels: ["goal-fixture", "${route}"]`,
+      '---',
+      `# ${id}`,
+      '',
+      '## Task',
+      '910 | tooling | health fixture | check: true | 2 | core',
+      '',
+      '## History',
+      ...hist,
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(doneSub, 'fx-missing.md'), mk('fx-missing', 'route-6', [
+      `- \`Run\`, ${day}: attempt, 100 tokens (10 cache-read), 5 s, \`fx-h1\` — ok.`,
+    ]));
+    fs.writeFileSync(path.join(doneSub, 'fx-explicit.md'), mk('fx-explicit', 'route-7', [
+      `- \`Spec\`, ${day}: stage card — Plumb not called — explicit.`,
+      `- \`Run\`, ${day}: attempt, 100 tokens (10 cache-read), 5 s, \`fx-h2\` — ok.`,
+    ]));
+    fs.writeFileSync(path.join(livingSub, 'plumb-events.jsonl'), [
+      JSON.stringify({ ok: true, payloadBytes: 22000, truncatedRoles: 1 }),
+      JSON.stringify({ ok: true, fallback: 'subq', payloadBytes: 41000, truncatedRoles: 2, broker_alert: { to: 'subq:subq-snap-1.3' } }),
+      JSON.stringify({ ok: false, fallback: 'local', reason: 'scrub-refused', payloadBytes: 12000 }),
+      JSON.stringify({ ok: false, event: 'preflight-skip', error: 'budget exceeded' }),
+    ].join('\n') + '\n');
+    const h = await computeTrend([doneSub], { tally: false, root: dirHealth });
+    const expectH = (cond, what) => { if (!cond) failures.push(what + ' (got: ' + JSON.stringify(h) + ')'); };
+    expectH(h.n8.missingOnRunRoutes === 1 && h.plumbHealth.missingOnRunRoutes === 1, 'plumbHealth: 1 missing on route-6/7');
+    expectH(h.n8.notCalledExplicit === 1 && h.plumbHealth.notCalledExplicit === 1, 'plumbHealth: 1 explicit Plumb not called');
+    const pt = h.plumbHealth.plumbTelemetry;
+    expectH(
+      pt.totalCalls === 4 && pt.ok === 2 && pt.subqFallbacks === 1 && pt.localFallbacks === 1
+      && pt.preflightSkips === 1 && pt.scrubRefused === 1 && pt.errors === 1
+      && pt.maxPayloadBytes === 41000 && pt.totalTruncatedRoles === 3 && pt.brokerAlerts === 1,
+      'plumbTelemetry aggregation'
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dirHealth, { recursive: true, force: true });
   }
   if (failures.length) {
     console.error(`core-trend selftest: FAIL (${failures.length})`);
@@ -351,5 +544,5 @@ async function main() {
   return 0;
 }
 
-module.exports = { computeTrend, report, plumbOutcome };
+module.exports = { computeTrend, report, plumbOutcome, readPlumbTelemetry };
 if (require.main === module) main().then((code) => { process.exitCode = code; });

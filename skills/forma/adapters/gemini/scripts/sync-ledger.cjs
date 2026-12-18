@@ -55,11 +55,50 @@ function getLedgerParityModule() {
 const i18n = getI18nModule();
 const msg = (code, params) => i18n.message(code, params, 'ru');
 
+function hasProjectRoot(dir) {
+  return (
+    fs.existsSync(path.join(dir, '.forma', 'engines.json'))
+    || fs.existsSync(path.join(dir, '.forma', 'i18n'))
+    || (fs.existsSync(path.join(dir, '.forma')) && fs.existsSync(path.join(dir, '.devtool')))
+    || (fs.existsSync(path.join(dir, '.forma')) && fs.existsSync(path.join(dir, 'AGENTS.md')))
+  );
+}
+
+function walkUp(startDir, accept) {
+  let dir = path.resolve(startDir);
+  for (;;) {
+    if (accept(dir)) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+function resolveProjectRoot(explicitRoot) {
+  if (explicitRoot) return path.resolve(explicitRoot);
+  for (const start of [process.cwd(), __dirname]) {
+    const found = walkUp(start, hasProjectRoot);
+    if (found) return found;
+  }
+  const byDirname = path.resolve(__dirname, '../..');
+  if (fs.existsSync(path.join(byDirname, '.forma'))) return byDirname;
+  return walkUp(__dirname, (d) => fs.existsSync(path.join(d, '.forma'))) || byDirname;
+}
+
+function parseRootArg(args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '--root' && args[i + 1]) return args[i + 1];
+    if (a.startsWith('--root=')) return a.slice('--root='.length);
+  }
+  return null;
+}
+
 /**
  * Makes sure the .agents/.ledger/ directory structure and the calls.jsonl file exist.
  */
 function ensureLedgerDir(root) {
-  const base = root || process.cwd();
+  const base = root ? path.resolve(root) : resolveProjectRoot();
   const dir = path.join(base, '.agents', '.ledger');
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -75,7 +114,7 @@ function ensureLedgerDir(root) {
  * Reads the call records from .agents/.ledger/calls.jsonl.
  */
 function getLedgerCalls(root) {
-  const base = root || process.cwd();
+  const base = root ? path.resolve(root) : resolveProjectRoot();
   const ledgerFile = path.join(base, '.agents', '.ledger', 'calls.jsonl');
   if (!fs.existsSync(ledgerFile)) return [];
   const lines = fs.readFileSync(ledgerFile, 'utf8').trim().split('\n').filter(Boolean);
@@ -123,7 +162,7 @@ function deriveSpendLineForCall(call, nodeName, description) {
  * Checks the parity between the call ledger records and the cards.
  */
 function checkLedgerParity(root, since) {
-  const base = root || process.cwd();
+  const base = root ? path.resolve(root) : resolveProjectRoot();
   try {
     const { run } = getLedgerParityModule();
     return run({ root: base, since });
@@ -232,7 +271,7 @@ function hydrateCallFromTranscript(call, root, adapter, cache) {
  * Dumps the aggregated session spend into the dashboard's cache (.forma/dashboard/.cache/gemini-usage.json).
  */
 function dumpUsageCache(root) {
-  const base = root || process.cwd();
+  const base = root ? path.resolve(root) : resolveProjectRoot();
   const calls = getLedgerCalls(base);
   const adapter = getGeminiAdapterModule(base);
   const transcriptCache = new Map();
@@ -293,7 +332,7 @@ function dumpUsageCache(root) {
 
 function main() {
   const args = process.argv.slice(2);
-  const root = process.cwd();
+  const root = resolveProjectRoot(parseRootArg(args));
 
   if (args.includes('--ensure')) {
     const dir = ensureLedgerDir(root);
@@ -344,4 +383,5 @@ module.exports = {
   deriveSpendLineForCall,
   checkLedgerParity,
   dumpUsageCache,
+  resolveProjectRoot,
 };

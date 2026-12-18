@@ -5,12 +5,17 @@
  * to the external model (from the role file's frontmatter in the same adapter's role catalog). The row carries `engine`.
  * An engine without `nodeModels` yields one empty row (`empty: true`) - an empty group, not a fall.
  * No engine name is ever compared: the list of engines is the list of adapters (.forma/manual/en/03-protocol/SCHEME.md).
+ *
+ * Also provides `buildNodesState(projectRoot)` for live 5-node telemetry:
+ * active_cards, last_activity_at, cycle_stats, health.
+ * ASCII-only (prohibition 19); zero project traces (prohibition 16).
  */
 
 const fs = require('fs');
 const path = require('path');
-const { parseFrontmatter } = require('../lib/card.cjs');
+const { parseFrontmatter, cardFiles, cardTitle, zone } = require('../lib/card.cjs');
 const engines = require('../lib/engines.cjs');
+const { parseAttempts } = require('./attempts.cjs');
 
 /** The order of nodes in the tables. */
 const NODE_ORDER = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
@@ -44,4 +49,158 @@ function readNodeConfig(projectRoot) {
   return rows;
 }
 
-module.exports = { NODE_ORDER, readNodeConfig };
+function normalizeNodeName(raw) {
+  const low = String(raw || '').trim().toLowerCase();
+  return NODE_ORDER.find((n) => n.toLowerCase() === low) || null;
+}
+
+function readNodeEvents(projectRoot, limit = 500) {
+  const file = path.join(projectRoot, '.forma', 'living', 'node-events.jsonl');
+  if (!fs.existsSync(file)) return [];
+  try {
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.trim().length > 0);
+    const out = [];
+    for (const line of lines.slice(-limit)) {
+      try {
+        const obj = JSON.parse(line);
+        if (obj && typeof obj === 'object') out.push(obj);
+      } catch { /* skip malformed */ }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function maxTimestamp(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  return String(a) >= String(b) ? a : b;
+}
+
+/**
+ * Aggregated live telemetry for all 5 nodes (`Intent`, `Spec`, `Kit`, `Run`, `Core`).
+ * @param {string} projectRoot
+ */
+function buildNodesState(projectRoot) {
+  const configRows = readNodeConfig(projectRoot);
+  const events = readNodeEvents(projectRoot);
+  const byNode = {};
+  for (const label of NODE_ORDER) {
+    byNode[label] = {
+      node: label,
+      active_cards: [],
+      active_cards_count: 0,
+      last_activity_at: null,
+      cycle_stats: {
+        attempts: 0,
+        cards_touched: 0,
+        tokens: 0,
+        done_cards: 0,
+        returns_from: 0,
+        stops: 0,
+      },
+      health: 'idle',
+      engines: configRows.filter((r) => r.node === label),
+      _cardIds: new Set(),
+      _lastEvent: null,
+    };
+  }
+
+  for (const ev of events) {
+    const node = normalizeNodeName(ev.node || ev.from || ev.to);
+    if (!node) continue;
+    const acc = byNode[node];
+    if (ev.ts) acc.last_activity_at = maxTimestamp(acc.last_activity_at, String(ev.ts));
+    const kind = String(ev.event || ev.type || '').toLowerCase();
+    if (kind === 'stop' || ev.stop === true || ev.ok === false) acc.cycle_stats.stops += 1;
+    if (kind === 'return') acc.cycle_stats.returns_from += 1;
+    acc._lastEvent = ev;
+  }
+
+  const files = cardFiles(projectRoot, (n) => /^card-\d+.*\.md$/.test(n));
+  const seenAttempts = new Set();
+  for (const file of files) {
+    let raw;
+    try { raw = fs.readFileSync(file, 'utf8'); } catch { continue; }
+    const fm = parseFrontmatter(raw);
+    const isDone = file.includes(`${path.sep}done${path.sep}`) || fm.status === 'done';
+    const labels = Array.isArray(fm.labels) ? fm.labels : [];
+    if (labels.includes('demo')) continue;
+    const code = (path.basename(file).match(/^card-\d+/) || [fm.id || path.basename(file, '.md')])[0];
+    const title = (cardTitle(raw) || code).replace(/^card-\d+\s*\u00b7\s*/, '');
+    const assigneeNode = normalizeNodeName(fm.assignee);
+    const modified = fm.modified || fm.created || null;
+    const route = labels.find((l) => /^route-\d+$/.test(l)) || null;
+
+    if (assigneeNode) {
+      const acc = byNode[assigneeNode];
+      if (!isDone) {
+        acc.active_cards.push({
+          code,
+          title,
+          status: fm.status || 'backlog',
+          epic: fm.epic || '',
+          route,
+          modified,
+        });
+      } else {
+        acc.cycle_stats.done_cards += 1;
+      }
+      if (modified) acc.last_activity_at = maxTimestamp(acc.last_activity_at, String(modified));
+    }
+
+    const attempts = parseAttempts(raw, file);
+    for (const z of attempts) {
+      if (z.dedupKey && seenAttempts.has(z.dedupKey)) continue;
+      if (z.dedupKey) seenAttempts.add(z.dedupKey);
+      const node = normalizeNodeName(z.node);
+      if (!node) continue;
+      const acc = byNode[node];
+      acc.cycle_stats.attempts += 1;
+      if (!z.tokensUnknown && Number.isFinite(z.tokens)) acc.cycle_stats.tokens += z.tokens;
+      acc._cardIds.add(code);
+      if (z.date) acc.last_activity_at = maxTimestamp(acc.last_activity_at, String(z.date));
+    }
+
+    const hist = zone(raw, 'history');
+    if (hist) {
+      for (const line of hist.split(/\r?\n/)) {
+        const hm = line.match(/^\s*-\s*`([^`]+)`\s*,\s*(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)/);
+        if (!hm) continue;
+        const hNode = normalizeNodeName(hm[1]);
+        if (hNode) {
+          byNode[hNode].last_activity_at = maxTimestamp(byNode[hNode].last_activity_at, hm[2]);
+        }
+      }
+    }
+  }
+
+  const nodes = NODE_ORDER.map((label) => {
+    const acc = byNode[label];
+    acc.active_cards.sort((a, b) => String(b.modified || '').localeCompare(String(a.modified || '')));
+    acc.active_cards_count = acc.active_cards.length;
+    acc.cycle_stats.cards_touched = acc._cardIds.size;
+    const lastEv = acc._lastEvent;
+    const lastKind = lastEv ? String(lastEv.event || lastEv.type || '').toLowerCase() : '';
+    if (lastEv && (lastKind === 'stop' || lastEv.stop === true || lastEv.ok === false)) {
+      acc.health = 'stop';
+    } else if (acc.cycle_stats.stops > 0 || acc.cycle_stats.returns_from > 0) {
+      acc.health = 'warn';
+    } else if (acc.active_cards_count > 0 || acc.cycle_stats.attempts > 0 || acc.last_activity_at) {
+      acc.health = 'ok';
+    } else {
+      acc.health = 'idle';
+    }
+    delete acc._cardIds;
+    delete acc._lastEvent;
+    return acc;
+  });
+
+  return {
+    generatedAt: new Date().toISOString(),
+    nodes,
+  };
+}
+
+module.exports = { NODE_ORDER, readNodeConfig, buildNodesState };

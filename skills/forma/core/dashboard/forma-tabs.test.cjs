@@ -58,7 +58,7 @@ it('Codex: the nodes from toml, Run has one role and a note about the directory'
   fs.mkdirSync(path.join(root, 'ag'));
   for (const n of ['kit', 'run']) fs.writeFileSync(path.join(root, 'ag', n + '.toml'), `name = "${n}"\nmodel = "m-${n}"\nmodel_reasoning_effort = "low"\n`);
   const cat = readTomlCatalog(root, { title: 'T', agentsDir: 'ag' });
-  assert.deepEqual(cat.nodes.map((n) => n.name), ['Kit']);
+  assert.deepEqual(cat.nodes.map((n) => n.name), ['Kit', 'Run']);
   assert.equal(cat.runRoles.length, 1);
   assert.equal(cat.runRoles[0].model, 'm-run');
   assert.equal(cat.runNote.key, 'fm.runNote.single');

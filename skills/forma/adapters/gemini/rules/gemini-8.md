@@ -20,8 +20,8 @@ Antigravity operates in two distinct session modes depending on platform startup
      - `Kit`: `model: gemini-4-hydrogen`, write tools enabled;
      - `Run`: `model: gemini-4-hydrogen`, write tools enabled (base template in `agents/run.md`, specific task profiles registered on demand from `agents/run/*.md` per the wave matrix);
      - `Core`: `model: gemini-4-hydrogen`, read tools + sanctioned `core-close-cycle.cjs` / `tally.cjs` / `core-trend.cjs`, delegating live full-suite test execution to the `verifier` helper (`verifier.md`, `Model: "flash"`, temp output on RAM disk, workspace writes blocked by `guard-write-boundaries.cjs`);
-     - `plumb`: `model: gemini-3.8-flash`, read-only tools, no project context, returns JSON only;
-     - `extractor`: `model: gemini-3.8-flash`, read/write tools only — registered only when a graph build needs model extraction (`kit.md`, "Graphs");
+     - `plumb`: `model: gemini-4-hydrogen`, read-only tools, no project context, returns JSON only;
+     - `extractor`: `model: gemini-flash-lite`, read/write tools (`Read, Glob, Grep, Write`), no project context — reads `.forma/living/core-precheck-<epic>.json` and builds the `core-dossier` for `Core` (while knowledge graphs are built deterministically by `build-kit-graphs.cjs` without a model);
      - `asset-describer`: `model: gemini-flash-lite`, read-only tools, no project context, returns JSON only;
      - `broker`: `model: gemini-flash-lite`, read + bash tools, no project context, returns JSON only (resource inventory, availability and latency, connecting a missing resource, price versus value — `Spec`/`Kit`'s helper);
      - `verifier`: `model: flash`, read + bash tools, no project context, returns strict JSON only (read-only-on-workspace test and gate executor helper for `Core` and `Intent`; temp output on RAM disk, workspace writes blocked by `guard-write-boundaries.cjs`).
@@ -47,11 +47,11 @@ In Mode 2, Antigravity provides a native mechanism to continue a subagent:
 
 ### The Plumb (Contract 8: constructive)
 
-* **Local executor:** subagent on the small model (`.agents/plugins/forma/agents/plumb.md`: `gemini-3.8-flash`, read-only tools, no project context, returns JSON only) — one profile name in every zone, the zone's model lives in its frontmatter.
-* **Who calls it:** if `Spec` runs in an isolated subagent without subagent-invocation capability, the main session (`Intent`) runs the Plumb for `Spec`: `Spec` returns the sliced cards, the main session cleans the task using the shared script (`node .claude/scripts/plumb-scrub.cjs <card>`), invokes the executor, and hands the reading back to `Spec` to decide and record. In Mode 1 (single-agent session), `Intent`/`Spec` runs the cleanup script and executes the reading directly.
-* **Scrubbing:** fail-closed via `node .claude/scripts/plumb-scrub.cjs <card>`. Do not copy the script. On refusal or secret-like residue, the call is blocked from any external model and falls back to the in-family built-in executor (or stops to the human if unscrubbable secrets remain).
+* **Local executor:** subagent on the small model (`.agents/plugins/forma/agents/plumb.md`: `gemini-4-hydrogen`, read-only tools, no project context, returns JSON only) — one profile name in every zone, the zone's model lives in its frontmatter.
+* **Who calls it:** if `Spec` runs in an isolated subagent without subagent-invocation capability, the main session (`Intent`) runs the Plumb for `Spec`: `Spec` returns the sliced cards, the main session cleans the task using the shared script (`node .forma/scripts/plumb-scrub.cjs <card>`), invokes the executor, and hands the reading back to `Spec` to decide and record. In Mode 1 (single-agent session), `Intent`/`Spec` runs the cleanup script and executes the reading directly.
+* **Scrubbing:** fail-closed via `node .forma/scripts/plumb-scrub.cjs <card>`. Do not copy the script. On refusal or secret-like residue, the call is blocked from any external model and falls back to the in-family built-in executor (or stops to the human if unscrubbable secrets remain).
 * **Fallback:** on any error, missing API key for an external executor, or scrubbing refusal, execution falls back immediately to the local executor (`plumb`). The fallback reason is recorded in the card's `## History`.
-* **External executor:** configured in `PROJECT.md`, «Маршруты», called over HTTPS with key from `.env` using scrubbed output only; the external executor adds its own unit count before the dash in spend accounting. **Selector:** read `plumb: local | jev` from `PROJECT.md`; `local` resolves to the local executor `plumb` (`gemini-3.8-flash`). For `jev` execution is handled via `node .forma/plumb/plumb-run.cjs <card> --engine gemini` (OpenRouter Decisions API `typesafe/jev-1.14`) with roles directory `.agents/plugins/forma/agents/run`.
+* **External executor:** configured in `PROJECT.md`, «Маршруты», called over HTTPS with key from `.env` using scrubbed output only; the external executor adds its own unit count before the dash in spend accounting. **Selector:** read `plumb: local | jev` from `PROJECT.md`; `local` resolves to the local executor `plumb` (`gemini-4-hydrogen`). For `jev` execution is handled via `node .forma/plumb/plumb-run.cjs <card> --engine gemini` (OpenRouter Decisions API `typesafe/jev-1.14`) with roles directory `.agents/plugins/forma/agents/run`.
 * **Spend and history line:** the Plumb spend line is written by `Spec` (or by the caller on its behalf) with engine tag `gemini:`, e.g.:
   `` `Plumb`, YYYY-MM-DD: attempt, N tokens (R cache-read), T s, `<id>` — gemini: role <name>, N % (gap G, clarity C), <executor>, <fits / below threshold / returned>. ``
 
@@ -63,7 +63,7 @@ In Mode 2, Antigravity provides a native mechanism to continue a subagent:
 
 ## Models per node
 
-The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/forma-adapter.cjs`; the declaration is what a default change edits, and this table is its declared view. Which model each node runs on is an engine matter, not a rule of the protocol — the five pairs in §1 hold whoever executes them. Roles outside the five nodes (`plumb`, `extractor`, `asset-describer`, `broker`) stay in this table as the zone's own view; `node .claude/scripts/check-node-defaults.cjs` reconciles the five nodes only. <!-- k:gemini.node_defaults -->
+The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/forma-adapter.cjs`; the declaration is what a default change edits, and this table is its declared view. Which model each node runs on is an engine matter, not a rule of the protocol — the five pairs in §1 hold whoever executes them. Roles outside the five nodes (`plumb`, `extractor`, `archivist`, `asset-describer`, `broker`, `verifier`) stay in this table as the zone's own view; `node .claude/scripts/check-node-defaults.cjs` reconciles the five nodes only. <!-- k:gemini.node_defaults -->
 
 | Node | Model | Effort |
 | --- | --- | --- |
@@ -77,11 +77,12 @@ The five nodes' defaults are declared by the zone — `nodeModels` of `.agents/f
 | `archivist` | `opencode/subq-savant-1.4` | `low` |
 | `asset-describer` | `gemini-flash-lite` | `low` |
 | `broker` | `gemini-flash-lite` | `low` |
+| `verifier` | `flash` | `low` |
 
 ## Spend fields (§3) (Contract 5: constructive)
 
 Spend reporting is held **by construction**:
-* **Subagent spend writer:** The calling node writes the spend line automatically after return using the universal command `node .claude/scripts/card-subagent-spend.cjs <card> <conversationId> [--node Node] [--write]` (or before return during background execution). Canonical sums (`N`, `R`, `out`, `T`) are read directly from the subagent's persistent transcript in `brain/<conversationId>/.system_generated/logs/transcript.jsonl` via the Gemini adapter (`findSubagent`, `stepOf`); if a transcript is not found, `unknown` markers are used with reason, never zero.
+* **Subagent spend writer:** The calling node writes the spend line automatically after return using the universal command `node .forma/scripts/card-subagent-spend.cjs <card> <conversationId> [--node Node] [--write]` (or before return during background execution). Canonical sums (`N`, `R`, `out`, `T`) are read directly from the subagent's persistent transcript in `brain/<conversationId>/.system_generated/logs/transcript.jsonl` via the Gemini adapter (`findSubagent`, `stepOf`); if a transcript is not found, `unknown` markers are used with reason, never zero.
 * **Call Ledger:** The `PostInvocation` hook (`.agents/hooks/post-invocation.cjs`) captures session invocations into `.agents/.ledger/calls.jsonl`.
 * **Parity guarantee:** The core board check `ledger-parity.cjs` (`node .forma/board/check-board.cjs`) enforces strict 1:1 parity between recorded calls and attempt lines in cards.
 
@@ -113,13 +114,13 @@ The installation and wiring of the Gemini adapter is verified **by construction*
 * The installer (`bin/forma.cjs`, `installGemini`) merges `.agents/hooks.json` on install/update (`mergeGeminiHooks`), so existing projects receive `forma-names-context` and future hooks without overwriting custom project hook definitions.
 * Verified by running `node .forma/verify/verify-install.cjs` and `node .agents/tests/test-gemini-adapter.cjs`.
 
-## Contract 10 — напоминание имён (§1, запрет 20) (constructive)
+## Contract 10 — names reminder (§1, prohibition 20) (constructive)
 
-Хук `PreInvocation` `names-context.cjs` (зарегистрирован как `forma-names-context` в `.agents/hooks.json`) перехватывает текст сообщения человека (`payload.prompt`, `payload.userPrompt` или последние пользовательские реплики `USER_EXPLICIT`/`USER_INPUT` из `payload.transcriptPath`); если в нём упоминаются протокольные коды (`card-`, `route-`, `over-`, `goal-`, `§N`, `prohibition-`), хук возвращает `{ injectSteps: [ { systemMessage: "<блок имён>" } ] }` с человеческими именами из резолвера ядра `.forma/i18n/names.cjs` (карточка — по заголовку доски, цель — по `GOAL.md`, маршруты, надстройки, разделы и запреты — по `keys.json`). Имена целей никогда не заносятся в `keys.json` (чистая зона, запрет 16).
+The `PreInvocation` hook `names-context.cjs` (registered as `forma-names-context` in `.agents/hooks.json`) inspects the human message text (`payload.prompt`, `payload.userPrompt`, or the latest `USER_EXPLICIT`/`USER_INPUT` user turns from `payload.transcriptPath`); when it mentions protocol codes (`card-`, `route-`, `over-`, `goal-`, `§N`, `prohibition-`), the hook returns `{ injectSteps: [ { systemMessage: "<names block>" } ] }` with human-readable names resolved by the core `.forma/i18n/names.cjs` resolver (cards by board headline, goals by `GOAL.md`, and routes, overlays, sections, and prohibitions by `keys.json`). Goal names are never written into `keys.json` (clean zone, prohibition 16).
 
-Хук — напоминание контекста, не проверка ответа: финального хука у хоста нет, скан исходящего ответа остаётся делом говорящего. Хук fail-open: при нечитаемом входе, битом JSON, отсутствии резолвера или любой ошибке возвращается `{ injectSteps: [] }` и процесс завершается с кодом 0.
+The hook is a context reminder, not an output check: the host provides no blocking response-gate hook, so scanning outgoing text remains the speaker's responsibility (complemented by the `PostInvocation` warning hook `stop-names.cjs`). The hook is fail-open: on unreadable input, malformed JSON, a missing resolver, or any error, it returns `{ injectSteps: [] }` and exits with code 0.
 
-Проверено машинно: регистрация `forma-names-context` в `.agents/hooks.json` (слияние установщиком), форма вывода хука на фикстуре и fail-open — `test-gemini-adapter.cjs`. Живая доставка `systemMessage` хостом Antigravity из Qoder не наблюдалась: это остаётся проверить в самом Antigravity.
+Machine-verified: `forma-names-context` registration in `.agents/hooks.json` (merged by the installer), hook output shape on fixtures, and fail-open behavior in `test-gemini-adapter.cjs`. Live `systemMessage` delivery by the Antigravity host remains to be observed directly inside Antigravity.
 
 ## Write boundaries and write safety (§5, prohibitions 1, 8, 12, 15, 16, 20: constructive)
 

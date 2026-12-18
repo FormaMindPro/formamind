@@ -235,18 +235,26 @@ fn is_unquoted_escapable(ch: char) -> bool {
     matches!(ch, '"' | '\'' | '>' | '`' | ';' | '|' | '&')
 }
 
-fn is_dq_escape(ch: char, next: Option<char>) -> bool {
-    (ch == '\\' || ch == '`') && matches!(next, Some(n) if n == '"' || n == ch)
+fn is_dq_escape(ch: char, next: Option<char>, in_backtick: bool) -> bool {
+    if ch == '\\' {
+        return matches!(next, Some('"' | '\\' | '`'));
+    }
+    if ch == '`' && !in_backtick {
+        return matches!(next, Some('"' | '`'));
+    }
+    false
 }
 
 /// Strip characters inside single ('...') and double ("...") quotes while preserving
 /// outer quote delimiters ("" or ''). Supports PowerShell doubled '' inside single quotes,
 /// backslash escapes (\") and PowerShell backtick escapes (`") inside double quotes,
+/// JS template backticks inside double quotes without inverting trailing quotes,
 /// and leaves backslashes inside single quotes literal so Windows paths like 'D:\dir\' close.
 pub fn strip_quoted(cmd: &str) -> String {
     let chars: Vec<char> = cmd.chars().collect();
     let mut out = String::with_capacity(cmd.len());
     let mut quote: Option<char> = None;
+    let mut in_backtick = false;
     let mut i = 0;
     while i < chars.len() {
         let ch = chars[i];
@@ -261,6 +269,7 @@ pub fn strip_quoted(cmd: &str) -> String {
                 }
                 if ch == '"' || ch == '\'' {
                     quote = Some(ch);
+                    in_backtick = false;
                     out.push(ch);
                 } else {
                     out.push(ch);
@@ -277,12 +286,15 @@ pub fn strip_quoted(cmd: &str) -> String {
                 }
             }
             Some(_) => {
-                if is_dq_escape(ch, next) {
+                if is_dq_escape(ch, next, in_backtick) {
                     i += 2;
                     continue;
                 }
-                if ch == '"' {
+                if ch == '`' {
+                    in_backtick = !in_backtick;
+                } else if ch == '"' {
                     quote = None;
+                    in_backtick = false;
                     out.push(ch);
                 }
             }
@@ -308,6 +320,7 @@ pub fn split_segments(cmd: &str) -> Vec<ShellSegment> {
     let mut segments = Vec::new();
     let mut raw_start_char = 0usize;
     let mut quote: Option<char> = None;
+    let mut in_backtick = false;
     let mut i = 0usize;
 
     let push_seg = |start_c: usize, end_c: usize, out: &mut Vec<ShellSegment>| {
@@ -331,6 +344,7 @@ pub fn split_segments(cmd: &str) -> Vec<ShellSegment> {
                 }
                 if ch == '"' || ch == '\'' {
                     quote = Some(ch);
+                    in_backtick = false;
                 } else if ch == ';' || ch == '\n' {
                     push_seg(raw_start_char, i, &mut segments);
                     raw_start_char = i + 1;
@@ -366,10 +380,13 @@ pub fn split_segments(cmd: &str) -> Vec<ShellSegment> {
                 }
             }
             Some(_) => {
-                if is_dq_escape(ch, next) {
+                if is_dq_escape(ch, next, in_backtick) {
                     i += 1;
+                } else if ch == '`' {
+                    in_backtick = !in_backtick;
                 } else if ch == '"' {
                     quote = None;
+                    in_backtick = false;
                 }
             }
         }
@@ -384,6 +401,11 @@ fn has_stripped_redirection(stripped: &str) -> bool {
     let mut i = 0;
     while i < chars.len() {
         if chars[i] == '>' {
+            // Arrow operators ('=>' and '->') are never file redirections.
+            if i > 0 && matches!(chars[i - 1], '=' | '-') {
+                i += 1;
+                continue;
+            }
             // Skip fd duplication/close such as 2>&1, 1>&2, >&2, >&-.
             if chars.get(i + 1) == Some(&'&')
                 && chars
@@ -436,6 +458,7 @@ fn tokenize_words(seg: &str) -> Vec<String> {
     let mut cur = String::new();
     let mut in_word = false;
     let mut quote: Option<char> = None;
+    let mut in_backtick = false;
     let mut i = 0;
 
     while i < chars.len() {
@@ -455,6 +478,7 @@ fn tokenize_words(seg: &str) -> Vec<String> {
                 } else if ch == '"' || ch == '\'' {
                     in_word = true;
                     quote = Some(ch);
+                    in_backtick = false;
                 } else {
                     in_word = true;
                     cur.push(ch);
@@ -473,11 +497,15 @@ fn tokenize_words(seg: &str) -> Vec<String> {
                 }
             }
             Some(_) => {
-                if is_dq_escape(ch, next) {
+                if is_dq_escape(ch, next, in_backtick) {
                     cur.push(next.unwrap());
                     i += 1;
+                } else if ch == '`' {
+                    in_backtick = !in_backtick;
+                    cur.push(ch);
                 } else if ch == '"' {
                     quote = None;
+                    in_backtick = false;
                 } else {
                     cur.push(ch);
                 }
@@ -602,17 +630,184 @@ fn has_inplace_flag(args: &[String], skip_after: &[&str]) -> bool {
     false
 }
 
-fn has_eval_flag(args: &[String], flags: &[&str]) -> bool {
-    for a in args {
-        let s = a.as_str();
+const EVAL_WRITE_MARKERS: &[&str] = &[
+    "writeFile",
+    "appendFile",
+    "createWriteStream",
+    "rmSync",
+    "rmdir",
+    "unlink",
+    "rename",
+    "copyFile",
+    "mkdir",
+    "chmod",
+    "truncate",
+    "promises.write",
+    "promises.rm",
+    "write_text",
+    "write_bytes",
+    "shutil.",
+    "os.remove",
+    "os.unlink",
+    "os.rename",
+];
+
+fn extract_node_eval_scripts(args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let s = args[i].as_str();
         if s == "--" {
             break;
         }
-        if flags.contains(&s) || s.starts_with("--eval=") {
-            return true;
+        if s == "-e" || s == "--eval" || is_short_flag_containing(s, 'e') {
+            if let Some(code) = args.get(i + 1) {
+                out.push(code.clone());
+                i += 2;
+                continue;
+            }
+        } else if let Some(code) = s.strip_prefix("--eval=") {
+            out.push(code.to_string());
+        }
+        i += 1;
+    }
+    out
+}
+
+fn extract_python_eval_scripts(args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let s = args[i].as_str();
+        if s == "--" {
+            break;
+        }
+        if s == "-c" {
+            if let Some(code) = args.get(i + 1) {
+                out.push(code.clone());
+                i += 2;
+                continue;
+            }
+        } else if let Some(code) = s.strip_prefix("-c") {
+            if !code.is_empty() {
+                out.push(code.to_string());
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+fn split_top_level_call_args(inner: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut cur = String::new();
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for ch in inner.chars() {
+        if let Some(q) = quote {
+            cur.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == q {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '\'' | '"' => {
+                quote = Some(ch);
+                cur.push(ch);
+            }
+            '(' | '[' | '{' => {
+                depth += 1;
+                cur.push(ch);
+            }
+            ')' | ']' | '}' => {
+                depth = depth.saturating_sub(1);
+                cur.push(ch);
+            }
+            ',' if depth == 0 => {
+                args.push(std::mem::take(&mut cur));
+            }
+            _ => cur.push(ch),
         }
     }
+    args.push(cur);
+    args
+}
+
+fn is_write_open_mode_expr(expr: &str) -> bool {
+    let t = expr.trim();
+    let b = t.as_bytes();
+    if b.len() >= 2 && ((b[0] == b'\'' && b[b.len() - 1] == b'\'') || (b[0] == b'"' && b[b.len() - 1] == b'"')) {
+        let mode = &t[1..t.len() - 1];
+        return matches!(mode.as_bytes().first(), Some(b'w' | b'a' | b'x')) || mode.contains('+');
+    }
     false
+}
+
+fn has_python_open_write_mode(script: &str) -> bool {
+    let bytes = script.as_bytes();
+    let mut from = 0;
+    while let Some(pos) = script[from..].find("open(") {
+        let abs = from + pos;
+        let before_ok = abs == 0 || !is_word_byte(bytes[abs - 1]);
+        if before_ok {
+            let args_start = abs + "open(".len();
+            let mut depth = 1usize;
+            let mut quote: Option<u8> = None;
+            let mut escaped = false;
+            let mut p = args_start;
+            while p < bytes.len() && depth > 0 {
+                let b = bytes[p];
+                if let Some(q) = quote {
+                    if escaped {
+                        escaped = false;
+                    } else if b == b'\\' {
+                        escaped = true;
+                    } else if b == q {
+                        quote = None;
+                    }
+                } else if b == b'\'' || b == b'"' {
+                    quote = Some(b);
+                } else if b == b'(' {
+                    depth += 1;
+                } else if b == b')' {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                p += 1;
+            }
+            if depth == 0 {
+                let inner = &script[args_start..p];
+                let call_args = split_top_level_call_args(inner);
+                if let Some(second) = call_args.get(1) {
+                    let s = second.trim();
+                    if !s.contains('=') && is_write_open_mode_expr(s) {
+                        return true;
+                    }
+                }
+                for arg in &call_args {
+                    if let Some((k, v)) = arg.split_once('=') {
+                        if k.trim() == "mode" && is_write_open_mode_expr(v) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        from = abs + 1;
+    }
+    false
+}
+
+fn script_has_write_markers(script: &str) -> bool {
+    EVAL_WRITE_MARKERS.iter().any(|m| script.contains(m)) || has_python_open_write_mode(script)
 }
 
 fn is_python_cmd(cmd: &str) -> bool {
@@ -637,8 +832,12 @@ fn is_write_verb_at_cmd_pos(words: &[String]) -> bool {
     match cmd.as_str() {
         "sed" => has_inplace_flag(args, &["-e", "-f", "--expression", "--file"]),
         "perl" => has_inplace_flag(args, &["-e", "-E"]),
-        "node" => has_eval_flag(args, &["-e", "--eval"]),
-        c if is_python_cmd(c) => has_eval_flag(args, &["-c"]),
+        "node" => extract_node_eval_scripts(args)
+            .iter()
+            .any(|s| script_has_write_markers(s)),
+        c if is_python_cmd(c) => extract_python_eval_scripts(args)
+            .iter()
+            .any(|s| script_has_write_markers(s)),
         _ => false,
     }
 }
@@ -1081,18 +1280,62 @@ fn has_print_flag(rest: &str) -> bool {
     })
 }
 
+fn path_basename_lower(tok: &str) -> String {
+    strip_outer_quotes(tok)
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+}
+
+fn is_dispatch_node_segment(words: &[String], cmd_idx: usize) -> bool {
+    let bin = normalize_command_name(&words[cmd_idx]);
+    if bin == "dispatch-node.cjs" {
+        return true;
+    }
+    if !matches!(bin.as_str(), "node" | "nodejs" | "bun") {
+        return false;
+    }
+    let args = &words[cmd_idx + 1..];
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if a == "--" {
+            return args
+                .get(i + 1)
+                .is_some_and(|s| path_basename_lower(s) == "dispatch-node.cjs");
+        }
+        if matches!(a, "-e" | "--eval" | "-p" | "--print") || a.starts_with("--eval=") {
+            return false;
+        }
+        if matches!(
+            a,
+            "-r" | "--require" | "--import" | "--loader" | "--experimental-loader" | "--env-file"
+        ) {
+            i += 2;
+            continue;
+        }
+        if a.starts_with('-') {
+            i += 1;
+            continue;
+        }
+        return path_basename_lower(a) == "dispatch-node.cjs";
+    }
+    false
+}
+
 pub fn agent_cli_violation(cmd: &str) -> Option<String> {
     if cmd.trim().is_empty() {
         return None;
     }
     for seg in split_segments(cmd) {
-        if seg.raw.contains("dispatch-node.cjs") {
-            continue;
-        }
         let words = tokenize_words(&seg.raw);
         let Some(idx) = command_index(&words) else {
             continue;
         };
+        if is_dispatch_node_segment(&words, idx) {
+            continue;
+        }
         let bin = normalize_command_name(&words[idx]);
         if !matches!(bin.as_str(), "opencode" | "claude" | "qwen" | "codex") {
             continue;
@@ -1603,7 +1846,8 @@ fn check_delete_segment(words: &[String], root: &Path) -> Option<String> {
     None
 }
 
-fn contains_move_done(raw: &str) -> bool {
+fn contains_move_close_target(raw: &str) -> bool {
+    const TARGETS: &[&[u8]] = &[b"done", b"close", b"accept", b"core-close"];
     let lower = raw.to_ascii_lowercase();
     let bytes = lower.as_bytes();
     let mut from = 0;
@@ -1618,15 +1862,17 @@ fn contains_move_done(raw: &str) -> bool {
             if j < bytes.len() && (bytes[j] == b'"' || bytes[j] == b'\'') {
                 j += 1;
             }
-            if bytes[j..].starts_with(b"done") {
-                let end = j + 4;
-                if end == bytes.len()
-                    || matches!(
-                        bytes[end],
-                        b' ' | b'\t' | b'\r' | b'\n' | b'"' | b'\'' | b';' | b'&' | b'|'
-                    )
-                {
-                    return true;
+            for target in TARGETS {
+                if bytes[j..].starts_with(target) {
+                    let end = j + target.len();
+                    if end == bytes.len()
+                        || matches!(
+                            bytes[end],
+                            b' ' | b'\t' | b'\r' | b'\n' | b'"' | b'\'' | b';' | b'&' | b'|'
+                        )
+                    {
+                        return true;
+                    }
                 }
             }
         }
@@ -1687,6 +1933,7 @@ struct ShellCtx<'a> {
     root: &'a Path,
     run_agent: bool,
     kit_agent: bool,
+    verifier_agent: bool,
     sanctioned_by_field: bool,
     marker_active: bool,
 }
@@ -1731,12 +1978,12 @@ fn check_shell_command(
             }
         }
 
-        if ctx.run_agent
+        if (ctx.run_agent || ctx.verifier_agent)
             && mentions_card_script(&seg.stripped, "card-move")
-            && contains_move_done(&seg.raw)
+            && contains_move_close_target(&seg.raw)
         {
             return Decision::deny(
-                "Run confirms nothing: moving a card into done is the receiving node's decision, never the doer's.",
+                "Run/Verifier confirms nothing: moving a card into done/close/accept/core-close is the receiving node's decision, never the doer's.",
             );
         }
 
@@ -1817,6 +2064,7 @@ pub fn guard_payload(payload: &Json, root: &Path, allow_consume_unlock: bool) ->
             root,
             run_agent,
             kit_agent,
+            verifier_agent,
             sanctioned_by_field,
             marker_active,
         };
@@ -1972,6 +2220,26 @@ mod tests {
         assert_eq!(strip_quoted("echo 'D:\\dir\\' > out"), "echo '' > out");
         assert_eq!(strip_quoted("echo \"say \\\"hi > x\\\"\" ok"), "echo \"\" ok");
         assert_eq!(strip_quoted("echo \"ps `\"hi ; rm`\"\" ok"), "echo \"\" ok");
+        assert_eq!(
+            strip_quoted("node -e \"const s = `hi`\" && echo \"tail\""),
+            "node -e \"\" && echo \"\""
+        );
+        assert_eq!(
+            strip_quoted("node -e \"const s = `a` + `b`\" && echo \"tail\""),
+            "node -e \"\" && echo \"\""
+        );
+        assert_eq!(
+            strip_quoted("node -e \"const s = ``\" && echo \"tail\""),
+            "node -e \"\" && echo \"\""
+        );
+        assert_eq!(
+            strip_quoted("node -e \"const s = \\`hi\\`\" && echo \"tail\""),
+            "node -e \"\" && echo \"\""
+        );
+        assert_eq!(
+            strip_quoted("echo \"`foo`\" ; rm -rf .forma"),
+            "echo \"\" ; rm -rf .forma"
+        );
     }
 
     #[test]
@@ -1983,6 +2251,11 @@ mod tests {
         assert_eq!(segs[2].raw, " echo 'e;f'");
         assert_eq!(segs[3].raw, " cat >| out.txt");
         assert_eq!(segs[4].raw, "pwd");
+
+        let backtick_segs = split_segments("node -e \"const s = `hi`\" && echo \"tail\"");
+        assert_eq!(backtick_segs.len(), 2);
+        assert_eq!(backtick_segs[0].stripped, "node -e \"\" ");
+        assert_eq!(backtick_segs[1].stripped, " echo \"\"");
     }
 
     #[test]
@@ -1992,6 +2265,11 @@ mod tests {
         assert!(!has_unquoted_redirection("cargo test 2>&1"));
         assert!(!has_unquoted_redirection("cmd 1>&2"));
         assert!(!has_unquoted_redirection("echo x >= y"));
+        assert!(!has_unquoted_redirection("echo x => y"));
+        assert!(!has_unquoted_redirection("echo x -> y"));
+        assert!(!has_unquoted_redirection(
+            "node -e \"const fs=require('fs'); const t=fs.readFileSync('AGENTS.md','utf8'); console.log([1,2].reduce((s,x)=>s+x,0))\""
+        ));
         assert!(has_unquoted_redirection("echo x > GOAL.md"));
         assert!(has_unquoted_redirection("echo x >> GOAL.md"));
         assert!(has_unquoted_redirection("echo x >| GOAL.md"));
@@ -2007,15 +2285,75 @@ mod tests {
         assert!(!is_write_segment("sed 's/a/b/' file.txt"));
         assert!(!is_write_segment("node script.js"));
         assert!(!is_write_segment("python3 -m unittest"));
+        assert!(!is_write_segment("node -e \"process.exit(0)\""));
+        assert!(!is_write_segment("python3 -c \"print(1)\""));
+        assert!(!is_write_segment(
+            "node -e \"const fs=require('fs'); const t=fs.readFileSync('AGENTS.md','utf8'); console.log([1,2].reduce((s,x)=>s+x,0))\""
+        ));
+        assert!(!is_write_segment("python3 -c \"print(open('AGENTS.md', 'r').read())\""));
+        assert!(!is_write_segment("python -c \"print(open('AGENTS.md').read())\""));
         assert!(is_write_segment("rm -rf tmp"));
         assert!(is_write_segment("FOO=1 mv a b"));
         assert!(is_write_segment("sed -i 's/a/b/' file.txt"));
         assert!(is_write_segment("perl -pi -e 's/a/b/' file.txt"));
-        assert!(is_write_segment("node -e \"process.exit(0)\""));
-        assert!(is_write_segment("python3 -c \"print(1)\""));
+        assert!(is_write_segment("node -e \"require('fs').writeFileSync('a.txt','x')\""));
+        assert!(is_write_segment("node --eval=\"require('fs').rmSync('a.txt')\""));
+        assert!(is_write_segment("node -e \"require('fs').promises.write('a.txt','x')\""));
+        assert!(is_write_segment("node -e \"require('fs').promises.rm('a.txt')\""));
+        assert!(is_write_segment("python -c \"open('a.txt', 'w').write('x')\""));
+        assert!(is_write_segment("python3 -c \"open('a.txt', \\\"a\\\").write('x')\""));
+        assert!(is_write_segment("python3 -c \"open('a.txt', mode='a').write('x')\""));
+        assert!(is_write_segment("python3 -c \"Path('a.txt').write_text('x')\""));
+        assert!(is_write_segment("python3 -c \"import os; os.remove('a.txt')\""));
+        assert!(is_write_segment("python3 -c \"import shutil; shutil.rmtree('tmp')\""));
         assert!(is_write_segment("Set-Content -Path a.txt -Value hi"));
         assert!(is_write_segment("Remove-Item a.txt"));
         assert!(is_write_segment("echo hi > a.txt"));
+    }
+
+    #[test]
+    fn inline_eval_readonly_allowed_and_writes_denied_by_guard() {
+        let root = Path::new("D:/workspace");
+        let ro_node = guard_payload(
+            &shell_call(
+                "run",
+                "node -e \"const fs=require('fs'); const t=fs.readFileSync('AGENTS.md','utf8'); console.log([1,2].reduce((s,x)=>s+x,0))\"",
+            ),
+            root,
+            false,
+        );
+        assert!(ro_node.allow, "unexpected deny: {:?}", ro_node.reason);
+
+        let ro_node_tpl = guard_payload(
+            &shell_call(
+                "run",
+                "node -e \"const fs=require('fs'); const t=fs.readFileSync('AGENTS.md','utf8'); console.log(`len=${t.length}`)\" && echo \"ok\"",
+            ),
+            root,
+            false,
+        );
+        assert!(ro_node_tpl.allow, "unexpected deny: {:?}", ro_node_tpl.reason);
+
+        let ro_py = guard_payload(
+            &shell_call("run", "python3 -c \"print(open('GOAL.md', 'r').read())\""),
+            root,
+            false,
+        );
+        assert!(ro_py.allow, "unexpected deny: {:?}", ro_py.reason);
+
+        let rw_node = guard_payload(
+            &shell_call("run", "node -e \"require('fs').writeFileSync('AGENTS.md','x')\""),
+            root,
+            false,
+        );
+        assert!(!rw_node.allow);
+
+        let rw_py = guard_payload(
+            &shell_call("run", "python -c \"open('GOAL.md', 'w').write('x')\""),
+            root,
+            false,
+        );
+        assert!(!rw_py.allow);
     }
 
     #[test]
@@ -2124,6 +2462,9 @@ mod tests {
             "opencode run \"hello\"",
             "claude -p \"hello\"",
             "claude --print \"hello\"",
+            "claude -p \"use dispatch-node.cjs\"",
+            "opencode run \"see .forma/scripts/dispatch-node.cjs\"",
+            "node -e \"console.log('dispatch-node.cjs')\" && claude -p \"hi\"",
             "qwen \"hello\"",
             "codex exec \"hello\"",
             "codex \"hello\"",
@@ -2141,6 +2482,7 @@ mod tests {
             "qwen --version",
             "codex --version",
             "node .forma/scripts/dispatch-node.cjs --node Run --cli opencode",
+            "timeout 60 node .forma/scripts/dispatch-node.cjs --node Run --cli claude",
             "grep -n \"opencode run\" README.md",
             "echo \"claude -p test\"",
         ] {
@@ -2235,6 +2577,36 @@ mod tests {
             false,
         );
         assert!(!d3.allow);
+        for agent in ["run", "run-rust", "verifier", "test-executor"] {
+            for target in ["done", "close", "accept", "core-close"] {
+                let cmd1 = format!("node .forma/board/card-move.cjs --id card-001 --to {target}");
+                let cmd2 = format!("node .forma/board/card-move.cjs --id card-001 --to=\"{target}\"");
+                assert!(
+                    !guard_payload(&shell_call(agent, &cmd1), root, false).allow,
+                    "expected deny for {agent} {cmd1}"
+                );
+                assert!(
+                    !guard_payload(&shell_call(agent, &cmd2), root, false).allow,
+                    "expected deny for {agent} {cmd2}"
+                );
+            }
+            assert!(
+                guard_payload(
+                    &shell_call(agent, "node .forma/board/card-move.cjs --id card-001 --to review"),
+                    root,
+                    false
+                )
+                .allow
+            );
+        }
+        assert!(
+            guard_payload(
+                &shell_call("intent", "node .forma/board/card-move.cjs --id card-001 --to core-close"),
+                root,
+                false
+            )
+            .allow
+        );
         let d4 = guard_payload(
             &file_call("run", "write_file", "project/cards/loose.md", "bad"),
             root,

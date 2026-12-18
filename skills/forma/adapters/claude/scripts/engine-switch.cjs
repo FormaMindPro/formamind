@@ -109,6 +109,28 @@ function rebuildEngine(id) {
   }
 }
 
+function resolveBrokerScript(name) {
+  const candidates = [
+    path.join(ROOT, '.forma', 'scripts', name),
+    path.join(ROOT, '.claude', 'scripts', name),
+  ];
+  if (fs.existsSync(path.join(ROOT, 'project', 'config', 'models.json'))) {
+    candidates.push(path.resolve(__dirname, '../../../core/scripts', name));
+  }
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
+function syncBrokerAfterSwitch() {
+  try {
+    const bs = resolveBrokerScript('broker-sync.cjs');
+    if (bs) spawnSync(process.execPath, [bs, '--sync', '--no-net', '--root', ROOT], { cwd: ROOT, encoding: 'utf8', timeout: 15000, windowsHide: true });
+  } catch { /* non-fatal broker sync */ }
+  try {
+    const bp = resolveBrokerScript('broker-preset.cjs');
+    if (bp) spawnSync(process.execPath, [bp, '--check', '--no-probe', '--root', ROOT], { cwd: ROOT, encoding: 'utf8', timeout: 15000, windowsHide: true });
+  } catch { /* non-fatal preset check */ }
+}
+
 const [cmd, id] = process.argv.slice(2);
 if (cmd === 'status' || !cmd) {
   const sleeping = sleepingIds();
@@ -126,6 +148,7 @@ if (cmd === 'rebuild') {
   }
   const skipped = ENGINES.filter((e) => e !== 'claude' && sleeping.includes(e));
   writeProbes();
+  syncBrokerAfterSwitch();
   console.log(msg('engine-switch.rebuilt', {
     built: built.join(', ') || msg('engine-switch.none'),
     no_adapter: noAdapter.length ? msg('engine-switch.no_adapter_suffix', { list: noAdapter.join(', ') }) : '',
@@ -145,6 +168,7 @@ if (cmd === 'sleep') {
   rebuildEngine(id);
   writeProbes();
 }
+syncBrokerAfterSwitch();
 const chk = node(['.claude/scripts/sync-engines.cjs', '--check']);
 // A red for the engine - the reconciliation lines about the adapters and about this engine; other findings
 // (cards, board) do not belong to the switch. \u0430\u0434\u0430\u043f\u0442\u0435\u0440 = "adapter" in ru (a parse pattern, escapes);

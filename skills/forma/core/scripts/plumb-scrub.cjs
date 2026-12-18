@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 'use strict';
 // Scrubs a card's task for the Plumb's external executor (AGENTS.md prohibition 17).
-// Not a model; fail-closed. Usage:
-//   node .claude/scripts/plumb-scrub.cjs <card.md> [--root DIR] [--site host[,host]] [--out FILE]
+// Usage:
+//   node .forma/scripts/plumb-scrub.cjs <card.md> [--root DIR] [--site host[,host]] [--out FILE]
 // Output (stdout or --out): JSON {task, report}. The report holds counts only, never values.
 // Exit: 0 scrubbed, 2 refused (residue looks like a secret), 1 usage/read error.
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 function resolveCore(subpath) {
   const candidates = [
     path.resolve(__dirname, '..', subpath),
@@ -24,6 +25,53 @@ const msg = (code, params) => i18n.message(code, params, 'ru');
 
 const MIN_SECRET_LEN = 4;
 const TRIVIAL = new Set(['true', 'false', 'null', 'none', 'yes', 'no', 'on', 'off']);
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_SCRUB_TIMEOUT_MS = 5000;
+const secretRoots = new WeakMap();
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function tryNativeScrub(text, root, siteHosts) {
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  const args = ['scrub', '--format', 'plumb', '--root', root];
+  const hosts = siteHosts ? [...siteHosts].filter(Boolean) : [];
+  if (hosts.length) args.push('--site', hosts.join(','));
+  try {
+    const r = spawnSync(binPath, args, {
+      input: String(text),
+      encoding: 'utf8',
+      cwd: root,
+      timeout: NATIVE_SCRUB_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || r.status !== 0 || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      typeof parsed.text !== 'string' ||
+      !parsed.counts ||
+      typeof parsed.counts !== 'object' ||
+      Array.isArray(parsed.counts) ||
+      !Array.isArray(parsed.residue)
+    ) {
+      return null;
+    }
+    return { text: parsed.text, counts: parsed.counts, residue: parsed.residue };
+  } catch {
+    return null;
+  }
+}
 
 function parseArgs(argv) {
   const a = { card: null, root: process.cwd(), site: [], out: null };
@@ -90,12 +138,13 @@ function loadSecrets(root, siteHosts) {
       }
     }
   }
+  if (root) secretRoots.set(secrets, path.resolve(root));
   return secrets;
 }
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-function scrub(task, secrets, siteHosts) {
+function scrubJs(task, secrets, siteHosts) {
   const counts = {};
   const bump = k => { counts[k] = (counts[k] || 0) + 1; };
   let t = task;
@@ -129,6 +178,15 @@ function scrub(task, secrets, siteHosts) {
   return { text: t, counts };
 }
 
+function scrub(task, secrets, siteHosts, opts) {
+  const root = (opts && opts.root) || (secrets && secretRoots.get(secrets)) || null;
+  const nativeRes = tryNativeScrub(task, root, siteHosts);
+  if (nativeRes && nativeRes.residue.length === 0) {
+    return { text: nativeRes.text, counts: nativeRes.counts };
+  }
+  return scrubJs(task, secrets, siteHosts);
+}
+
 // Fail-closed residue check: returns a list of reasons (no values).
 function residue(text, secrets) {
   const why = [];
@@ -150,9 +208,19 @@ function main() {
   if (!task) { console.error(msg('plumb.scrub_no_task')); process.exit(2); }
 
   const siteHosts = new Set(a.site);
-  const secrets = loadSecrets(a.root, siteHosts);
-  const { text, counts } = scrub(task, secrets, siteHosts);
-  const why = residue(text, secrets);
+  const nativeRes = tryNativeScrub(task, a.root, siteHosts);
+  let text;
+  let counts;
+  let why;
+  if (nativeRes) {
+    text = nativeRes.text;
+    counts = nativeRes.counts;
+    why = nativeRes.residue;
+  } else {
+    const secrets = loadSecrets(a.root, siteHosts);
+    ({ text, counts } = scrubJs(task, secrets, siteHosts));
+    why = residue(text, secrets);
+  }
   const result = { ok: why.length === 0, task: why.length ? null : text, report: { replaced: counts, refused: why } };
   const json = JSON.stringify(result, null, 2);
   if (a.out) fs.writeFileSync(a.out, json); else console.log(json);

@@ -15,6 +15,7 @@ const registers = require('../skills/forma/core/i18n/registers.cjs')
 const { parseLong } = require('../skills/forma/core/dashboard/lib/cli.cjs')
 const verifyInstall = require('../skills/forma/core/verify/verify-install.cjs')
 const extensions = require('../skills/forma/core/extensions/extensions.cjs')
+const templateCli = require('../skills/forma/core/extensions/template-cli.cjs')
 const { writeProbes } = require('../skills/forma/core/dashboard/lib/capability-probe.cjs')
 const adoptExisting = require('../scripts/layout/adopt-existing.cjs')
 const { cleanEngineFiles } = require('../scripts/layout/clean-engine-files.cjs')
@@ -96,6 +97,10 @@ const HELP = `forma ${VERSION} init — install/update the Forma protocol in the
   npx formamind@latest extensions [--check] [--dir <path>]
                                      copy project/extensions/<engine>/ into the engine folders (project wins on a name clash);
                                      --check only reports missing, stale and hand-edited copies
+
+  npx formamind@latest template <list|check|pack|apply> [flags]
+                                     list templates and current k:template status; check template readiness and privacy;
+                                     pack an anonymized template package (template.json); apply a template to all active engines
 
   npx formamind@latest antigravity-plugin [--dir <path>]
                                      install or update the single global Antigravity FormaMind dashboard plugin into
@@ -216,6 +221,9 @@ function installCore(root, protectedPaths, lang = 'en') {
   copyTree(path.join(CORE, 'verify'), path.join(forma, 'verify'))
   copyTree(path.join(CORE, 'rules'), path.join(forma, 'rules')) // the guards' rulebook: .forma/rules/guard-delete.cjs + protected-paths.json
   copyTree(path.join(CORE, 'plumb'), path.join(forma, 'plumb')) // the Plumb driver the roles call: node .forma/plumb/plumb-run.cjs
+  copyTree(path.join(CORE, 'scripts'), path.join(forma, 'scripts')) // core shared scripts: plumb-scrub, dispatch, graph, spend
+  if (fs.existsSync(path.join(CORE, 'bin'))) copyTree(path.join(CORE, 'bin'), path.join(forma, 'bin'), { overwrite: false })
+  if (fs.existsSync(path.join(forma, 'bin'))) keepExistingTree(path.join(forma, 'bin')) // local native binary (e.g. forma-core.exe) stays untouched
   copyTree(path.join(CORE, 'i18n'), path.join(forma, 'i18n'))
   copyTree(path.join(CORE, 'extensions'), path.join(forma, 'extensions'), { skip: (d) => path.basename(d) === 'PROJECT-README.md' })
   copyTree(path.join(CORE, 'skills'), path.join(forma, 'skills'), { skip })
@@ -260,7 +268,7 @@ function installCore(root, protectedPaths, lang = 'en') {
 
 // ---------- Claude adapter ----------
 const CLAUDE_HOOKS = {
-  PreToolUse: [{ hooks: ['guard-delete.sh', 'tool-usage.sh', 'guard-run-boundaries.cjs', 'guard-kit-scope.cjs'] }, { matcher: 'Write|Edit', hooks: ['guard-cards.sh'] }],
+  PreToolUse: [{ hooks: ['guard-delete.cjs', 'tool-usage.sh', 'guard-run-boundaries.cjs', 'guard-kit-scope.cjs'] }, { matcher: 'Write|Edit', hooks: ['guard-cards.sh'] }],
   UserPromptSubmit: [{ hooks: ['unlock-delete.sh', 'names-context.cjs'] }],
   SessionStart: [{ matcher: 'startup', hooks: ['check-ready.sh', ['check-plugin-update.sh', 15], 'check-dashboard.sh', 'intent-start.sh', 'check-thresholds-gate.sh', ['ram-disk-status.sh', 30]] },
                  { matcher: 'resume|clear|compact', hooks: ['check-ready.sh'] }],
@@ -320,6 +328,10 @@ function mergeClaudeSettings(root, compact) {
       for (const h of g.hooks) {
         const [name, timeout] = Array.isArray(h) ? h : [h]
         const command = name.endsWith('.cjs') ? `node .claude/hooks/${name}` : `bash .claude/hooks/${name}`
+        if (name.endsWith('.cjs')) {
+          const legacy = `bash .claude/hooks/${name.replace(/\.cjs$/, '.sh')}`
+          group.hooks = group.hooks.filter((x) => x.command !== legacy)
+        }
         if (group.hooks.some((x) => x.command === command)) continue
         const entry = { type: 'command', command }
         if (timeout) entry.timeout = timeout
@@ -372,9 +384,16 @@ function listTemplates() {
   return fs.readdirSync(TEMPLATES, { withFileTypes: true })
     .filter((e) => e.isDirectory() && !e.name.startsWith('_') && !e.name.startsWith('.'))
     .map((e) => {
-      const readme = path.join(TEMPLATES, e.name, 'README.md')
+      const tDir = path.join(TEMPLATES, e.name)
       let title = ''
-      if (fs.existsSync(readme)) title = (fs.readFileSync(readme, 'utf8').split(/\r?\n/).find((l) => l.trim() && !l.startsWith('#')) || '').trim()
+      const mf = path.join(tDir, 'template.json')
+      if (fs.existsSync(mf)) {
+        try { title = String(JSON.parse(fs.readFileSync(mf, 'utf8')).description || '') } catch { /* ignore */ }
+      }
+      if (!title) {
+        const readme = path.join(tDir, 'README.md')
+        if (fs.existsSync(readme)) title = (fs.readFileSync(readme, 'utf8').split(/\r?\n/).find((l) => l.trim() && !l.startsWith('#')) || '').trim()
+      }
       return { name: e.name, title: title.slice(0, 110) }
     })
 }
@@ -385,14 +404,30 @@ function readProjectTemplate(root) {
   const value = name && name.trim()
   return value && value !== '—' && value !== '\u043d\u0435\u0442' && value !== 'none' ? value : null
 }
+function isManifestTemplate(name) {
+  const tDir = path.join(TEMPLATES, name)
+  return fs.existsSync(path.join(tDir, 'template.json'))
+    || (!fs.existsSync(path.join(tDir, 'skills', name, 'template'))
+      && (fs.existsSync(path.join(tDir, 'ROUTE.md')) || fs.existsSync(path.join(tDir, 'extensions'))))
+}
 function templateFiles(name) {
   // what a template puts into the project: [source, path in the project]
-  const T = path.join(TEMPLATES, name, 'skills')
+  const tDir = path.join(TEMPLATES, name)
   const out = []
-  const own = path.join(T, name, 'template')
   const add = (src, dst) => {
     for (const rel of walk(src, { symlinks: true })) out.push([path.join(src, rel), path.join(dst, rel)])
   }
+  if (isManifestTemplate(name)) {
+    if (fs.existsSync(path.join(tDir, 'ROUTE.md'))) out.push([path.join(tDir, 'ROUTE.md'), path.join('project', 'config', 'ROUTE.md')])
+    if (fs.existsSync(path.join(tDir, 'project'))) add(path.join(tDir, 'project'), 'project')
+    if (fs.existsSync(path.join(tDir, 'goals'))) add(path.join(tDir, 'goals'), path.join('project', 'goals'))
+    if (fs.existsSync(path.join(tDir, 'config'))) add(path.join(tDir, 'config'), path.join('project', 'config'))
+    if (fs.existsSync(path.join(tDir, 'mcp.json'))) out.push([path.join(tDir, 'mcp.json'), path.join('project', 'config', 'template-mcp.json')])
+    if (fs.existsSync(path.join(tDir, 'extensions'))) add(path.join(tDir, 'extensions'), path.join(extensions.ROOT_DIR, 'template'))
+    return out
+  }
+  const T = path.join(tDir, 'skills')
+  const own = path.join(T, name, 'template')
   add(path.join(own, 'project'), 'project')
   add(path.join(own, 'scripts'), path.join('.claude', 'scripts'))
   // the template's own skill: SKILL.md and template/mcp.json lie down into .claude/skills/<name>/
@@ -406,25 +441,102 @@ function templateFiles(name) {
       if (e.isFile() && /\.md$/.test(e.name)) out.push([path.join(runDir, e.name), path.join('.claude', 'agents', 'run', e.name)])
     }
   }
-  for (const e of fs.readdirSync(T, { withFileTypes: true })) {
-    if (e.isDirectory() && e.name !== name) add(path.join(T, e.name), path.join('.claude', 'skills', e.name))
+  if (fs.existsSync(T)) {
+    for (const e of fs.readdirSync(T, { withFileTypes: true })) {
+      if (e.isDirectory() && e.name !== name) add(path.join(T, e.name), path.join('.claude', 'skills', e.name))
+    }
   }
   return out
 }
+function writeExtFile(src, dst) {
+  fs.mkdirSync(path.dirname(dst), { recursive: true })
+  fs.copyFileSync(src, dst)
+  stats.written++
+  progress()
+}
 function installTemplate(root, name, projectCreated) {
-  const files = templateFiles(name)
-  let written = 0, kept = 0
   const runRoles = { written: [], kept: [] }
-  const layerLines = []
-  for (const [src, rel] of files) {
-    const dst = path.join(root, rel)
-    const inProject = rel.split(path.sep)[0] === 'project'
-    const inRun = rel.startsWith(path.join('.claude', 'agents', 'run') + path.sep)
-    if (inRun) layerLines.push('.claude/agents/run/' + path.basename(rel))
-    if (inProject && !projectCreated) { if (inRun) runRoles.kept.push(path.basename(rel)); keptFiles.add(dst); kept++; continue }
-    if (fs.existsSync(dst) && !projectCreated) { if (inRun) runRoles.kept.push(path.basename(rel)); keptFiles.add(dst); kept++; continue }
-    copyFile(src, dst); if (inRun) runRoles.written.push(path.basename(rel)); written++
+  let written = 0, kept = 0
+  if (isManifestTemplate(name)) {
+    const tDir = path.join(TEMPLATES, name)
+    const files = templateFiles(name)
+    for (const [src, rel] of files) {
+      const dst = path.join(root, rel)
+      const inProject = rel.split(path.sep)[0] === 'project' && !rel.startsWith(path.join(extensions.ROOT_DIR) + path.sep)
+      if (!projectCreated && fs.existsSync(dst)) { keptFiles.add(dst); kept++; continue }
+      if (inProject) copyFile(src, dst)
+      else writeExtFile(src, dst)
+      written++
+    }
+    extensions.sync(root)
+    if (projectCreated) {
+      let ver = null
+      try { ver = JSON.parse(fs.readFileSync(path.join(tDir, 'template.json'), 'utf8')).version } catch { /* ignore */ }
+      const f = projectFile(root, 'PROJECT.md')
+      let t = fs.readFileSync(f, 'utf8')
+      t = i18n.setRow(t, 'name', `\`${name}\``)
+      t = i18n.setRow(t, 'source', ver ? `\`${name}@${ver}\`` : `forma template, \`${name}\``)
+      t = i18n.setRow(t, 'status', '`forming with the human`')
+      fs.writeFileSync(f, t)
+    }
+    return { written, kept, runRoles }
   }
+  const T = path.join(TEMPLATES, name, 'skills')
+  const own = path.join(T, name, 'template')
+  const extTpl = path.join(root, extensions.ROOT_DIR, 'template')
+  const layerLines = []
+  // 1. project/ files
+  const projSrc = path.join(own, 'project')
+  if (fs.existsSync(projSrc)) {
+    for (const rel of walk(projSrc, { symlinks: true })) {
+      const src = path.join(projSrc, rel)
+      const dst = path.join(root, 'project', rel)
+      if (!projectCreated || fs.existsSync(dst)) { keptFiles.add(dst); kept++; continue }
+      copyFile(src, dst); written++
+    }
+  }
+  // 2. shared scripts and skills -> project/extensions/template/shared/ (synced to all active engines)
+  const copyExtItem = (src, extRel, legacyEngineRel) => {
+    const extDst = path.join(extTpl, extRel)
+    const legacyDst = path.join(root, legacyEngineRel)
+    if (!projectCreated && (fs.existsSync(legacyDst) || fs.existsSync(extDst))) {
+      keptFiles.add(legacyDst); kept++; return false
+    }
+    writeExtFile(src, extDst); written++; return true
+  }
+  const scriptsSrc = path.join(own, 'scripts')
+  if (fs.existsSync(scriptsSrc)) {
+    for (const rel of walk(scriptsSrc, { symlinks: true })) {
+      copyExtItem(path.join(scriptsSrc, rel), path.join('shared', 'scripts', rel), path.join('.claude', 'scripts', rel))
+    }
+  }
+  if (fs.existsSync(path.join(T, name, 'SKILL.md'))) {
+    copyExtItem(path.join(T, name, 'SKILL.md'), path.join('shared', 'skills', name, 'SKILL.md'), path.join('.claude', 'skills', name, 'SKILL.md'))
+  }
+  if (fs.existsSync(path.join(own, 'mcp.json'))) {
+    copyExtItem(path.join(own, 'mcp.json'), path.join('shared', 'skills', name, 'mcp.json'), path.join('.claude', 'skills', name, 'mcp.json'))
+  }
+  if (fs.existsSync(T)) {
+    for (const e of fs.readdirSync(T, { withFileTypes: true })) {
+      if (!e.isDirectory() || e.name === name) continue
+      const sub = path.join(T, e.name)
+      for (const rel of walk(sub, { symlinks: true })) {
+        copyExtItem(path.join(sub, rel), path.join('shared', 'skills', e.name, rel), path.join('.claude', 'skills', e.name, rel))
+      }
+    }
+  }
+  // 3. template Run roles -> project/extensions/template/claude/agents/run/ + .claude/project-layer.txt
+  const runDir = path.join(own, 'agents', 'run')
+  if (fs.existsSync(runDir)) {
+    for (const e of fs.readdirSync(runDir, { withFileTypes: true })) {
+      if (!e.isFile() || !/\.md$/.test(e.name)) continue
+      layerLines.push('.claude/agents/run/' + e.name)
+      const ok = copyExtItem(path.join(runDir, e.name), path.join('claude', 'agents', 'run', e.name), path.join('.claude', 'agents', 'run', e.name))
+      if (ok) runRoles.written.push(e.name)
+      else runRoles.kept.push(e.name)
+    }
+  }
+  extensions.sync(root)
   // the template's run roles travel into .claude/project-layer.txt (the layer-4 list): the names are
   // appended, an existing line and an existing role file are never overwritten silently
   if (layerLines.length) {
@@ -1500,6 +1612,21 @@ function printReport({ report, boardLines }) {
 // ---------- main ----------
 async function main() {
   const o = parseArgs(process.argv.slice(2))
+  if (o.cmd === 'template') {
+    const raw = process.argv.slice(2)
+    const idx = raw.indexOf('template')
+    const sub = raw.slice(idx + 1)
+    const code = templateCli.main(sub, { templatesDir: TEMPLATES })
+    if (sub[0] === 'apply' && code === 0) {
+      const { opts: tOpts } = parseLong(sub.slice(1), ['yes', 'json'])
+      const targetRoot = path.resolve(tOpts.root || tOpts.dir || process.cwd())
+      if (fs.existsSync(targetRoot)) {
+        for (const l of rebuildMirrors(targetRoot, 'template apply')) console.log(l)
+      }
+    }
+    process.exitCode = code
+    return
+  }
   if (o.help || o.cmd === 'help') { process.stdout.write(HELP); return }
   if (o.version || o.cmd === 'version') { console.log(VERSION); return }
   if (o.cmd === 'extensions') { process.exitCode = extensions.main([o.check ? 'check' : 'sync', '--dir', o.dir]); return }

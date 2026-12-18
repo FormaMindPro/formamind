@@ -3,8 +3,10 @@
 
 /**
  * kit-completeness-gate - the completeness gate of a task kit (AGENTS.md section 6): the `## Kit` zone of a
- * card carries all six units - Role, Skill, Tool, Access, Data, Model (kit.md, "Task kitting"). A card whose
- * kit is not started (the zone is empty) is not judged; a started kit missing a unit is a finding.
+ * card carries all six units - Role, Skill, Tool, Access, Data, Model (kit.md, "Task kitting"). A live card
+ * on `route-2`, `route-5`, `route-6` or `route-7` with an empty `## Kit` is a finding unless `## History`
+ * carries an `exception:` entry naming `kit-completeness`. Other routes (`route-0`, `route-1`, `route-3`,
+ * `route-4`) with an empty kit are not judged; a started kit on any live card missing a unit is a finding.
  *
  *   node .forma/board/checks/kit-completeness-gate.cjs --board [--root <dir>]
  *   node .forma/board/checks/kit-completeness-gate.cjs --selftest
@@ -22,12 +24,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const i18n = require('../../i18n/index.cjs');
-const { cardFiles, zone, field } = require('../../dashboard/lib/card.cjs');
+const { cardFiles, zone, field, labelsOf } = require('../../dashboard/lib/card.cjs');
 
 const KIT_KEYS = ['kit.role', 'kit.skill', 'kit.tool', 'kit.access', 'kit.data', 'kit.model'];
 // A kit is judged while the card is live: backlog/todo - not kitted yet (the zone may hold a Spec plan);
 // done - closed, its form was already judged at the check (prohibition 5: the past is not rewritten).
 const LIVE = new Set(['in-progress', 'review']);
+const REQUIRE_KIT_ROUTES = new Set(['route-2', 'route-5', 'route-6', 'route-7']);
+const KIT_EXC_RE = /exception:\s*[^\n]*\bkit-completeness(?:-gate)?\b/i;
 const SHORT = {
   'kit.role': 'Role', 'kit.skill': 'Skill', 'kit.tool': 'Tool',
   'kit.access': 'Access', 'kit.data': 'Data', 'kit.model': 'Model',
@@ -87,7 +91,17 @@ function codeOf(file) {
   return (path.basename(file).match(/card-\d+/) || [path.basename(file)])[0];
 }
 
-/** Board scan: cards with an empty `## Kit` are not judged; a started kit must carry all six units. */
+function requiresKit(text) {
+  return labelsOf(text).some((l) => REQUIRE_KIT_ROUTES.has(l));
+}
+
+function hasKitException(text) {
+  const history = zone(text, 'history');
+  if (!history) return false;
+  return history.split(/\r?\n/).some((l) => KIT_EXC_RE.test(l));
+}
+
+/** Board scan: empty `## Kit` on live route-2/5/6/7 cards (without exception) and any incomplete started kit are RED. */
 function runBoard({ root } = {}) {
   root = root || process.cwd();
   const lines = [];
@@ -95,12 +109,15 @@ function runBoard({ root } = {}) {
   let cardsScanned = 0;
   let kitsSeen = 0;
   for (const file of cardFiles(root)) {
+    if (path.basename(path.dirname(file)) === 'done') continue;
     let text;
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
     cardsScanned += 1;
     if (!LIVE.has(String(field(text, 'status') || ''))) continue;
     const kit = zone(text, 'kit');
-    if (!kit.trim()) continue;
+    const emptyKit = !kit.trim();
+    if (emptyKit && !requiresKit(text)) continue;
+    if (hasKitException(text)) continue;
     kitsSeen += 1;
     const code = codeOf(file);
     const missing = missingUnits(kit);
@@ -125,10 +142,13 @@ function run(ctx = {}) {
 
 // ---- --selftest -----------------------------------------------------------------------------------
 
-function probeCard(name, kitBody) {
+function probeCard(name, kitBody, opts = {}) {
+  const status = opts.status || 'in-progress';
+  const labels = opts.labels ? 'labels: [' + opts.labels.map((l) => '"' + l + '"').join(', ') + ']\n' : '';
+  const history = opts.history ? opts.history.join('\n') : '';
   return (
-    '---\nid: "' + name + '"\nstatus: "in-progress"\nassignee: "Run"\nepic: "probe"\n---\n# ' + name +
-    '\n\n## Task\n901 | tooling | probe | 3 | probe\n\n## Kit\n' + kitBody + '\n\n## History\n\n## Result\n'
+    '---\nid: "' + name + '"\nstatus: "' + status + '"\nassignee: "Run"\nepic: "probe"\n' + labels + '---\n# ' + name +
+    '\n\n## Task\n901 | tooling | probe | 3 | probe\n\n## Kit\n' + kitBody + '\n\n## History\n' + history + '\n\n## Result\n'
   );
 }
 
@@ -150,8 +170,10 @@ const FULL_RU = [
   '\u041c\u043e\u0434\u0435\u043b\u044c: internal.',
 ].join('\n');
 
-function writeProbe(dir, name, text) {
-  const p = path.join(dir, '.devtool', 'features', name + '.md');
+function writeProbe(dir, name, text, inDone) {
+  const p = inDone
+    ? path.join(dir, '.devtool', 'features', 'done', name + '.md')
+    : path.join(dir, '.devtool', 'features', name + '.md');
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, text);
 }
@@ -159,6 +181,7 @@ function writeProbe(dir, name, text) {
 function selftest() {
   const base = process.env.FORMA_TEST_TMP && fs.existsSync(process.env.FORMA_TEST_TMP) ? process.env.FORMA_TEST_TMP : os.tmpdir();
   const dir = fs.mkdtempSync(path.join(base, 'kit-completeness-'));
+  const today = new Date().toISOString().slice(0, 10);
   const results = [];
   const check = (name, cond) => results.push({ ok: !!cond, name });
   const name = (k, slug) => 'card-' + (900 + k) + '-' + slug;
@@ -167,12 +190,28 @@ function selftest() {
     writeProbe(dir, name(2, 'missing-model'), probeCard(name(2, 'missing-model'), FULL_EN.split('\n').filter((l) => !/^Model:/.test(l)).join('\n')));
     writeProbe(dir, name(3, 'empty-kit'), probeCard(name(3, 'empty-kit'), ''));
     writeProbe(dir, name(4, 'full-ru'), probeCard(name(4, 'full-ru'), FULL_RU));
+    writeProbe(dir, name(5, 'empty-route6'), probeCard(name(5, 'empty-route6'), '', { status: 'in-progress', labels: ['goal-probe', 'route-6'] }));
+    writeProbe(dir, name(6, 'empty-route2'), probeCard(name(6, 'empty-route2'), '', { status: 'review', labels: ['goal-probe', 'route-2'] }));
+    writeProbe(dir, name(7, 'empty-exc'), probeCard(name(7, 'empty-exc'), '', {
+      status: 'review',
+      labels: ['goal-probe', 'route-5'],
+      history: ['- `Intent`, ' + today + ': exception: kit-completeness - approved in session'],
+    }));
+    writeProbe(dir, name(8, 'empty-route4'), probeCard(name(8, 'empty-route4'), '', { status: 'review', labels: ['goal-probe', 'route-4'] }));
+    writeProbe(dir, name(9, 'empty-backlog'), probeCard(name(9, 'empty-backlog'), '', { status: 'backlog', labels: ['goal-probe', 'route-7'] }));
+    writeProbe(dir, name(10, 'empty-done'), probeCard(name(10, 'empty-done'), '', { status: 'done', labels: ['goal-probe', 'route-7'] }), true);
 
     const r = runBoard({ root: dir });
-    check('full English kit = GREEN', r.kitsSeen === 3 && r.lines.some((l) => l.status === 'green' && l.fact.includes('901')));
+    check('full English kit = GREEN', r.kitsSeen === 5 && r.lines.some((l) => l.status === 'green' && l.fact.includes('901')));
     check('missing Model = RED, named', !r.ready && r.lines.some((l) => l.status === 'red' && l.fact.includes('902') && l.fact.includes('Model')));
-    check('empty kit is not judged', r.lines.every((l) => !l.fact.includes('903')) && r.kitsSeen === 3);
+    check('empty kit without route is not judged', r.lines.every((l) => !l.fact.includes('903')));
     check('translated keys are recognized', r.lines.some((l) => l.status === 'green' && l.fact.includes('904')));
+    check('empty kit on live route-6 = RED with 6 units', r.lines.some((l) => l.status === 'red' && l.fact.includes('905') && l.fact.includes('6 of 6')));
+    check('empty kit on review route-2 = RED', r.lines.some((l) => l.status === 'red' && l.fact.includes('906') && l.fact.includes('Role')));
+    check('empty kit with exception: kit-completeness = GREEN', r.lines.every((l) => !l.fact.includes('907')));
+    check('empty kit on route-4 is not judged', r.lines.every((l) => !l.fact.includes('908')));
+    check('empty kit in backlog is not judged', r.lines.every((l) => !l.fact.includes('909')));
+    check('empty kit in done is not judged', r.lines.every((l) => !l.fact.includes('910')));
 
     const missing = missingUnits('Role: a\nSkill: b\nTool: c\nAccess: d\nData: e');
     check('missingUnits names exactly Model', missing.length === 1 && missing[0] === 'kit.model');

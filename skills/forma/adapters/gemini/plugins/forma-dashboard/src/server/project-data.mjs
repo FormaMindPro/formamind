@@ -42,8 +42,16 @@ export function getBoardSignature(workspaceDir) {
     "project/goals", "project/brief", "project/brief/_catalog.json", "project/docs", "project/docs/_toc.json", ".forma/manual", ".forma/manual/_toc.json", "project/config",
     "project/config/models.json",
     ".forma/living/broker-index.json",
+    ".forma/living/broker-events.jsonl",
     ".forma/living/archivist-queue.json",
     ".forma/living/archivist-drafts",
+    ".forma/living/verifier-runs.jsonl",
+    ".forma/living/extractor-runs.jsonl",
+    ".forma/living/plumb-events.jsonl",
+    ".forma/living/describer-queue.json",
+    ".forma/living/describer-runs.jsonl",
+    ".forma/living/node-events.jsonl",
+    ".forma/living/waves-state.json",
     "project/ops", "project/cards", "AGENTS.md"
   ]) {
     const part = statPart(path.join(workspaceDir, rel), rel);

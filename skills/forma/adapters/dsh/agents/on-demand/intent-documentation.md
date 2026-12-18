@@ -39,7 +39,16 @@ The section holds the state of that area as it was confirmed — not the chronol
 | 09 | `09-results/` | Goal achievement: the final structure of the product — site, software, service — its goals and functionality as delivered | the closed goals' end-images, in plain terms |
 | 10 | `10-template/` | Project template: what this project learned assembled into the knowledge base for the next ones — content, video, reels, stories, software | what is portable out of this project |
 
-The numbers are stable addresses; folder names follow the manual's English segment names whatever the documentation language, so links carry across languages.
+The numbers are stable addresses; folder names follow the manual's English segment names whatever the documentation language, so links carry across languages. (An older per-goal layout such as `project/docs/goal-NN-<name>/` is superseded by this canonical ten-section `01-analytics/..10-template/` structure.)
+
+## Automated `Archivist` pipeline and `Intent`'s editorial acceptance
+
+Documentation combines an automated helper pipeline with `Intent`'s editorial review in Epic "2. Project structure":
+
+1. **Model-free scan (`node .forma/scripts/archivist-sync.cjs --scan` / `--bg --event accept|close|idle`):** builds `.forma/living/archivist-queue.json` at 0 LLM tokens and maps each confirmed card by `SECTIONS_SCHEMA` (`primarySection` + at most 1 `secondarySection`) into `01-analytics/` … `10-template/`.
+2. **Drafts on acceptance (`--event accept` / `--draft`):** `Archivist` (`archivist.md`) writes sanitized drafts into `.forma/living/archivist-drafts/<section>.md` with internal board codes (`card-NNN`, `route-N`) stripped.
+3. **Cycle consolidation (`--event close` / `--consolidate`):** `Archivist` merges confirmed deltas into `project/docs/01-analytics/..10-template/`, updates each section's `_toc.json`, runs `docs-privacy.cjs`, and retires promoted drafts.
+4. **Editorial review & acceptance (`Intent`, Epic 2):** `Intent` starts from `.forma/living/archivist-drafts/` and the `Archivist`-consolidated articles in `project/docs/01-analytics/..10-template/` (never from raw plans or a separate `goal-NN-<name>/` tree), verifies claims against the live product, refines human readability and cross-page `_toc.json` structure, confirms `docs-privacy.cjs` is green, and submits to the human for acceptance (prohibition 1).
 
 ## How a section is assembled
 

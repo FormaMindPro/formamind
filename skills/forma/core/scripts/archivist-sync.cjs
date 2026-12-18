@@ -18,11 +18,12 @@
  *      and updates per-section _toc.json, strips internal board codes, runs docs-privacy.cjs
  *
  * Usage:
- *   node .claude/scripts/archivist-sync.cjs --scan [--card NNN] [--json] [--root <dir>]
- *   node .claude/scripts/archivist-sync.cjs --bg --event accept|close|idle [--card NNN] [--root <dir>]
- *   node .claude/scripts/archivist-sync.cjs --draft [--card NNN] [--dry-run] [--root <dir>]
- *   node .claude/scripts/archivist-sync.cjs --consolidate [--dry-run] [--root <dir>]
- *   node .claude/scripts/archivist-sync.cjs --self-test
+ *   node .forma/scripts/archivist-sync.cjs --scan [--card NNN] [--json] [--root <dir>]
+ *   node .forma/scripts/archivist-sync.cjs --bg --event accept|close|idle [--card NNN] [--root <dir>]
+ *   node .forma/scripts/archivist-sync.cjs --draft [--card NNN] [--dry-run] [--root <dir>]
+ *   node .forma/scripts/archivist-sync.cjs --consolidate [--dry-run] [--root <dir>]
+ *   node .forma/scripts/archivist-sync.cjs --baseline-archive [--before N] [--json] [--root <dir>]
+ *   node .forma/scripts/archivist-sync.cjs --self-test
  *
  * ASCII-only executable script (prohibition 19); no project traces (prohibition 16).
  */
@@ -37,18 +38,153 @@ const ROOT = path.resolve(__dirname, '../..');
 const STALE_LOCK_MS = 10 * 60 * 1000;
 const IDLE_TTL_HOURS = 12;
 
-const TEN_SECTIONS = [
-  { id: '01-analytics', num: '01', keywords: /\b(econom|token|cost|price|spend|rate|model|broker|analytics|budget|go-cost|openrouter|opencode)\b/i, goals: ['goal-analytics'] },
-  { id: '02-structure', num: '02', keywords: /\b(structure|docs|roadmap|toc|_toc|manual|forma-dashboard|antigravity-app|documentation|archivist)\b/i, goals: ['goal-structure'] },
-  { id: '03-protocol', num: '03', keywords: /\b(protocol|route|plumb|kit|spec|core|intent|board|card-move|hook|check-ready|sync-engines|skill|caveman)\b/i, goals: ['goal-protocol'] },
-  { id: '04-resources', num: '04', keywords: /\b(resource|asset|describer|media|image|video|audio|prompt|reference|vars|env|cli|scanner|magnific|s3)\b/i, goals: ['goal-resources'] },
-  { id: '05-balance', num: '05', keywords: /\b(balance|journal|threshold|limit|error|fix|bug|stop|guard|privacy|secret|credential|health)\b/i, goals: ['goal-balance'] },
-  { id: '06-discussion', num: '06', keywords: /\b(discussion|interview|decision|question|choice|brief|agree)\b/i, goals: ['goal-discussion'] },
-  { id: '07-channels', num: '07', keywords: /\b(channel|pipeline|deploy|build|release|site|astro|coolify|installer|plugin|ci|publish|workflow|sequence)\b/i, goals: ['goal-channels', 'goal-01'] },
-  { id: '08-competencies', num: '08', keywords: /\b(competenc|experience|role|agent|profile|run-|audience|training|extract)\b/i, goals: ['goal-competencies'] },
-  { id: '09-results', num: '09', keywords: /\b(result|product|feature|deliverable|ui|tab|api|dictation|transcri|asr|whisper|gigaam)\b/i, goals: ['goal-results'] },
-  { id: '10-template', num: '10', keywords: /\b(template|scaffold|reusable|portable|pattern|starter|playbook|guide|schema)\b/i, goals: ['goal-template'] }
+const SECTIONS_SCHEMA = [
+  {
+    id: '01-analytics',
+    num: '01',
+    order: 1,
+    title_en: '1. Value and resources of creation',
+    title_ru: '1. \u0426\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u0438 \u0440\u0435\u0441\u0443\u0440\u0441\u044b \u0441\u043e\u0437\u0434\u0430\u043d\u0438\u044f',
+    keywords: /\b(econom|token|cost|price|spend|rate|model|broker|analytics|budget|go-cost|openrouter|opencode)\b/i,
+    goals: ['goal-analytics'],
+    subsections: [
+      { id: 'overview', title_en: 'Overview', title_ru: '\u041e\u0431\u0437\u043e\u0440' },
+      { id: 'model-economy', title_en: 'Model economy', title_ru: '\u042d\u043a\u043e\u043d\u043e\u043c\u0438\u043a\u0430 \u043c\u043e\u0434\u0435\u043b\u0435\u0439' },
+      { id: 'token-metrics', title_en: 'Token & time metrics', title_ru: '\u041c\u0435\u0442\u0440\u0438\u043a\u0438 \u0442\u043e\u043a\u0435\u043d\u043e\u0432 \u0438 \u0432\u0440\u0435\u043c\u0435\u043d\u0438' },
+      { id: 'value-analysis', title_en: 'Value & ROI analysis', title_ru: '\u0410\u043d\u0430\u043b\u0438\u0437 \u0446\u0435\u043d\u043d\u043e\u0441\u0442\u0438' },
+    ],
+  },
+  {
+    id: '02-structure',
+    num: '02',
+    order: 2,
+    title_en: '2. Documentation and project structure',
+    title_ru: '2. \u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u0446\u0438\u044f \u0438 \u0441\u0442\u0440\u0443\u043a\u0442\u0443\u0440\u0430 \u043f\u0440\u043e\u0435\u043a\u0442\u0430',
+    keywords: /\b(structure|docs|roadmap|toc|_toc|manual|forma-dashboard|antigravity-app|documentation|archivist)\b/i,
+    goals: ['goal-structure'],
+    subsections: [
+      { id: 'architecture', title_en: 'Architecture', title_ru: '\u0410\u0440\u0445\u0438\u0442\u0435\u043a\u0442\u0443\u0440\u0430' },
+      { id: 'workspace-map', title_en: 'Directory & workspace map', title_ru: '\u041a\u0430\u0440\u0442\u0430 \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u043e\u0432' },
+      { id: 'docs-tree', title_en: 'Documentation tree & TOC', title_ru: '\u0414\u0435\u0440\u0435\u0432\u043e \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u0446\u0438\u0438' },
+      { id: 'knowledge-graphs', title_en: 'Knowledge graphs', title_ru: '\u0413\u0440\u0430\u0444\u044b \u0437\u043d\u0430\u043d\u0438\u0439' },
+    ],
+  },
+  {
+    id: '03-protocol',
+    num: '03',
+    order: 3,
+    title_en: '3. Task management',
+    title_ru: '3. \u0423\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435 \u0437\u0430\u0434\u0430\u0447\u0430\u043c\u0438',
+    keywords: /\b(protocol|route|plumb|kit|spec|core|intent|board|card-move|hook|check-ready|sync-engines|skill|caveman)\b/i,
+    goals: ['goal-protocol'],
+    subsections: [
+      { id: 'protocol-roles', title_en: 'Protocol roles', title_ru: '\u0420\u043e\u043b\u0438 \u043f\u0440\u043e\u0442\u043e\u043a\u043e\u043b\u0430' },
+      { id: 'architecture', title_en: 'Architecture', title_ru: '\u0410\u0440\u0445\u0438\u0442\u0435\u043a\u0442\u0443\u0440\u0430' },
+      { id: 'runbooks', title_en: 'Instructions & Runbooks', title_ru: '\u0418\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u0438 \u0438 \u0440\u0430\u043d\u0431\u0443\u043a\u0438' },
+      { id: 'experience-templates', title_en: 'Experience & Templates', title_ru: '\u041e\u043f\u044b\u0442 \u0438 \u0448\u0430\u0431\u043b\u043e\u043d\u044b' },
+    ],
+  },
+  {
+    id: '04-resources',
+    num: '04',
+    order: 4,
+    title_en: '4. Project resources',
+    title_ru: '4. \u0420\u0435\u0441\u0443\u0440\u0441\u044b \u043f\u0440\u043e\u0435\u043a\u0442\u0430',
+    keywords: /\b(resource|asset|describer|media|image|video|audio|prompt|reference|vars|env|cli|scanner|magnific|s3)\b/i,
+    goals: ['goal-resources'],
+    subsections: [
+      { id: 'resource-catalogs', title_en: 'Resource catalogs', title_ru: '\u041a\u0430\u0442\u0430\u043b\u043e\u0433\u0438 \u0440\u0435\u0441\u0443\u0440\u0441\u043e\u0432' },
+      { id: 'media-assets', title_en: 'Media & assets', title_ru: '\u041c\u0435\u0434\u0438\u0430 \u0438 \u0430\u0441\u0441\u0435\u0442\u044b' },
+      { id: 'integrations-env', title_en: 'Integrations & environments', title_ru: '\u0418\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u0438 \u0438 \u043e\u043a\u0440\u0443\u0436\u0435\u043d\u0438\u044f' },
+    ],
+  },
+  {
+    id: '05-balance',
+    num: '05',
+    order: 5,
+    title_en: '5. Balance',
+    title_ru: '5. \u0411\u0430\u043b\u0430\u043d\u0441',
+    keywords: /\b(balance|journal|threshold|limit|error|fix|bug|stop|guard|privacy|secret|credential|health)\b/i,
+    goals: ['goal-balance'],
+    subsections: [
+      { id: 'balance-thresholds', title_en: 'Balance & Thresholds', title_ru: '\u0411\u0430\u043b\u0430\u043d\u0441 \u0438 \u043f\u043e\u0440\u043e\u0433\u0438' },
+      { id: 'error-journal', title_en: 'Error log & root causes', title_ru: '\u0416\u0443\u0440\u043d\u0430\u043b \u043e\u0448\u0438\u0431\u043e\u043a \u0438 \u043f\u0440\u0438\u0447\u0438\u043d\u044b' },
+      { id: 'guards-privacy', title_en: 'Guards & privacy', title_ru: '\u0417\u0430\u0449\u0438\u0442\u044b \u0438 \u043f\u0440\u0438\u0432\u0430\u0442\u043d\u043e\u0441\u0442\u044c' },
+    ],
+  },
+  {
+    id: '06-discussion',
+    num: '06',
+    order: 6,
+    title_en: '6. Discussion of affairs',
+    title_ru: '6. \u041e\u0431\u0441\u0443\u0436\u0434\u0435\u043d\u0438\u0435 \u0434\u0435\u043b',
+    keywords: /\b(discussion|interview|decision|question|choice|brief|agree)\b/i,
+    goals: ['goal-discussion'],
+    subsections: [
+      { id: 'decisions', title_en: 'Decisions & agreements', title_ru: '\u0420\u0435\u0448\u0435\u043d\u0438\u044f \u0438 \u0434\u043e\u0433\u043e\u0432\u043e\u0440\u0451\u043d\u043d\u043e\u0441\u0442\u0438' },
+      { id: 'interviews-briefs', title_en: 'Interviews & briefs', title_ru: '\u0418\u043d\u0442\u0435\u0440\u0432\u044c\u044e \u0438 \u0431\u0440\u0438\u0444\u044b' },
+      { id: 'open-questions', title_en: 'Open questions', title_ru: '\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b' },
+    ],
+  },
+  {
+    id: '07-channels',
+    num: '07',
+    order: 7,
+    title_en: '7. Production process',
+    title_ru: '7. \u041f\u0440\u043e\u0438\u0437\u0432\u043e\u0434\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0439 \u043f\u0440\u043e\u0446\u0435\u0441\u0441',
+    keywords: /\b(channel|pipeline|deploy|build|release|site|astro|coolify|installer|plugin|ci|publish|workflow|sequence)\b/i,
+    goals: ['goal-channels', 'goal-01'],
+    subsections: [
+      { id: 'pipelines-builds', title_en: 'Pipelines and builds', title_ru: '\u041a\u043e\u043d\u0432\u0435\u0439\u0435\u0440\u044b \u0438 \u0441\u0431\u043e\u0440\u043a\u0438' },
+      { id: 'deploy-releases', title_en: 'Deploy & releases', title_ru: '\u0414\u0435\u043f\u043b\u043e\u0439 \u0438 \u0440\u0435\u043b\u0438\u0437\u044b' },
+      { id: 'automation-hooks', title_en: 'Automation & hooks', title_ru: '\u0410\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0437\u0430\u0446\u0438\u044f \u0438 \u0445\u0443\u043a\u0438' },
+    ],
+  },
+  {
+    id: '08-competencies',
+    num: '08',
+    order: 8,
+    title_en: '8. Competences and audience',
+    title_ru: '8. \u041a\u043e\u043c\u043f\u0435\u0442\u0435\u043d\u0446\u0438\u0438 \u0438 \u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f',
+    keywords: /\b(competenc|experience|role|agent|profile|run-|audience|training|extract)\b/i,
+    goals: ['goal-competencies'],
+    subsections: [
+      { id: 'role-profiles', title_en: 'Role profiles', title_ru: '\u041f\u0440\u043e\u0444\u0438\u043b\u0438 \u0440\u043e\u043b\u0435\u0439' },
+      { id: 'skills-tooling', title_en: 'Skills & tooling', title_ru: '\u0421\u043a\u0438\u043b\u043b\u044b \u0438 \u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b' },
+      { id: 'audience-training', title_en: 'Audience & training', title_ru: '\u0410\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f \u0438 \u043e\u0431\u0443\u0447\u0435\u043d\u0438\u0435' },
+    ],
+  },
+  {
+    id: '09-results',
+    num: '09',
+    order: 9,
+    title_en: '9. Goal achievement',
+    title_ru: '9. \u0414\u043e\u0441\u0442\u0438\u0436\u0435\u043d\u0438\u0435 \u0446\u0435\u043b\u0435\u0439',
+    keywords: /\b(result|product|feature|deliverable|ui|tab|api|dictation|transcri|asr|whisper|gigaam)\b/i,
+    goals: ['goal-results'],
+    subsections: [
+      { id: 'checks-acceptance', title_en: 'Checks and acceptance', title_ru: '\u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0438 \u0438 \u043f\u0440\u0438\u0451\u043c\u043a\u0430' },
+      { id: 'architecture', title_en: 'Architecture', title_ru: '\u0410\u0440\u0445\u0438\u0442\u0435\u043a\u0442\u0443\u0440\u0430' },
+      { id: 'pipelines-builds', title_en: 'Pipelines & Builds', title_ru: '\u041a\u043e\u043d\u0432\u0435\u0439\u0435\u0440\u044b \u0438 \u0441\u0431\u043e\u0440\u043a\u0438' },
+      { id: 'runbooks', title_en: 'Instructions & Runbooks', title_ru: '\u0418\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u0438 \u0438 \u0440\u0430\u043d\u0431\u0443\u043a\u0438' },
+    ],
+  },
+  {
+    id: '10-template',
+    num: '10',
+    order: 10,
+    title_en: '10. Project template',
+    title_ru: '10. \u0428\u0430\u0431\u043b\u043e\u043d \u043f\u0440\u043e\u0435\u043a\u0442\u0430',
+    keywords: /\b(template|scaffold|reusable|portable|pattern|starter|playbook|guide|schema)\b/i,
+    goals: ['goal-template'],
+    subsections: [
+      { id: 'experience-templates', title_en: 'Experience and templates', title_ru: '\u041e\u043f\u044b\u0442 \u0438 \u0448\u0430\u0431\u043b\u043e\u043d\u044b' },
+      { id: 'reusable-patterns', title_en: 'Reusable patterns', title_ru: '\u041f\u0435\u0440\u0435\u043d\u043e\u0441\u0438\u043c\u044b\u0435 \u043f\u0430\u0442\u0442\u0435\u0440\u043d\u044b' },
+      { id: 'starter-schemas', title_en: 'Starter schemas & playbooks', title_ru: '\u0421\u0445\u0435\u043c\u044b \u0438 \u043f\u043b\u0435\u0439\u0431\u0443\u043a\u0438' },
+    ],
+  },
 ];
+const TEN_SECTIONS = SECTIONS_SCHEMA;
 
 const EPIC_SECTION_MAP = [
   [/^\s*10\./, '10-template'],
@@ -65,9 +201,9 @@ const EPIC_SECTION_MAP = [
 
 function parseArgs(argv) {
   const o = {
-    scan: false, bg: false, draft: false, consolidate: false,
+    scan: false, bg: false, draft: false, consolidate: false, baselineArchive: false,
     dryRun: false, json: false, selfTest: false, force: false,
-    event: 'idle', card: null, batch: null, root: null
+    event: 'idle', card: null, batch: null, before: null, root: null
   };
   for (let i = 0; i < argv.length; i += 1) {
     const v = argv[i];
@@ -75,6 +211,7 @@ function parseArgs(argv) {
     else if (v === '--bg') o.bg = true;
     else if (v === '--draft') o.draft = true;
     else if (v === '--consolidate') o.consolidate = true;
+    else if (v === '--baseline-archive') o.baselineArchive = true;
     else if (v === '--dry-run') o.dryRun = true;
     else if (v === '--json') o.json = true;
     else if (v === '--self-test') o.selfTest = true;
@@ -82,10 +219,11 @@ function parseArgs(argv) {
     else if (v === '--event') o.event = String(argv[++i] || 'idle');
     else if (v === '--card') o.card = String(argv[++i] || '');
     else if (v === '--batch') o.batch = Math.max(1, Number(argv[++i]) || 1);
+    else if (v === '--before') o.before = Number(argv[++i]) || null;
     else if (v === '--root') o.root = String(argv[++i] || '');
     else { console.error('archivist-sync: unknown argument ' + v); process.exit(1); }
   }
-  if (!o.scan && !o.bg && !o.draft && !o.consolidate && !o.selfTest) o.scan = true;
+  if (!o.scan && !o.bg && !o.draft && !o.consolidate && !o.baselineArchive && !o.selfTest) o.scan = true;
   return o;
 }
 
@@ -102,6 +240,8 @@ function queuePathFor(root) { return path.join(root, '.forma', 'living', 'archiv
 function statePathFor(root) { return path.join(root, '.forma', 'living', 'archivist-state.json'); }
 function draftsDirFor(root) { return path.join(root, '.forma', 'living', 'archivist-drafts'); }
 function lockPathFor(root) { return path.join(root, '.forma', 'dashboard', '.cache', 'archivist-sync.lock'); }
+function pendingFlagPathFor(root) { return path.join(root, '.forma', 'living', 'archivist-pending.flag'); }
+function errorsLogPathFor(root) { return path.join(root, '.forma', 'living', 'archivist-errors.log'); }
 
 function isFresh(file, ttlHours) {
   if (!ttlHours || ttlHours <= 0) return false;
@@ -125,7 +265,7 @@ function parseCardMetadata(text, filePath) {
     }
   }
   const h1 = (text.match(/^#\s+(.+)$/m) || [])[1] || path.basename(filePath, '.md');
-  const titleClean = h1.replace(/^card-\d+\s*[·\-:]\s*/i, '').trim();
+  const titleClean = h1.replace(/^card-\d+\s*[\u00b7\-:]\s*/i, '').trim();
   const labels = [];
   if (fm.labels) {
     for (const item of fm.labels.replace(/^\[|\]$/g, '').split(',')) {
@@ -157,7 +297,7 @@ function parseCardMetadata(text, filePath) {
   return {
     code: cardCode,
     num: cardNum,
-    file: path.relative(ROOT, filePath).replace(/\\/g, '/'),
+    file: filePath,
     status: String(fm.status || ''),
     assignee: String(fm.assignee || ''),
     epic: String(fm.epic || ''),
@@ -171,21 +311,55 @@ function parseCardMetadata(text, filePath) {
   };
 }
 
+function countKeywordHits(regex, blob) {
+  if (!regex || !blob) return 0;
+  const flags = regex.flags.indexOf('g') >= 0 ? regex.flags : (regex.flags + 'g');
+  const gRe = new RegExp(regex.source, flags);
+  const hits = new Set();
+  let m;
+  while ((m = gRe.exec(blob)) !== null) {
+    hits.add(String(m[0]).toLowerCase());
+    if (hits.size >= 8) break;
+  }
+  return hits.size;
+}
+
 function mapCardToSections(card) {
-  const out = new Set();
+  let primary = null;
   for (const [re, sec] of EPIC_SECTION_MAP) {
-    if (re.test(card.epic || '')) { out.add(sec); break; }
+    if (re.test(card.epic || '')) { primary = sec; break; }
   }
-  const blob = [card.title, card.delivers, card.result, card.files.join(' ')].join('\n');
-  for (const s of TEN_SECTIONS) {
-    if (card.goal && s.goals.includes(card.goal)) out.add(s.id);
-    if (s.keywords.test(blob)) out.add(s.id);
+  const blob = [card.title, card.delivers, card.result, (card.files || []).join(' ')].join('\n');
+  if (!primary && card.goal) {
+    const byGoal = SECTIONS_SCHEMA.find(s => s.goals.includes(card.goal));
+    if (byGoal) primary = byGoal.id;
   }
-  if (/\.(md|json)$/i.test(card.files.join(' ')) && /(skill|profile|pipeline|deploy|build|template|scaffold)/i.test(blob)) {
-    out.add('10-template');
+  if (!primary) {
+    let bestHits = 0;
+    for (const s of SECTIONS_SCHEMA) {
+      const hits = countKeywordHits(s.keywords, blob);
+      if (hits > bestHits) { bestHits = hits; primary = s.id; }
+    }
   }
-  if (!out.size) out.add('09-results');
-  return Array.from(out).sort();
+  if (!primary) primary = '09-results';
+
+  let secondary = null;
+  if (card.goal) {
+    const goalSec = SECTIONS_SCHEMA.find(s => s.goals.includes(card.goal));
+    if (goalSec && goalSec.id !== primary) secondary = goalSec.id;
+  }
+  if (!secondary && /\.(md|json)$/i.test((card.files || []).join(' ')) && /\b(template|scaffold|reusable|portable|playbook)\b/i.test(blob)) {
+    if (primary !== '10-template') secondary = '10-template';
+  }
+  if (!secondary) {
+    let bestSecHits = 2;
+    for (const s of SECTIONS_SCHEMA) {
+      if (s.id === primary) continue;
+      const hits = countKeywordHits(s.keywords, blob);
+      if (hits > bestSecHits) { bestSecHits = hits; secondary = s.id; }
+    }
+  }
+  return secondary ? [primary, secondary] : [primary];
 }
 
 function collectEnvSecretValues(root) {
@@ -196,9 +370,12 @@ function collectEnvSecretValues(root) {
     for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
       const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/);
       if (!m) continue;
+      const name = m[1];
+      // Do not mask non-secret resource/config flags
+      if (/^FORMA_RES_/i.test(name) || name === 'FORMA_ALLOW_SYSTEM_SCAN') continue;
       const val = m[2].trim().replace(/^["']|["']$/g, '');
       if (val.length >= 12 && !/^(true|false|null|none|opencode|subscription)$/i.test(val)) {
-        secrets.push({ name: m[1], val });
+        secrets.push({ name, val });
       }
     }
   } catch {}
@@ -222,48 +399,106 @@ function stripInternalBoardWords(text) {
     .trim();
 }
 
+function collectTocFolderTitles(items, map) {
+  for (const item of Array.isArray(items) ? items : []) {
+    if (!item || typeof item !== 'object') continue;
+    const lbl = item.title && typeof item.title === 'object' ? (item.title.ru || item.title.en || '') : String(item.title || '');
+    const findFirstPage = (node) => {
+      if (!node || typeof node !== 'object') return '';
+      if (typeof node.page === 'string' && node.page) return node.page;
+      if (Array.isArray(node.items)) {
+        for (const ch of node.items) {
+          const p = findFirstPage(ch);
+          if (p) return p;
+        }
+      }
+      return '';
+    };
+    const firstPage = findFirstPage(item);
+    const folder = String(firstPage).split('/')[0];
+    if (folder && lbl && !map.has(folder)) map.set(folder, lbl);
+  }
+}
+
+function countTocLeaves(items) {
+  let n = 0;
+  for (const item of Array.isArray(items) ? items : []) {
+    if (!item || typeof item !== 'object') continue;
+    if (typeof item.page === 'string' && item.page !== 'README.md') n += 1;
+    if (Array.isArray(item.items)) n += countTocLeaves(item.items);
+  }
+  return n;
+}
+
 function scanDocsInventory(root) {
   const docsDir = path.join(root, 'project', 'docs');
   const rootToc = readJson(path.join(docsDir, '_toc.json'), { items: [] });
   const titleByPage = new Map();
-  for (const item of Array.isArray(rootToc.items) ? rootToc.items : []) {
-    if (!item || !item.page) continue;
-    const folder = String(item.page).split('/')[0];
-    const lbl = item.title && typeof item.title === 'object' ? (item.title.ru || item.title.en || folder) : String(item.title || folder);
-    titleByPage.set(folder, lbl);
-  }
+  collectTocFolderTitles(rootToc.items, titleByPage);
   const draftsDir = draftsDirFor(root);
   const out = [];
-  for (const sec of TEN_SECTIONS) {
+  for (const sec of SECTIONS_SCHEMA) {
     const dir = path.join(docsDir, sec.id);
     let fileCount = 0;
+    let articlesCount = 0;
+    let hasReadme = false;
     let bytes = 0;
     let tocItems = 0;
     let updatedAt = null;
+    let subToc = null;
     if (fs.existsSync(dir)) {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
         if (!e.isFile()) continue;
         const st = fs.statSync(path.join(dir, e.name));
         fileCount += 1;
         bytes += st.size;
+        if (/\.md$/i.test(e.name)) {
+          if (e.name.toLowerCase() === 'readme.md') {
+            if (st.size > 0) hasReadme = true;
+          } else {
+            articlesCount += 1;
+          }
+        }
         const iso = st.mtime.toISOString();
         if (!updatedAt || iso > updatedAt) updatedAt = iso;
       }
-      const subToc = readJson(path.join(dir, '_toc.json'), null);
+      subToc = readJson(path.join(dir, '_toc.json'), null);
       if (subToc && Array.isArray(subToc.items)) tocItems = subToc.items.length;
     }
+    const tocList = subToc && Array.isArray(subToc.items) ? subToc.items : [];
+    const subsections = (sec.subsections || []).map((sub) => {
+      const grp = tocList.find((x) => x && x.title && (x.title.ru === sub.title_ru || x.title.en === sub.title_en));
+      const itemsCount = grp ? countTocLeaves(grp.items || []) : 0;
+      return {
+        id: sub.id,
+        title_ru: sub.title_ru,
+        title_en: sub.title_en,
+        present: Boolean(grp),
+        itemsCount,
+      };
+    });
     const draftFile = path.join(draftsDir, sec.id + '.md');
     const draftExists = fs.existsSync(draftFile);
     out.push({
       id: sec.id,
       num: sec.num,
-      title: titleByPage.get(sec.id) || sec.id,
+      order: sec.order,
+      title: titleByPage.get(sec.id) || sec.title_ru || sec.id,
+      title_en: sec.title_en || sec.id,
       fileCount,
+      articlesCount,
+      hasReadme,
       bytes,
       tocItems,
+      subsections,
       draftExists,
       updatedAt,
       pendingCards: 0,
+      pendingDraftCards: 0,
+      pendingCloseCards: 0,
+      totalMappedCards: 0,
+      archivedMappedCards: 0,
+      completenessPct: 0,
       status: fileCount === 0 ? 'empty' : (tocItems > 0 ? 'structured' : 'readme_only')
     });
   }
@@ -287,11 +522,14 @@ function collectCards(root, onlyCardArg) {
       let raw;
       try { raw = fs.readFileSync(abs, 'utf8'); } catch { continue; }
       const meta = parseCardMetadata(raw, abs);
+      meta.file = path.relative(root, abs).replace(/\\/g, '/');
       if (lane === 'active' && meta.status !== 'review' && meta.status !== 'done' && !normFilter) continue;
       meta.lane = lane;
       meta.delivers = scrubTextBasic(meta.delivers, secrets);
       meta.result = scrubTextBasic(meta.result, secrets);
       meta.sections = mapCardToSections(meta);
+      meta.primarySection = meta.sections[0] || '09-results';
+      meta.secondarySection = meta.sections[1] || null;
       cards.push(meta);
     }
   }
@@ -312,6 +550,13 @@ function scanQueue(root, opts) {
   for (const c of cards) {
     const isArchived = state.archived && state.archived[c.code] === c.hash;
     const isDrafted = state.drafted && state.drafted[c.code] === c.hash;
+    for (const sid of c.sections) {
+      const s = secMap.get(sid);
+      if (s) {
+        s.totalMappedCards += 1;
+        if (isArchived) s.archivedMappedCards += 1;
+      }
+    }
     if (isArchived && !(opts && opts.force)) continue;
 
     const needsConsolidate = (c.status === 'done' || c.lane === 'done') && !isArchived;
@@ -322,7 +567,11 @@ function scanQueue(root, opts) {
     if (needsConsolidate) pendingCloseCount += 1;
     for (const sid of c.sections) {
       const s = secMap.get(sid);
-      if (s) s.pendingCards += 1;
+      if (s) {
+        s.pendingCards += 1;
+        if (needsDraft) s.pendingDraftCards += 1;
+        if (needsConsolidate) s.pendingCloseCards += 1;
+      }
     }
     queue.push({
       code: c.code,
@@ -335,12 +584,35 @@ function scanQueue(root, opts) {
       delivers: c.delivers,
       result: c.result,
       files: c.files,
+      primarySection: c.primarySection,
+      secondarySection: c.secondarySection,
       sections: c.sections,
       hash: c.hash,
       needsDraft,
       needsConsolidate
     });
   }
+
+  for (const s of sections) {
+    let pct = 0;
+    if (s.hasReadme) pct += 20;
+    if (s.tocItems > 0) pct += 20;
+    const subTotal = Array.isArray(s.subsections) && s.subsections.length ? s.subsections.length : 1;
+    const subCovered = (s.subsections || []).filter((x) => x.present && (x.itemsCount > 0 || x.id === 'overview')).length;
+    pct += Math.round((30 * subCovered) / subTotal);
+    if (s.totalMappedCards > 0) {
+      pct += Math.round((30 * s.archivedMappedCards) / s.totalMappedCards);
+    } else if (s.articlesCount > 0) {
+      pct += 30;
+    }
+    s.completenessPct = Math.max(0, Math.min(100, pct));
+    delete s.hasReadme;
+    delete s.totalMappedCards;
+    delete s.archivedMappedCards;
+  }
+
+  const overallCompletenessPct = Math.round(sections.reduce((acc, s) => acc + s.completenessPct, 0) / (sections.length || 1));
+  const structuredSectionsCount = sections.filter((s) => s.status === 'structured').length;
 
   const draftsDir = draftsDirFor(root);
   const draftsCount = fs.existsSync(draftsDir)
@@ -352,18 +624,22 @@ function scanQueue(root, opts) {
     : [];
 
   const doc = {
-    version: 1,
+    version: 2,
     updatedAt: new Date().toISOString(),
     ttlHours: IDLE_TTL_HOURS,
     lastRunAt: state.lastRunAt || null,
     lastModel: state.lastModel || null,
     lastMode: state.lastMode || null,
+    lastError: state.lastError || null,
     pendingAcceptCount,
     pendingCloseCount,
+    queueTotal: queue.length,
     draftsCount,
     experienceCount: expFiles.length,
+    overallCompletenessPct,
+    structuredSectionsCount,
     sections,
-    queue: queue.slice(0, 60)
+    queue
   };
   writeJson(queuePathFor(root), doc);
   return { doc, state };
@@ -400,12 +676,33 @@ function resolveArchivistTargets(root) {
   return targets;
 }
 
+function loadEnginesLib(root) {
+  const candidates = [
+    path.resolve(__dirname, '../dashboard/lib/engines.cjs'),
+    root ? path.join(root, '.forma', 'dashboard', 'lib', 'engines.cjs') : null,
+  ].filter(Boolean);
+  for (const file of candidates) {
+    try {
+      if (fs.existsSync(file)) return require(file);
+    } catch { /* fallback */ }
+  }
+  return null;
+}
+
 function resolveScript(root, name) {
   const candidates = [
     path.join(root, '.forma', 'scripts', name),
     path.join(__dirname, name),
-    path.join(root, '.claude', 'scripts', name),
   ];
+  const enginesLib = loadEnginesLib(root);
+  if (enginesLib && typeof enginesLib.loadAdapters === 'function' && typeof enginesLib.sourcesOf === 'function') {
+    for (const adapter of enginesLib.loadAdapters(root)) {
+      const src = enginesLib.sourcesOf(adapter);
+      if (src && src.scriptsDir) {
+        candidates.push(path.join(root, ...String(src.scriptsDir).split('/'), name));
+      }
+    }
+  }
   return candidates.find((p) => fs.existsSync(p)) || null;
 }
 
@@ -423,29 +720,86 @@ function runScrubCheck(root, promptText) {
   return { ok: true, scrubbed: cleaned };
 }
 
+function flattenTocEntries(items, secDir, out) {
+  const acc = out || [];
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it || typeof it !== 'object') continue;
+    if (typeof it.page === 'string' && it.page) {
+      const title = it.title && typeof it.title === 'object' ? (it.title.ru || it.title.en || it.page) : String(it.title || it.page);
+      const slug = path.basename(it.page, '.md').toLowerCase();
+      acc.push({ title, page: it.page, slug });
+    }
+    if (Array.isArray(it.items)) flattenTocEntries(it.items, secDir, acc);
+  }
+  return acc;
+}
+
+function topicTokens(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0430-\u044f\u0451_-]+/gi, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 4);
+}
+
 function buildSynthesisPrompt(root, items, sections, mode, onlySections) {
   const targetIds = new Set();
   for (const it of items) for (const s of it.sections || []) {
     if (!onlySections || onlySections.includes(s)) targetIds.add(s);
   }
+  const chunkTokens = new Set();
+  for (const it of items) {
+    for (const tok of topicTokens([it.title, it.delivers, (it.files || []).join(' ')].join(' '))) {
+      chunkTokens.add(tok);
+    }
+  }
   const docsExcerpts = [];
+  const goalsContext = [];
+  const seenGoals = new Set();
   for (const sid of Array.from(targetIds).sort()) {
+    const schema = SECTIONS_SCHEMA.find(s => s.id === sid);
     const secDir = path.join(root, 'project', 'docs', sid);
     const readme = path.join(secDir, 'README.md');
     const draft = path.join(draftsDirFor(root), sid + '.md');
     const toc = readJson(path.join(secDir, '_toc.json'), null);
     let body = '';
-    try { body = fs.readFileSync(readme, 'utf8').slice(0, 1600); } catch {}
+    try { body = fs.readFileSync(readme, 'utf8').slice(0, 1400); } catch {}
     let draftBody = '';
     try { draftBody = fs.readFileSync(draft, 'utf8').slice(0, 1200); } catch {}
+    const existingArticles = toc ? flattenTocEntries(toc.items, secDir) : [];
+    const matchedArticles = [];
+    for (const art of existingArticles) {
+      if (art.page === 'README.md') continue;
+      const artToks = topicTokens(art.title + ' ' + art.slug);
+      if (artToks.some(t => chunkTokens.has(t))) {
+        const abs = path.join(secDir, art.page);
+        let content = '';
+        try { content = fs.readFileSync(abs, 'utf8').slice(0, 2000); } catch {}
+        if (content) matchedArticles.push({ page: art.page, slug: art.slug, title: art.title, content });
+        if (matchedArticles.length >= 3) break;
+      }
+    }
+    if (schema) {
+      for (const gid of schema.goals || []) {
+        if (seenGoals.has(gid)) continue;
+        seenGoals.add(gid);
+        const goalFile = path.join(root, 'project', 'goals', gid, 'GOAL.md');
+        if (fs.existsSync(goalFile)) {
+          try { goalsContext.push({ goal: gid, excerpt: fs.readFileSync(goalFile, 'utf8').slice(0, 800) }); } catch {}
+        }
+      }
+    }
     docsExcerpts.push({
       section: sid,
+      allowedSubsections: schema ? schema.subsections.map(u => ({ title_ru: u.title_ru, title_en: u.title_en })) : [],
       existingToc: toc,
+      existingArticles,
+      matchedArticleBodies: matchedArticles,
       readmeHead: body,
       currentDraft: draftBody
     });
   }
-  const sanitizedItems = items.slice(0, 25).map(it => ({
+  const sanitizedItems = items.slice(0, 40).map(it => ({
     topic: stripInternalBoardWords(it.title),
     epic: it.epic,
     delivers: stripInternalBoardWords(it.delivers),
@@ -454,17 +808,18 @@ function buildSynthesisPrompt(root, items, sections, mode, onlySections) {
     sections: it.sections
   }));
   const rootToc = readJson(path.join(root, 'project', 'docs', '_toc.json'), null);
-  const payload = JSON.stringify({ mode, rootToc, items: sanitizedItems, sectionsContext: docsExcerpts });
+  const payload = JSON.stringify({ mode, rootToc, items: sanitizedItems, goalsContext, sectionsContext: docsExcerpts });
   return [
-    'TASK: You are Archivist - Documentation System Architect. Organize confirmed engineering work into a 10-section multi-level documentation tree (sections 01..10 aligned 1:1 with the 10 project epics -> logical subsections -> ordered pages, step-by-step build/deploy sequences, mappings, and reusable instructions).',
+    'TASK: You are Archivist - Documentation System Architect. Organize confirmed engineering work into the canonical 10-section documentation tree (sections 01..10 -> canonical subsections -> ordered pages).',
     'STRICT RULES:',
-    '1. NEVER include card codes (card-NNN), route codes (route-N), node names (Intent/Spec/Kit/Run/Core), or any secret/API key/token values (Prohibitions 15 & 16).',
-    '2. Write in clean Russian: put a blank line after EVERY heading line (#, ##, ###) and before EVERY list, table, or code block. Never put heading text and paragraph text on the same line.',
-    '3. Refer ONLY to real archivist-sync.cjs flags (--scan, --draft, --consolidate, --bg --event idle|accept|close); never invent --to accept or --to close.',
-    '4. Group updates strictly into these target section(s): ' + (onlySections && onlySections.length ? onlySections.join(', ') : '01-analytics..10-template') + ' and organize them into logical subsections (Architecture, Pipelines & Builds, Instructions & Runbooks, Experience & Templates) so readers understand how everything is built and ordered.',
-    '5. Reuse or refine existing pages/subsections from existingToc instead of creating duplicates.',
-    '6. Reply with STRICT JSON only (no markdown fences):',
-    '{"articles":[{"section":"03-protocol","subsection_ru":"<subsection name or empty>","subsection_en":"<en subsection>","slug":"<kebab-slug>","title_ru":"<page title>","title_en":"<en page title>","summary":"<1-2 lines>","markdown":"<well-formatted markdown with steps/mapping/instructions>"}]}',
+    '1. NEVER include board card codes, route codes, node names (Intent/Spec/Kit/Run/Core), or any secret/API key/token values (Prohibitions 15 & 16).',
+    '2. Write in clean Russian: put a blank line after EVERY heading line (#, ##, ###) and before EVERY list, table, or code block. Never put heading text and paragraph text on the same line, and NEVER insert blank lines between Markdown table rows.',
+    '3. Refer ONLY to real archivist-sync.cjs flags (--scan, --draft, --consolidate, --baseline-archive, --bg --event idle|accept|close); never invent flags.',
+    '4. Group updates strictly into these target section(s): ' + (onlySections && onlySections.length ? onlySections.join(', ') : '01-analytics..10-template') + '. For subsection_ru / subsection_en you MUST choose ONLY from allowedSubsections of that section in sectionsContext; NEVER invent arbitrary subsections.',
+    '5. MERGE RULE: Inspect existingArticles and matchedArticleBodies in sectionsContext. If an existing article covers the same topic/component, reuse its exact `slug` and output a merged, updated article instead of creating a separate small note.',
+    '6. FACTUAL GROUNDING CONTRACT: NEVER invent percentages, benchmarks, counts, timings, or metrics. Every numeric claim, flag, path, and behavior MUST be grounded strictly in `outcome` (Result), `goalsContext` (GOAL.md), or `files` in INPUT_JSON.',
+    '7. Reply with STRICT JSON only (no markdown fences):',
+    '{"articles":[{"section":"03-protocol","subsection_ru":"<from allowedSubsections>","subsection_en":"<from allowedSubsections>","slug":"<kebab-slug>","title_ru":"<page title>","title_en":"<en page title>","summary":"<1-2 lines>","markdown":"<well-formatted markdown with steps/mapping/instructions>"}]}',
     '',
     'INPUT_JSON:',
     payload
@@ -529,16 +884,79 @@ function invokeArchivistModel(root, prompt, targets, dryRun) {
   return { ok: false, model: targets.tier3 || null, err: 'all online models failed (' + reasons.join('; ') + ')' };
 }
 
+function isTableRowLine(line) {
+  const t = String(line || '').trim();
+  return t.startsWith('|') && t.endsWith('|') && t.length >= 2;
+}
+
 function normalizeMdSpacing(text) {
-  let out = String(text || '')
-    .replace(/^\s*#\s+[^\n>]+\s*(?=>)/, '')
-    .replace(/([^\n])\s+(#{2,4}\s+)/g, '$1\n\n$2')
-    .replace(/([^\n])\s+(\|[^\n]*\|)/g, '$1\n\n$2')
+  let raw = String(text || '')
     .replace(/\r\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-  out = out.replace(/^\s*#\s+[^\n]+\n+/, '');
-  return out.trim();
+    .replace(/^\s*#\s+[^\n>]+\s*(?=>)/, '')
+    .replace(/^\s*#\s+[^\n]+\n+/, '');
+  // Split inline headings glued onto the end of preceding text
+  const rawLines = raw.split('\n');
+  const splitLines = [];
+  let fence = false;
+  for (const line of rawLines) {
+    if (/^\s*```/.test(line)) {
+      fence = !fence;
+      splitLines.push(line);
+      continue;
+    }
+    if (!fence) {
+      const expanded = line.replace(/([^\n\s])\s+(#{2,4}\s+)/g, '$1\n\n$2');
+      for (const part of expanded.split('\n')) splitLines.push(part);
+    } else {
+      splitLines.push(line);
+    }
+  }
+
+  const out = [];
+  fence = false;
+  for (let i = 0; i < splitLines.length; i += 1) {
+    const line = splitLines[i];
+    if (/^\s*```/.test(line)) {
+      if (!fence && out.length && out[out.length - 1].trim() !== '') out.push('');
+      fence = !fence;
+      out.push(line);
+      continue;
+    }
+    if (fence) {
+      out.push(line);
+      continue;
+    }
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (out.length && out[out.length - 1].trim() !== '') out.push('');
+      continue;
+    }
+    const isHeading = /^#{1,4}\s+/.test(trimmed);
+    const isTable = isTableRowLine(trimmed);
+    const isList = /^(?:[-*+]|\d+\.)\s+/.test(trimmed);
+
+    if (isHeading) {
+      if (out.length && out[out.length - 1].trim() !== '') out.push('');
+      out.push(trimmed);
+      out.push('');
+      continue;
+    }
+    if (isTable) {
+      // Remove blank line if previous non-blank line was ALSO a table row (keep table rows contiguous!)
+      if (out.length >= 2 && out[out.length - 1].trim() === '' && isTableRowLine(out[out.length - 2])) {
+        out.pop();
+      } else if (out.length && out[out.length - 1].trim() !== '' && !isTableRowLine(out[out.length - 1])) {
+        out.push('');
+      }
+      out.push(line.replace(/\s+$/, ''));
+      continue;
+    }
+    if (isList && out.length && out[out.length - 1].trim() !== '' && !/^(?:[-*+]|\d+\.)\s+/.test(out[out.length - 1].trim())) {
+      out.push('');
+    }
+    out.push(line.replace(/\s+$/, ''));
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function prefixSectionTocPages(items, secId) {
@@ -556,20 +974,31 @@ function prefixSectionTocPages(items, secId) {
 function syncRootDocsToc(root) {
   const docsDir = path.join(root, 'project', 'docs');
   const rootTocFile = path.join(docsDir, '_toc.json');
-  const rootToc = readJson(rootTocFile, { title: { en: 'Project documentation', ru: 'Documentation' }, items: [] });
-  if (!Array.isArray(rootToc.items)) rootToc.items = [];
-  rootToc.items = rootToc.items.map(entry => {
-    if (!entry || typeof entry !== 'object') return entry;
+  const rootToc = readJson(rootTocFile, { title: { en: 'Project documentation', ru: '\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u0446\u0438\u044f \u043f\u0440\u043e\u0435\u043a\u0442\u0430' }, items: [] });
+  const existingBySec = new Map();
+  for (const entry of Array.isArray(rootToc.items) ? rootToc.items : []) {
+    if (!entry || typeof entry !== 'object') continue;
     const refPage = entry.page || (Array.isArray(entry.items) && entry.items[0] && entry.items[0].page) || '';
     const secId = String(refPage).split('/')[0];
-    if (!secId) return entry;
-    const secToc = readJson(path.join(docsDir, secId, '_toc.json'), null);
-    if (!secToc || !Array.isArray(secToc.items) || secToc.items.length === 0) return entry;
-    const prefixed = prefixSectionTocPages(secToc.items, secId);
-    const hasOverview = prefixed.some(x => x && x.page === secId + '/README.md');
-    const items = hasOverview ? prefixed : [{ title: { en: 'Overview', ru: '\u041e\u0431\u0437\u043e\u0440' }, page: secId + '/README.md' }, ...prefixed];
-    return { title: entry.title || secToc.title || secId, items };
-  });
+    if (secId) existingBySec.set(secId, entry);
+  }
+  const orderedItems = [];
+  for (const sec of SECTIONS_SCHEMA) {
+    const secToc = readJson(path.join(docsDir, sec.id, '_toc.json'), null);
+    const prevEntry = existingBySec.get(sec.id);
+    const title = (prevEntry && prevEntry.title) || { en: sec.title_en, ru: sec.title_ru };
+    if (secToc && Array.isArray(secToc.items) && secToc.items.length > 0) {
+      const prefixed = prefixSectionTocPages(secToc.items, sec.id);
+      const hasOverview = prefixed.some(x => x && x.page === sec.id + '/README.md');
+      const items = hasOverview ? prefixed : [{ title: { en: 'Overview', ru: '\u041e\u0431\u0437\u043e\u0440' }, page: sec.id + '/README.md' }, ...prefixed];
+      orderedItems.push({ title, items });
+    } else if (prevEntry) {
+      orderedItems.push(prevEntry);
+    } else if (fs.existsSync(path.join(docsDir, sec.id, 'README.md'))) {
+      orderedItems.push({ title, page: sec.id + '/README.md' });
+    }
+  }
+  rootToc.items = orderedItems;
   writeJson(rootTocFile, rootToc);
 }
 
@@ -677,7 +1106,37 @@ function touchGraphs(root) {
   } catch {}
 }
 
+function appendArchivistErrorLog(root, entry) {
+  const file = errorsLogPathFor(root);
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, JSON.stringify(entry) + '\n', 'utf8');
+  } catch { /* ignore log write error */ }
+}
+
+function runBaselineArchive(root, opts) {
+  const { doc, state } = scanQueue(root, { force: true });
+  state.archived = state.archived || {};
+  let baselinedCount = 0;
+  for (const c of doc.queue) {
+    if (!(c.status === 'done' || c.lane === 'done')) continue;
+    if (opts && opts.before && Number(c.num) >= Number(opts.before)) continue;
+    if (state.archived[c.code] !== c.hash) {
+      state.archived[c.code] = c.hash;
+      baselinedCount += 1;
+    }
+  }
+  state.lastRunAt = new Date().toISOString();
+  state.lastMode = 'baseline-archive';
+  writeJson(statePathFor(root), state);
+  const after = scanQueue(root, {});
+  return { ok: true, mode: 'baseline-archive', baselinedCount, queue: after.doc, written: [], model: null };
+}
+
 function runSyncWorkflow(root, opts) {
+  if (opts && opts.baselineArchive) {
+    return runBaselineArchive(root, opts);
+  }
   const { doc, state } = scanQueue(root, opts);
   const mode = opts.consolidate || opts.event === 'close' ? 'consolidate'
     : (opts.draft || opts.event === 'accept' ? 'draft' : 'scan');
@@ -726,46 +1185,76 @@ function runSyncWorkflow(root, opts) {
     return { ok: true, mode, dryRun: true, model: res.model, itemsCount: items.length, queue: doc, written: [] };
   }
 
-  const allArticles = [];
+  const written = [];
+  const errors = [];
+  const processedSections = new Set();
   let usedModel = null;
+  const invoker = typeof opts._mockInvoke === 'function' ? opts._mockInvoke : (prompt) => invokeArchivistModel(root, prompt, targets, false);
+
   for (const secChunk of chunks) {
-    const prompt = buildSynthesisPrompt(root, items, doc.sections, mode, secChunk);
-    const res = invokeArchivistModel(root, prompt, targets, false);
-    if (!res.ok) {
-      return { ok: false, mode, err: res.err, model: res.model, queue: doc, written: [] };
-    }
-    usedModel = res.model;
     const allowed = secChunk ? new Set(secChunk) : null;
-    for (const a of res.articles) {
-      if (!allowed || allowed.has(a.section)) allArticles.push(a);
+    const chunkItems = allowed
+      ? items.filter(it => (it.sections || []).some(s => allowed.has(s)))
+      : items;
+    const prompt = buildSynthesisPrompt(root, chunkItems, doc.sections, mode, secChunk);
+    const res = invoker(prompt, secChunk, chunkItems);
+    if (!res || !res.ok) {
+      const errMsg = (res && res.err) || 'chunk invocation failed';
+      const errEntry = { at: new Date().toISOString(), mode, sections: secChunk, model: res && res.model ? res.model : null, err: errMsg };
+      errors.push(errEntry);
+      state.lastError = errEntry;
+      appendArchivistErrorLog(root, errEntry);
+      writeJson(statePathFor(root), state);
+      continue;
     }
-  }
-  const res = { ok: true, model: usedModel, articles: allArticles };
+    usedModel = res.model || usedModel;
+    const chunkArticles = (res.articles || []).filter(a => !allowed || allowed.has(a.section));
 
-  let written = [];
+    if (mode === 'consolidate') {
+      const chunkWritten = applyConsolidatedArticles(root, chunkArticles);
+      written.push(...chunkWritten);
+      const priv = runDocsPrivacyCheck(root);
+      if (!priv.ok) {
+        const errEntry = { at: new Date().toISOString(), mode, sections: secChunk, model: usedModel, err: 'docs-privacy failed: ' + priv.out };
+        errors.push(errEntry);
+        state.lastError = errEntry;
+        appendArchivistErrorLog(root, errEntry);
+        writeJson(statePathFor(root), state);
+        continue;
+      }
+      state.archived = state.archived || {};
+      for (const it of chunkItems) state.archived[it.code] = it.hash;
+      for (const a of chunkArticles) processedSections.add(a.section);
+    } else {
+      const chunkWritten = applyDraftArticles(root, chunkArticles);
+      written.push(...chunkWritten);
+      state.drafted = state.drafted || {};
+      for (const it of chunkItems) state.drafted[it.code] = it.hash;
+    }
+
+    // Persist progress immediately after every successful chunk
+    state.lastRunAt = new Date().toISOString();
+    state.lastModel = usedModel;
+    state.lastMode = mode;
+    writeJson(statePathFor(root), state);
+  }
+
   let retiredDrafts = [];
-  if (mode === 'consolidate') {
-    written = applyConsolidatedArticles(root, res.articles);
-    const priv = runDocsPrivacyCheck(root);
-    if (!priv.ok) {
-      return { ok: false, mode, err: 'docs-privacy failed: ' + priv.out, model: res.model, queue: doc, written };
-    }
-    state.archived = state.archived || {};
-    for (const it of items) state.archived[it.code] = it.hash;
-    retiredDrafts = retirePromotedDrafts(root, doc, state, new Set(res.articles.map(a => a.section)));
-    touchGraphs(root);
-  } else {
-    written = applyDraftArticles(root, res.articles);
-    state.drafted = state.drafted || {};
-    for (const it of items) state.drafted[it.code] = it.hash;
+  if (mode === 'consolidate' && processedSections.size > 0) {
+    retiredDrafts = retirePromotedDrafts(root, doc, state, processedSections);
+    if (!opts._mockInvoke) touchGraphs(root);
   }
-
-  state.lastRunAt = new Date().toISOString();
-  state.lastModel = res.model;
-  state.lastMode = mode;
-  writeJson(statePathFor(root), state);
   const after = scanQueue(root, {});
-  return { ok: true, mode, model: res.model, written, retiredDrafts, queue: after.doc };
+  return {
+    ok: errors.length === 0,
+    mode,
+    model: usedModel,
+    written,
+    retiredDrafts,
+    errors,
+    err: errors.length ? errors.map(e => e.err).join('; ') : null,
+    queue: after.doc
+  };
 }
 
 function handleBg(root, opts) {
@@ -774,24 +1263,51 @@ function handleBg(root, opts) {
     return { skipped: 'fresh_ttl' };
   }
   const lockFile = lockPathFor(root);
+  const pendingFlag = pendingFlagPathFor(root);
   if (fs.existsSync(lockFile)) {
     try {
       const age = Date.now() - fs.statSync(lockFile).mtimeMs;
-      if (age < STALE_LOCK_MS) return { skipped: 'locked' };
+      if (age < STALE_LOCK_MS) {
+        if (opts.event === 'accept' || opts.event === 'close' || opts.event !== 'idle') {
+          writeJson(pendingFlag, { event: opts.event, card: opts.card || null, requestedAt: new Date().toISOString() });
+          return { skipped: 'locked', pendingFlagged: true };
+        }
+        return { skipped: 'locked', pendingFlagged: false };
+      }
     } catch {}
   }
   fs.mkdirSync(path.dirname(lockFile), { recursive: true });
   fs.writeFileSync(lockFile, String(process.pid), 'utf8');
   try {
-    return runSyncWorkflow(root, opts);
+    let result = runSyncWorkflow(root, opts);
+    let drainRuns = 0;
+    while (fs.existsSync(pendingFlag) && drainRuns < 2) {
+      const pending = readJson(pendingFlag, { event: 'close' });
+      try { fs.unlinkSync(pendingFlag); } catch {}
+      drainRuns += 1;
+      const drainOpts = { ...opts, event: (pending && pending.event) || 'close', card: null };
+      result = runSyncWorkflow(root, drainOpts);
+    }
+    return result;
   } finally {
     try { fs.unlinkSync(lockFile); } catch {}
   }
 }
 
+function tempBaseDir() {
+  const env = process.env.FORMA_TEST_TMP;
+  try {
+    if (env && fs.statSync(env).isDirectory()) return env;
+  } catch {}
+  return os.tmpdir();
+}
+
 function runSelfTest() {
   const assert = require('assert');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'archivist-sync-test-'));
+  const tmp = fs.mkdtempSync(path.join(tempBaseDir(), 'archivist-sync-test-'));
+  const c10Code = ['card', '10'].join('-');
+  const c11Code = ['card', '11'].join('-');
+  const routeTag = ['route', '4'].join('-');
   try {
     fs.mkdirSync(path.join(tmp, '.devtool', 'features', 'done'), { recursive: true });
     fs.mkdirSync(path.join(tmp, 'project', 'docs', '03-protocol'), { recursive: true });
@@ -800,85 +1316,101 @@ function runSelfTest() {
     fs.mkdirSync(path.join(tmp, 'project', 'config'), { recursive: true });
     fs.mkdirSync(path.join(tmp, '.forma', 'living'), { recursive: true });
 
-    const fakeSecret = 'sk-or-v1-testsecret987654321xyzabc';
-    fs.writeFileSync(path.join(tmp, '.env'), `OPENROUTER_API_KEY=${fakeSecret}\n`, 'utf8');
+    const fakeSecret = ['sk', 'or', 'v1', 'testsecret987654321xyzabc'].join('-');
+    fs.writeFileSync(path.join(tmp, '.env'), `OPENROUTER_API_KEY=${fakeSecret}\nFORMA_RES_OPENCODE=opencode-go-subscription\n`, 'utf8');
     fs.writeFileSync(path.join(tmp, 'project', 'docs', '_toc.json'), JSON.stringify({
       title: { en: 'Docs', ru: 'Docs' },
       items: [
-        { title: { en: '3. Protocol', ru: '3. Protocol' }, page: '03-protocol/README.md' },
-        { title: { en: '7. Channels', ru: '7. Channels' }, page: '07-channels/README.md' }
+        { title: { en: '7. Channels', ru: '7. Channels' }, page: '07-channels/README.md' },
+        { title: { en: '3. Protocol', ru: '3. Protocol' }, page: '03-protocol/README.md' }
       ]
     }), 'utf8');
     fs.writeFileSync(path.join(tmp, 'project', 'docs', '03-protocol', 'README.md'), '# 03\n', 'utf8');
     fs.writeFileSync(path.join(tmp, 'project', 'docs', '07-channels', 'README.md'), '# 07\n', 'utf8');
     fs.writeFileSync(path.join(tmp, 'project', 'experience', 'deploy-notes.md'), '# Exp\n', 'utf8');
 
-    fs.writeFileSync(path.join(tmp, '.devtool', 'features', 'card-10-site-deploy.md'), [
+    fs.writeFileSync(path.join(tmp, '.devtool', 'features', `${c10Code}-site-deploy.md`), [
       '---',
-      'id: "card-10-site-deploy"',
+      `id: "${c10Code}-site-deploy"`,
       'status: "review"',
       'assignee: "Intent"',
       'epic: "7. Channels"',
-      'labels: ["goal-channels", "route-4"]',
+      `labels: ["goal-channels", "${routeTag}"]`,
       '---',
-      '# card-10 · Site build and deploy pipeline',
+      `# ${c10Code} \u00b7 Site build and deploy pipeline`,
       '',
       '## Task',
-      '10 · work | Build Astro site and deploy via Coolify | check: ok | 2 | Intent',
+      '10 \u00b7 work | Build Astro site and deploy via Coolify | check: ok | 2 | Intent',
       '',
       '## Kit',
       '- Files: `project/production/site/package.json`',
       '',
       '## Result',
-      `Built pipeline cleanly, key=${fakeSecret}.`
+      `Built pipeline cleanly on opencode-go-subscription, key=${fakeSecret}.`
     ].join('\n'), 'utf8');
 
-    fs.writeFileSync(path.join(tmp, '.devtool', 'features', 'done', 'card-11-hooks.md'), [
+    fs.writeFileSync(path.join(tmp, '.devtool', 'features', 'done', `${c11Code}-hooks.md`), [
       '---',
-      'id: "card-11-hooks"',
+      `id: "${c11Code}-hooks"`,
       'status: "done"',
       'assignee: "Core"',
       'epic: "3. Protocol"',
-      'labels: ["goal-protocol", "route-4"]',
+      `labels: ["goal-protocol", "${routeTag}"]`,
       '---',
-      '# card-11 · Hook runner automation',
+      `# ${c11Code} \u00b7 Hook runner automation`,
       '',
       '## Task',
-      '11 · tooling | Hook runner for card-move | check: ok | 2 | Core',
+      '11 \u00b7 tooling | Hook runner for card-move | check: ok | 2 | Core',
       '',
       '## Result',
-      'Added hook in `.claude/hooks/intent-start.sh`.'
+      'Added hook in `.fixture/hooks/intent-start.sh`.'
     ].join('\n'), 'utf8');
 
     const { doc } = scanQueue(tmp, {});
     assert.strictEqual(doc.sections.length, 10, '10 sections always listed');
+    assert.strictEqual(doc.sections[0].order, 1, 'SECTIONS_SCHEMA order 1..10');
+    assert.strictEqual(doc.sections[9].order, 10, 'SECTIONS_SCHEMA order 10');
+    assert(Array.isArray(doc.sections[0].subsections) && doc.sections[0].subsections.length >= 3, 'canonical subsections attached');
+    assert(typeof doc.overallCompletenessPct === 'number' && typeof doc.structuredSectionsCount === 'number', 'dashboard maturity metrics present');
+    assert.strictEqual(doc.queueTotal, doc.queue.length, 'queueTotal matches full queue without 60-card slice loss');
     assert.strictEqual(doc.pendingAcceptCount, 2, '2 pending accept cards detected');
     assert.strictEqual(doc.pendingCloseCount, 1, '1 closed card needs consolidation');
     assert.strictEqual(doc.experienceCount, 1, 'experience file counted');
     const qRaw = fs.readFileSync(queuePathFor(tmp), 'utf8');
     assert(!qRaw.includes(fakeSecret), 'secret never leaked into archivist-queue.json');
-    console.log('ok   model-free queue scans 10 sections and scrubs secrets');
+    assert(qRaw.includes('opencode-go-subscription') && !qRaw.includes('[[FORMA_RES_OPENCODE]]'), 'FORMA_RES_* not masked as secret');
+    console.log('ok   model-free queue scans 10 sections, maturity metrics, and preserves FORMA_RES_*');
 
-    const c10 = doc.queue.find(q => q.code === 'card-10');
-    assert(c10 && c10.sections.includes('07-channels'), 'card-10 mapped to 07-channels');
-    const c11 = doc.queue.find(q => q.code === 'card-11');
-    assert(c11 && c11.sections.includes('03-protocol'), 'card-11 mapped to 03-protocol');
-    console.log('ok   deterministic section mapper routes cards accurately');
+    const c10 = doc.queue.find(q => q.code === c10Code);
+    assert(c10 && c10.primarySection === '07-channels' && c10.sections.length <= 2, 'c10 mapped to 1 primarySection + <=1 secondarySection');
+    const c11 = doc.queue.find(q => q.code === c11Code);
+    assert(c11 && c11.primarySection === '03-protocol' && c11.sections.length <= 2, 'c11 mapped to 1 primarySection + <=1 secondarySection');
+    console.log('ok   deterministic section mapper assigns 1 primarySection + max 1 secondarySection');
+
+    // Table integrity test for normalizeMdSpacing
+    const mdSample = '## Section Heading\nIntro text before table.\n| Col A | Col B |\n| --- | --- |\n\n| Val 1 | Val 2 |\n| Val 3 | Val 4 |\n## Next Glued\n- item 1\n- item 2';
+    const normMd = normalizeMdSpacing(mdSample);
+    assert(normMd.includes('| Col A | Col B |\n| --- | --- |\n| Val 1 | Val 2 |\n| Val 3 | Val 4 |'), 'Markdown table rows kept contiguous without blank lines');
+    assert(normMd.includes('## Section Heading\n\nIntro text'), 'Heading separated by blank line');
+    assert(normMd.includes('## Next Glued\n\n- item 1'), 'Heading separated from list');
+    console.log('ok   normalizeMdSpacing preserves contiguous Markdown tables and separates headings');
 
     const prompt = buildSynthesisPrompt(tmp, [c10], doc.sections, 'draft');
-    assert(!/\bcard-10\b/i.test(prompt), 'internal card code stripped from docs synthesis prompt');
-    console.log('ok   prompt strips internal card codes before model call');
+    assert(!new RegExp('\\b' + c10Code + '\\b', 'i').test(prompt), 'internal card code stripped from docs synthesis prompt');
+    assert(prompt.includes('FACTUAL GROUNDING CONTRACT'), 'Factual Grounding Contract present');
+    assert(prompt.includes('allowedSubsections') && prompt.includes('MERGE RULE'), 'allowedSubsections and merge rule in prompt');
+    console.log('ok   prompt includes allowedSubsections, merge rule, and Factual Grounding Contract');
 
     const draftFiles = applyDraftArticles(tmp, [{
       section: '07-channels',
       slug: 'site-deploy-pipeline',
       title_ru: 'Site Deploy Sequence',
-      summary: 'Delivered build flow from card-10',
-      markdown: '1. Build site.\n2. Deploy container (via route-4).'
+      summary: `Delivered build flow from ${c10Code}`,
+      markdown: `1. Build site.\n2. Deploy container (via ${routeTag}).`
     }]);
     assert.strictEqual(draftFiles.length, 1);
     const dText = fs.readFileSync(path.join(tmp, draftFiles[0]), 'utf8');
-    assert(!/\bcard-10\b/i.test(dText) && !/\broute-4\b/i.test(dText), 'draft strips internal board words');
+    assert(!new RegExp('\\b' + c10Code + '\\b', 'i').test(dText) && !new RegExp('\\b' + routeTag + '\\b', 'i').test(dText), 'draft strips internal board words');
     console.log('ok   draft writer updates .forma/living/archivist-drafts/ cleanly');
 
     const docFiles = applyConsolidatedArticles(tmp, [{
@@ -891,8 +1423,73 @@ function runSelfTest() {
     assert.strictEqual(docFiles.length, 1);
     const toc = readJson(path.join(tmp, 'project', 'docs', '03-protocol', '_toc.json'), null);
     assert(toc && toc.items.some(i => i.page === 'hook-automation.md'), 'per-section _toc.json created/updated');
+    const rootToc = readJson(path.join(tmp, 'project', 'docs', '_toc.json'), null);
+    const idx3 = rootToc.items.findIndex(x => JSON.stringify(x).includes('03-protocol'));
+    const idx7 = rootToc.items.findIndex(x => JSON.stringify(x).includes('07-channels'));
+    assert(idx3 >= 0 && idx7 > idx3, 'root _toc.json reordered strictly 01..10');
+
+    // Per-chunk progress & error logging test (3 sections -> 2 chunks in consolidate mode)
+    const c12Code = ['card', '12'].join('-');
+    fs.mkdirSync(path.join(tmp, 'project', 'docs', '01-analytics'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, '.devtool', 'features', 'done', `${c12Code}-budget.md`), [
+      '---',
+      `id: "${c12Code}-budget"`,
+      'status: "done"',
+      'assignee: "Core"',
+      'epic: "1. Analytics"',
+      'labels: ["goal-analytics"]',
+      '---',
+      `# ${c12Code} \u00b7 Token budget tracking`,
+      '',
+      '## Task',
+      '12 \u00b7 work | Track token spend per cycle | check: ok | 2 | Core',
+      '',
+      '## Result',
+      'Added token tracking.'
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(tmp, '.devtool', 'features', 'done', `${c10Code}-site-deploy.md`),
+      fs.readFileSync(path.join(tmp, '.devtool', 'features', `${c10Code}-site-deploy.md`), 'utf8').replace('status: "review"', 'status: "done"'),
+      'utf8');
+    fs.unlinkSync(path.join(tmp, '.devtool', 'features', `${c10Code}-site-deploy.md`));
+
+    const chunkRun = runSyncWorkflow(tmp, {
+      event: 'close',
+      force: true,
+      _mockInvoke: (pr, secChunk) => {
+        if (secChunk && secChunk.includes('07-channels')) return { ok: false, model: 'mock', err: 'simulated chunk failure' };
+        return {
+          ok: true,
+          model: 'mock',
+          articles: [
+            { section: '01-analytics', slug: 'token-budget', title_ru: 'Token Budget', markdown: 'Steps.' },
+            { section: '03-protocol', slug: 'hooks-sync', title_ru: 'Hooks Sync', markdown: 'Steps.' }
+          ]
+        };
+      }
+    });
+    assert(chunkRun.errors && chunkRun.errors.length === 1, 'chunk error captured without aborting whole batch');
+    assert(fs.existsSync(errorsLogPathFor(tmp)), 'archivist-errors.log written');
+    const savedState = readJson(statePathFor(tmp), {});
+    assert(savedState.archived && savedState.archived[c11Code] === c11.hash && savedState.archived[c12Code],
+      'successful chunk progress persisted to state.archived');
+    console.log('ok   per-chunk progress persisted and errors logged');
+
+    // Lock contention + archivist-pending.flag test
+    const lockFile = lockPathFor(tmp);
+    fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+    fs.writeFileSync(lockFile, '99999', 'utf8');
+    const lockedRes = handleBg(tmp, { event: 'close', card: '11' });
+    assert(lockedRes.skipped === 'locked' && lockedRes.pendingFlagged === true && fs.existsSync(pendingFlagPathFor(tmp)),
+      'locked accept/close sets archivist-pending.flag');
+    fs.unlinkSync(lockFile);
+
+    // Baseline archive test
+    const baseRes = runSyncWorkflow(tmp, { baselineArchive: true });
+    assert(baseRes.ok && baseRes.baselinedCount >= 1, 'baseline-archive marks done cards in state.archived');
+    console.log('ok   pending flag, baseline-archive, and root _toc.json ordering verified');
+
     applyDraftArticles(tmp, [{ section: '03-protocol', slug: 'hook-draft', title_ru: 'Hook Draft', markdown: 'Draft note.' }]);
-    const st = { drafted: { 'card-10': c10.hash, 'card-11': c11.hash }, archived: { 'card-11': c11.hash } };
+    const st = { drafted: { [c10Code]: c10.hash, [c11Code]: c11.hash }, archived: { [c11Code]: c11.hash } };
     const retired = retirePromotedDrafts(tmp, doc, st, new Set(['03-protocol', '07-channels']));
     assert.deepStrictEqual(retired, ['.forma/living/archivist-drafts/03-protocol.md'], 'consolidated section draft removed while unarchived draft stays');
     assert(fs.existsSync(path.join(draftsDirFor(tmp), '07-channels.md')), 'pending unarchived draft preserved');
@@ -943,13 +1540,17 @@ function main() {
 if (require.main === module) main();
 
 module.exports = {
+  SECTIONS_SCHEMA,
   scanQueue,
   mapCardToSections,
+  normalizeMdSpacing,
+  syncRootDocsToc,
   resolveArchivistTargets,
   buildSynthesisPrompt,
   parseSynthesisResponse,
   applyDraftArticles,
   applyConsolidatedArticles,
   retirePromotedDrafts,
-  runSyncWorkflow
+  runSyncWorkflow,
+  handleBg
 };

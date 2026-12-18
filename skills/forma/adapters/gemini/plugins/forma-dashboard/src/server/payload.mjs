@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PLUGIN_DIR, PLUGIN_VERSION } from "./config.mjs";
 import { escapeRe, loadBoard, roleUsageOf } from "./card-parser.mjs";
-import { loadBrokerIndex, loadArchivistStatus } from "./broker-data.mjs";
+import { loadBrokerIndex, loadBrokerHealth, loadArchivistStatus, loadHelpersStatus, loadWavesStatus, loadSectionsStatus } from "./broker-data.mjs";
 import { getBoardSignature, loadProject, loadJournal, mergeEpics, mergeGoals, loadGoalsTree, loadBoardExtras, loadInterview, loadInterviewCatalog, loadDocsBooks, tocTitle } from "./project-data.mjs";
 
 // ---- project structure (compact: counts, not file lists) ----
@@ -204,6 +204,11 @@ export function buildPayload(ws, signature, { force = false } = {}) {
     thresholds: project.thresholds
   };
   delete stats.goalAgg;
+  const archivist = loadArchivistStatus(ws);
+  const waves = loadWavesStatus(ws, board.cards);
+  const helpers = loadHelpersStatus(ws);
+  const sections = loadSectionsStatus(ws, { boardCards: board.cards, project, waves, archivist });
+  const brokerHealth = loadBrokerHealth(ws);
   const result = {
     workspace: ws,
     pluginVersion: PLUGIN_VERSION,
@@ -222,8 +227,11 @@ export function buildPayload(ws, signature, { force = false } = {}) {
     cards: board.cards,
     roleUsage: roleUsageOf(ws),
     boardExtras: loadBoardExtras(ws),
-    broker: { rows: stats.brokerRows || [], file: "project/config/models.json", index: loadBrokerIndex(ws) },
-    archivist: loadArchivistStatus(ws),
+    broker: { rows: stats.brokerRows || [], file: "project/config/models.json", index: loadBrokerIndex(ws), health: brokerHealth },
+    archivist,
+    helpers,
+    waves,
+    sections,
     ...localesPayloadFields(ws),
     updatedAt: new Date().toISOString()
   };

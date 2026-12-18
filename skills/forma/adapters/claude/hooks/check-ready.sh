@@ -9,7 +9,11 @@ I18N=.forma/i18n/cli.cjs
 [ -f "$I18N" ] || exit 0
 
 # cycle count per epic and unpushed protocol commits (AGENTS.md §7)
-[ -f .claude/scripts/cycle-status.cjs ] && node .claude/scripts/cycle-status.cjs 2>/dev/null
+if [ -f .forma/scripts/cycle-status.cjs ]; then
+  node .forma/scripts/cycle-status.cjs 2>/dev/null
+elif [ -f .claude/scripts/cycle-status.cjs ]; then
+  node .claude/scripts/cycle-status.cjs 2>/dev/null
+fi
 
 # a postponed demo (later:<n>) counts this session start; at zero it is offered again
 node "$I18N" demo-tick

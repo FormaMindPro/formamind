@@ -27,13 +27,26 @@ const { spawnSync } = require('node:child_process');
 const { cardFiles, parseFrontmatter, zoneHeadingIn } = require('../dashboard/lib/card.cjs');
 const { normalize } = require('./run-in-card.cjs');
 
-const DEFAULT_ROOT = path.resolve(__dirname, '..', '..');
+function findDefaultRoot() {
+  const upTwo = path.resolve(__dirname, '..', '..');
+  if (fs.existsSync(path.join(upTwo, '.devtool'))) return upTwo;
+  let cur = path.resolve(__dirname);
+  for (let i = 0; i < 8; i++) {
+    if (fs.existsSync(path.join(cur, '.devtool'))) return cur;
+    const up = path.dirname(cur);
+    if (up === cur) break;
+    cur = up;
+  }
+  return process.cwd();
+}
+
+const DEFAULT_ROOT = findDefaultRoot();
 const VALID_VERDICTS = new Set(['reached', 'not-reached']);
 const CYCLES_HEADING_RE = /^##\s+(?:Cycles|\u041a\u0440\u0443\u0433\u0438)\s*$/i;
 const DEFAULT_TABLE_HEADER = '| Cycle | Taken | Status |';
 const DEFAULT_TABLE_SEP = '|---|---|---|';
-const BOOLEAN_FLAGS = new Set(['dry', 'selftest', 'help']);
-const VALUE_FLAGS = new Set(['goal', 'verdict', 'note', 'node-diag', 'added', 'root']);
+const BOOLEAN_FLAGS = new Set(['dry', 'precheck', 'selftest', 'help']);
+const VALUE_FLAGS = new Set(['goal', 'verdict', 'note', 'node-diag', 'added', 'epic', 'root']);
 
 const HELP = [
   'core-close-cycle.cjs - Atomic Core cycle close: GOAL.md Cycles row + card-move --to core-close.',
@@ -41,16 +54,19 @@ const HELP = [
   'Usage:',
   '  node .forma/board/core-close-cycle.cjs --goal <goal-label> --verdict <reached|not-reached>',
   '    --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] [--root <dir>] [--dry] <card-NNN...>',
+  '  node .forma/board/core-close-cycle.cjs --precheck [--epic <name|prefix>] [--root <dir>] [<card-NNN...>]',
   '  node .forma/board/core-close-cycle.cjs --selftest',
   '  node .forma/board/core-close-cycle.cjs --help',
   '',
   'Flags:',
-  '  --goal <label>         Goal folder name under project/goals/<label>/GOAL.md (required).',
-  '  --verdict <v>          reached or not-reached (required).',
-  '  --note "<grounds>"     Single-line closing grounds (required).',
+  '  --goal <label>         Goal folder name under project/goals/<label>/GOAL.md (required for close).',
+  '  --verdict <v>          reached or not-reached (required for close).',
+  '  --note "<grounds>"     Single-line closing grounds (required for close).',
   '  --node-diag "<node>"   Optional diagnosed node name for the cycle row.',
   '  --added "<tooling>"    Optional tooling added during this cycle.',
+  '  --epic <name|prefix>   Optional epic filter for --precheck.',
   '  --root <dir>           Project root directory (default: workspace owning this script).',
+  '  --precheck             Run core-precollect.cjs and print path/summary without closing.',
   '  --dry                  Validate and preview changes without writing or calling card-move.cjs.',
   '  --selftest             Run isolated self-tests in FORMA_TEST_TMP / os.tmpdir().',
   '  --help                 Print this help.',
@@ -281,6 +297,44 @@ function restoreGoal(goalPath, beforeBuf) {
   }
 }
 
+function resolvePrecollectScript(root) {
+  const candidates = [
+    path.join(__dirname, 'core-precollect.cjs'),
+    path.join(root, '.forma', 'board', 'core-precollect.cjs'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
+function runPrecollectSync(root, epic) {
+  const script = resolvePrecollectScript(root);
+  if (!script) return null;
+  const args = [script, '--root', root, '--json'];
+  if (epic) args.push('--epic', epic);
+  const res = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', windowsHide: true });
+  if (res.error || res.status !== 0) {
+    throw new Error((res.stderr || res.stdout || (res.error && res.error.message) || `exit ${res.status}`).trim());
+  }
+  return JSON.parse(res.stdout);
+}
+
+function formatPrecheckSummary(data) {
+  if (!data) return 'precheck: core-precollect.cjs unavailable';
+  if (data.multiEpic && Array.isArray(data.epics)) {
+    const lines = data.epics.map((s) =>
+      `precheck: ${s.outputPath} | epic="${s.epic}" | cards=${s.cardCount}/${s.volumeThreshold} | ready=${s.readyForCore}`
+    );
+    const gateLine = (data.gates || []).map((g) => `${g.suite}:${g.exit_code === 0 ? 'ok' : g.findings_count}`).join(', ');
+    if (gateLine) lines.push(`gates: ${gateLine}`);
+    return lines.join('\n');
+  }
+  const gateLine = (data.gates || []).map((g) => `${g.suite}:${g.exit_code === 0 ? 'ok' : g.findings_count}`).join(', ');
+  return [
+    `precheck: ${data.outputPath}`,
+    `epic: ${data.epic || '(none)'} | cards: ${data.cardCount}/${data.volumeThreshold} | readyForCore: ${data.readyForCore}`,
+    `formFindings: ${data.formFindings ? data.formFindings.count : 0} | gates: ${gateLine}`,
+  ].join('\n');
+}
+
 function closeCycle(opts) {
   const root = path.resolve(opts.root || DEFAULT_ROOT);
   const goal = String(opts.goal || '').trim();
@@ -355,6 +409,20 @@ function closeCycle(opts) {
     throw err;
   }
 
+  let precheckPath = null;
+  try {
+    const epics = [...new Set(cards.map((c) => c.fm && c.fm.epic).filter(Boolean))];
+    let pre = null;
+    if (epics.length) {
+      for (const ep of epics) pre = runPrecollectSync(root, ep);
+    } else {
+      pre = runPrecollectSync(root, null);
+    }
+    if (pre && pre.outputPath) precheckPath = pre.outputPath;
+  } catch {
+    // Non-fatal in hermetic unit fixtures with minimal board scaffolding.
+  }
+
   return {
     ok: true,
     dry: false,
@@ -363,6 +431,7 @@ function closeCycle(opts) {
     row: updated.row,
     cards: cards.map((c) => c.cid),
     createdSection: updated.createdSection,
+    precheckPath,
     cardMoveStdout: (res.stdout || '').trim(),
     cardMoveStderr: (res.stderr || '').trim(),
   };
@@ -397,10 +466,12 @@ function parseCliArgs(argv) {
 
 function copyCoreForSelftest(targetRoot) {
   const skip = new Set(['.cache', 'node_modules', 'data', '.mimosa', 'web', 'graphify-out']);
+  const localCore = path.resolve(__dirname, '..');
   for (const sub of ['board', 'dashboard', 'i18n', 'rules']) {
-    const src = path.join(DEFAULT_ROOT, '.forma', sub);
+    const candidates = [path.join(localCore, sub), path.join(DEFAULT_ROOT, '.forma', sub)];
+    const src = candidates.find((p) => fs.existsSync(p));
     const dst = path.join(targetRoot, '.forma', sub);
-    if (!fs.existsSync(src)) continue;
+    if (!src) continue;
     fs.cpSync(src, dst, {
       recursive: true,
       filter: (p) => !skip.has(path.basename(p)),
@@ -492,11 +563,14 @@ function selftest() {
     fs.writeFileSync(path.join(dir, 'project', 'config', 'PROJECT.md'), [
       '# Synthetic project',
       '',
+      '<!-- k:epics -->',
       '| Code | Epic |',
       '|---|---|',
       '| `protocol` | 3. Project protocol |',
       '',
-      'volume: 25',
+      '| Threshold | Value |',
+      '|---|---|',
+      '| Cycle volume <!-- k:volume --> | 25 |',
       '',
     ].join('\n'));
     fs.writeFileSync(goalPath, goalInitial);
@@ -504,6 +578,19 @@ function selftest() {
     fs.writeFileSync(c2Path, mkCard(c2, 'done', 'Core', '3. Project protocol'));
     fs.writeFileSync(path.join(boardDir, cLive + '.md'), mkCard(cLive, 'review', 'Core', '3. Project protocol'));
     fs.writeFileSync(path.join(doneDir, cWrongAssignee + '.md'), mkCard(cWrongAssignee, 'done', 'Intent', '3. Project protocol'));
+
+    // 0. --precheck runs collector and prints path/summary without closing cards.
+    const precheckFile = path.join(dir, '.forma', 'living', 'core-precheck-protocol.json');
+    const rPre = spawnSync(
+      process.execPath,
+      [selfScript, '--precheck', '--epic', 'protocol', '--root', dir],
+      { cwd: dir, encoding: 'utf8', windowsHide: true }
+    );
+    check('--precheck exits 0', rPre.status === 0, rPre.stderr || rPre.stdout);
+    check('--precheck leaves GOAL.md unchanged', fs.readFileSync(goalPath, 'utf8') === goalInitial);
+    check('--precheck leaves card assignee Core', parseFrontmatter(fs.readFileSync(c1Path, 'utf8')).assignee === 'Core');
+    check('--precheck writes core-precheck-protocol.json with 2 cards',
+      fs.existsSync(precheckFile) && JSON.parse(fs.readFileSync(precheckFile, 'utf8')).cardCount === 2);
 
     // 1. --dry validates without modifying GOAL.md or cards.
     const rDry = spawnSync(
@@ -582,6 +669,8 @@ function selftest() {
     check('card 2 assignee is null', parseFrontmatter(fs.readFileSync(c2Path, 'utf8')).assignee === null);
     check('card 1 has Core closed line', /- `Core`, \d{4}-\d{2}-\d{2}: closed \u2014 all gates green\./.test(fs.readFileSync(c1Path, 'utf8')));
     check('card 2 has Core closed line', /- `Core`, \d{4}-\d{2}-\d{2}: closed \u2014 all gates green\./.test(fs.readFileSync(c2Path, 'utf8')));
+    check('happy path refreshes core-precheck-protocol.json',
+      fs.existsSync(precheckFile) && JSON.parse(fs.readFileSync(precheckFile, 'utf8')).cardCount === 0);
 
     // 6. appendCycleRow handles trailing sections and missing ## Cycles cleanly.
     const withSeg = [
@@ -645,6 +734,29 @@ if (require.main === module) {
   }
   if (opts.selftest) {
     process.exit(selftest() ? 0 : 1);
+  }
+  if (opts.precheck) {
+    try {
+      const root = path.resolve(opts.root || DEFAULT_ROOT);
+      let epic = opts.epic || null;
+      if (!epic && opts.cards && opts.cards.length) {
+        try {
+          const code = cardCode(opts.cards[0]);
+          const found = code ? resolveCardFiles(root, code) : {};
+          if (found.file) epic = parseFrontmatter(fs.readFileSync(found.file, 'utf8')).epic || null;
+        } catch {}
+      }
+      const data = runPrecollectSync(root, epic);
+      if (!data) {
+        console.error('core-close-cycle: core-precollect.cjs not found');
+        process.exit(2);
+      }
+      console.log(formatPrecheckSummary(data));
+      process.exit(0);
+    } catch (e) {
+      console.error('core-close-cycle: ' + e.message);
+      process.exit(2);
+    }
   }
   try {
     const res = closeCycle(opts);

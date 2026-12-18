@@ -11,10 +11,10 @@
  * (the norm, not a failure: the file was deleted when the call ended).
  *
  * The parsing - through the engine adapters (findSubagent/stepOf): no host field names here.
- *   node .claude/scripts/subagent-spend.cjs <agent_id> [...] [--json]
+ *   node .forma/scripts/subagent-spend.cjs <agent_id> [...] [--json]
  *
  * Prints (or yields with --json): the owner engine of the found file, the steps (dedup by requestId),
- * N = Σ in+write+read+out (the ECONOMY.md contract), R, out, the duration - the window between the first
+ * N = sum(in+write+read+out) (the ECONOMY.md contract), R, out, the duration - the window between the first
  * and the last step of the transcript (not the host's duration_ms, whose basis is different).
  * What fact is absent - "not recorded", never 0.
  */
@@ -40,8 +40,6 @@ function resolveCore(subpath) {
       d = parent;
     }
   }
-  const adapterFallback = path.resolve(__dirname, '../../adapters/claude', subpath);
-  if (fs.existsSync(adapterFallback)) return adapterFallback;
   return candidates[0];
 }
 const { readSubagentTranscript, NO_TRANSCRIPT } = require(resolveCore('dashboard/subagent-transcript.cjs'));
@@ -70,7 +68,7 @@ async function spendOf(agentId, root) {
     engine: t.tag || null,
     file: t.file,
     steps: t.steps,
-    tokens_n: t.input + t.cacheCreate + t.cacheRead + t.output, // N = Σ in+write+read+out
+    tokens_n: t.input + t.cacheCreate + t.cacheRead + t.output, // N = sum(in+write+read+out)
     cache_read: t.cacheRead,
     cache_create: t.cacheCreate,
     tokens_out: t.output,
@@ -88,7 +86,7 @@ if (require.main === module) {
   const json = argv.includes('--json');
   const ids = argv.filter((a) => !a.startsWith('--'));
   if (!ids.length) {
-    console.error('usage: node .claude/scripts/subagent-spend.cjs <agent_id> [...] [--json]');
+    console.error('usage: node .forma/scripts/subagent-spend.cjs <agent_id> [...] [--json]');
     process.exit(2);
   }
   (async () => {

@@ -11,20 +11,54 @@
 const fs = require('fs');
 const path = require('path');
 const { extractTask, loadSecrets, scrub, residue } = require('./plumb-scrub.cjs');
-const i18n = require('../../.forma/i18n/index.cjs');
 
+function resolveCore(subpath) {
+  const candidates = [
+    path.resolve(__dirname, '..', '..', '.forma', subpath),
+    path.resolve(__dirname, '..', '..', '..', 'core', subpath),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return candidates[0];
+}
+
+const i18n = require(resolveCore('i18n/index.cjs'));
 const root = process.cwd();
-const roleDir = path.join(root, '.claude', 'agents', 'run');
+
+function resolveRunRoleDirs(rootDir) {
+  const dirs = [];
+  try {
+    const engines = require(resolveCore('dashboard/lib/engines.cjs'));
+    for (const adapter of engines.loadAdapters(rootDir)) {
+      const src = engines.sourcesOf(adapter);
+      if (src && src.runRolesDir) {
+        const abs = path.join(rootDir, ...String(src.runRolesDir).split('/'));
+        if (fs.existsSync(abs) && !dirs.includes(abs)) dirs.push(abs);
+      }
+    }
+  } catch { /* fall back to default role directory */ }
+  if (!dirs.length) {
+    const fallback = path.join(rootDir, '.claude', 'agents', 'run');
+    if (fs.existsSync(fallback)) dirs.push(fallback);
+  }
+  return dirs;
+}
 
 function catalog() {
   const out = [];
-  for (const f of fs.readdirSync(roleDir).filter(n => n.endsWith('.md')).sort()) {
-    const md = fs.readFileSync(path.join(roleDir, f), 'utf8');
-    const name = f.replace(/\.md$/, '');
-    const desc = (/^description:\s*(.+)$/m.exec(md) || [])[1] || '';
-    const take = (/## When to take\s+([\s\S]*?)\n## /.exec(md) || [])[1] || '';
-    const tdn = (/## Takes \/ does not take\s+([\s\S]*?)\n## /.exec(md) || [])[1] || '';
-    out.push(`### ${name}\n${desc}\n${take.trim()}\n${tdn.trim()}\n`);
+  const seen = new Set();
+  for (const roleDir of resolveRunRoleDirs(root)) {
+    for (const f of fs.readdirSync(roleDir).filter(n => n.endsWith('.md')).sort()) {
+      const name = f.replace(/\.md$/, '');
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const md = fs.readFileSync(path.join(roleDir, f), 'utf8');
+      const desc = (/^description:\s*(.+)$/m.exec(md) || [])[1] || '';
+      const take = (/## When to take\s+([\s\S]*?)\n## /.exec(md) || [])[1] || '';
+      const tdn = (/## Takes \/ does not take\s+([\s\S]*?)\n## /.exec(md) || [])[1] || '';
+      out.push(`### ${name}\n${desc}\n${take.trim()}\n${tdn.trim()}\n`);
+    }
   }
   return out.join('\n');
 }

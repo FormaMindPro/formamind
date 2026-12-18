@@ -21,7 +21,14 @@
  */
 
 import path from 'node:path'
-import { createRootFinder } from './root.mjs'
+import {
+  extractShellCommand,
+  isCardMoveCloseSegment,
+  isShellTool,
+  isWriteSegment,
+  tokenizeShellSegments
+} from './protect.mjs'
+import { createRootFinder, sessionHeaderOf } from './root.mjs'
 import { safe } from './util.mjs'
 
 const FILE_TOOL_KEYS = new Set([
@@ -31,6 +38,9 @@ const FILE_TOOL_KEYS = new Set([
   'notebookedit',
   'writefile',
   'editfile',
+  'writetofile',
+  'replacefilecontent',
+  'multireplacefilecontent',
   'strreplaceeditor'
 ])
 
@@ -45,12 +55,18 @@ const TARGET_KEYS = [
 ]
 
 const RUN_NAME_RE = /^run(?:[._-]|$)/i
-const PROTECTED_RE = /(^|\/)(?:goal|agents)\.md$/i
+const VERIFIER_NAME_RE = /^(?:verifier|test-executor)(?:[._-]|$)/i
+const PROTECTED_RE = /(^|\/)(?:goal|agents|claude)\.md$|(^|\/)protected-paths\.json$/i
 const CARDS_DIR_RE = /(^|\/)project\/cards(\/|$)/i
 const CARD_FOLDER_RE = /(^|\/)project\/cards\/card-\d+(\/|$)/i
+const CARD_WORK_RE = /^project\/cards\/card-\d+\/work\/.+$/i
+const RAM_DISK_TMP_RE = /^r:\/forma-tmp\/.+$/i
 const CARDS_README_RE = /(^|\/)project\/cards\/readme\.md$/i
 const BOARD_DIR_RE = /(^|\/)\.devtool\/features(\/|$)/i
 const DONE_RE = /status:\s*["']?done["']?/i
+const CARD_DIR_IN_CMD_RE = /\.devtool[\\/]features[^\s"'`;|&<>()]*/gi
+const CARDS_IN_CMD_RE = /project[\\/]cards[^\s"'`;|&<>()]*/gi
+const WRITE_LAW_IN_CMD_RE = /(?:(^|[\s"'`\/\\>|&])((?:AGENTS|CLAUDE|GOAL)\.md)\b|protected-paths\.json\b)/i
 
 /** The tool name without separators and case, so Write, write and write_file agree. */
 function toolKey(name) {
@@ -107,16 +123,18 @@ function relativePath(root, target) {
   return raw.replace(/^\.\//, '')
 }
 
-/** True when a name path names the Run node at any level, so its children inherit the boundary. */
-function namePathIsRun(value) {
+/** True when a name path matches the given role pattern at any level. */
+function namePathMatches(value, pattern) {
   const text = String(value == null ? '' : value).trim()
   if (!text) return false
-  return text.split('/').some((segment) => RUN_NAME_RE.test(segment))
+  return text.split('/').some((segment) => pattern.test(segment))
 }
 
-function sessionHeaderOf(agent) {
-  const session = agent && agent.session
-  return session && typeof session === 'object' ? session.header || null : null
+function isVerifierAllowedWritePath(target, root) {
+  const rel = path.posix.normalize(relativePath(root, target))
+  if (!rel) return false
+  if (RAM_DISK_TMP_RE.test(rel)) return true
+  return CARD_WORK_RE.test(rel)
 }
 
 /** Read a host service without letting a missing service turn into a crash. */
@@ -130,30 +148,39 @@ function serviceOf(ctx, name) {
   }, null)
 }
 
-/** Build the Run probe: explicit option, then catalog name path, then parent/preset ancestry. */
-function createRunProbe(ctx, options) {
-  if (typeof options.isRun === 'function') {
+function createRoleProbe(ctx, pattern, explicitFn) {
+  if (typeof explicitFn === 'function') {
     return (agent) => {
       try {
-        return options.isRun(agent) === true
+        return explicitFn(agent) === true
       } catch {
         return false
       }
     }
   }
-  const ownNameIsRun = (agent, service) => {
+  const ownMatches = (agent, service) => {
+    if (!agent || typeof agent !== 'object') return false
     const header = sessionHeaderOf(agent)
-    if (header && namePathIsRun(header.agentPreset)) return true
+    for (const candidate of [
+      header && header.agentPreset,
+      agent.agentType,
+      agent.agent_type,
+      header && header.agentType,
+      header && header.agent_type,
+      header && header.role,
+    ]) {
+      if (namePathMatches(candidate, pattern)) return true
+    }
     const names = safe(() => {
       if (!service || typeof service.namesOf !== 'function') return null
       return service.namesOf(agent)
     }, null)
-    return Boolean(names && namePathIsRun(names.self))
+    return Boolean(names && namePathMatches(names.self, pattern))
   }
 
   return (agent) => {
     const subagents = serviceOf(ctx, 'subagents')
-    if (ownNameIsRun(agent, subagents)) return true
+    if (ownMatches(agent, subagents)) return true
     const agents = serviceOf(ctx, 'agents')
     let header = sessionHeaderOf(agent)
     for (let depth = 0; depth < 8 && header && header.parentSession; depth += 1) {
@@ -162,7 +189,7 @@ function createRunProbe(ctx, options) {
         return agents.get(header.parentSession)
       }, null)
       if (!parent) return false
-      if (ownNameIsRun(parent, subagents)) return true
+      if (ownMatches(parent, subagents)) return true
       header = sessionHeaderOf(parent)
     }
     return false
@@ -211,55 +238,112 @@ function doneReason(rel) {
   )
 }
 
+function cardMoveCloseReason() {
+  return (
+    'Run/Verifier confirms nothing: moving a card into done/close/accept/core-close ' +
+    'is the receiving node\'s decision, never the doer\'s (AGENTS.md section 5, prohibition 1).'
+  )
+}
+
+function verifierWriteReason(rel) {
+  return (
+    'Verifier writes only inside project/cards/card-NNN/work/ or R:/forma-tmp/: ' +
+    (rel || '(no path)') +
+    ' is denied (AGENTS.md section 5, prohibition 1; section 6).'
+  )
+}
+
 /**
- * Register the Run write boundary on the host tool guard.
+ * Register the Run and Verifier write boundaries on the host tool guard.
  *
- * @param {object} ctx DSH plugin context. `ctx.tools.guard` installs the guard; `ctx.subagents`
- *   (or `ctx.get('subagents')`) supplies the subagent name path; `ctx.agents` (or
- *   `ctx.get('agents')`) resolves a parent session for an unnamed child; `ctx.logger.warn`
- *   receives the denial line.
+ * @param {object} ctx DSH plugin context.
  * @param {object} [options]
- * @param {(agent: object) => boolean} [options.isRun] explicit node probe; when supplied it
- *   replaces the name-path, preset and parent-session detection.
- * @param {(line: string) => void} [options.log] log sink; replaces `ctx.logger.warn`.
- * @returns {{guard: (execution: object) => (string|undefined), dispose: () => void}} the installed
- *   guard (the same function the host calls) and a disposer that unregisters it once.
- *
- * The returned guard is synchronous: a string denies the call and is shown to the model, while
- * `undefined` lets the host execute it. Every denial adds exactly one log line and never throws.
+ * @returns {{guard: (execution: object) => (string|undefined), dispose: () => void}}
  */
 export function register(ctx, options = {}) {
   const opts = options || {}
   const rootFinder = createRootFinder()
-  const isRun = createRunProbe(ctx, opts)
+  const isRun = createRoleProbe(ctx, RUN_NAME_RE, opts.isRun)
+  const isVerifier = createRoleProbe(ctx, VERIFIER_NAME_RE, opts.isVerifier)
   const log = createLog(ctx, opts)
+
+  const deny = (toolName, target, reason) => {
+    const line = oneLine('[forma-engine] Boundary denied ' + toolName + ' ' + target + ': ' + reason)
+    log(line)
+    return reason
+  }
 
   const guard = (execution) => {
     try {
       if (!execution || typeof execution !== 'object') return undefined
-      if (!isFileTool(execution.name)) return undefined
       const agent = execution.agent || null
-      if (!isRun(agent)) return undefined
+      const run = isRun(agent)
+      const verifier = isVerifier(agent)
+      if (!run && !verifier) return undefined
       const root = rootFinder.forAgent(agent)
       if (!root) return undefined
       const args = execution.arguments && typeof execution.arguments === 'object'
         ? execution.arguments
         : {}
-      const rel = oneLine(relativePath(root, targetPath(args)))
+
+      if (isShellTool(execution.name)) {
+        const command = extractShellCommand(args)
+        if (!command) return undefined
+        for (const seg of tokenizeShellSegments(command)) {
+          if (isCardMoveCloseSegment(seg)) {
+            return deny(execution.name, 'card-move', cardMoveCloseReason())
+          }
+          if (!isWriteSegment(seg)) continue
+          if (WRITE_LAW_IN_CMD_RE.test(seg.raw)) {
+            const m = /(?:(^|[\s"'`\/\\>|&])((?:AGENTS|CLAUDE|GOAL)\.md|protected-paths\.json)\b)/i.exec(seg.raw)
+            const hit = oneLine(relativePath(root, (m && m[2]) || 'protected file'))
+            return deny(execution.name, hit, protectedReason(hit))
+          }
+          if (run && !/\b(?:new-card|card-move)(?:\.cjs)?\b/i.test(seg.stripped)) {
+            for (const m of seg.raw.matchAll(CARD_DIR_IN_CMD_RE)) {
+              const hit = oneLine(relativePath(root, m[0]))
+              return deny(
+                execution.name,
+                hit,
+                'Run does not write cards directly: ' + hit + ' goes through new-card.cjs / card-move.cjs (AGENTS.md section 6).'
+              )
+            }
+          }
+          if (run) {
+            for (const m of seg.raw.matchAll(CARDS_IN_CMD_RE)) {
+              const hit = oneLine(relativePath(root, m[0]))
+              if (CARDS_DIR_RE.test(hit) && !CARDS_README_RE.test(hit) && !CARD_FOLDER_RE.test(hit)) {
+                return deny(execution.name, hit, cardMaterialReason(hit))
+              }
+            }
+          }
+          if (verifier) {
+            for (const m of seg.raw.matchAll(CARD_DIR_IN_CMD_RE)) {
+              const hit = oneLine(relativePath(root, m[0]))
+              return deny(execution.name, hit, verifierWriteReason(hit))
+            }
+          }
+        }
+        return undefined
+      }
+
+      if (!isFileTool(execution.name)) return undefined
+      const rawTarget = targetPath(args)
+      const rel = oneLine(relativePath(root, rawTarget))
       if (!rel) return undefined
 
       let reason = ''
       if (PROTECTED_RE.test(rel)) reason = protectedReason(rel)
-      else if (CARDS_DIR_RE.test(rel) && !CARDS_README_RE.test(rel) && !CARD_FOLDER_RE.test(rel)) {
+      else if (verifier && !isVerifierAllowedWritePath(rawTarget, root)) {
+        reason = verifierWriteReason(rel)
+      } else if (run && CARDS_DIR_RE.test(rel) && !CARDS_README_RE.test(rel) && !CARD_FOLDER_RE.test(rel)) {
         reason = cardMaterialReason(rel)
-      } else if (BOARD_DIR_RE.test(rel) && DONE_RE.test(incomingText(args))) {
+      } else if (run && BOARD_DIR_RE.test(rel) && DONE_RE.test(incomingText(args))) {
         reason = doneReason(rel)
       }
       if (!reason) return undefined
 
-      const line = oneLine('[forma-engine] Run boundary denied ' + execution.name + ' ' + rel + ': ' + reason)
-      log(line)
-      return reason
+      return deny(execution.name, rel, reason)
     } catch {
       return undefined
     }

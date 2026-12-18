@@ -32,11 +32,51 @@
               "timeoutMs": 15000
             }
           ]
+        },
+        {
+          "matcher": "startup|resume|clear|compact",
+          "hooks": [
+            {
+              "type": "process",
+              "command": "node",
+              "args": [
+                "${ZCODE_PROJECT_DIR}/.forma/scripts/broker-sync.cjs",
+                "--bg",
+                "--ttl-hours",
+                "12"
+              ],
+              "timeoutMs": 10000
+            },
+            {
+              "type": "process",
+              "command": "node",
+              "args": [
+                "${ZCODE_PROJECT_DIR}/.forma/scripts/archivist-sync.cjs",
+                "--bg",
+                "--event",
+                "idle"
+              ],
+              "timeoutMs": 10000
+            }
+          ]
         }
       ],
       "PreToolUse": [
         {
           "matcher": "Bash",
+          "hooks": [
+            {
+              "type": "process",
+              "command": "node",
+              "args": [
+                "${ZCODE_PROJECT_DIR}/.zcode/hooks/guard-destructive.cjs"
+              ],
+              "timeoutMs": 10000
+            }
+          ]
+        },
+        {
+          "matcher": "PowerShell|pwsh|powershell|run_command|cmd",
           "hooks": [
             {
               "type": "process",
@@ -56,6 +96,22 @@
               "command": "node",
               "args": [
                 "${ZCODE_PROJECT_DIR}/.zcode/hooks/guard-write-boundaries.cjs"
+              ],
+              "timeoutMs": 10000
+            }
+          ]
+        }
+      ],
+      "PostToolUse": [
+        {
+          "matcher": "Write|Edit|MultiEdit|write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file",
+          "hooks": [
+            {
+              "type": "process",
+              "command": "node",
+              "args": [
+                "${ZCODE_PROJECT_DIR}/.forma/scripts/auto-graphs.cjs",
+                "touch"
               ],
               "timeoutMs": 10000
             }

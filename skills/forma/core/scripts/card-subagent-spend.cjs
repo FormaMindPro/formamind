@@ -2,21 +2,21 @@
 'use strict';
 
 /**
- * card-subagent-spend.cjs - a §3 spend line of a subagent call into the card, one command
+ * card-subagent-spend.cjs - a section 3 spend line of a subagent call into the card, one command
  * after the return (a background call - earlier is fine too, while it is alive: with some
  * engines the transcript exists only while the call lives).
  *
  * The mechanism is the caller's command, not a hook: with engines without a proven hook package
  * there is no writer; the caller's hand leaves the loop of collecting the numbers but not the
  * loop of the command. The sums are canonical, from the call's transcript through
- * `subagent-spend.cjs` (spendOf: engine adapters, dedup by requestId); N = Σ in+write+read+out.
+ * `subagent-spend.cjs` (spendOf: engine adapters, dedup by requestId); N = sum(in+write+read+out).
  * No transcript - the unknown markers with a reason, never zero: the file may have been deleted
  * when the call ended; that is the norm, not a read failure.
  *
- *   node .claude/scripts/card-subagent-spend.cjs <NNN|card path> <agent_id> [--node Run] [--engine <tag>] [--write] [--desc "..."]
+ *   node .forma/scripts/card-subagent-spend.cjs <NNN|card path> <agent_id> [--node Run] [--engine <tag>] [--write] [--desc "..."]
  *
- * Prints a §3-format line; without --write - print only, with --write - appends to the end of the
- * card's ## History zone (CLAUDE_SPEND_ROOT - the project root, by default where the script sits).
+ * Prints a section 3 format line; without --write - print only, with --write - appends to the end of the
+ * card's ## History zone (FORMA_SPEND_ROOT - the project root, by default where the script sits).
  * A re-run with the same call id - "already recorded", exit 0 (idempotency).
  * The transcript is not found - `--engine <the calling engine's tag>` is required: the tag of the
  * line; a found transcript carries its owner's tag itself, and an absent one has no source for it.
@@ -45,8 +45,6 @@ function resolveCore(subpath) {
       d = parent;
     }
   }
-  const adapterFallback = path.resolve(__dirname, '../../adapters/claude', subpath);
-  if (fs.existsSync(adapterFallback)) return adapterFallback;
   return candidates[0];
 }
 const { spendOf } = require('./subagent-spend.cjs');
@@ -57,7 +55,7 @@ const { cardFiles, HISTORY_HEADING_RE } = require(resolveCore('dashboard/lib/car
 const i18n = require(resolveCore('i18n/index.cjs'));
 const msg = (code, params) => i18n.message(code, params, 'ru');
 
-const root = process.env.CLAUDE_SPEND_ROOT || path.resolve(__dirname, '..', '..');
+const root = process.env.FORMA_SPEND_ROOT || process.env.CLAUDE_SPEND_ROOT || path.resolve(__dirname, '..', '..');
 
 const argv = process.argv.slice(2);
 const flag = (name) => {

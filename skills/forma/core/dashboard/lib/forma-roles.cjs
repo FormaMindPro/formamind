@@ -14,7 +14,17 @@ const path = require('path');
 const { readJson } = require('./fs.cjs');
 const { parseFrontmatter } = require('./card.cjs');
 
-const NODE_ORDER = ['Intent', 'Spec', 'Kit', 'Core']; // Run - separately, the roles' catalog
+const NODE_ORDER = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
+const HELPER_ORDER = ['Archivist', 'Describer', 'Plumb', 'Broker', 'Extractor', 'Verifier'];
+const HELPER_OWNERS = {
+  Archivist: 'Intent',
+  Describer: 'Kit',
+  Plumb: 'Spec',
+  Broker: 'Kit',
+  Extractor: 'Core',
+  Verifier: 'Core',
+};
+const HELPER_SPECS = HELPER_ORDER.map((id) => ({ id, owner_node: HELPER_OWNERS[id] }));
 
 /** The frontmatter's tools; a comma inside Bash(...)/mcp brackets does not cut the list. */
 function splitTools(raw) {
@@ -162,6 +172,7 @@ function readTomlCatalog(root, { title, agentsDir }) {
 }
 
 module.exports = {
-  NODE_ORDER, splitTools, splitSkills, mcpServerNames, parseToml, configuredServers, connectorRows,
+  NODE_ORDER, HELPER_ORDER, HELPER_OWNERS, HELPER_SPECS,
+  splitTools, splitSkills, mcpServerNames, parseToml, configuredServers, connectorRows,
   mdRoleRow, tomlRoleRow, readMdCatalog, readTomlCatalog,
 };

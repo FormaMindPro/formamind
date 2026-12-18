@@ -10,12 +10,51 @@
 const fs = require('fs');
 const path = require('path');
 
+const BROKER_PRESET_TTL_MS = 6 * 3600 * 1000;
+
 function resolveScript(root, name) {
-  const formaPath = path.join(root, '.forma', 'scripts', name);
-  if (fs.existsSync(formaPath)) return formaPath;
-  const claudePath = path.join(root, '.claude', 'scripts', name);
-  if (fs.existsSync(claudePath)) return claudePath;
+  const candidates = [
+    path.join(root, '.forma', 'scripts', name),
+    path.join(root, '.claude', 'scripts', name),
+    path.join(root, '.agents', 'scripts', name),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
   return null;
+}
+
+function spawnBgScript(scriptPath, args, cwd) {
+  if (!scriptPath) return false;
+  try {
+    require('child_process').spawn(process.execPath, [scriptPath, ...(args || [])], {
+      cwd,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    }).unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function runBrokerPresetBg(root) {
+  try {
+    const brokerPreset = resolveScript(root, 'broker-preset.cjs');
+    if (!brokerPreset) return false;
+    const stateDir = path.join(root, '.agents', '.state');
+    const stampPath = path.join(stateDir, 'broker-preset-check.stamp');
+    if (fs.existsSync(stampPath)) {
+      const age = Date.now() - fs.statSync(stampPath).mtimeMs;
+      if (age >= 0 && age < BROKER_PRESET_TTL_MS) return false;
+    }
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(stampPath, new Date().toISOString() + '\n', 'utf8');
+    return spawnBgScript(brokerPreset, ['--check', '--no-probe', '--json', '--root', root], root);
+  } catch {
+    return false;
+  }
 }
 
 if (require.main === module) {
@@ -48,24 +87,23 @@ if (require.main === module) {
         // Trigger debounced background Kit graph rebuild (no model, non-blocking).
         const autoGraphs = resolveScript(root, 'auto-graphs.cjs');
         if (autoGraphs) {
-          require('child_process').spawn(process.execPath, [autoGraphs, 'touch'], {
-            cwd: root, detached: true, stdio: 'ignore', windowsHide: true
-          }).unref();
+          spawnBgScript(autoGraphs, ['touch'], root);
+        } else {
+          const resourcesScript = resolveScript(root, 'resources.cjs');
+          if (resourcesScript) spawnBgScript(resourcesScript, ['auto', '--no-vision'], root);
         }
         // Refresh Broker environment/catalog index in background when TTL (12h) expired (no model).
         const brokerSync = resolveScript(root, 'broker-sync.cjs');
         if (brokerSync) {
-          require('child_process').spawn(process.execPath, [brokerSync, '--bg', '--ttl-hours', '12'], {
-            cwd: root, detached: true, stdio: 'ignore', windowsHide: true
-          }).unref();
+          spawnBgScript(brokerSync, ['--bg', '--ttl-hours', '12'], root);
         }
         // Refresh model-free Archivist 10-section queue in background when TTL (12h) expired.
         const archSync = resolveScript(root, 'archivist-sync.cjs');
         if (archSync) {
-          require('child_process').spawn(process.execPath, [archSync, '--bg', '--event', 'idle'], {
-            cwd: root, detached: true, stdio: 'ignore', windowsHide: true
-          }).unref();
+          spawnBgScript(archSync, ['--bg', '--event', 'idle'], root);
         }
+        // Non-blocking TTL-gated preset sanity check.
+        runBrokerPresetBg(root);
       }
     } catch (err) {
       process.stderr.write(`[post-invocation error] ${err.message}\n`);

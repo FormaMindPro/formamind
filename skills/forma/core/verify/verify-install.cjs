@@ -11,7 +11,7 @@
 //   2. Closure — every .cjs parses, every .json reads; the engine profile checks the wiring
 //      (hooks ↔ files ↔ settings, roles, bare-name references).
 //   3. Behavior — the engine profile runs the start-up checks (no model call).
-// The project board's findings (cards, material folders, `.agents/.ledger` spend lines) are project data:
+// The project board's findings (cards, material folders, `<engine>/.ledger` spend lines) are project data:
 // they are printed apart and never change the install verdict.
 // The engine profile lives in the adapter and is named in the manifest (`engines[].profile`); the core does not know engines by name.
 // The zones it does know: every root zone carrying `forma-adapter.cjs` must be claimed by an `engines[]` row whose profile lies inside that zone.
@@ -46,8 +46,8 @@ function skeletonOf(text) {
 }
 
 const rel = (root, abs) => path.relative(root, abs).split(path.sep).join('/');
-const isHumanZone = (r) => /^(project|\.devtool)\//.test(r) || r.startsWith('.forma/living/') || r === '.gitignore'
-  || r === '.forma/dashboard/graphify.config.json' || r === MANIFEST.split(path.sep).join('/');
+const isHumanZone = (r) => /^(project|\.devtool)\//.test(r) || r.startsWith('.forma/living/') || r.startsWith('.forma/bin/')
+  || r === '.gitignore' || r === '.forma/dashboard/graphify.config.json' || r === MANIFEST.split(path.sep).join('/');
 
 /**
  * Install manifest. `owned` — absolute paths the installer wrote in this pass.
@@ -256,7 +256,7 @@ function runCapture(root, args) {
 
 /**
  * Re-read a `sync-engines --check` finding in zones-and-rules-only mode. The full check also runs the
- * project board registry (cards, material folders, the `.agents/.ledger` spend lines); those are project
+ * project board registry (cards, material folders, the `<engine>/.ledger` spend lines); those are project
  * data, not a broken install. The script comes from the finding's own address, so the core names no
  * engine. Returns null when the script cannot be resolved or spawned.
  */

@@ -43,7 +43,7 @@ import { cwdOf, findProjectRoot, sessionIdOf } from './root.mjs'
 import { nodeExecutable, safe } from './util.mjs'
 
 const LOG_HEADER = '[forma-engine graphs]'
-const DEFAULT_ARGS = Object.freeze(['.claude/scripts/auto-graphs.cjs', 'touch'])
+const DEFAULT_ARGS = Object.freeze(['.forma/scripts/auto-graphs.cjs', 'touch'])
 const DEFAULT_LOG = '.dsh/.state/graphs.log'
 const DEFAULT_DEBOUNCE_MS = 5000
 const MAX_DEBOUNCE_MS = 600000
@@ -55,14 +55,14 @@ const ROOT_LIMIT = 500
 const WRITE_TOOL = /^(?:write|edit|multiedit|multi_edit|apply_patch|str_replace|create|append)$/i
 
 // Never sources: the graphs themselves, their caches and run state, installed
-// packages, card materials and work files.
+// packages and work files (card assets under project/cards/*/assets/ stay included).
 const EXCLUDED = Object.freeze([
   /(?:^|\/)node_modules\//,
   /^\.git\//,
   /^\.forma\/living\/graphs\//,
   /^\.forma\/dashboard\/\.cache\//,
   /^\.dsh\/\.state\//,
-  /^project\/cards\//,
+  /^project\/cards\/[^/]+\/work\//,
   /^project\/work\//,
 ])
 
@@ -201,10 +201,21 @@ export function register(ctx, options = {}) {
     })
   }
 
+  const resolveScriptArg = (root, arg0) => {
+    const norm = normalizePath(arg0)
+    if (norm === '.forma/scripts/auto-graphs.cjs' || norm === '.claude/scripts/auto-graphs.cjs') {
+      for (const candidate of ['.forma/scripts/auto-graphs.cjs', '.claude/scripts/auto-graphs.cjs']) {
+        if (fs.existsSync(path.resolve(root, candidate))) return candidate
+      }
+      return ''
+    }
+    return fs.existsSync(path.resolve(root, arg0)) ? arg0 : ''
+  }
+
   const launch = (root) => {
     try {
-      const script = path.resolve(root, settings.args[0])
-      if (!fs.existsSync(script)) {
+      const resolvedArg0 = resolveScriptArg(root, settings.args[0])
+      if (!resolvedArg0) {
         if (!missingLogged.has(root)) {
           missingLogged.add(root)
           note(root, `script missing: ${settings.args[0]}`)
@@ -213,7 +224,8 @@ export function register(ctx, options = {}) {
       }
       const env = { ...process.env }
       if (process.versions && process.versions.electron) env.ELECTRON_RUN_AS_NODE = '1'
-      const child = spawnImpl(nodeExecutable(), settings.args.slice(), {
+      const spawnArgs = [resolvedArg0, ...settings.args.slice(1)]
+      const child = spawnImpl(nodeExecutable(), spawnArgs, {
         cwd: root,
         env,
         detached: true,

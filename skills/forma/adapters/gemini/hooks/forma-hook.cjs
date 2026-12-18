@@ -420,6 +420,53 @@ function collectInjectSteps(hookName, payload, rawInput, root, outSteps) {
   }
 }
 
+function resolveScript(root, name) {
+  const candidates = [
+    path.join(root, '.forma', 'scripts', name),
+    path.join(root, '.claude', 'scripts', name),
+    path.join(root, '.agents', 'scripts', name),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+function spawnBgScript(scriptPath, args, cwd) {
+  if (!scriptPath) return false;
+  try {
+    spawn(process.execPath, [scriptPath, ...(args || [])], {
+      cwd,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    }).unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const BROKER_PRESET_TTL_MS = 6 * 3600 * 1000;
+
+function runBrokerPresetBg(root) {
+  try {
+    const brokerPreset = resolveScript(root, 'broker-preset.cjs');
+    if (!brokerPreset) return false;
+    const stateDir = path.join(root, '.agents', '.state');
+    const stampPath = path.join(stateDir, 'broker-preset-check.stamp');
+    if (fs.existsSync(stampPath)) {
+      const age = Date.now() - fs.statSync(stampPath).mtimeMs;
+      if (age >= 0 && age < BROKER_PRESET_TTL_MS) return false;
+    }
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(stampPath, new Date().toISOString() + '\n', 'utf8');
+    return spawnBgScript(brokerPreset, ['--check', '--no-probe', '--json', '--root', root], root);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Contract 3 constructive start-gate auto-injection:
  * Runs once per conversationId (marker in .agents/.state/session-<safeId>.started),
@@ -442,6 +489,8 @@ function runStartGate(payload, root) {
 
     fs.mkdirSync(stateDir, { recursive: true });
     fs.writeFileSync(markerPath, new Date().toISOString() + '\n', 'utf8');
+
+    runBrokerPresetBg(root);
 
     const cliPath = path.join(root, '.forma', 'i18n', 'cli.cjs');
     if (!fs.existsSync(cliPath)) return null;
@@ -491,25 +540,21 @@ function runPostInvocationInProcess(mod, payload, root) {
     mod.recordFromTranscript(payload.transcriptPath, ledgerFile, payload.conversationId);
   }
 
-  const bgJobs = [
-    [path.join(root, '.claude', 'scripts', 'auto-graphs.cjs'), ['touch']],
-    [path.join(root, '.claude', 'scripts', 'broker-sync.cjs'), ['--bg', '--ttl-hours', '12']],
-    [path.join(root, '.claude', 'scripts', 'archivist-sync.cjs'), ['--bg', '--event', 'idle']],
-  ];
-  for (const [script, args] of bgJobs) {
-    if (fs.existsSync(script)) {
-      try {
-        spawn(process.execPath, [script, ...args], {
-          cwd: root,
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true,
-        }).unref();
-      } catch {
-        // non-blocking background refresh
-      }
-    }
+  const autoGraphs = resolveScript(root, 'auto-graphs.cjs');
+  if (autoGraphs) {
+    spawnBgScript(autoGraphs, ['touch'], root);
+  } else {
+    const resourcesScript = resolveScript(root, 'resources.cjs');
+    if (resourcesScript) spawnBgScript(resourcesScript, ['auto', '--no-vision'], root);
   }
+
+  const brokerSync = resolveScript(root, 'broker-sync.cjs');
+  if (brokerSync) spawnBgScript(brokerSync, ['--bg', '--ttl-hours', '12'], root);
+
+  const archSync = resolveScript(root, 'archivist-sync.cjs');
+  if (archSync) spawnBgScript(archSync, ['--bg', '--event', 'idle'], root);
+
+  runBrokerPresetBg(root);
 }
 
 function runStopNamesInProcess(mod, payload, root) {

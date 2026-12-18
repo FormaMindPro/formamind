@@ -1,43 +1,75 @@
 #!/usr/bin/env node
 'use strict';
-// The external executor's Plumb driver (plumb: jev, OpenRouter Decisions API). The model address is a
-// project value: it comes only from project/config/PROJECT.md, the routes.plumb_model key.
-// A scrubbed card + a roles catalog -> the bridge (external-model-bridge.cjs, Decisions API) ->
-// strict JSON {choice, score, noul}. It does not call the local executor itself (the script has no Agent tool) -
-// with a missing key, a bridge error or a scrub refusal it prints {fallback:"local", reason:...}
-// and exits with code 0: the caller (the main session) then calls the plumb profile itself. An unreadable or
-// address-less project/config/PROJECT.md is not that case: refusal, exit code 2, the file named on
-// stderr, an empty stdout - no in-memory default. The roles catalog goes to the bridge compactly
-// (name + short description, criterion capped - see CATALOG_CRITERION_MAX): the full role texts,
-// duplicated into both the choice criteria and state.catalog, blew the Decisions token budget
-// (max_tokens_exceeded). On a typesafe bridge error (or a token blowup) with SUBQ_API_KEY present
-// the driver retries once on subq:subq-snap-1.3; every fallback - to subq or to local - carries a
-// broker_alert field naming the problem, so the Broker trigger point fires with the reason attached.
+// The external executor's Plumb driver (plumb: jev, OpenRouter / System One Decisions API).
+// The model address is a project value: it comes only from project/config/PROJECT.md, the
+// routes.plumb_model key. A scrubbed card + a compact roles catalog -> the bridge
+// (external-model-bridge.cjs, Decisions API) -> strict JSON {choice, score, noul}.
+// Step 1 sends {role, clarity} + state.task (without duplicating the catalog or 46 fit_* noul
+// questions) under a preflight byte budget (MAX_PAYLOAD_BYTES), adaptively shrinking criterion
+// length at word boundaries (520 -> 360 -> 240 -> 160). Step 2 sends a small follow-up request
+// with only the top-2 roles' fit_<role> noul questions and their full scrubbed criteria.
+// On a missing key, preflight skip, bridge error or scrub refusal it writes a single-file
+// local fallback catalog (.forma/living/plumb-catalog-<engine>.md), appends a telemetry record
+// to .forma/living/plumb-events.jsonl, prints {fallback:"local", reason:..., catalog_file:...}
+// and exits with code 0. An unreadable or address-less project/config/PROJECT.md refuses with
+// exit code 2. On a typesafe bridge error (or token blowup) with SUBQ_API_KEY present, the
+// driver retries once on subq:subq-snap-1.3; every fallback carries a broker_alert field.
 //
 // Usage:
 //   node .forma/plumb/plumb-run.cjs <card.md> [--root DIR] [--engine ID | --roles-dir PATH]
 //                                   [--site host[,host]] [--out FILE] [--write]
 //
-// --write: on a jev answer it appends one Plumb line to the end of the card's "## History / ## History" zone
-// (role, confidence, gap, clarity, noul, executor, the verdict against the PROJECT.md thresholds, the spend in
-// its own unit: tokens, ms, USD) and prints the same JSON. With {fallback:local} no line is written.
+// --write: on a jev answer it appends one Plumb line to the end of the card's "## History" zone
+// (role, confidence, gap, clarity, noul, executor, the verdict against the PROJECT.md thresholds,
+// the spend in its own unit: tokens, ms, USD) and prints the same JSON. With {fallback:"local"}
+// no history line is written.
 //
-// Roles catalog: --roles-dir (the path as is) or the engine adapter's runRolesDir --engine
-// (.forma/dashboard/lib/engines.cjs, sourcesOf; the ID is id, engine, spendTag or the adapter folder's name).
-// Without arguments - the Claude catalog (.claude/agents/run).
+// Roles catalog: --roles-dir (the path as is) or --engine via .forma/dashboard/lib/engines.cjs
+// (sourcesOf(ad).runRolesDir). Without arguments - active engine via FORMA_ENGINE or the first
+// adapter with an existing runRolesDir.
 //
-// The output contract is the same as plumb.md's: {choice, score, noul}, plus meta (not part of the
-// contract, only for the spend line): usage, cost_usd, duration_ms, id, model_served, roles_dir, roles.
+// The output contract is {choice, score, noul}, plus meta (not part of the contract, only for
+// the spend line): usage, cost_usd, duration_ms, id, model_served, roles_dir, roles.
 
 const fs = require('fs');
 const path = require('path');
 const i18n = require('../i18n/index.cjs');
 
-// The scrubber and the bridge sit next to the driver or in the Claude scripts.
+// The scrubber and the bridge sit next to the driver, in .forma/scripts, or in the active engine's scriptsDir.
 function requireSibling(name) {
-  for (const dir of [__dirname, path.join(__dirname, '..', '..', '.claude', 'scripts')]) {
+  const candidates = [__dirname, path.join(__dirname, '..', 'scripts')];
+  for (const dir of candidates) {
     const file = path.join(dir, name);
     if (fs.existsSync(file)) return require(file);
+  }
+  const enginesCandidates = [
+    path.join(__dirname, '..', 'dashboard', 'lib', 'engines.cjs'),
+    path.join(process.cwd(), '.forma', 'dashboard', 'lib', 'engines.cjs'),
+  ];
+  for (const ep of enginesCandidates) {
+    if (!fs.existsSync(ep)) continue;
+    try {
+      const engines = require(ep);
+      const roots = [path.resolve(__dirname, '..', '..'), process.cwd()];
+      for (const root of roots) {
+        const adapters = engines.loadAdapters(root);
+        if (!adapters.length) continue;
+        const preferred = (process.env.FORMA_ENGINE || '').trim();
+        const ordered = preferred
+          ? [
+              ...adapters.filter((a) => [engines.idOf(a), a.engine, a.spendTag, a.dir && String(a.dir).replace(/^\./, ''), a.dir].includes(preferred)),
+              ...adapters.filter((a) => ![engines.idOf(a), a.engine, a.spendTag, a.dir && String(a.dir).replace(/^\./, ''), a.dir].includes(preferred)),
+            ]
+          : adapters;
+        for (const ad of ordered) {
+          const dir = engines.resolveRel(root, engines.sourcesOf(ad).scriptsDir);
+          const file = path.join(dir, name);
+          if (fs.existsSync(file)) return require(file);
+        }
+      }
+    } catch {
+      // continue searching
+    }
   }
   throw new Error(`module not found: ${name}`);
 }
@@ -49,10 +81,10 @@ const { loadEnvKeyOptional, callDecisions, estimateCostUsd } = requireSibling('e
 // file, never an in-memory default.
 const PROJECT_FILE = 'project/config/PROJECT.md';
 
-// The compact catalog payload: name + short description only, and every role criterion capped at
-// this many characters. The full role text (description + When to take + Takes/does not take) was
-// sent twice - as the per-role criteria and again as state.catalog - and overflowed the budget.
-const CATALOG_CRITERION_MAX = 280;
+// Compact criterion ceiling and adaptive preflight payload budget.
+const CATALOG_CRITERION_MAX = 520;
+const MAX_PAYLOAD_BYTES = 48000;
+const CRITERION_STEPS = [CATALOG_CRITERION_MAX, 360, 240, 160];
 
 // The analogue fallback on the same /v1/systemone contract (registry service role "plumb"):
 // retried once when the typesafe call errors or blows the token budget and its key is present.
@@ -90,7 +122,6 @@ function readModelTarget(root) {
 function readModel(root) {
   return readModelTarget(root).model;
 }
-const DEFAULT_ROLES_REL = '.claude/agents/run';
 
 function parseArgs(argv) {
   const a = { card: null, root: process.cwd(), site: [], out: null, engine: null, rolesDir: null, write: false, dry: false };
@@ -108,26 +139,120 @@ function parseArgs(argv) {
   return a;
 }
 
-// Roles catalog: --roles-dir > the --engine adapter's runRolesDir > the Claude catalog.
-function resolveRolesDir(a) {
-  if (a.rolesDir) return path.resolve(a.root, a.rolesDir);
-  if (a.engine) {
-    const engines = require(path.join(a.root, '.forma', 'dashboard', 'lib', 'engines.cjs'));
-    const adapter = engines.loadAdapters(a.root).find((x) =>
-      [engines.idOf(x), x.engine, x.spendTag, x.dir && String(x.dir).replace(/^\./, '')].includes(a.engine));
-    if (!adapter) throw new Error(`unknown engine: ${a.engine}`);
-    return engines.resolveRel(a.root, engines.sourcesOf(adapter).runRolesDir);
-  }
-  return path.join(a.root, ...DEFAULT_ROLES_REL.split('/'));
+function adapterMatches(engines, ad, name) {
+  return [
+    engines.idOf(ad),
+    ad.engine,
+    ad.spendTag,
+    ad.dir && String(ad.dir).replace(/^\./, ''),
+    ad.dir,
+  ].includes(name);
 }
 
-// The short description of a role for the compact catalog: the frontmatter description (the role's
-// own one-line pitch), whitespace collapsed, capped at CATALOG_CRITERION_MAX characters. No
-// description - the first line of the When-to-take text stands in, still capped the same way.
-function compactDesc(r) {
-  let raw = String((r && (r.desc || '')) || '').replace(/\s+/g, ' ').trim();
-  if (!raw) raw = String((r && (r.text || '')) || '').replace(/\s+/g, ' ').trim();
-  return raw.length > CATALOG_CRITERION_MAX ? raw.slice(0, CATALOG_CRITERION_MAX).trim() : raw;
+// Roles catalog: --roles-dir > --engine adapter's runRolesDir > FORMA_ENGINE > first adapter with existing runRolesDir.
+function resolveRolesContext(a) {
+  const enginesPath = path.join(a.root, '.forma', 'dashboard', 'lib', 'engines.cjs');
+  if (a.rolesDir) {
+    const rolesDir = path.resolve(a.root, a.rolesDir);
+    let engineId = a.engine || (process.env.FORMA_ENGINE || '').trim() || 'custom';
+    try {
+      if (fs.existsSync(enginesPath)) {
+        const engines = require(enginesPath);
+        const adapters = engines.loadAdapters(a.root);
+        const match = a.engine
+          ? adapters.find((x) => adapterMatches(engines, x, a.engine))
+          : adapters.find((x) => path.resolve(engines.resolveRel(a.root, engines.sourcesOf(x).runRolesDir)) === path.resolve(rolesDir));
+        if (match) engineId = engines.idOf(match);
+      }
+    } catch {
+      // keep fallback engineId
+    }
+    return { rolesDir, engineId };
+  }
+  const engines = require(enginesPath);
+  const adapters = engines.loadAdapters(a.root);
+  if (a.engine) {
+    const adapter = adapters.find((x) => adapterMatches(engines, x, a.engine));
+    if (!adapter) throw new Error(`unknown engine: ${a.engine}`);
+    return {
+      rolesDir: engines.resolveRel(a.root, engines.sourcesOf(adapter).runRolesDir),
+      engineId: engines.idOf(adapter),
+    };
+  }
+  const preferred = (process.env.FORMA_ENGINE || '').trim();
+  if (preferred) {
+    const envAd = adapters.find((x) => adapterMatches(engines, x, preferred));
+    if (envAd) {
+      const dir = engines.resolveRel(a.root, engines.sourcesOf(envAd).runRolesDir);
+      if (fs.existsSync(dir)) {
+        return { rolesDir: dir, engineId: engines.idOf(envAd) };
+      }
+    }
+  }
+  for (const ad of adapters) {
+    const dir = engines.resolveRel(a.root, engines.sourcesOf(ad).runRolesDir);
+    if (fs.existsSync(dir)) {
+      return { rolesDir: dir, engineId: engines.idOf(ad) };
+    }
+  }
+  throw new Error('no engine adapter with an existing runRolesDir found');
+}
+
+function resolveRolesDir(a) {
+  return resolveRolesContext(a).rolesDir;
+}
+
+function cleanOneLine(s) {
+  return String(s || '')
+    .replace(/\*\*/g, '')
+    .replace(/(?:^|\n)\s*[-*]\s+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function truncateAtWord(raw, maxLen) {
+  const s = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (maxLen <= 0) return { text: '', truncated: s.length > 0 };
+  if (s.length <= maxLen) return { text: s, truncated: false };
+  if (maxLen <= 3) return { text: s.slice(0, maxLen), truncated: true };
+  const limit = maxLen - 3;
+  const win = s.slice(0, limit + 1);
+  const lastSpace = win.lastIndexOf(' ');
+  if (lastSpace > 0) {
+    return { text: win.slice(0, lastSpace).trimEnd() + '...', truncated: true };
+  }
+  return { text: s.slice(0, limit) + '...', truncated: true };
+}
+
+// Compact role criterion: frontmatter description + 1-line summary of Takes / does not take
+// (or When to take) when room remains in maxLen; truncated strictly at word boundaries with "...".
+function compactCriterionMeta(r, maxLen = CATALOG_CRITERION_MAX) {
+  const desc = cleanOneLine(r && r.desc);
+  const tdn = cleanOneLine(r && r.tdn);
+  const take = cleanOneLine(r && r.take);
+  const rawText = cleanOneLine(r && r.text);
+  if (!desc) {
+    return truncateAtWord(tdn || take || rawText, maxLen);
+  }
+  if (desc.length > maxLen) {
+    return truncateAtWord(desc, maxLen);
+  }
+  const extra = tdn || take;
+  if (!extra) return { text: desc, truncated: false };
+  const rem = maxLen - desc.length;
+  if (rem < 24) return { text: desc, truncated: true };
+  const ex = truncateAtWord(extra, rem - 3);
+  if (!ex.text) return { text: desc, truncated: true };
+  return { text: `${desc} | ${ex.text}`, truncated: ex.truncated };
+}
+
+function compactCriterion(r, maxLen = CATALOG_CRITERION_MAX) {
+  return compactCriterionMeta(r, maxLen).text;
+}
+
+// Backward-compatible alias for compactCriterion.
+function compactDesc(r, maxLen = CATALOG_CRITERION_MAX) {
+  return compactCriterion(r, maxLen);
 }
 
 function readRolesFromDir(dir, byName) {
@@ -136,29 +261,42 @@ function readRolesFromDir(dir, byName) {
     if (byName.has(name)) continue;
     const md = fs.readFileSync(path.join(dir, f), 'utf8');
     const desc = (/^description:\s*(.+)$/m.exec(md) || [])[1] || '';
-    const take = (/## When to take\s+([\s\S]*?)\n## /.exec(md) || [])[1] || '';
-    const tdn = (/## Takes \/ does not take\s+([\s\S]*?)\n## /.exec(md) || [])[1] || '';
-    byName.set(name, { name, desc, text: `${desc}\n${take.trim()}\n${tdn.trim()}`.trim() });
+    const take = (/## When to take\s+([\s\S]*?)(?:\n## |$)/.exec(md) || [])[1] || '';
+    const tdn = (/## Takes \/ does not take\s+([\s\S]*?)(?:\n## |$)/.exec(md) || [])[1] || '';
+    byName.set(name, {
+      name,
+      desc: desc.trim(),
+      take: take.trim(),
+      tdn: tdn.trim(),
+      text: `${desc.trim()}\n${take.trim()}\n${tdn.trim()}`.trim(),
+    });
   }
 }
 
 function extensionRunDirs(root) {
   const dirs = [];
   const ext = path.join(root, 'project', 'extensions');
-  let level1 = [];
-  try { level1 = fs.readdirSync(ext, { withFileTypes: true }); } catch { return dirs; }
-  for (const d1 of level1) {
-    if (!d1.isDirectory()) continue;
-    const direct = path.join(ext, d1.name, 'agents', 'run');
-    if (fs.existsSync(direct)) dirs.push(direct);
-    let level2 = [];
-    try { level2 = fs.readdirSync(path.join(ext, d1.name), { withFileTypes: true }); } catch { level2 = []; }
-    for (const d2 of level2) {
-      if (!d2.isDirectory()) continue;
-      const nested = path.join(ext, d1.name, d2.name, 'agents', 'run');
-      if (fs.existsSync(nested)) dirs.push(nested);
+  if (!fs.existsSync(ext)) return dirs;
+  function walk(dir, depth) {
+    const runDir = path.join(dir, 'agents', 'run');
+    try {
+      if (fs.existsSync(runDir) && fs.statSync(runDir).isDirectory()) dirs.push(runDir);
+    } catch {
+      // ignore unreadable path
+    }
+    if (depth >= 3) return;
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name === 'agents') continue;
+      walk(path.join(dir, e.name), depth + 1);
     }
   }
+  walk(ext, 0);
   return dirs.sort();
 }
 
@@ -169,6 +307,56 @@ function buildCatalog(roleDir, extraDirs = []) {
     try { readRolesFromDir(dir, byName); } catch { /* ignore unreadable extension dir */ }
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Writes a single-file pre-scrubbed catalog for local fallback reading (.forma/living/plumb-catalog-<engine>.md).
+function writeLocalFallbackCatalog(root, engineId, scrubbedRoles) {
+  if (!root || !Array.isArray(scrubbedRoles)) return null;
+  try {
+    const safeEngine = String(engineId || 'default').replace(/[^a-z0-9_-]/gi, '-') || 'default';
+    const rel = `.forma/living/plumb-catalog-${safeEngine}.md`;
+    const abs = path.join(root, '.forma', 'living', `plumb-catalog-${safeEngine}.md`);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    const body = scrubbedRoles.map((r) => {
+      const content = r.text || [r.desc, r.tdn || r.take].filter(Boolean).join('\n');
+      return `### ${r.name}\n${String(content || '').trim()}`;
+    }).join('\n\n');
+    fs.writeFileSync(abs, body + (body ? '\n' : ''), 'utf8');
+    return rel;
+  } catch {
+    return null;
+  }
+}
+
+function safeCardLabel(cardArg, root) {
+  if (!cardArg) return null;
+  const base = path.basename(String(cardArg), '.md');
+  const m = /^(card-\d+)/i.exec(base);
+  if (m) return m[1].toLowerCase();
+  if (root) {
+    try {
+      const rel = path.relative(root, path.resolve(cardArg)).split(path.sep).join('/');
+      if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return rel;
+    } catch {
+      // fall through
+    }
+  }
+  return base;
+}
+
+// Appends one telemetry JSONL line to <root>/.forma/living/plumb-events.jsonl when .forma/ exists.
+function appendPlumbEvent(root, event) {
+  if (!root || !event) return;
+  try {
+    const formaDir = path.join(root, '.forma');
+    if (!fs.existsSync(formaDir)) return;
+    const livingDir = path.join(formaDir, 'living');
+    fs.mkdirSync(livingDir, { recursive: true });
+    const file = path.join(livingDir, 'plumb-events.jsonl');
+    fs.appendFileSync(file, JSON.stringify(event) + '\n', 'utf8');
+  } catch {
+    // telemetry must never fail the driver
+  }
 }
 
 // The thresholds from PROJECT.md (the "Plumb" table row), the executor's set: jev - the text after "jev:",
@@ -186,19 +374,19 @@ function readThresholds(root, executor) {
     const ok = (v) => v !== null && Number.isFinite(v); // NaN counts as unread, never as a pass
     if (needed.every(ok)) return who === 'jev' ? byRow : { ...byRow, noul: null, clarity: null };
     // The older shape: the thresholds inside the "Plumb" row as the text "leader >= 60 %".
-    let row = md.split(/\r?\n/).find((l) => /plumb/i.test(l) && /≥/.test(l));
+    let row = md.split(/\r?\n/).find((l) => /plumb/i.test(l) && /\u2265/.test(l));
     if (!row) return null;
     const cut = row.search(/jev\s*:/i);
     const isJev = (executor || 'jev') === 'jev';
     if (cut >= 0) row = isJev ? row.slice(cut) : row.slice(0, cut);
     const num = (re) => { const m = re.exec(row); return m ? Number(m[1].replace(',', '.')) : null; };
     // The capture stops before a list comma: "0.75," is 0.75, not "0.75." - Number("0.75.") is NaN.
-    const re = (key, between) => new RegExp(`(?:${i18n.alt(key)})${between}≥\\s*(\\d+(?:[.,]\\d+)?)`, 'i');
+    const re = (key, between) => new RegExp(`(?:${i18n.alt(key)})${between}\u2265\\s*(\\d+(?:[.,]\\d+)?)`, 'i');
     const t = {
       leader: num(re('plumb.leader', '\\s*')),
-      gap: num(re('plumb.gap', '[^≥]*')),
-      noul: num(re('plumb.noul', '[^≥]*')),
-      clarity: num(re('plumb.clarity', '[^≥]*')),
+      gap: num(re('plumb.gap', '[^\u2265]*')),
+      noul: num(re('plumb.noul', '[^\u2265]*')),
+      clarity: num(re('plumb.clarity', '[^\u2265]*')),
     };
     const required = isJev ? Object.values(t) : [t.leader, t.gap];
     return required.some((v) => v === null || !Number.isFinite(v)) ? null : t;
@@ -240,14 +428,19 @@ function plumbLine(result, root) {
     tok_in: u.prompt_tokens ?? 'unknown', tok_out: u.completion_tokens ?? 'unknown',
     ms: meta.duration_ms, cost: meta.cost_usd === null ? 'cost unknown' : '$' + meta.cost_usd,
   }, 'ru');
-  return i18n.message('plumb.history_line', {
+  const line = i18n.message('plumb.history_line', {
     date, executor: meta.executor, spend, role: choice.role, lead, gap, clarity: score.clarity,
     noul: leadNoul ?? i18n.message('plumb.no_value', null, 'ru'),
     outcome,
   }, 'ru');
+  const alert = (result && result.broker_alert) || (meta && meta.broker_alert);
+  if (alert && (alert.to || alert.trigger)) {
+    return `${line} [fallback -> ${alert.to || 'unknown'}: ${alert.trigger || 'fallback'}]`;
+  }
+  return line;
 }
 
-// Appends the line to the end of the "## History / ## History" zone; no zone - an error.
+// Appends the line to the end of the "## History" zone; no zone - an error.
 function appendHistory(cardFile, line) {
   const md = fs.readFileSync(cardFile, 'utf8');
   const nl = md.includes('\r\n') ? '\r\n' : '\n';
@@ -270,7 +463,7 @@ function emit(obj, outFile) {
 
 // The Broker alert carried by every fallback: what failed, from which address, to where the driver
 // went instead - so the Broker trigger point (external bridge failure or fallback) fires with the
-// problem description attached, never as a bare "local". `to` is null for the local profile.
+// problem description attached, never as a bare "local".
 function brokerAlert(trigger, problem, to, from) {
   return {
     trigger: String(trigger || 'fallback'),
@@ -280,14 +473,171 @@ function brokerAlert(trigger, problem, to, from) {
   };
 }
 
-function fallback(reason, extra, outFile, from) {
+function outcomeForFallbackReason(reason) {
+  if (reason === 'preflight-budget-exceeded') return 'preflight-skip';
+  if (reason === 'scrub-refused') return 'scrub-refused';
+  if (reason === 'bad-response') return 'bad-response';
+  if (reason === 'error') return 'error';
+  return 'fallback-local';
+}
+
+function buildTelemetryEvent(ctx, outcome, reason, alert) {
+  return {
+    ts: new Date().toISOString(),
+    card: safeCardLabel(ctx.card, ctx.root),
+    engine: ctx.engineId || null,
+    rolesCount: ctx.rolesCount ?? null,
+    truncatedRoles: ctx.truncatedRoles ?? null,
+    payloadBytes: ctx.payloadBytes ?? null,
+    configuredModel: ctx.configuredModel || null,
+    servedModel: ctx.servedModel || null,
+    outcome,
+    reason: reason || null,
+    broker_alert: alert || null,
+    promptTokens: ctx.promptTokens ?? null,
+    completionTokens: ctx.completionTokens ?? null,
+    durationMs: ctx.durationMs ?? (ctx.startedAt ? Date.now() - ctx.startedAt : 0),
+  };
+}
+
+function fallback(reason, extra, outFile, from, ctx) {
   const problem = (extra && extra.report && extra.report.message) || reason;
-  emit({ fallback: 'local', reason, broker_alert: brokerAlert(reason, problem, null, from), ...(extra || {}) }, outFile);
+  const alert = brokerAlert(reason, problem, null, from);
+  let catalogFile = (ctx && ctx.catalogFile) || null;
+  if (!catalogFile && ctx && ctx.root && !ctx.skipCatalog && Array.isArray(ctx.scrubbedRoles)) {
+    catalogFile = writeLocalFallbackCatalog(ctx.root, ctx.engineId, ctx.scrubbedRoles);
+  }
+  if (ctx && ctx.root) {
+    appendPlumbEvent(ctx.root, buildTelemetryEvent(ctx, outcomeForFallbackReason(reason), reason, alert));
+  }
+  const payload = {
+    fallback: 'local',
+    reason,
+    broker_alert: alert,
+    ...(catalogFile ? { catalog_file: catalogFile } : {}),
+    ...(extra || {}),
+  };
+  emit(payload, outFile);
   process.exit(0);
 }
 
+function splitScrubbedSections(scrubbedCatalog) {
+  const byRole = {};
+  for (const sec of scrubbedCatalog.split(/\n(?=### )/)) {
+    const m = /^### (\S+)\n([\s\S]*)$/.exec(sec);
+    if (m) byRole[m[1]] = m[2].trim();
+  }
+  return byRole;
+}
+
+function isTokenBlowup(err) {
+  return /max_tokens_exceeded|max[_ ]tokens|token budget|tokens?_exceeded/i.test(String((err && err.message) || ''));
+}
+
+function sumOpt(a, b) {
+  if (typeof a === 'number' || typeof b === 'number') {
+    return (typeof a === 'number' ? a : 0) + (typeof b === 'number' ? b : 0);
+  }
+  return null;
+}
+
+function stepCostUsd(res, eff, root) {
+  if (!res) return null;
+  const u = res.usage || {};
+  if (typeof u.cost === 'number') return u.cost;
+  return estimateCostUsd(eff.provider, eff.model, {
+    prompt_tokens: u.input_tokens,
+    completion_tokens: u.output_tokens,
+  }, root);
+}
+
+function buildStep1Questions(roleCriteria) {
+  return {
+    role: {
+      type: 'choice',
+      instructions: 'Which catalog role fits this task best, judged only by its own criteria text?',
+      criteria: roleCriteria,
+    },
+    clarity: {
+      type: 'score',
+      instructions: 'How clearly is the task stated - result, form and criterion unambiguous?',
+      criteria: [
+        'Cannot tell what is wanted',
+        'Vague: goal guessable, form or criterion missing',
+        'Goal clear, form or criterion still ambiguous',
+        'Goal and form clear, criterion has one small gap',
+        'Result, form and criterion unambiguous',
+      ],
+    },
+  };
+}
+
+function buildStep2Questions(topTwo) {
+  const questions = {};
+  for (const name of topTwo) {
+    questions[`fit_${name}`] = {
+      type: 'noul',
+      instructions: `Does the role "${name}" (its criteria are in state.catalog) take this task as written?`,
+      criteria: {
+        true: 'The task matches this role\'s "takes" examples and stays inside its boundary.',
+        false: 'The task matches this role\'s "does not take" examples or falls outside its boundary.',
+      },
+    };
+  }
+  return questions;
+}
+
+async function callWithSubqFallback({ target, apiKey, questions, state, root, existingAlert }) {
+  let effective = { provider: target.provider, model: target.model, address: target.address };
+  let effectiveKey = apiKey;
+  let alert = existingAlert || null;
+  try {
+    const res = await callDecisions({ provider: target.provider, apiKey, model: target.model, questions, state });
+    return { res, effective, effectiveKey, alert };
+  } catch (e) {
+    const subqKey = (target.provider === 'typesafe' || isTokenBlowup(e)) && target.provider !== FALLBACK_PROVIDER
+      ? loadEnvKeyOptional(FALLBACK_ENV_KEY, root)
+      : null;
+    if (!subqKey) throw e;
+    try {
+      const res = await callDecisions({ provider: FALLBACK_PROVIDER, apiKey: subqKey, model: FALLBACK_MODEL, questions, state });
+      effective = { provider: FALLBACK_PROVIDER, model: FALLBACK_MODEL, address: `${FALLBACK_PROVIDER}:${FALLBACK_MODEL}` };
+      effectiveKey = subqKey;
+      if (!alert) {
+        alert = brokerAlert('bridge-error', e.message, { provider: FALLBACK_PROVIDER, model: FALLBACK_MODEL }, target.address);
+      }
+      return { res, effective, effectiveKey, alert };
+    } catch (e2) {
+      throw new Error(`${e.message}; fallback ${FALLBACK_PROVIDER}:${FALLBACK_MODEL} failed: ${e2.message}`);
+    }
+  }
+}
+
+let activeRunCtx = null;
+
 async function main() {
+  const startedAt = Date.now();
   const a = parseArgs(process.argv.slice(2));
+  const ctx = {
+    startedAt,
+    card: a.card,
+    root: a.root,
+    out: a.out,
+    engineId: a.engine || (process.env.FORMA_ENGINE || '').trim() || null,
+    rolesCount: null,
+    truncatedRoles: null,
+    payloadBytes: null,
+    configuredModel: null,
+    servedModel: null,
+    promptTokens: null,
+    completionTokens: null,
+    durationMs: null,
+    scrubbedRoles: null,
+    catalogFile: null,
+    skipCatalog: false,
+  };
+  activeRunCtx = ctx;
+
   if (!a.card) {
     console.error('usage: plumb-run.cjs <card.md> [--root DIR] [--engine ID | --roles-dir PATH] [--site host] [--out FILE] [--write] [--dry]');
     process.exit(1);
@@ -296,11 +646,13 @@ async function main() {
   let target;
   try {
     target = readModelTarget(a.root);
+    ctx.configuredModel = target.address;
   } catch (e) {
+    appendPlumbEvent(a.root, buildTelemetryEvent(ctx, 'error', 'unreadable-model-target', null));
     console.error(e.message);
     process.exit(2);
   }
-  const model = target.model;
+
   if (a.dry) {
     emit({ dry: true, model: target.model, provider: target.provider, address: target.address }, a.out);
     return;
@@ -324,25 +676,48 @@ async function main() {
       apiKey = subqKey;
     }
   }
-  if (!apiKey) return fallback('no-key', null, a.out, target.address);
+  if (!apiKey) {
+    try {
+      const rolesCtx = resolveRolesContext(a);
+      ctx.engineId = rolesCtx.engineId;
+      const roles = buildCatalog(rolesCtx.rolesDir, a.rolesDir ? [] : extensionRunDirs(a.root));
+      ctx.rolesCount = roles.length;
+      const siteHosts = new Set(a.site);
+      const secrets = loadSecrets(a.root, siteHosts);
+      const fullCatalogText = roles.map((r) => `### ${r.name}\n${r.text}`).join('\n\n');
+      const { text: scrubbedFull } = scrub(fullCatalogText, secrets, siteHosts);
+      if (residue(scrubbedFull, secrets).length === 0) {
+        const byRoleFull = splitScrubbedSections(scrubbedFull);
+        ctx.scrubbedRoles = roles.map((r) => ({ name: r.name, text: byRoleFull[r.name] || '' }));
+      }
+    } catch {
+      // catalog preparation on no-key is best-effort
+    }
+    return fallback('no-key', null, a.out, target.address, ctx);
+  }
 
   let md;
   try {
     md = fs.readFileSync(a.card, 'utf8');
   } catch (e) {
+    appendPlumbEvent(a.root, buildTelemetryEvent(ctx, 'error', 'card-unreadable', null));
     console.error(`cannot read card: ${e.message}`);
     process.exit(1);
   }
   const task = extractTask(md);
   if (!task) {
+    appendPlumbEvent(a.root, buildTelemetryEvent(ctx, 'error', 'no-task-zone', null));
     console.error(i18n.message('plumb.no_task_zone', null, 'ru'));
     process.exit(1);
   }
 
   let rolesDir;
   try {
-    rolesDir = resolveRolesDir(a);
+    const rolesCtx = resolveRolesContext(a);
+    rolesDir = rolesCtx.rolesDir;
+    ctx.engineId = rolesCtx.engineId;
   } catch (e) {
+    appendPlumbEvent(a.root, buildTelemetryEvent(ctx, 'error', 'roles-dir-error', null));
     console.error(e.message);
     process.exit(1);
   }
@@ -352,124 +727,192 @@ async function main() {
 
   const { text: scrubbedTask, counts: taskCounts } = scrub(task, secrets, siteHosts);
   const taskResidue = residue(scrubbedTask, secrets);
-  if (taskResidue.length) return fallback('scrub-refused', { report: { refused: taskResidue } }, a.out, target.address);
+  if (taskResidue.length) {
+    ctx.skipCatalog = true;
+    return fallback('scrub-refused', { report: { refused: taskResidue } }, a.out, target.address, ctx);
+  }
 
   let roles;
   try {
     roles = buildCatalog(rolesDir, a.rolesDir ? [] : extensionRunDirs(a.root));
+    ctx.rolesCount = roles.length;
   } catch (e) {
+    appendPlumbEvent(a.root, buildTelemetryEvent(ctx, 'error', 'roles-read-error', null));
     console.error(`cannot read roles dir ${rolesDir}: ${e.message}`);
     process.exit(1);
   }
-  // Compact catalog: name + short description per role - no full role texts in the payload.
-  const catalogText = roles.map((r) => `### ${r.name}\n${compactDesc(r)}`).join('\n\n');
-  const { text: scrubbedCatalog, counts: catalogCounts } = scrub(catalogText, secrets, siteHosts);
-  const catalogResidue = residue(scrubbedCatalog, secrets);
-  if (catalogResidue.length) return fallback('scrub-refused', { report: { refused: catalogResidue } }, a.out, target.address);
 
-  // We split the scrubbed catalog back by roles (the order and boundaries are the same as when gluing) -
-  // this way each role's noul criteria see its own text, already scrubbed, not the original one.
-  const scrubbedSections = scrubbedCatalog.split(/\n(?=### )/);
-  const byRole = {};
-  for (const sec of scrubbedSections) {
-    const m = /^### (\S+)\n([\s\S]*)$/.exec(sec);
-    if (m) byRole[m[1]] = m[2].trim();
+  // Scrub full criteria (for Step 2 top-2 noul + local fallback catalog) and base compact criteria.
+  const fullCatalogText = roles.map((r) => `### ${r.name}\n${r.text}`).join('\n\n');
+  const { text: scrubbedFullCatalog, counts: catalogCounts } = scrub(fullCatalogText, secrets, siteHosts);
+  const fullResidue = residue(scrubbedFullCatalog, secrets);
+  if (fullResidue.length) {
+    ctx.skipCatalog = true;
+    return fallback('scrub-refused', { report: { refused: fullResidue } }, a.out, target.address, ctx);
+  }
+  const byRoleFull = splitScrubbedSections(scrubbedFullCatalog);
+  ctx.scrubbedRoles = roles.map((r) => ({ name: r.name, text: byRoleFull[r.name] || '' }));
+
+  const compactBaseMeta = new Map();
+  const compactCatalogText = roles.map((r) => {
+    const m = compactCriterionMeta(r, CATALOG_CRITERION_MAX);
+    compactBaseMeta.set(r.name, m.truncated);
+    return `### ${r.name}\n${m.text}`;
+  }).join('\n\n');
+  const { text: scrubbedCompactCatalog } = scrub(compactCatalogText, secrets, siteHosts);
+  const compactResidue = residue(scrubbedCompactCatalog, secrets);
+  if (compactResidue.length) {
+    ctx.skipCatalog = true;
+    return fallback('scrub-refused', { report: { refused: compactResidue } }, a.out, target.address, ctx);
+  }
+  const byRoleCompact = splitScrubbedSections(scrubbedCompactCatalog);
+
+  // Preflight byte budget: Step 1 sends ONLY {role, clarity} + state.task (no state.catalog, no fit_*).
+  let questions1 = null;
+  let state1 = { task: scrubbedTask };
+  let payloadBytes = 0;
+  let truncatedRoles = 0;
+
+  for (const cap of CRITERION_STEPS) {
+    const roleCriteria = {};
+    let truncCount = 0;
+    for (const r of roles) {
+      const base = byRoleCompact[r.name] || compactCriterion(r, CATALOG_CRITERION_MAX);
+      if (cap === CATALOG_CRITERION_MAX) {
+        roleCriteria[r.name] = base;
+        if (compactBaseMeta.get(r.name)) truncCount++;
+      } else {
+        const res = truncateAtWord(base, cap);
+        roleCriteria[r.name] = res.text;
+        if (res.truncated || compactBaseMeta.get(r.name)) truncCount++;
+      }
+    }
+    questions1 = buildStep1Questions(roleCriteria);
+    payloadBytes = Buffer.byteLength(JSON.stringify({ model: target.model, questions: questions1, state: state1 }), 'utf8');
+    truncatedRoles = truncCount;
+    if (payloadBytes <= MAX_PAYLOAD_BYTES) break;
   }
 
-  const roleCriteria = {};
-  for (const r of roles) roleCriteria[r.name] = (byRole[r.name] || compactDesc(r)).slice(0, CATALOG_CRITERION_MAX);
+  ctx.truncatedRoles = truncatedRoles;
+  ctx.payloadBytes = payloadBytes;
 
-  const questions = {
-    role: {
-      type: 'choice',
-      instructions: 'Which catalog role fits this task best, judged only by its own criteria text?',
-      criteria: roleCriteria,
-    },
-    clarity: {
-      type: 'score',
-      instructions: 'How clearly is the task stated — result, form and criterion unambiguous?',
-      criteria: [
-        'Cannot tell what is wanted',
-        'Vague: goal guessable, form or criterion missing',
-        'Goal clear, form or criterion still ambiguous',
-        'Goal and form clear, criterion has one small gap',
-        'Result, form and criterion unambiguous',
-      ],
-    },
-  };
-  for (const r of roles) {
-    questions[`fit_${r.name}`] = {
-      type: 'noul',
-      instructions: `Does the role "${r.name}" (its criteria are in state.catalog) take this task as written?`,
-      criteria: {
-        true: 'The task matches this role\'s "takes" examples and stays inside its boundary.',
-        false: 'The task matches this role\'s "does not take" examples or falls outside its boundary.',
+  if (payloadBytes > MAX_PAYLOAD_BYTES) {
+    return fallback('preflight-budget-exceeded', {
+      report: {
+        message: `step1 payloadBytes ${payloadBytes} exceeds MAX_PAYLOAD_BYTES ${MAX_PAYLOAD_BYTES}`,
+        payloadBytes,
+        maxPayloadBytes: MAX_PAYLOAD_BYTES,
       },
-    };
+    }, a.out, target.address, ctx);
   }
-
-  const state = { task: scrubbedTask, catalog: scrubbedCatalog };
 
   const t0 = Date.now();
-  let res;
-  let effective = { provider: target.provider, model: target.model, address: target.address };
+  let step1Out;
   try {
-    res = await callDecisions({ provider: target.provider, apiKey, model: target.model, questions, state });
+    step1Out = await callWithSubqFallback({
+      target,
+      apiKey,
+      questions: questions1,
+      state: state1,
+      root: a.root,
+      existingAlert: brokerAlertValue,
+    });
   } catch (e) {
-    // Auto-fallback: a typesafe error (or a token blowup on any provider) retries once on the
-    // analogue subq:subq-snap-1.3 when SUBQ_API_KEY is present. The retry's result carries the
-    // broker_alert; if the retry also fails, the local fallback names both failures.
-    const tokenBlowup = /max_tokens_exceeded|max[_ ]tokens|token budget|tokens?_exceeded/i.test(String(e.message || ''));
-    const subqKey = (target.provider === 'typesafe' || tokenBlowup) && target.provider !== FALLBACK_PROVIDER
-      ? loadEnvKeyOptional(FALLBACK_ENV_KEY, a.root)
-      : null;
-    if (!subqKey) return fallback('bridge-error', { report: { message: e.message } }, a.out, target.address);
-    try {
-      res = await callDecisions({ provider: FALLBACK_PROVIDER, apiKey: subqKey, model: FALLBACK_MODEL, questions, state });
-      effective = { provider: FALLBACK_PROVIDER, model: FALLBACK_MODEL, address: `${FALLBACK_PROVIDER}:${FALLBACK_MODEL}` };
-      if (!brokerAlertValue) {
-        brokerAlertValue = brokerAlert('bridge-error', e.message,
-          { provider: FALLBACK_PROVIDER, model: FALLBACK_MODEL }, target.address);
-      }
-    } catch (e2) {
-      return fallback('bridge-error', {
-        report: { message: `${e.message}; fallback ${FALLBACK_PROVIDER}:${FALLBACK_MODEL} failed: ${e2.message}` },
-      }, a.out, target.address);
-    }
+    ctx.durationMs = Date.now() - t0;
+    return fallback('bridge-error', { report: { message: e.message } }, a.out, target.address, ctx);
   }
-  const durationMs = Date.now() - t0;
 
-  const answers = res.answers || {};
-  if (!answers.role || typeof answers.role.choice !== 'string' || !answers.clarity) {
-    return fallback('bad-response', { report: { message: 'missing role/clarity in answers' } }, a.out, effective.address);
+  const res1 = step1Out.res;
+  const eff1 = step1Out.effective;
+  const eff1Key = step1Out.effectiveKey;
+  brokerAlertValue = step1Out.alert;
+
+  const answers1 = (res1 && res1.answers) || {};
+  if (!answers1.role || typeof answers1.role.choice !== 'string' || !answers1.clarity) {
+    ctx.durationMs = Date.now() - t0;
+    return fallback('bad-response', { report: { message: 'missing role/clarity in answers' } }, a.out, eff1.address, ctx);
   }
 
   const choice = {
-    role: answers.role.choice,
+    role: answers1.role.choice,
     probabilities: Object.fromEntries(
-      Object.entries(answers.role.probabilities || {}).map(([k, v]) => [k, Math.round(v * 100)])
+      Object.entries(answers1.role.probabilities || {}).map(([k, v]) => [k, Math.round(v * 100)])
     ),
-    confidence: Math.round((answers.role.confidence || 0) * 100),
+    confidence: Math.round((answers1.role.confidence || 0) * 100),
   };
   const score = {
-    clarity: Math.max(0, Math.min(4, Math.round(answers.clarity.score ?? 0))),
-    confidence: Math.round((answers.clarity.confidence || 0) * 100),
+    clarity: Math.max(0, Math.min(4, Math.round(answers1.clarity.score ?? 0))),
+    confidence: Math.round((answers1.clarity.confidence || 0) * 100),
   };
-  const topTwo = Object.entries(choice.probabilities)
+
+  let topTwo = Object.entries(choice.probabilities)
     .sort((x, y) => y[1] - x[1])
     .slice(0, 2)
     .map(([k]) => k);
+  if (!topTwo.length && choice.role) topTwo = [choice.role];
+
+  // Step 2: small noul call for topTwo ONLY, with their full scrubbed criteria in state.catalog.
+  let res2 = null;
+  let eff2 = eff1;
   const noul = {};
-  for (const name of topTwo) {
-    const ans = answers[`fit_${name}`];
-    if (ans && typeof ans.noul === 'number') noul[name] = ans.noul;
+  if (topTwo.length > 0) {
+    const questions2 = buildStep2Questions(topTwo);
+    const topTwoFullScrubbedCriteria = topTwo
+      .map((name) => `### ${name}\n${byRoleFull[name] || byRoleCompact[name] || ''}`)
+      .join('\n\n');
+    const state2 = { task: scrubbedTask, catalog: topTwoFullScrubbedCriteria };
+    const step2Bytes = Buffer.byteLength(JSON.stringify({ model: eff1.model, questions: questions2, state: state2 }), 'utf8');
+    ctx.payloadBytes = payloadBytes + step2Bytes;
+    if (step2Bytes <= MAX_PAYLOAD_BYTES) {
+      try {
+        const step2Out = await callWithSubqFallback({
+          target: eff1,
+          apiKey: eff1Key,
+          questions: questions2,
+          state: state2,
+          root: a.root,
+          existingAlert: brokerAlertValue,
+        });
+        res2 = step2Out.res;
+        eff2 = step2Out.effective;
+        brokerAlertValue = step2Out.alert;
+      } catch {
+        // Step 2 noul failure degrades gracefully to empty noul: {} while keeping Step 1 choice + clarity.
+        res2 = null;
+      }
+    }
+    const answers2 = (res2 && res2.answers) || {};
+    for (const name of topTwo) {
+      const ans = answers2[`fit_${name}`];
+      if (ans && typeof ans.noul === 'number') noul[name] = ans.noul;
+    }
   }
 
-  const usage = res.usage || {};
-  const costUsd =
-    typeof usage.cost === 'number'
-      ? usage.cost
-      : estimateCostUsd(effective.provider, effective.model, { prompt_tokens: usage.input_tokens, completion_tokens: usage.output_tokens });
+  const durationMs = Date.now() - t0;
+  const u1 = (res1 && res1.usage) || {};
+  const u2 = (res2 && res2.usage) || {};
+  const promptTokens = sumOpt(u1.input_tokens, u2.input_tokens);
+  const completionTokens = sumOpt(u1.output_tokens, u2.output_tokens);
+  const cost1 = stepCostUsd(res1, eff1, a.root);
+  const cost2 = res2 ? stepCostUsd(res2, eff2, a.root) : null;
+  const costUsd = sumOpt(cost1, cost2);
+
+  const servedModel = (res2 && res2.model) || (res1 && res1.model) || null;
+  ctx.servedModel = servedModel;
+  ctx.promptTokens = promptTokens;
+  ctx.completionTokens = completionTokens;
+  ctx.durationMs = durationMs;
+
+  const usedSubqFallback = Boolean(brokerAlertValue && eff1.provider === FALLBACK_PROVIDER && target.provider !== FALLBACK_PROVIDER);
+  appendPlumbEvent(
+    a.root,
+    buildTelemetryEvent(
+      ctx,
+      usedSubqFallback ? 'fallback-subq' : 'success',
+      brokerAlertValue ? brokerAlertValue.trigger : null,
+      brokerAlertValue
+    )
+  );
 
   const result = {
     choice,
@@ -478,17 +921,19 @@ async function main() {
     ...(brokerAlertValue ? { broker_alert: brokerAlertValue } : {}),
     meta: {
       executor: 'jev',
-      model_requested: effective.address,
+      model_requested: eff1.address,
       model_configured: target.address,
       ...(brokerAlertValue ? { broker_alert: brokerAlertValue } : {}),
-      model_served: res.model || null,
-      id: res.id || null,
-      usage: { prompt_tokens: usage.input_tokens ?? null, completion_tokens: usage.output_tokens ?? null },
+      model_served: servedModel,
+      id: (res1 && res1.id) || null,
+      usage: { prompt_tokens: promptTokens, completion_tokens: completionTokens },
       cost_usd: costUsd === null ? null : Number(costUsd.toFixed(6)),
       duration_ms: durationMs,
       scrub_report: { task: taskCounts, catalog: catalogCounts },
       roles_dir: path.relative(a.root, rolesDir).split(path.sep).join('/'),
       roles: roles.map((r) => r.name),
+      truncated_roles: truncatedRoles,
+      payload_bytes: ctx.payloadBytes,
     },
   };
   if (a.write) {
@@ -505,13 +950,16 @@ async function main() {
 
 module.exports = {
   readThresholds, plumbLine, readModel, readModelTarget,
-  buildCatalog, compactDesc, brokerAlert, CATALOG_CRITERION_MAX,
+  buildCatalog, compactDesc, compactCriterion, compactCriterionMeta, truncateAtWord,
+  brokerAlert, CATALOG_CRITERION_MAX, MAX_PAYLOAD_BYTES,
   FALLBACK_PROVIDER, FALLBACK_MODEL, FALLBACK_ENV_KEY,
+  resolveRolesDir, resolveRolesContext, extensionRunDirs,
+  writeLocalFallbackCatalog, appendPlumbEvent,
 };
 
 if (require.main === module) {
   main().catch((e) => {
     console.error('plumb-run error:', e.message);
-    fallback('error', { report: { message: e.message } });
+    fallback('error', { report: { message: e.message } }, activeRunCtx && activeRunCtx.out, activeRunCtx && activeRunCtx.configuredModel, activeRunCtx);
   });
 }

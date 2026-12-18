@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The cycle count by epics (AGENTS.md §3, §7).
+// The cycle count by epics (AGENTS.md section 3, section 7).
 // The cycle runs inside an epic: `Core` closes it when the epic's accepted cards (done + assignee "Core")
 // have reached the "cycle volume" (PROJECT.md), on the human's command or by the deadline. The protocol release
 // (dev -> main, the version, the push) - by the release volume or on a cycle's closure.
-//   node .claude/scripts/cycle-status.cjs          - the report line: "Forma 7/10 · … · protocol: K/N commits in dev before the release"
-//   node .claude/scripts/cycle-status.cjs --json   - the same as data
+//   node .forma/scripts/cycle-status.cjs          - the report line: "Forma 7/10 | ... | protocol: K/N commits in dev before the release"
+//   node .forma/scripts/cycle-status.cjs --json   - the same as data
 // Read only. The exit is always 0.
 // Printed labels come from the core dictionary: English key in code, ru value as data.
 const fs = require('fs');
@@ -77,7 +77,7 @@ if (require.main === module) {
   }
   const parts = status.epics.map((e) => `${e.epic.replace(/\/.*$/, '')} ${e.accepted}/${status.volume ?? '?'}${e.full ? msg('cycle-status.due_core') : ''}`);
   if (status.protocolAhead) parts.push(msg('cycle-status.protocol_line', { ahead: status.protocolAhead, release: status.releaseVolume }));
-  if (parts.length) console.log(msg('cycle-status.header') + parts.join(' · '));
+  if (parts.length) console.log(msg('cycle-status.header') + parts.join(' \u00b7 '));
   process.exit(0);
 }
 

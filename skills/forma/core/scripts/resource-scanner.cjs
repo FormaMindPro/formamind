@@ -10,8 +10,8 @@
  * model-catalog.cjs --sync-view and engine-presence.cjs --write-mirror.
  *
  * Usage:
- *   node .claude/scripts/resource-scanner.cjs --scan [--write] [--json] [--root <dir>] [--registry <file>] [--date YYYY-MM-DD]
- *   node .claude/scripts/resource-scanner.cjs --self-test
+ *   node .forma/scripts/resource-scanner.cjs --scan [--write] [--json] [--root <dir>] [--registry <file>] [--date YYYY-MM-DD]
+ *   node .forma/scripts/resource-scanner.cjs --self-test
  *
  * Exit codes:
  *   0 - scan (and optional write) succeeded
@@ -37,7 +37,7 @@ const DEFAULT_ENV_KEYS = [
 
 function usage(msg) {
   if (msg) console.error(msg);
-  console.error('usage: node .claude/scripts/resource-scanner.cjs --scan [--write] [--scan-system] [--json] [--root <dir>] [--registry <file>] [--date YYYY-MM-DD] | --self-test');
+  console.error('usage: node .forma/scripts/resource-scanner.cjs --scan [--write] [--scan-system] [--json] [--root <dir>] [--registry <file>] [--date YYYY-MM-DD] | --self-test');
   process.exit(1);
 }
 
@@ -173,25 +173,76 @@ function scanSnapshots(root) {
   return out;
 }
 
+function loadEnginesLib(root) {
+  const candidates = [
+    path.resolve(root, '.forma', 'dashboard', 'lib', 'engines.cjs'),
+    path.resolve(__dirname, '../dashboard/lib/engines.cjs'),
+    path.resolve(__dirname, '../../.forma/dashboard/lib/engines.cjs'),
+    path.resolve(__dirname, '../../../core/dashboard/lib/engines.cjs'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) {
+      try { return require(c); } catch { /* ignore */ }
+    }
+  }
+  return null;
+}
+
 function scanGoCost(root) {
-  const cacheFile = path.join(root, '.zcode', '.state', 'go-cost-models.json');
-  if (!fs.existsSync(cacheFile)) return { present: false, fetchedAt: null, models: 0 };
-  const data = readJson(cacheFile);
-  if (!data || typeof data !== 'object') return { present: true, fetchedAt: null, models: 0 };
-  const count = data.models && typeof data.models === 'object' ? Object.keys(data.models).length : 0;
-  return {
-    present: true,
-    fetchedAt: data.fetchedAt || null,
-    models: count,
+  const seenDirs = new Set();
+  const tryRead = (dirAbs) => {
+    const cacheFile = path.join(dirAbs, '.state', 'go-cost-models.json');
+    if (!fs.existsSync(cacheFile)) return null;
+    const data = readJson(cacheFile);
+    if (!data || typeof data !== 'object') return { present: true, fetchedAt: null, models: 0 };
+    const count = data.models && typeof data.models === 'object' ? Object.keys(data.models).length : 0;
+    return {
+      present: true,
+      fetchedAt: data.fetchedAt || null,
+      models: count,
+    };
   };
+  const enginesLib = loadEnginesLib(root);
+  if (enginesLib && typeof enginesLib.loadAdapters === 'function') {
+    for (const adapter of enginesLib.loadAdapters(root)) {
+      if (!adapter || !adapter.dir) continue;
+      seenDirs.add(adapter.dir);
+      const res = tryRead(path.join(root, adapter.dir));
+      if (res) return res;
+    }
+  }
+  let entries = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { entries = []; }
+  for (const e of entries) {
+    if (!e.isDirectory() || !e.name.startsWith('.') || seenDirs.has(e.name)) continue;
+    const res = tryRead(path.join(root, e.name));
+    if (res) return res;
+  }
+  return { present: false, fetchedAt: null, models: 0 };
 }
 
 function resolveScript(root, name) {
   const candidates = [
     path.join(root, '.forma', 'scripts', name),
-    path.join(root, '.claude', 'scripts', name),
     path.join(__dirname, name),
   ];
+  const enginesLib = loadEnginesLib(root);
+  if (enginesLib && typeof enginesLib.loadAdapters === 'function') {
+    for (const adapter of enginesLib.loadAdapters(root)) {
+      if (adapter && adapter.sources && adapter.sources.scriptsDir) {
+        candidates.push(path.join(root, adapter.sources.scriptsDir, name));
+      }
+      if (adapter && adapter.dir) {
+        candidates.push(path.join(root, adapter.dir, 'scripts', name));
+      }
+    }
+  }
+  const adaptersRoot = path.resolve(__dirname, '../../adapters');
+  if (fs.existsSync(adaptersRoot)) {
+    for (const e of fs.readdirSync(adaptersRoot, { withFileTypes: true })) {
+      if (e.isDirectory()) candidates.push(path.join(adaptersRoot, e.name, 'scripts', name));
+    }
+  }
   return candidates.find((p) => fs.existsSync(p)) || null;
 }
 
@@ -367,8 +418,9 @@ function selfTest() {
   };
   try {
     fs.mkdirSync(path.join(dir, 'project', 'config'), { recursive: true });
-    fs.mkdirSync(path.join(dir, '.zcode', '.state'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.synth', '.state'), { recursive: true });
     fs.mkdirSync(path.join(dir, '.forma', 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.synth', 'forma-adapter.cjs'), "module.exports = { id: 'synth' };\n", 'utf8');
 
     // Copy engine-presence.cjs and model-catalog.cjs into fixture so writeUpdates can run hermetically
     for (const name of ['engine-presence.cjs', 'model-catalog.cjs']) {
@@ -387,7 +439,7 @@ function selfTest() {
       'utf8'
     );
     fs.writeFileSync(
-      path.join(dir, '.zcode', '.state', 'go-cost-models.json'),
+      path.join(dir, '.synth', '.state', 'go-cost-models.json'),
       JSON.stringify({ fetchedAt: 'fixture-ts', models: { 'm1': { input: 1 } } }),
       'utf8'
     );

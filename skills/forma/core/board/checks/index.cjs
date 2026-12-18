@@ -4,6 +4,27 @@
 // (the form - `.forma/dashboard/lib/checks.cjs`). A new check - a new file and one line here; the order of lines - the order of findings.
 // Check helpers live in `support/`. The registry is run by `.forma/board/check-board.cjs`.
 
+const fs = require('node:fs');
+const path = require('node:path');
+const briefFreeze = require('./guard-brief-freeze.cjs');
+
+const guardBriefFreeze = {
+  id: 'guard-brief-freeze',
+  since: null,
+  run(ctx = {}) {
+    const root = ctx.root || process.cwd();
+    if (!fs.existsSync(path.join(root, 'project', 'brief'))) return [];
+    let staged = Array.isArray(ctx.staged) ? ctx.staged : null;
+    if (!staged) {
+      if (!fs.existsSync(path.join(root, '.git'))) return [];
+      try { staged = briefFreeze.stagedFromGit(root); } catch { return []; }
+    }
+    const res = briefFreeze.runBriefFreeze({ root, staged });
+    if (res.ready) return [];
+    return res.lines.filter((l) => l.status === 'red').map((l) => 'guard-brief-freeze: ' + l.fact);
+  },
+};
+
 module.exports = [
   require('./epics.cjs'),
   require('./route-labels.cjs'),
@@ -36,7 +57,9 @@ module.exports = [
   require('./kit-completeness-gate.cjs'),
   require('./kit-diff-gate.cjs'),
   require('./kit-role-delta.cjs'),
+  require('./plumb-reading.cjs'),
   require('./plumb-name-gate.cjs'),
+  guardBriefFreeze,
   require('./docs-privacy.cjs'),
   require('./root-clean.cjs'),
 ];

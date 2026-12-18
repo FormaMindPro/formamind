@@ -19,12 +19,17 @@
  */
 
 const path = require('node:path');
+const {
+  stripQuotedStrings,
+  tokenizeShellSegments,
+  hasShellRedirection,
+  isWriteSegment,
+  isWriteCommand,
+} = require('./guard-run-boundaries.cjs');
 
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const BUILTIN_TOOLS = new Set(['Bash', 'PowerShell']);
 const BOOKKEEPING = new Set(['config', 'cards', 'goals', 'experience', 'extensions', 'docs', 'reference', 'brief']);
-const WRITE_RE = /\b(?:rm|rmdir|mv|cp|install|touch|truncate|tee|sed\s+-i|perl\s+-i|python[0-9.]*\s+-c|node\s+-e|del|erase|rd|remove-item|move-item|copy-item|set-content|out-file|new-item|rename-item)\b/i;
-const REDIRECT_RE = /(?:^|[^>])>{1,2}\s*[^&\s;|]+/;
 const PRODUCT_IN_CMD_RE = /project\/[^\s"'`;|&<>()]+/gi;
 
 function rootOf(root) {
@@ -60,12 +65,6 @@ function isProductPath(target, root) {
   return !BOOKKEEPING.has(sub);
 }
 
-/** Does a shell command write anything? Reads and searches do not. */
-function isWriteCommand(command) {
-  const cmd = String(command || '');
-  return REDIRECT_RE.test(cmd) || WRITE_RE.test(cmd);
-}
-
 /** The decision for one tool call: { decision: 'allow' | 'deny', reason? }. */
 function guardKitScope(call, opts = {}) {
   if (!isKit(call)) return { decision: 'allow' };
@@ -79,8 +78,9 @@ function guardKitScope(call, opts = {}) {
     }
   } else if (BUILTIN_TOOLS.has(tool)) {
     const command = String(input.command || '');
-    if (isWriteCommand(command)) {
-      for (const m of command.matchAll(PRODUCT_IN_CMD_RE)) targets.push(m[0]);
+    for (const seg of tokenizeShellSegments(command)) {
+      if (!isWriteSegment(seg)) continue;
+      for (const m of seg.raw.matchAll(PRODUCT_IN_CMD_RE)) targets.push(m[0]);
     }
   }
   const hit = targets.find((t) => isProductPath(t, root));
@@ -116,6 +116,6 @@ function main() {
   });
 }
 
-module.exports = { isKit, isProductPath, isWriteCommand, guardKitScope, relOf, BOOKKEEPING };
+module.exports = { isKit, isProductPath, stripQuotedStrings, tokenizeShellSegments, hasShellRedirection, isWriteCommand, guardKitScope, relOf, BOOKKEEPING };
 
 if (require.main === module) main();

@@ -39,9 +39,8 @@ function engineDirs(root) {
   }
   return out
 }
-// project/extensions/shared/<part>/ is one source copied into every engine of SHARED_TARGETS; only parts whose format is the same for them
+// project/extensions/shared/<part>/ is one source copied into every active engine adapter; only parts whose format is the same for them
 const SHARED = 'shared'
-const SHARED_TARGETS = ['claude', 'agents']
 const SHARED_PARTS = ['skills', 'scripts']
 const STATE = path.join('.forma', 'extensions-state.json')
 const BLOCK_START = '# Forma: extension copies (generated from project/extensions/)'
@@ -49,6 +48,32 @@ const BLOCK_END = '# Forma: end of extension copies'
 
 const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const posix = (p) => p.split(path.sep).join('/')
+
+function sharedTargets(root, part) {
+  const adapters = loadAdapters(root)
+  const out = []
+  const seen = new Set()
+  if (adapters.length) {
+    for (const a of adapters) {
+      const engine = String(a.dir).replace(/^\./, '')
+      const src = a.sources || {}
+      const dir = part === 'skills'
+        ? (src.skillsDir || posix(path.join(a.dir, 'skills')))
+        : (src.scriptsDir || posix(path.join(a.dir, 'scripts')))
+      if (!dir || seen.has(dir)) continue
+      seen.add(dir)
+      out.push({ engine, dir })
+    }
+    return out
+  }
+  for (const [engine, dirName] of Object.entries(engineDirs(root))) {
+    const dir = posix(path.join(dirName, part))
+    if (seen.has(dir)) continue
+    seen.add(dir)
+    out.push({ engine, dir })
+  }
+  return out
+}
 
 function walk(dir, base = dir, out = []) {
   if (!fs.existsSync(dir)) return out
@@ -64,16 +89,25 @@ function walk(dir, base = dir, out = []) {
 /** Source files of the extensions: [{ engine, rel, layer, src, dst }] — `dst` is relative to the project root; on a clash the later layer wins. */
 function sources(root) {
   const byDst = new Map()
-  for (const [engine, dirName] of Object.entries(engineDirs(root))) {
-    for (const layer of LAYERS) {
-      const layerDir = path.join(root, ROOT_DIR, ...(layer ? [layer] : []))
-      // shared/ goes to every engine in SHARED_TARGETS, under the engine's own file of the same name
-      const bases = [...(SHARED_TARGETS.includes(engine) ? [{ base: path.join(layerDir, SHARED), only: SHARED_PARTS }] : []), { base: path.join(layerDir, engine) }]
-      for (const { base, only } of bases) {
-        for (const rel of walk(base)) {
-          if (only && !only.includes(posix(rel).split('/')[0])) continue
-          byDst.set(posix(path.join(dirName, rel)), { engine, rel, layer, src: path.join(base, rel), dst: path.join(dirName, rel) })
+  const dirs = engineDirs(root)
+  for (const layer of LAYERS) {
+    const layerDir = path.join(root, ROOT_DIR, ...(layer ? [layer] : []))
+    for (const part of SHARED_PARTS) {
+      const partBase = path.join(layerDir, SHARED, part)
+      if (!fs.existsSync(partBase)) continue
+      const targets = sharedTargets(root, part)
+      for (const rel of walk(partBase)) {
+        for (const { engine, dir } of targets) {
+          const dst = path.join(...dir.split('/'), ...posix(rel).split('/'))
+          byDst.set(posix(dst), { engine, rel: posix(path.join(part, rel)), layer, src: path.join(partBase, rel), dst })
         }
+      }
+    }
+    for (const [engine, dirName] of Object.entries(dirs)) {
+      const base = path.join(layerDir, engine)
+      for (const rel of walk(base)) {
+        const dst = path.join(dirName, rel)
+        byDst.set(posix(dst), { engine, rel, layer, src: path.join(base, rel), dst })
       }
     }
   }
@@ -194,15 +228,16 @@ function check(root) {
 /**
  * Files in the engine folders that are neither in the release's adapter set nor a generated copy:
  * the project's own work. `release` is a Set of posix paths relative to the project root the installer would write.
- * Returns [{ engine, rel, from }] — `from` relative to the root. Only the `claude` extension name is scanned by default: the other engine folders hold
- * roles and mirrors generated from it, which are not the project's own.
+ * Returns [{ engine, rel, from }] — `from` relative to the root. When `engines` is omitted, scans all discovered engine directories.
  */
-function foreign(root, release, engines = ['claude']) {
+function foreign(root, release, engines = null) {
   const state = readState(root)
   const out = []
-  const runtime = runtimePatterns(Object.values(engineDirs(root)))
-  for (const engine of engines) {
-    const dirName = engineDirs(root)[engine]
+  const dirs = engineDirs(root)
+  const list = Array.isArray(engines) ? engines : Object.keys(dirs)
+  const runtime = runtimePatterns(Object.values(dirs))
+  for (const engine of list) {
+    const dirName = dirs[engine]
     if (!dirName) continue
     const base = path.join(root, dirName)
     for (const rel of walk(base)) {

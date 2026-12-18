@@ -54,10 +54,10 @@ const CARDS_README_RE = /(^|\/)project\/cards\/README\.md$/i;
 const WRITE_LAW_RE = /(^|\/)(AGENTS|CLAUDE|GOAL)\.md$/i;
 const PROTECTED_PATHS_RE = /(^|\/)protected-paths\.json$/i;
 const DONE_RE = /status:\s*["']?done["']?/i;
-const MOVE_DONE_RE = /--to[=\s]+["']?done["']?/i;
-const WRITE_RE = /\b(?:rm|rmdir|mv|cp|install|touch|truncate|tee|sed\s+-i|perl\s+-i|python[0-9.]*\s+-c|node\s+-e|del|erase|rd|remove-item|move-item|copy-item|set-content|out-file|new-item|rename-item)\b/i;
+const MOVE_DONE_RE = /(?:^|\s)--to[=\s]+["']?(?:done|close|accept|core-close)(?=$|[\s"'`;&|])/i;
+const WRITE_RE = /\b(?:rm|rmdir|unlink|mv|move|cp|install|touch|truncate|tee|sed\s+-i|perl\s+-i|del|erase|rd|ri|mi|remove-item|move-item|copy-item|set-content|add-content|clear-content|out-file|new-item|rename-item)\b/i;
 const FD_DUP_RE = /(?:[0-9*])?>&[0-9-]/g;
-const STRIPPED_REDIRECT_RE = /(?:^|[^>])(?:[0-9*])?>>?\|?[ \t]*[^\s&;|<>=]/;
+const STRIPPED_REDIRECT_RE = /(?:^|[^>=-])(?:[0-9*])?>>?\|?[ \t]*[^\s&;|<>=]/;
 const CARDS_IN_CMD_RE = /project[\\/]cards[^\s"'`;|&<>()]*/gi;
 const PRODUCT_IN_CMD_RE = /project\/[^\s"'`;|&<>()]+/gi;
 const CARD_DIR_IN_CMD_RE = /\.devtool[\\/]features[^\s"'`;|&<>()]*/gi;
@@ -363,6 +363,324 @@ function tokenizeShellSegments(command) {
   return segments;
 }
 
+const EVAL_WRITE_MARKERS = [
+  'writeFile',
+  'appendFile',
+  'createWriteStream',
+  'rmSync',
+  'rmdir',
+  'unlink',
+  'rename',
+  'copyFile',
+  'mkdir',
+  'chmod',
+  'truncate',
+  'promises.write',
+  'promises.rm',
+  'write_text',
+  'write_bytes',
+  'shutil.',
+  'os.remove',
+  'os.unlink',
+  'os.rename',
+];
+
+const WRITE_VERBS = new Set([
+  'rm', 'rmdir', 'unlink', 'mv', 'move', 'cp', 'install', 'del', 'erase', 'rd', 'ri', 'mi',
+  'remove-item', 'move-item', 'copy-item', 'set-content', 'add-content', 'clear-content',
+  'out-file', 'new-item', 'rename-item', 'touch', 'truncate', 'tee',
+]);
+
+function isUnquotedEscapable(ch) {
+  return ch === '"' || ch === '\'' || ch === '>' || ch === '`' || ch === ';' || ch === '|' || ch === '&';
+}
+
+function isDqEscape(ch, next, inBacktick) {
+  if (ch === '\\') return next === '"' || next === '\\' || next === '`';
+  if (ch === '`' && !inBacktick) return next === '"' || next === '`';
+  return false;
+}
+
+function tokenizeWords(seg) {
+  const s = String(seg || '');
+  const words = [];
+  let cur = '';
+  let inWord = false;
+  let quote = '';
+  let inBacktick = false;
+
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    const next = i + 1 < s.length ? s[i + 1] : '';
+    if (!quote) {
+      if (/\s/.test(ch) || ch === '(' || ch === ')' || ch === '{' || ch === '}') {
+        if (inWord) {
+          words.push(cur);
+          cur = '';
+          inWord = false;
+        }
+      } else if ((ch === '\\' || ch === '`') && next && isUnquotedEscapable(next)) {
+        inWord = true;
+        cur += next;
+        i += 1;
+      } else if (ch === '"' || ch === '\'') {
+        inWord = true;
+        quote = ch;
+        inBacktick = false;
+      } else {
+        inWord = true;
+        cur += ch;
+      }
+    } else if (quote === '\'') {
+      if (ch === '\'') {
+        if (next === '\'') {
+          cur += '\'';
+          i += 1;
+        } else {
+          quote = '';
+        }
+      } else {
+        cur += ch;
+      }
+    } else {
+      if (isDqEscape(ch, next, inBacktick)) {
+        cur += next;
+        i += 1;
+      } else if (ch === '`') {
+        inBacktick = !inBacktick;
+        cur += ch;
+      } else if (ch === '"') {
+        quote = '';
+        inBacktick = false;
+      } else {
+        cur += ch;
+      }
+    }
+  }
+  if (inWord) words.push(cur);
+  return words;
+}
+
+function isEnvAssignment(word) {
+  const eqIdx = word.indexOf('=');
+  if (eqIdx <= 0) return false;
+  const name = word.slice(0, eqIdx);
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
+}
+
+function isTimeoutValue(word) {
+  if (!word) return false;
+  const trimmed = word.replace(/[smhd]+$/, '');
+  return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(trimmed);
+}
+
+function commandIndex(words) {
+  let idx = 0;
+  while (idx < words.length) {
+    const w = words[idx];
+    const lower = w.toLowerCase();
+    if (isEnvAssignment(w) || ['sudo', 'env', 'command', 'exec', 'nohup', 'npx', 'call', '&'].includes(lower)) {
+      idx += 1;
+      continue;
+    }
+    if (lower === 'timeout') {
+      idx += 1;
+      while (idx < words.length && words[idx].startsWith('-')) idx += 1;
+      if (idx < words.length && isTimeoutValue(words[idx])) idx += 1;
+      continue;
+    }
+    return idx;
+  }
+  return -1;
+}
+
+function normalizeCommandName(rawCmd) {
+  const base = String(rawCmd || '').split(/[\\/]/).pop() || '';
+  return base.toLowerCase().replace(/\.(?:exe|cmd|ps1|bat)$/, '');
+}
+
+function pathBasenameLower(tok) {
+  return String(tok || '').trim().replace(/^['"]|['"]$/g, '').split(/[\\/]/).pop().toLowerCase();
+}
+
+function isShortFlagContaining(tok, needle) {
+  if (!tok.startsWith('-')) return false;
+  const rest = tok.slice(1);
+  if (!rest || rest.startsWith('-')) return false;
+  return /^[A-Za-z]+$/.test(rest) && rest.includes(needle);
+}
+
+function hasInplaceFlag(args, skipAfter) {
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '--') break;
+    if (skipAfter.includes(a)) {
+      i += 1;
+      continue;
+    }
+    if (a === '-i' || a.startsWith('-i') || a === '--in-place' || a.startsWith('--in-place=') || isShortFlagContaining(a, 'i')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function extractNodeEvalScripts(args) {
+  const out = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const s = args[i];
+    if (s === '--') break;
+    if (s === '-e' || s === '--eval' || isShortFlagContaining(s, 'e')) {
+      if (i + 1 < args.length) {
+        out.push(args[i + 1]);
+        i += 1;
+      }
+    } else if (s.startsWith('--eval=')) {
+      out.push(s.slice('--eval='.length));
+    }
+  }
+  return out;
+}
+
+function extractPythonEvalScripts(args) {
+  const out = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const s = args[i];
+    if (s === '--') break;
+    if (s === '-c') {
+      if (i + 1 < args.length) {
+        out.push(args[i + 1]);
+        i += 1;
+      }
+    } else if (s.startsWith('-c') && s.length > 2) {
+      out.push(s.slice(2));
+    }
+  }
+  return out;
+}
+
+function splitTopLevelCallArgs(inner) {
+  const args = [];
+  let cur = '';
+  let depth = 0;
+  let quote = '';
+  let escaped = false;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    if (quote) {
+      cur += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '\'' || ch === '"') {
+      quote = ch;
+      cur += ch;
+    } else if (ch === '(' || ch === '[' || ch === '{') {
+      depth += 1;
+      cur += ch;
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      if (depth > 0) depth -= 1;
+      cur += ch;
+    } else if (ch === ',' && depth === 0) {
+      args.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  args.push(cur);
+  return args;
+}
+
+function isWriteOpenModeExpr(expr) {
+  const t = String(expr || '').trim();
+  if (t.length >= 2 && ((t[0] === '\'' && t[t.length - 1] === '\'') || (t[0] === '"' && t[t.length - 1] === '"'))) {
+    const mode = t.slice(1, -1);
+    return /^[wax]/.test(mode) || mode.includes('+');
+  }
+  return false;
+}
+
+function hasPythonOpenWriteMode(script) {
+  const s = String(script || '');
+  let from = 0;
+  while (from < s.length) {
+    const pos = s.indexOf('open(', from);
+    if (pos < 0) break;
+    const beforeOk = pos === 0 || !/[A-Za-z0-9_]/.test(s[pos - 1]);
+    if (beforeOk) {
+      const argsStart = pos + 'open('.length;
+      let depth = 1;
+      let quote = '';
+      let escaped = false;
+      let p = argsStart;
+      while (p < s.length && depth > 0) {
+        const ch = s[p];
+        if (quote) {
+          if (escaped) escaped = false;
+          else if (ch === '\\') escaped = true;
+          else if (ch === quote) quote = '';
+        } else if (ch === '\'' || ch === '"') {
+          quote = ch;
+        } else if (ch === '(') {
+          depth += 1;
+        } else if (ch === ')') {
+          depth -= 1;
+          if (depth === 0) break;
+        }
+        p += 1;
+      }
+      if (depth === 0) {
+        const inner = s.slice(argsStart, p);
+        const callArgs = splitTopLevelCallArgs(inner);
+        if (callArgs.length > 1) {
+          const second = callArgs[1].trim();
+          if (!second.includes('=') && isWriteOpenModeExpr(second)) return true;
+        }
+        for (const arg of callArgs) {
+          const eq = arg.indexOf('=');
+          if (eq >= 0 && arg.slice(0, eq).trim() === 'mode' && isWriteOpenModeExpr(arg.slice(eq + 1))) {
+            return true;
+          }
+        }
+      }
+    }
+    from = pos + 1;
+  }
+  return false;
+}
+
+function scriptHasWriteMarkers(script) {
+  const s = String(script || '');
+  return EVAL_WRITE_MARKERS.some((m) => s.includes(m)) || hasPythonOpenWriteMode(s);
+}
+
+function isPythonCmd(cmd) {
+  if (cmd === 'python' || cmd === 'py') return true;
+  if (!cmd.startsWith('python')) return false;
+  const rest = cmd.slice('python'.length);
+  return rest.length > 0 && /^[0-9.]+$/.test(rest);
+}
+
+function isWriteVerbAtCmdPos(words) {
+  const idx = commandIndex(words);
+  if (idx < 0) return false;
+  const cmd = normalizeCommandName(words[idx]);
+  const args = words.slice(idx + 1);
+  if (WRITE_VERBS.has(cmd)) return true;
+  if (cmd === 'sed') return hasInplaceFlag(args, ['-e', '-f', '--expression', '--file']);
+  if (cmd === 'perl') return hasInplaceFlag(args, ['-e', '-E']);
+  if (cmd === 'node' || cmd === 'nodejs') {
+    return extractNodeEvalScripts(args).some((s) => scriptHasWriteMarkers(s));
+  }
+  if (isPythonCmd(cmd)) {
+    return extractPythonEvalScripts(args).some((s) => scriptHasWriteMarkers(s));
+  }
+  return false;
+}
+
 function hasStrippedRedirection(stripped) {
   const cleaned = String(stripped || '').replace(FD_DUP_RE, ' ');
   return STRIPPED_REDIRECT_RE.test(cleaned);
@@ -374,8 +692,11 @@ function hasShellRedirection(command) {
 }
 
 function isWriteSegment(seg) {
+  const raw = typeof seg === 'string' ? seg : String(seg && seg.raw || '');
   const stripped = typeof seg === 'string' ? stripQuotedStrings(seg) : String(seg && seg.stripped || '');
-  return hasStrippedRedirection(stripped) || WRITE_RE.test(stripped);
+  if (hasStrippedRedirection(stripped)) return true;
+  if (WRITE_RE.test(stripped)) return true;
+  return isWriteVerbAtCmdPos(tokenizeWords(raw));
 }
 
 /** Does a shell command write anything? Reads and searches do not. */
@@ -383,37 +704,61 @@ function isWriteCommand(command) {
   return tokenizeShellSegments(command).some((seg) => isWriteSegment(seg));
 }
 
+function isDispatchNodeSegment(words, cmdIdx) {
+  const bin = normalizeCommandName(words[cmdIdx]);
+  if (bin === 'dispatch-node.cjs') return true;
+  if (!['node', 'nodejs', 'bun'].includes(bin)) return false;
+  const args = words.slice(cmdIdx + 1);
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '--') {
+      return i + 1 < args.length && pathBasenameLower(args[i + 1]) === 'dispatch-node.cjs';
+    }
+    if (a === '-e' || a === '--eval' || a === '-p' || a === '--print' || a.startsWith('--eval=')) {
+      return false;
+    }
+    if (['-r', '--require', '--import', '--loader', '--experimental-loader', '--env-file'].includes(a)) {
+      i += 1;
+      continue;
+    }
+    if (a.startsWith('-')) continue;
+    return pathBasenameLower(a) === 'dispatch-node.cjs';
+  }
+  return false;
+}
+
 /**
  * A direct external agent CLI invocation at command position in a shell command, or null.
- * Per segment (split on unquoted &&, ||, ;, |, newline): a `dispatch-node.cjs` segment is the
- * sanctioned path and passes; a read-only probe (`--version`, `--help`, `models`, `auth`, `help`)
- * passes; the execution forms are blocked - `opencode run`, `claude -p`/`--print`, and any
- * substantive `qwen` / `codex` invocation. A binary named inside an argument (a grep pattern,
- * a path) is not at command position and passes. (Parity with guard-run-boundaries.cjs.)
+ * Per segment (split on unquoted &&, ||, ;, |, newline): a `dispatch-node.cjs` segment at
+ * executable script position is the sanctioned path and passes; a read-only probe
+ * (`--version`, `--help`, `models`, `auth`, `help`) passes; the execution forms are blocked -
+ * `opencode run`, `claude -p`/`--print`, and any substantive `qwen` / `codex` invocation.
+ * A binary named inside an argument (a grep pattern, a path) is not at command position
+ * and passes. (Parity with guard.rs and guard-run-boundaries.cjs.)
  */
 function agentCliViolation(command) {
   const cmd = String(command || '');
   if (!cmd.trim()) return null;
   for (const { raw: seg } of tokenizeShellSegments(cmd)) {
-    if (/dispatch-node\.cjs/.test(seg)) continue;
-    let s = seg.trim();
-    for (;;) {
-      const prefix = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+|npx\s+|sudo\s+|timeout\s+(?:\d+(?:\.\d+)?\s+)?|&\s*)/i.exec(s);
-      if (!prefix) break;
-      s = s.slice(prefix[0].length);
-    }
-    const m = /^"?([^\s"'`]*[\\/])?(opencode|claude|qwen|codex)(?:\.(?:exe|cmd|ps1|bat))?\b([^\n;|&]*)/i.exec(s);
-    if (!m) continue;
-    const bin = m[2].toLowerCase();
-    const rest = String(m[3] || '');
-    const head = rest.trim().split(/\s+/)[0] || '';
+    const words = tokenizeWords(seg);
+    const idx = commandIndex(words);
+    if (idx < 0) continue;
+    if (isDispatchNodeSegment(words, idx)) continue;
+    const bin = normalizeCommandName(words[idx]);
+    if (!['opencode', 'claude', 'qwen', 'codex'].includes(bin)) continue;
+    const restWords = words.slice(idx + 1);
+    const rest = restWords.join(' ');
+    const head = restWords[0] || '';
     const readonly = /^(--version|--help|-h|-v|help|models|auth|login)$/i.test(head);
-    const printFlag = /(?:^|\s)(?:-p|--print|--prompt)(?:\s|=|$)/.test(rest);
+    const printFlag = restWords.some((t) => (
+      t === '-p' || t === '--print' || t === '--prompt'
+      || t.startsWith('--print=') || t.startsWith('--prompt=') || t.startsWith('-p=')
+    ));
     let exec = false;
-    if (bin === 'opencode') exec = /(?:^|\s)run(?:\s|$)/.test(rest);
+    if (bin === 'opencode') exec = restWords.some((w) => w.toLowerCase() === 'run');
     else if (bin === 'claude') exec = printFlag;
     else if (bin === 'qwen') exec = printFlag || rest.trim() !== '';
-    else if (bin === 'codex') exec = /(?:^|\s)exec(?:\s|$)/.test(rest) || rest.trim() !== '';
+    else if (bin === 'codex') exec = restWords.some((w) => w.toLowerCase() === 'exec') || rest.trim() !== '';
     if (exec && !readonly) return { bin, rest: rest.trim() };
   }
   return null;
@@ -488,12 +833,12 @@ function guardWriteBoundaries(call, opts = {}) {
       };
     }
     const segments = tokenizeShellSegments(command);
-    if (run) {
+    if (run || verifier) {
       for (const seg of segments) {
         if (/\bcard-move(?:\.cjs)?\b/.test(seg.stripped) && MOVE_DONE_RE.test(seg.raw)) {
           return {
             decision: 'deny',
-            reason: 'Run confirms nothing: a card is moved into done by the receiving node, never by the doer (AGENTS.md section 5, prohibition 1).',
+            reason: 'Run/Verifier confirms nothing: a card is moved into done/close/accept/core-close by the receiving node, never by the doer (AGENTS.md section 5, prohibition 1).',
           };
         }
       }

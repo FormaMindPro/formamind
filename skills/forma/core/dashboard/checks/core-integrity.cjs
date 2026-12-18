@@ -18,7 +18,9 @@ const PARTS = ['.forma/skills/grilling/SKILL.md', '.forma/skills/forma-grill-wit
   '.forma/board/new-card.cjs', '.forma/board/card-move.cjs', '.forma/board/check-board.cjs', '.forma/board/DATA-MODEL.md', '.devtool/features', '.forma/dashboard/generate.js'];
 // The core's parts without an engine: an engine's path or name in them is a violation. The names are assembled
 // from parts: a check looking for an engine binding must not be bound itself.
-const ENGINE_FREE_DIRS = ['.forma/skills/grilling', '.forma/skills/forma-grill-with-ui', '.forma/board'];
+const ENGINE_FREE_DIRS = [
+  '.forma/skills/grilling', '.forma/skills/forma-grill-with-ui', '.forma/board', '.forma/plumb', '.forma/scripts',
+];
 const ENGINE_DIRS = ['cla' + 'ude', 'co' + 'dex', 'age' + 'nts'].join('|');
 const ENGINE_BOUND = new RegExp('\\.(' + ENGINE_DIRS + ')[/\\\\]|\\bClau' + 'de Code\\b|\\bMonitor tool\\b');
 
