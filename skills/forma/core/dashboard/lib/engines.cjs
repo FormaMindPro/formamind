@@ -87,7 +87,7 @@ const TRANSCRIPT_FIELDS = ['findSubagent', 'stepOf', 'mainSessions', 'mainStepOf
  * provider report, and a project whose provider has none simply gets no cost block. The strict
  * "the whole shape is declared" check (the adapters' tests) skips this group as well.
  */
-const OPTIONAL_FIELDS = ['cost', 'isolation'];
+const OPTIONAL_FIELDS = ['cost', 'isolation', 'antigravityModelMap'];
 
 /** The type of every shape field; `validateAdapter` checks it. */
 const SHAPE = {
@@ -119,6 +119,7 @@ const SHAPE = {
   capabilities: 'object',
   isolation: 'object',
   nodeModels: 'object',
+  antigravityModelMap: 'object',
   writeZones: 'array',
 };
 
