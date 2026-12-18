@@ -107,6 +107,10 @@ const HELP = `forma ${VERSION} init — install/update the Forma protocol in the
                                      ~/.gemini/config/plugins/forma-dashboard (keeps existing config.json workspace;
                                      registers server.mjs in mcp_config.json without per-project duplicates)
 
+  npx formamind@latest lab <create|teardown|status> [flags]
+                                     create or tear down an isolated disposable polygon with .forma-lab-home marker
+                                     and git/board scaffold for FORMA_LAB_GATE=1 isolated runs
+
 All four flags set (or --yes, or no terminal) — the menu is not shown.
 `
 
@@ -1611,7 +1615,12 @@ function printReport({ report, boardLines }) {
 
 // ---------- main ----------
 async function main() {
-  const o = parseArgs(process.argv.slice(2))
+  const rawArgv = process.argv.slice(2)
+  if (rawArgv[0] === 'lab') {
+    process.exitCode = require('../skills/forma/core/scripts/lab-home.cjs').main(rawArgv.slice(1))
+    return
+  }
+  const o = parseArgs(rawArgv)
   if (o.cmd === 'template') {
     const raw = process.argv.slice(2)
     const idx = raw.indexOf('template')

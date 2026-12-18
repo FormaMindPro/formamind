@@ -16,6 +16,13 @@ const path = require('path');
 const i18n = require('../i18n/index.cjs');
 const tr = (code, params) => i18n.message(code, params, 'ru');
 
+let commandPolicy = null;
+try {
+  commandPolicy = require(path.join(__dirname, 'command-policy.cjs'));
+} catch {
+  commandPolicy = null;
+}
+
 const REGISTRY_PATH = path.join(__dirname, 'protected-paths.json');
 
 // The registry-less fallback: it may not be shorter than the registry. The parity of the two
@@ -124,8 +131,35 @@ function consumeUnlock(root) {
 /**
  * Parsing a command line for destructive operations
  */
-function checkCommand(commandLine, root) {
+function checkCommand(commandLine, root, opts = {}) {
   if (!commandLine || typeof commandLine !== 'string') return { blocked: false };
+
+  if (commandPolicy && typeof commandPolicy.analyzeCommand === 'function') {
+    const res = commandPolicy.analyzeCommand(commandLine, {
+      root,
+      toolName: opts.toolName || 'bash',
+      persistentShell: false,
+      checkDelete: true,
+      checkWriteLaw: false,
+      checkAgentCli: false,
+      checkBoundaries: false,
+      checkCd: false,
+      isProtectedPath: (tok, r) => isProtectedPath(tok, r),
+    });
+    if (!res.allow) {
+      const target = res.target || 'protected';
+      if (res.kind !== 'ansi-c' && consumeUnlock(root)) {
+        return { blocked: false, unblockedByPhrase: true, target };
+      }
+      const reason = res.kind === 'git-clean'
+        ? tr('guard.reason_git_clean')
+        : (res.kind === 'recursive'
+          ? tr('guard.reason_recursive', { tok: target })
+          : (res.kind === 'ansi-c' ? res.reason : tr('guard.reason_path', { tok: target })));
+      return { blocked: true, target, reason };
+    }
+    return { blocked: false };
+  }
 
   const cmd = commandLine.trim();
 
@@ -195,9 +229,9 @@ function checkCommand(commandLine, root) {
  */
 function runGuard({ toolName, args, root }) {
   if (!toolName) return { decision: 'allow' };
-
-  if (toolName === 'run_command' && args && args.CommandLine) {
-    const res = checkCommand(args.CommandLine, root);
+  const cmd = args && (args.CommandLine || args.command || args.cmd || '');
+  if (/^(?:run_command|bash|powershell|pwsh|sh|zsh|cmd)$/i.test(toolName) && cmd) {
+    const res = checkCommand(cmd, root, { toolName });
     if (res.blocked) {
       return { decision: 'deny', reason: res.reason };
     }

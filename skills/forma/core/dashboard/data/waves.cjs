@@ -13,6 +13,56 @@ const path = require('path');
 const { cardFiles, parseFrontmatter, cardTitle } = require('../lib/card.cjs');
 const { readJson, writeJsonAtomic } = require('../lib/fs.cjs');
 
+let bundledRunnerVitals = null;
+try {
+  bundledRunnerVitals = require('../../scripts/runner-vitals.cjs');
+} catch {
+  bundledRunnerVitals = null;
+}
+
+const EMPTY_VITALS_SUMMARY = {
+  busy: 0,
+  idle: 0,
+  wedged: 0,
+  launchPrompt: 0,
+  dead: 0,
+  unknown: 0,
+};
+
+function loadRunnerVitals(projectRoot) {
+  if (bundledRunnerVitals) return bundledRunnerVitals;
+  if (!projectRoot) return null;
+  try {
+    return require(path.join(projectRoot, '.forma', 'scripts', 'runner-vitals.cjs'));
+  } catch {
+    return null;
+  }
+}
+
+function readRunnerVitals(projectRoot, opts) {
+  const empty = {
+    runnerVitals: { runners: [], summary: { ...EMPTY_VITALS_SUMMARY } },
+    runnerByCard: new Map(),
+  };
+  const mod = loadRunnerVitals(projectRoot);
+  if (!mod || typeof mod.scanRunners !== 'function') return empty;
+  try {
+    const scanOpts = opts && opts.vitalsOpts ? opts.vitalsOpts : {};
+    const res = mod.scanRunners(projectRoot, scanOpts);
+    const runners = Array.isArray(res && res.runners) ? res.runners : [];
+    const summary = res && res.summary && typeof res.summary === 'object'
+      ? { ...EMPTY_VITALS_SUMMARY, ...res.summary }
+      : { ...EMPTY_VITALS_SUMMARY };
+    const runnerByCard = new Map();
+    for (const r of runners) {
+      if (r && r.card) runnerByCard.set(String(r.card).toLowerCase(), r);
+    }
+    return { runnerVitals: { runners, summary }, runnerByCard };
+  } catch {
+    return empty;
+  }
+}
+
 function cardNumOf(code) {
   const m = /(\d+)/.exec(String(code || ''));
   return m ? Number(m[1]) : 0;
@@ -59,8 +109,20 @@ function readBoardCardsForWaves(projectRoot) {
   return cards;
 }
 
-function aggregateWavesFromCards(cards) {
+function formatCardRunner(r) {
+  if (!r || typeof r !== 'object') return null;
+  return {
+    status: r.status || 'unknown',
+    pid: r.pid ?? null,
+    ageSec: r.ageSec ?? null,
+    workActive: Boolean(r.workActive),
+    deferredByMemoryPressure: Boolean(r.deferredByMemoryPressure),
+  };
+}
+
+function aggregateWavesFromCards(cards, opts = {}) {
   const doneCodes = new Set(cards.filter((c) => c.status === 'done').map((c) => c.code));
+  const runnerByCard = opts && opts.runnerByCard instanceof Map ? opts.runnerByCard : null;
   const byEpic = new Map();
 
   for (const c of cards) {
@@ -112,6 +174,7 @@ function aggregateWavesFromCards(cards) {
 
     if (c.status !== 'done') {
       const route = labels.find((l) => /^route-\d+$/i.test(l)) || null;
+      const runner = runnerByCard ? formatCardRunner(runnerByCard.get(String(c.code || '').toLowerCase())) : null;
       const summary = {
         code: c.code,
         title: c.title,
@@ -119,6 +182,7 @@ function aggregateWavesFromCards(cards) {
         assignee: c.assignee,
         seg: segLabel ? segLabel.toLowerCase() : null,
         route,
+        ...(runner ? { runner } : {}),
       };
       if (openDeps.length > 0) {
         w.counts.blocked += 1;
@@ -156,34 +220,38 @@ function aggregateWavesFromCards(cards) {
   return epics;
 }
 
-function persistWavesState(projectRoot, epics) {
+function persistWavesState(projectRoot, epics, runnerVitals) {
   const livingDir = path.join(projectRoot, '.forma', 'living');
   if (!fs.existsSync(livingDir)) return false;
   const outPath = path.join(livingDir, 'waves-state.json');
   const prev = readJson(outPath, null);
-  const prevBody = prev && Array.isArray(prev.epics) ? JSON.stringify(prev.epics) : null;
-  const nextBody = JSON.stringify(epics);
+  const prevBody = prev && Array.isArray(prev.epics)
+    ? JSON.stringify({ epics: prev.epics, runnerVitals: prev.runnerVitals || null })
+    : null;
+  const nextBody = JSON.stringify({ epics, runnerVitals });
   if (prevBody === nextBody) return false;
   writeJsonAtomic(outPath, {
     version: 1,
     updatedAt: new Date().toISOString(),
     epics,
+    runnerVitals,
   });
   return true;
 }
 
 /**
- * Aggregate all waves per epic and persist .forma/living/waves-state.json if .forma/living/ exists.
+ * Aggregate all waves per epic, attach live runner vitals, and persist .forma/living/waves-state.json if .forma/living/ exists.
  * @param {string} projectRoot
  * @param {object} [opts]
  */
 function buildWaves(projectRoot, opts = {}) {
   const cards = Array.isArray(opts.cards) ? opts.cards : readBoardCardsForWaves(projectRoot);
-  const epics = aggregateWavesFromCards(cards);
+  const { runnerVitals, runnerByCard } = readRunnerVitals(projectRoot, opts);
+  const epics = aggregateWavesFromCards(cards, { runnerByCard });
   if (opts.persist !== false) {
-    try { persistWavesState(projectRoot, epics); } catch { /* read-only fallback */ }
+    try { persistWavesState(projectRoot, epics, runnerVitals); } catch { /* read-only fallback */ }
   }
-  return epics;
+  return { epics, runnerVitals };
 }
 
 module.exports = { buildWaves, aggregateWavesFromCards };

@@ -102,7 +102,7 @@ To maintain context integrity during transition from incubator to production, li
 Two core incubator processes are illustrated via vector diagrams:
 
 1. **Incubator and Production Epics:**
-   ![Epic 6 Incubator and Production Decomposition](assets/epic6-incubator-pipeline.svg)
+   ![Epic 6 Incubator and Production Decomposition](../assets/epic6-incubator-pipeline.svg)
 
 2. **Two Execution Routes (Express vs Pipeline):**
-   ![Express Route vs Full Pipeline](assets/epic6-two-routes.svg)
+   ![Express Route vs Full Pipeline](../assets/epic6-two-routes.svg)

@@ -172,7 +172,8 @@ function buildSections(projectRoot, opts = {}) {
     });
   }
 
-  const wavesData = Array.isArray(opts.waves) ? opts.waves : buildWaves(projectRoot, { persist: false });
+  const rawWaves = opts.waves !== undefined ? opts.waves : buildWaves(projectRoot, { persist: false });
+  const wavesData = Array.isArray(rawWaves) ? rawWaves : (rawWaves && Array.isArray(rawWaves.epics) ? rawWaves.epics : []);
 
   return SECTION_SPECS.map((spec) => {
     const numInt = Number(spec.num);

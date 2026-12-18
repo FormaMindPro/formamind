@@ -55,13 +55,25 @@ const WRITE_LAW_RE = /(^|\/)(AGENTS|CLAUDE|GOAL)\.md$/i;
 const PROTECTED_PATHS_RE = /(^|\/)protected-paths\.json$/i;
 const DONE_RE = /status:\s*["']?done["']?/i;
 const MOVE_DONE_RE = /(?:^|\s)--to[=\s]+["']?(?:done|close|accept|core-close)(?=$|[\s"'`;&|])/i;
-const WRITE_RE = /\b(?:rm|rmdir|unlink|mv|move|cp|install|touch|truncate|tee|sed\s+-i|perl\s+-i|del|erase|rd|ri|mi|remove-item|move-item|copy-item|set-content|add-content|clear-content|out-file|new-item|rename-item)\b/i;
-const FD_DUP_RE = /(?:[0-9*])?>&[0-9-]/g;
-const STRIPPED_REDIRECT_RE = /(?:^|[^>=-])(?:[0-9*])?>>?\|?[ \t]*[^\s&;|<>=]/;
+const WRITE_VERB_FALLBACK_RE = /\b(?:rm|rmdir|unlink|mv|move|cp|install|touch|truncate|tee|sed\s+-i|perl\s+-i|del|erase|rd|ri|mi|remove-item|move-item|copy-item|set-content|add-content|clear-content|out-file|new-item|rename-item)\b/i;
 const CARDS_IN_CMD_RE = /project[\\/]cards[^\s"'`;|&<>()]*/gi;
-const PRODUCT_IN_CMD_RE = /project\/[^\s"'`;|&<>()]+/gi;
-const CARD_DIR_IN_CMD_RE = /\.devtool[\\/]features[^\s"'`;|&<>()]*/gi;
 const WRITE_LAW_IN_CMD_RE = /(?:(^|[\s"'`\/\\>|&])(AGENTS|CLAUDE|GOAL)\.md\b|protected-paths\.json\b)/i;
+
+function loadCommandPolicy(root) {
+  const r = rootOf(root);
+  const candidates = [
+    path.join(r, '.forma', 'rules', 'command-policy.cjs'),
+    path.resolve(__dirname, '../../.forma/rules/command-policy.cjs'),
+    path.resolve(__dirname, '../../../core/rules/command-policy.cjs'),
+    path.join(r, '.forma', 'protocol', 'skills', 'forma', 'core', 'rules', 'command-policy.cjs'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return require(c);
+    } catch { /* try next candidate */ }
+  }
+  return null;
+}
 
 const PATH_KEYS = ['targetfile', 'absolutepath', 'filepath', 'file_path', 'targetpath', 'path', 'filename', 'file', 'fileuri', 'uri'];
 const COMMAND_KEYS = ['commandline', 'command_line', 'command', 'cmd'];
@@ -265,509 +277,77 @@ function isVerifierAllowedWritePath(target, root) {
  * backtick escapes inside double quotes, and PowerShell doubled '' inside single quotes.
  * Does not treat backslashes inside single quotes as escapes so Windows paths like 'D:\dir\' close.
  */
-function stripQuotedStrings(cmd) {
-  const s = String(cmd || '');
-  let out = '';
-  let quote = '';
-  for (let i = 0; i < s.length; i += 1) {
-    const ch = s[i];
-    if (!quote) {
-      if (ch === '\\' && i + 1 < s.length && (s[i + 1] === '"' || s[i + 1] === '\'' || s[i + 1] === '>' || s[i + 1] === '`')) {
-        out += '  ';
-        i += 1;
-        continue;
-      }
-      if (ch === '"' || ch === '\'') {
-        quote = ch;
-        out += ch;
-      } else {
-        out += ch;
-      }
-    } else if (quote === '\'') {
-      if (ch === '\'') {
-        if (i + 1 < s.length && s[i + 1] === '\'') {
-          i += 1;
-        } else {
-          quote = '';
-          out += ch;
-        }
-      }
-    } else {
-      if ((ch === '\\' || ch === '`') && i + 1 < s.length && (s[i + 1] === '"' || s[i + 1] === ch)) {
-        i += 1;
-      } else if (ch === '"') {
-        quote = '';
-        out += ch;
-      }
-    }
-  }
-  return out;
+// ---- Shell lexing delegated to core/rules/command-policy.cjs (minimal fallback if absent) ------
+
+function fallbackStripQuoted(cmd) {
+  return String(cmd || '').replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (m) => m[0] + m[0]);
 }
 
-/**
- * Split a shell command into segments on unquoted &&, ||, ;, |, and newlines.
- * Returns [{ raw, stripped }] preserving raw segment text for target path checks and
- * quote-stripped text for syntax checks (redirection, write verbs, command position).
- */
-function tokenizeShellSegments(command) {
-  const s = String(command || '');
-  if (!s) return [];
-  const segments = [];
-  let rawStart = 0;
-  let quote = '';
-  const pushSeg = (endIdx) => {
-    const raw = s.slice(rawStart, endIdx);
-    if (raw.trim()) segments.push({ raw, stripped: stripQuotedStrings(raw) });
-  };
-  for (let i = 0; i < s.length; i += 1) {
-    const ch = s[i];
-    const next = i + 1 < s.length ? s[i + 1] : '';
-    if (!quote) {
-      if (ch === '\\' && next && (next === '"' || next === '\'' || next === ';' || next === '|' || next === '&' || next === '>')) {
-        i += 1;
-        continue;
-      }
-      if (ch === '"' || ch === '\'') {
-        quote = ch;
-      } else if (ch === ';' || ch === '\n') {
-        pushSeg(i);
-        rawStart = i + 1;
-      } else if (ch === '\r') {
-        pushSeg(i);
-        if (next === '\n') i += 1;
-        rawStart = i + 1;
-      } else if (ch === '&' && next === '&') {
-        pushSeg(i);
-        i += 1;
-        rawStart = i + 1;
-      } else if (ch === '|') {
-        if (i > 0 && s[i - 1] === '>' && next !== '|') continue;
-        pushSeg(i);
-        if (next === '|') i += 1;
-        rawStart = i + 1;
-      }
-    } else if (quote === '\'') {
-      if (ch === '\'') {
-        if (next === '\'') i += 1;
-        else quote = '';
-      }
-    } else {
-      if ((ch === '\\' || ch === '`') && next && (next === '"' || next === ch)) {
-        i += 1;
-      } else if (ch === '"') {
-        quote = '';
-      }
-    }
-  }
-  pushSeg(s.length);
-  return segments;
+function fallbackSplitSegments(cmd) {
+  return String(cmd || '').split(/\s*(?:&&|\|\||;|\||\r?\n)\s*/).filter((s) => s.trim())
+    .map((raw) => ({ raw, stripped: fallbackStripQuoted(raw) }));
 }
 
-const EVAL_WRITE_MARKERS = [
-  'writeFile',
-  'appendFile',
-  'createWriteStream',
-  'rmSync',
-  'rmdir',
-  'unlink',
-  'rename',
-  'copyFile',
-  'mkdir',
-  'chmod',
-  'truncate',
-  'promises.write',
-  'promises.rm',
-  'write_text',
-  'write_bytes',
-  'shutil.',
-  'os.remove',
-  'os.unlink',
-  'os.rename',
-];
-
-const WRITE_VERBS = new Set([
-  'rm', 'rmdir', 'unlink', 'mv', 'move', 'cp', 'install', 'del', 'erase', 'rd', 'ri', 'mi',
-  'remove-item', 'move-item', 'copy-item', 'set-content', 'add-content', 'clear-content',
-  'out-file', 'new-item', 'rename-item', 'touch', 'truncate', 'tee',
-]);
-
-function isUnquotedEscapable(ch) {
-  return ch === '"' || ch === '\'' || ch === '>' || ch === '`' || ch === ';' || ch === '|' || ch === '&';
+function fallbackHasRedirection(stripped) {
+  const cleaned = String(stripped || '').replace(/(?:[0-9*])?>&[0-9-]/g, ' ');
+  return /(?:^|[^>=-])(?:[0-9*])?>>?\|?[ \t]*[^\s&;|<>=]/.test(cleaned);
 }
 
-function isDqEscape(ch, next, inBacktick) {
-  if (ch === '\\') return next === '"' || next === '\\' || next === '`';
-  if (ch === '`' && !inBacktick) return next === '"' || next === '`';
-  return false;
+function stripQuotedStrings(cmd, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  return cp ? cp.stripQuotedStrings(cmd, opts) : fallbackStripQuoted(cmd);
 }
 
-function tokenizeWords(seg) {
-  const s = String(seg || '');
-  const words = [];
-  let cur = '';
-  let inWord = false;
-  let quote = '';
-  let inBacktick = false;
-
-  for (let i = 0; i < s.length; i += 1) {
-    const ch = s[i];
-    const next = i + 1 < s.length ? s[i + 1] : '';
-    if (!quote) {
-      if (/\s/.test(ch) || ch === '(' || ch === ')' || ch === '{' || ch === '}') {
-        if (inWord) {
-          words.push(cur);
-          cur = '';
-          inWord = false;
-        }
-      } else if ((ch === '\\' || ch === '`') && next && isUnquotedEscapable(next)) {
-        inWord = true;
-        cur += next;
-        i += 1;
-      } else if (ch === '"' || ch === '\'') {
-        inWord = true;
-        quote = ch;
-        inBacktick = false;
-      } else {
-        inWord = true;
-        cur += ch;
-      }
-    } else if (quote === '\'') {
-      if (ch === '\'') {
-        if (next === '\'') {
-          cur += '\'';
-          i += 1;
-        } else {
-          quote = '';
-        }
-      } else {
-        cur += ch;
-      }
-    } else {
-      if (isDqEscape(ch, next, inBacktick)) {
-        cur += next;
-        i += 1;
-      } else if (ch === '`') {
-        inBacktick = !inBacktick;
-        cur += ch;
-      } else if (ch === '"') {
-        quote = '';
-        inBacktick = false;
-      } else {
-        cur += ch;
-      }
-    }
-  }
-  if (inWord) words.push(cur);
-  return words;
+function tokenizeShellSegments(command, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  return cp ? cp.splitSegments(command, opts) : fallbackSplitSegments(command);
 }
 
-function isEnvAssignment(word) {
-  const eqIdx = word.indexOf('=');
-  if (eqIdx <= 0) return false;
-  const name = word.slice(0, eqIdx);
-  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
+function hasShellRedirection(command, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  return cp ? cp.hasShellRedirection(command, opts) : fallbackHasRedirection(fallbackStripQuoted(command));
 }
 
-function isTimeoutValue(word) {
-  if (!word) return false;
-  const trimmed = word.replace(/[smhd]+$/, '');
-  return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(trimmed);
+function isWriteSegment(seg, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  if (cp) return cp.isWriteSegment(seg, opts);
+  const stripped = typeof seg === 'string' ? fallbackStripQuoted(seg) : String((seg && seg.stripped) || '');
+  return fallbackHasRedirection(stripped) || WRITE_VERB_FALLBACK_RE.test(stripped);
 }
 
-function commandIndex(words) {
-  let idx = 0;
-  while (idx < words.length) {
-    const w = words[idx];
-    const lower = w.toLowerCase();
-    if (isEnvAssignment(w) || ['sudo', 'env', 'command', 'exec', 'nohup', 'npx', 'call', '&'].includes(lower)) {
-      idx += 1;
-      continue;
-    }
-    if (lower === 'timeout') {
-      idx += 1;
-      while (idx < words.length && words[idx].startsWith('-')) idx += 1;
-      if (idx < words.length && isTimeoutValue(words[idx])) idx += 1;
-      continue;
-    }
-    return idx;
-  }
-  return -1;
+function isWriteCommand(command, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  return cp ? cp.isWriteCommand(command, opts) : fallbackSplitSegments(command).some((s) => isWriteSegment(s, opts));
 }
 
-function normalizeCommandName(rawCmd) {
-  const base = String(rawCmd || '').split(/[\\/]/).pop() || '';
-  return base.toLowerCase().replace(/\.(?:exe|cmd|ps1|bat)$/, '');
-}
-
-function pathBasenameLower(tok) {
-  return String(tok || '').trim().replace(/^['"]|['"]$/g, '').split(/[\\/]/).pop().toLowerCase();
-}
-
-function isShortFlagContaining(tok, needle) {
-  if (!tok.startsWith('-')) return false;
-  const rest = tok.slice(1);
-  if (!rest || rest.startsWith('-')) return false;
-  return /^[A-Za-z]+$/.test(rest) && rest.includes(needle);
-}
-
-function hasInplaceFlag(args, skipAfter) {
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i];
-    if (a === '--') break;
-    if (skipAfter.includes(a)) {
-      i += 1;
-      continue;
-    }
-    if (a === '-i' || a.startsWith('-i') || a === '--in-place' || a.startsWith('--in-place=') || isShortFlagContaining(a, 'i')) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function extractNodeEvalScripts(args) {
-  const out = [];
-  for (let i = 0; i < args.length; i += 1) {
-    const s = args[i];
-    if (s === '--') break;
-    if (s === '-e' || s === '--eval' || isShortFlagContaining(s, 'e')) {
-      if (i + 1 < args.length) {
-        out.push(args[i + 1]);
-        i += 1;
-      }
-    } else if (s.startsWith('--eval=')) {
-      out.push(s.slice('--eval='.length));
-    }
-  }
-  return out;
-}
-
-function extractPythonEvalScripts(args) {
-  const out = [];
-  for (let i = 0; i < args.length; i += 1) {
-    const s = args[i];
-    if (s === '--') break;
-    if (s === '-c') {
-      if (i + 1 < args.length) {
-        out.push(args[i + 1]);
-        i += 1;
-      }
-    } else if (s.startsWith('-c') && s.length > 2) {
-      out.push(s.slice(2));
-    }
-  }
-  return out;
-}
-
-function splitTopLevelCallArgs(inner) {
-  const args = [];
-  let cur = '';
-  let depth = 0;
-  let quote = '';
-  let escaped = false;
-  for (let i = 0; i < inner.length; i += 1) {
-    const ch = inner[i];
-    if (quote) {
-      cur += ch;
-      if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
-      else if (ch === quote) quote = '';
-      continue;
-    }
-    if (ch === '\'' || ch === '"') {
-      quote = ch;
-      cur += ch;
-    } else if (ch === '(' || ch === '[' || ch === '{') {
-      depth += 1;
-      cur += ch;
-    } else if (ch === ')' || ch === ']' || ch === '}') {
-      if (depth > 0) depth -= 1;
-      cur += ch;
-    } else if (ch === ',' && depth === 0) {
-      args.push(cur);
-      cur = '';
-    } else {
-      cur += ch;
-    }
-  }
-  args.push(cur);
-  return args;
-}
-
-function isWriteOpenModeExpr(expr) {
-  const t = String(expr || '').trim();
-  if (t.length >= 2 && ((t[0] === '\'' && t[t.length - 1] === '\'') || (t[0] === '"' && t[t.length - 1] === '"'))) {
-    const mode = t.slice(1, -1);
-    return /^[wax]/.test(mode) || mode.includes('+');
-  }
-  return false;
-}
-
-function hasPythonOpenWriteMode(script) {
-  const s = String(script || '');
-  let from = 0;
-  while (from < s.length) {
-    const pos = s.indexOf('open(', from);
-    if (pos < 0) break;
-    const beforeOk = pos === 0 || !/[A-Za-z0-9_]/.test(s[pos - 1]);
-    if (beforeOk) {
-      const argsStart = pos + 'open('.length;
-      let depth = 1;
-      let quote = '';
-      let escaped = false;
-      let p = argsStart;
-      while (p < s.length && depth > 0) {
-        const ch = s[p];
-        if (quote) {
-          if (escaped) escaped = false;
-          else if (ch === '\\') escaped = true;
-          else if (ch === quote) quote = '';
-        } else if (ch === '\'' || ch === '"') {
-          quote = ch;
-        } else if (ch === '(') {
-          depth += 1;
-        } else if (ch === ')') {
-          depth -= 1;
-          if (depth === 0) break;
-        }
-        p += 1;
-      }
-      if (depth === 0) {
-        const inner = s.slice(argsStart, p);
-        const callArgs = splitTopLevelCallArgs(inner);
-        if (callArgs.length > 1) {
-          const second = callArgs[1].trim();
-          if (!second.includes('=') && isWriteOpenModeExpr(second)) return true;
-        }
-        for (const arg of callArgs) {
-          const eq = arg.indexOf('=');
-          if (eq >= 0 && arg.slice(0, eq).trim() === 'mode' && isWriteOpenModeExpr(arg.slice(eq + 1))) {
-            return true;
-          }
-        }
-      }
-    }
-    from = pos + 1;
-  }
-  return false;
-}
-
-function scriptHasWriteMarkers(script) {
-  const s = String(script || '');
-  return EVAL_WRITE_MARKERS.some((m) => s.includes(m)) || hasPythonOpenWriteMode(s);
-}
-
-function isPythonCmd(cmd) {
-  if (cmd === 'python' || cmd === 'py') return true;
-  if (!cmd.startsWith('python')) return false;
-  const rest = cmd.slice('python'.length);
-  return rest.length > 0 && /^[0-9.]+$/.test(rest);
-}
-
-function isWriteVerbAtCmdPos(words) {
-  const idx = commandIndex(words);
-  if (idx < 0) return false;
-  const cmd = normalizeCommandName(words[idx]);
-  const args = words.slice(idx + 1);
-  if (WRITE_VERBS.has(cmd)) return true;
-  if (cmd === 'sed') return hasInplaceFlag(args, ['-e', '-f', '--expression', '--file']);
-  if (cmd === 'perl') return hasInplaceFlag(args, ['-e', '-E']);
-  if (cmd === 'node' || cmd === 'nodejs') {
-    return extractNodeEvalScripts(args).some((s) => scriptHasWriteMarkers(s));
-  }
-  if (isPythonCmd(cmd)) {
-    return extractPythonEvalScripts(args).some((s) => scriptHasWriteMarkers(s));
-  }
-  return false;
-}
-
-function hasStrippedRedirection(stripped) {
-  const cleaned = String(stripped || '').replace(FD_DUP_RE, ' ');
-  return STRIPPED_REDIRECT_RE.test(cleaned);
-}
-
-/** Does a shell command redirect stdout/stderr to a file outside quotes (ignoring 2>&1)? */
-function hasShellRedirection(command) {
-  return hasStrippedRedirection(stripQuotedStrings(command));
-}
-
-function isWriteSegment(seg) {
-  const raw = typeof seg === 'string' ? seg : String(seg && seg.raw || '');
-  const stripped = typeof seg === 'string' ? stripQuotedStrings(seg) : String(seg && seg.stripped || '');
-  if (hasStrippedRedirection(stripped)) return true;
-  if (WRITE_RE.test(stripped)) return true;
-  return isWriteVerbAtCmdPos(tokenizeWords(raw));
-}
-
-/** Does a shell command write anything? Reads and searches do not. */
-function isWriteCommand(command) {
-  return tokenizeShellSegments(command).some((seg) => isWriteSegment(seg));
-}
-
-function isDispatchNodeSegment(words, cmdIdx) {
-  const bin = normalizeCommandName(words[cmdIdx]);
-  if (bin === 'dispatch-node.cjs') return true;
-  if (!['node', 'nodejs', 'bun'].includes(bin)) return false;
-  const args = words.slice(cmdIdx + 1);
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i];
-    if (a === '--') {
-      return i + 1 < args.length && pathBasenameLower(args[i + 1]) === 'dispatch-node.cjs';
-    }
-    if (a === '-e' || a === '--eval' || a === '-p' || a === '--print' || a.startsWith('--eval=')) {
-      return false;
-    }
-    if (['-r', '--require', '--import', '--loader', '--experimental-loader', '--env-file'].includes(a)) {
-      i += 1;
-      continue;
-    }
-    if (a.startsWith('-')) continue;
-    return pathBasenameLower(a) === 'dispatch-node.cjs';
-  }
-  return false;
-}
-
-/**
- * A direct external agent CLI invocation at command position in a shell command, or null.
- * Per segment (split on unquoted &&, ||, ;, |, newline): a `dispatch-node.cjs` segment at
- * executable script position is the sanctioned path and passes; a read-only probe
- * (`--version`, `--help`, `models`, `auth`, `help`) passes; the execution forms are blocked -
- * `opencode run`, `claude -p`/`--print`, and any substantive `qwen` / `codex` invocation.
- * A binary named inside an argument (a grep pattern, a path) is not at command position
- * and passes. (Parity with guard.rs and guard-run-boundaries.cjs.)
- */
-function agentCliViolation(command) {
+function agentCliViolation(command, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  if (cp) return cp.agentCliViolation(command, opts);
   const cmd = String(command || '');
   if (!cmd.trim()) return null;
-  for (const { raw: seg } of tokenizeShellSegments(cmd)) {
-    const words = tokenizeWords(seg);
-    const idx = commandIndex(words);
-    if (idx < 0) continue;
-    if (isDispatchNodeSegment(words, idx)) continue;
-    const bin = normalizeCommandName(words[idx]);
-    if (!['opencode', 'claude', 'qwen', 'codex'].includes(bin)) continue;
-    const restWords = words.slice(idx + 1);
-    const rest = restWords.join(' ');
-    const head = restWords[0] || '';
-    const readonly = /^(--version|--help|-h|-v|help|models|auth|login)$/i.test(head);
-    const printFlag = restWords.some((t) => (
-      t === '-p' || t === '--print' || t === '--prompt'
-      || t.startsWith('--print=') || t.startsWith('--prompt=') || t.startsWith('-p=')
-    ));
-    let exec = false;
-    if (bin === 'opencode') exec = restWords.some((w) => w.toLowerCase() === 'run');
-    else if (bin === 'claude') exec = printFlag;
-    else if (bin === 'qwen') exec = printFlag || rest.trim() !== '';
-    else if (bin === 'codex') exec = restWords.some((w) => w.toLowerCase() === 'exec') || rest.trim() !== '';
-    if (exec && !readonly) return { bin, rest: rest.trim() };
+  for (const seg of fallbackSplitSegments(cmd)) {
+    const m = /^\s*(opencode|claude|qwen|codex)\b(.*)$/i.exec(seg.raw);
+    if (!m) continue;
+    const bin = m[1].toLowerCase();
+    const rest = m[2].trim();
+    if (/^(--version|--help|-h|-v|help|models|auth|login)\b/i.test(rest)) continue;
+    if ((bin === 'opencode' && /\brun\b/.test(rest)) || (bin === 'claude' && /(?:^|\s)(?:-p|--print)\b/.test(rest))
+      || (bin === 'qwen' && rest) || (bin === 'codex' && rest)) {
+      return { bin, rest };
+    }
   }
   return null;
 }
 
-/** Does the shell command invoke an external agent CLI directly, bypassing the dispatcher? */
-function isDirectAgentCli(command) {
-  return agentCliViolation(command) != null;
+function isDirectAgentCli(command, opts = {}) {
+  return agentCliViolation(command, opts) != null;
 }
+
+
+
+
+
+
 
 /** A sanctioned write: an explicit flag on the call or in opts (the hook's main also reads the unlock marker). */
 function isSanctioned(call, opts) {
@@ -791,6 +371,23 @@ function writeLawTarget(call, opts = {}) {
   }
   if (SHELL_TOOLS.has(tool)) {
     const command = extractCommand(call);
+    const cp = loadCommandPolicy(root);
+    if (cp) {
+      const res = cp.analyzeCommand(command, {
+        toolName: tool,
+        engine: 'gemini',
+        root,
+        sanctioned: false,
+        checkDelete: false,
+        checkCd: false,
+        checkAgentCli: false,
+        checkBoundaries: false,
+        checkWriteLaw: true,
+        isWriteProtected: (t, r) => isWriteLawPath(relOf(t, r), r),
+        relOf: (t, r) => relOf(t, r),
+      });
+      return !res.allow ? (res.target || 'protected file') : null;
+    }
     for (const seg of tokenizeShellSegments(command)) {
       if (isWriteSegment(seg) && WRITE_LAW_IN_CMD_RE.test(seg.raw)) {
         const m = /(?:(^|[\s"'`\/\\>|&])((?:AGENTS|CLAUDE|GOAL)\.md|protected-paths\.json)\b)/i.exec(seg.raw);
@@ -823,7 +420,33 @@ function guardWriteBoundaries(call, opts = {}) {
   if (SHELL_TOOLS.has(tool)) {
     const command = extractCommand(call);
     if (!command) return { decision: 'allow' };
-    const violation = agentCliViolation(command);
+    const cp = loadCommandPolicy(root);
+    if (cp) {
+      const res = cp.analyzeCommand(command, {
+        root,
+        toolName: tool,
+        role: agentTypeOf(call),
+        engine: 'gemini',
+        sanctioned: isSanctioned(call, opts),
+        checkDelete: true,
+        isWriteProtected: (tok, r) => isWriteLawPath(tok, r),
+        relOf: (tok, r) => relOf(tok, r),
+      });
+      if (!res.allow) {
+        if (res.kind === 'write-law') return writeLawDeny(res.target);
+        if (res.kind === 'agent-cli') {
+          return {
+            decision: 'deny',
+            reason: 'Direct ' + res.target + ' invocation bypasses card-move.cjs and dispatch-node.cjs'
+              + ': dispatch the task through dispatch-node.cjs --node Run instead (AGENTS.md section 2).'
+              + ' Read-only probes (--version, --help, models, auth) stay allowed.',
+          };
+        }
+        return { decision: 'deny', reason: res.reason };
+      }
+      return { decision: 'allow' };
+    }
+    const violation = agentCliViolation(command, opts);
     if (violation) {
       return {
         decision: 'deny',
@@ -832,7 +455,7 @@ function guardWriteBoundaries(call, opts = {}) {
           + ' Read-only probes (--version, --help, models, auth) stay allowed.',
       };
     }
-    const segments = tokenizeShellSegments(command);
+    const segments = tokenizeShellSegments(command, opts);
     if (run || verifier) {
       for (const seg of segments) {
         if (/\bcard-move(?:\.cjs)?\b/.test(seg.stripped) && MOVE_DONE_RE.test(seg.raw)) {
@@ -846,31 +469,13 @@ function guardWriteBoundaries(call, opts = {}) {
     const lawHit = writeLawTarget(call, opts);
     if (lawHit && !isSanctioned(call, opts)) return writeLawDeny(lawHit);
     for (const seg of segments) {
-      if (!isWriteSegment(seg)) continue;
-      if (run && !/\b(?:new-card|card-move)(?:\.cjs)?\b/.test(seg.stripped)) {
-        for (const m of seg.raw.matchAll(CARD_DIR_IN_CMD_RE)) {
-          return {
-            decision: 'deny',
-            reason: 'Run does not write cards directly: ' + relOf(m[0], root) + ' goes through new-card.cjs / card-move.cjs (AGENTS.md section 6).',
-          };
-        }
-      }
+      if (!isWriteSegment(seg, opts)) continue;
       if (run) {
         for (const m of seg.raw.matchAll(CARDS_IN_CMD_RE)) {
           if (isMaterialOutsideCard(relOf(m[0], root))) {
             return {
               decision: 'deny',
               reason: 'Run writes card material only under project/cards/card-NNN/: the command names ' + relOf(m[0], root) + ' (AGENTS.md section 6).',
-            };
-          }
-        }
-      }
-      if (kit) {
-        for (const m of seg.raw.matchAll(PRODUCT_IN_CMD_RE)) {
-          if (isProductPath(m[0], root)) {
-            return {
-              decision: 'deny',
-              reason: 'Kit does not edit product code: ' + relOf(m[0], root) + ' is outside the kit scope (AGENTS.md section 2, prohibition 12).',
             };
           }
         }

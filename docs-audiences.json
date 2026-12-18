@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "description": "Machine-readable registry classifying 100% of tracked Markdown documentation in the Forma protocol into six mutually exclusive audiences, with always-loaded runtime word budgets.",
+  "precedence": [
+    "agent-runtime",
+    "operator-example",
+    "maintainer-verification",
+    "maintainer-architecture",
+    "public-product",
+    "operator-current"
+  ],
+  "wordBudgetPerBundle": {
+    "description": "Always-loaded bundle per base node and engine: AGENTS.md + <engine>-8.md + <baseNode>.md",
+    "maxAlwaysLoadedWords": 9800,
+    "lawFile": "skills/forma/core/AGENTS.md",
+    "baseNodes": [
+      "intent",
+      "spec",
+      "kit",
+      "run",
+      "core"
+    ],
+    "engines": {
+      "claude": {
+        "engine8": "skills/forma/adapters/claude/rules/claude-8.md",
+        "rolesDir": "skills/forma/adapters/claude/agents"
+      },
+      "codex": {
+        "engine8": "skills/forma/adapters/codex/.codex/CODEX-8.md",
+        "rolesDir": "skills/forma/adapters/codex/.codex/roles"
+      },
+      "dsh": {
+        "engine8": "skills/forma/adapters/dsh/rules/dsh-8.md",
+        "rolesDir": "skills/forma/adapters/dsh/agents"
+      },
+      "gemini": {
+        "engine8": "skills/forma/adapters/gemini/rules/gemini-8.md",
+        "rolesDir": "skills/forma/adapters/gemini/agents"
+      },
+      "qoder": {
+        "engine8": "skills/forma/adapters/qoder/rules/qoder-8.md",
+        "rolesDir": "skills/forma/adapters/qoder/agents"
+      },
+      "zcode": {
+        "engine8": "skills/forma/adapters/zcode/rules/zcode-8.md",
+        "rolesDir": "skills/forma/adapters/zcode/agents"
+      }
+    }
+  },
+  "audiences": [
+    {
+      "id": "agent-runtime",
+      "description": "Runtime law, engine section-8 rules, base node roles, helper and run profiles, on-demand runtime instructions, and agent skills.",
+      "include": [
+        "skills/forma/SKILL.md",
+        "skills/forma-templating/SKILL.md",
+        "skills/forma/core/AGENTS.md",
+        "skills/forma/core/agents/**/*.md",
+        "skills/forma/core/skills/**/SKILL.md",
+        "skills/forma/core/skills/**/visual-brief.md",
+        "skills/forma/adapters/*/agents/**/*.md",
+        "skills/forma/adapters/*/rules/*.md",
+        "skills/forma/adapters/*/skills/**/SKILL.md",
+        "skills/forma/adapters/*/skills/**/visual-brief.md",
+        "skills/forma/adapters/*/plugins/forma-dashboard/rules/AGENTS.md",
+        "skills/forma/adapters/codex/.codex/CODEX-8.md",
+        "skills/forma/adapters/codex/.codex/CLAUDE-COMPAT.md",
+        "skills/forma/adapters/codex/.codex/roles/**/*.md",
+        "skills/forma/adapters/codex/.agents/skills/**/SKILL.md",
+        "skills/forma/adapters/codex/.agents/skills/**/visual-brief.md"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "operator-current",
+      "description": "Active operator manuals, setup notes, adapter authoring guides, extension usage notes, and skill reference READMEs.",
+      "include": [
+        "SETUP.md",
+        "docs/ADAPTER.md",
+        "docs/ADAPTER.ru.md",
+        "skills/forma/core/manual/README.md",
+        "skills/forma/core/manual/en/**/*.md",
+        "skills/forma/core/manual/ru/**/*.md",
+        "skills/forma/core/extensions/PROJECT-README.md",
+        "skills/forma/adapters/codex/README.md",
+        "skills/forma/adapters/codex/.codex/README.md",
+        "skills/forma/adapters/gemini/README.md",
+        "skills/forma/core/skills/**/UPSTREAM-README.md",
+        "skills/forma/adapters/*/skills/**/UPSTREAM-README.md",
+        "skills/forma/adapters/codex/.agents/skills/**/UPSTREAM-README.md"
+      ],
+      "exclude": [
+        "skills/forma/core/manual/*/archive/**"
+      ]
+    },
+    {
+      "id": "operator-example",
+      "description": "Templates, starter project scaffolds, domain template packs, and synthetic test fixture cards.",
+      "include": [
+        "templates/**/*.md",
+        "test/fixture/**/*.md",
+        "skills/forma/core/project/**/*.md"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "maintainer-architecture",
+      "description": "Protocol architecture, data models, code style, design drafts, changelogs, bilingual schema dictionary, and archived docs.",
+      "include": [
+        "CHANGELOG.md",
+        "CONTRIBUTING.md",
+        "docs/CODE-STYLE.md",
+        "docs/drafts/**/*.md",
+        "skills/forma/core/board/DATA-MODEL.md",
+        "skills/forma/core/living/CHANGELOG.md",
+        "skills/forma/core/living/dictionary/**/*.md",
+        "skills/forma/core/manual/*/archive/*.md",
+        "skills/forma/adapters/codex/.codex/CHANGELOG.md",
+        "skills/forma/adapters/dsh/plugins/forma-dashboard/lib/engine/README.md"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "maintainer-verification",
+      "description": "Adapter verification and parity status notes, audit docs, and test documentation.",
+      "include": [
+        "skills/forma/adapters/*/BETA.md",
+        "docs/AUDIT*.md",
+        "docs/TESTING*.md",
+        "test/**/*.md"
+      ],
+      "exclude": [
+        "test/fixture/**"
+      ]
+    },
+    {
+      "id": "public-product",
+      "description": "Top-level public-facing repository and product documentation, release/license/security docs.",
+      "include": [
+        "README.md",
+        "README.ru.md",
+        "LICENSE.md",
+        "SECURITY.md"
+      ],
+      "exclude": []
+    }
+  ]
+}

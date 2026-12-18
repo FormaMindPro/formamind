@@ -200,3 +200,24 @@ test('card-move: core-close does not take --stage', () => withFx((f) => {
   assert.equal(r.status, 2);
   assert.match(r.stderr, ruRe('board.card-move.coreclose_no_other_flags'));
 }));
+
+test('card-move: per-card lease-lock blocks live PID (code 6) and reclaims dead PID', () => withFx((f) => {
+  const before = cardText(f);
+  const lockDir = path.join(f.root, '.forma', 'dashboard', '.cache', 'locks');
+  const lockFile = path.join(lockDir, ID + '.lock');
+  fs.mkdirSync(lockDir, { recursive: true });
+  fs.writeFileSync(lockFile, `other-actor\t${process.pid}\t1\t1\n`, 'utf8');
+  const busy = move(f, ['001', '--to', 'kit', '--note', DATA.probe]);
+  assert.equal(busy.status, 6, busy.stdout + busy.stderr);
+  assert.equal(cardText(f), before, 'card untouched when locked by live PID');
+  fs.unlinkSync(lockFile);
+
+  const { isPidAlive } = require('../skills/forma/core/scripts/lease-lock.cjs');
+  let deadPid = 999999;
+  while (isPidAlive(deadPid)) deadPid -= 1;
+  const nowTs = Date.now();
+  fs.writeFileSync(lockFile, `dead-actor\t${deadPid}\t${nowTs}\t${nowTs}\n`, 'utf8');
+  const ok = move(f, ['001', '--to', 'kit', '--note', DATA.probe]);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.equal(fs.existsSync(lockFile), false, 'lock released after move');
+}));

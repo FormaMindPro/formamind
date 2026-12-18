@@ -13,9 +13,54 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { parseFrontmatter, cardFiles, cardTitle, zone } = require('../lib/card.cjs');
 const engines = require('../lib/engines.cjs');
 const { parseAttempts } = require('./attempts.cjs');
+
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const HOST_HEALTH_TIMEOUT_MS = 300;
+
+/**
+ * Fast fail-open host RAM/swap snapshot via `<projectRoot>/.forma/bin/forma-core(.exe) health --json`.
+ * Timeout 300 ms; returns `{ status: 'UNKNOWN' }` on any missing binary, spawn error, or parse failure.
+ */
+function readHostHealth(projectRoot, opts = {}) {
+  try {
+    if (process.env.FORMA_DISABLE_NATIVE === '1' && !(opts && opts._spawnSync)) {
+      return { status: 'UNKNOWN' };
+    }
+    const binPath = opts && opts.formaCoreBin
+      ? opts.formaCoreBin
+      : (projectRoot ? path.join(projectRoot, '.forma', 'bin', NATIVE_BIN_NAME) : null);
+    const runFn = (opts && opts._spawnSync) || spawnSync;
+    if (!binPath && !(opts && opts._spawnSync)) return { status: 'UNKNOWN' };
+    if (binPath && !(opts && opts._spawnSync)) {
+      try {
+        if (!fs.statSync(binPath).isFile()) return { status: 'UNKNOWN' };
+      } catch {
+        return { status: 'UNKNOWN' };
+      }
+    }
+    const timeoutMs = Number.isFinite(Number(opts && opts.timeoutMs))
+      ? Number(opts.timeoutMs)
+      : HOST_HEALTH_TIMEOUT_MS;
+    const res = runFn(binPath || NATIVE_BIN_NAME, ['health', '--json'], {
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    if (!res || res.error || res.status !== 0 || !res.stdout) return { status: 'UNKNOWN' };
+    const parsed = JSON.parse(String(res.stdout).trim());
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { status: 'UNKNOWN' };
+    const st = typeof parsed.status === 'string' ? parsed.status.toUpperCase() : '';
+    if (!['OK', 'WARNING', 'CRITICAL', 'UNKNOWN'].includes(st)) return { status: 'UNKNOWN' };
+    return Object.assign({}, parsed, { status: st });
+  } catch {
+    return { status: 'UNKNOWN' };
+  }
+}
 
 /** The order of nodes in the tables. */
 const NODE_ORDER = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
@@ -199,8 +244,9 @@ function buildNodesState(projectRoot) {
 
   return {
     generatedAt: new Date().toISOString(),
+    hostHealth: readHostHealth(projectRoot),
     nodes,
   };
 }
 
-module.exports = { NODE_ORDER, readNodeConfig, buildNodesState };
+module.exports = { NODE_ORDER, readNodeConfig, buildNodesState, readHostHealth };

@@ -47,18 +47,26 @@ const BUILTIN_PROTECTED_NAMES = new Set(['agents.md', 'claude.md', 'goal.md', 'p
 const BUILTIN_PROTECTED_PATHS = new Set(['.forma/rules/protected-paths.json']);
 const DONE_RE = /status:\s*["']?done["']?/i;
 const MOVE_DONE_RE = /(?:^|\s)--to(?:=|\s+)["']?(?:done|close|accept|core-close)(?=$|[\s"'`;|&])/i;
-const WRITE_VERBS = new Set([
-  'rm', 'rmdir', 'mv', 'cp', 'install', 'touch', 'truncate', 'tee',
-  'del', 'erase', 'rd', 'remove-item', 'move-item', 'copy-item',
-  'set-content', 'add-content', 'out-file', 'new-item', 'rename-item',
-]);
-const EVAL_WRITE_MARKERS = [
-  'writeFile', 'appendFile', 'createWriteStream', 'rmSync', 'rmdir',
-  'unlink', 'rename', 'copyFile', 'mkdir', 'chmod', 'truncate',
-  'promises.write', 'promises.rm', 'fs.rm', 'write_text', 'write_bytes',
-  'shutil.', 'os.remove', 'os.unlink', 'os.rename',
-];
+const WRITE_VERB_FALLBACK_RE = /\b(?:rm|rmdir|unlink|mv|cp|install|touch|truncate|tee|del|erase|rd|remove-item|move-item|copy-item|set-content|add-content|out-file|new-item|rename-item)\b/i;
 const CARDS_IN_CMD_RE = /project[\\/]cards[^\s"'`;|&<>()]*/gi;
+
+function loadCommandPolicy(root) {
+  const r = rootOf(root);
+  const candidates = [
+    path.join(r, '.forma', 'rules', 'command-policy.cjs'),
+    path.join(__dirname, '..', '..', '.forma', 'rules', 'command-policy.cjs'),
+    path.join(__dirname, '..', '..', '..', 'core', 'rules', 'command-policy.cjs'),
+    path.join(r, '.forma', 'protocol', 'skills', 'forma', 'core', 'rules', 'command-policy.cjs'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return require(c);
+    } catch {
+      // try next candidate
+    }
+  }
+  return null;
+}
 
 function rootOf(root) {
   return path.resolve(root || process.env.CLAUDE_PROJECT_DIR || process.cwd());
@@ -279,377 +287,74 @@ function isMaterialOutsideCard(rel) {
  * delimiters ("" or ''). Handles POSIX/JS backslash escapes inside double quotes, PowerShell
  * backtick escapes inside double quotes, and PowerShell doubled '' inside single quotes.
  */
-function stripQuotedStrings(cmd) {
-  const s = String(cmd || '');
-  let out = '';
-  let quote = '';
-  for (let i = 0; i < s.length; i += 1) {
-    const ch = s[i];
-    if (!quote) {
-      if (ch === '\\' && i + 1 < s.length && (s[i + 1] === '"' || s[i + 1] === '\'' || s[i + 1] === '>' || s[i + 1] === '`')) {
-        out += '  ';
-        i += 1;
-        continue;
-      }
-      if (ch === '"' || ch === '\'') {
-        quote = ch;
-        out += ch;
-      } else {
-        out += ch;
-      }
-    } else if (quote === '\'') {
-      if (ch === '\'') {
-        if (i + 1 < s.length && s[i + 1] === '\'') i += 1;
-        else { quote = ''; out += ch; }
-      }
-    } else {
-      if ((ch === '\\' || ch === '`') && i + 1 < s.length && (s[i + 1] === '"' || s[i + 1] === ch)) i += 1;
-      else if (ch === '"') { quote = ''; out += ch; }
-    }
-  }
-  return out;
+// ---- Shell lexing delegated to core/rules/command-policy.cjs (minimal fallback if absent) ------
+
+function fallbackStripQuoted(cmd) {
+  return String(cmd || '').replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (m) => m[0] + m[0]);
 }
 
-/** Split a shell command into segments on unquoted &&, ||, ;, |, and newlines. */
-function tokenizeShellSegments(command) {
-  const s = String(command || '');
-  if (!s) return [];
-  const segments = [];
-  let rawStart = 0;
-  let quote = '';
-  const pushSeg = (endIdx) => {
-    const raw = s.slice(rawStart, endIdx);
-    if (raw.trim()) segments.push({ raw, stripped: stripQuotedStrings(raw) });
-  };
-  for (let i = 0; i < s.length; i += 1) {
-    const ch = s[i];
-    const next = i + 1 < s.length ? s[i + 1] : '';
-    if (!quote) {
-      if (ch === '\\' && next && (next === '"' || next === '\'' || next === ';' || next === '|' || next === '&' || next === '>')) {
-        i += 1;
-        continue;
-      }
-      if (ch === '"' || ch === '\'') quote = ch;
-      else if (ch === ';' || ch === '\n') { pushSeg(i); rawStart = i + 1; }
-      else if (ch === '\r') { pushSeg(i); if (next === '\n') i += 1; rawStart = i + 1; }
-      else if (ch === '&' && next === '&') { pushSeg(i); i += 1; rawStart = i + 1; }
-      else if (ch === '|') {
-        if (i > 0 && s[i - 1] === '>' && next !== '|') continue;
-        pushSeg(i);
-        if (next === '|') i += 1;
-        rawStart = i + 1;
-      }
-    } else if (quote === '\'') {
-      if (ch === '\'') {
-        if (next === '\'') i += 1;
-        else quote = '';
-      }
-    } else {
-      if ((ch === '\\' || ch === '`') && next && (next === '"' || next === ch)) i += 1;
-      else if (ch === '"') quote = '';
-    }
-  }
-  pushSeg(s.length);
-  return segments;
+function fallbackSplitSegments(cmd) {
+  return String(cmd || '').split(/\s*(?:&&|\|\||;|\||\r?\n)\s*/).filter((s) => s.trim())
+    .map((raw) => ({ raw, stripped: fallbackStripQuoted(raw) }));
 }
 
-/** Tokenize a shell segment into words, preserving quoted payloads without outer quote delimiters. */
-function tokenizeWords(seg) {
-  const s = String(seg || '');
-  const words = [];
-  let cur = '';
-  let hasTok = false;
-  let quote = '';
-  for (let i = 0; i < s.length; i += 1) {
-    const ch = s[i];
-    const next = i + 1 < s.length ? s[i + 1] : '';
-    if (!quote) {
-      if (/\s/.test(ch)) {
-        if (hasTok) { words.push(cur); cur = ''; hasTok = false; }
-      } else if (ch === '\\' && next) {
-        cur += next;
-        hasTok = true;
-        i += 1;
-      } else if (ch === '"' || ch === '\'') {
-        quote = ch;
-        hasTok = true;
-      } else {
-        cur += ch;
-        hasTok = true;
-      }
-    } else if (quote === '\'') {
-      if (ch === '\'') {
-        if (next === '\'') { cur += '\''; i += 1; }
-        else quote = '';
-      } else {
-        cur += ch;
-      }
-    } else {
-      if ((ch === '\\' || ch === '`') && next && (next === '"' || next === ch)) {
-        cur += next;
-        i += 1;
-      } else if (ch === '"') {
-        quote = '';
-      } else {
-        cur += ch;
-      }
-    }
-  }
-  if (hasTok) words.push(cur);
-  return words;
+function fallbackHasRedirection(stripped) {
+  const cleaned = String(stripped || '').replace(/(?:[0-9*])?>&[0-9-]/g, ' ');
+  return /(?:^|[^>=-])(?:[0-9*])?>>?\|?[ \t]*[^\s&;|<>=]/.test(cleaned);
 }
 
-function normalizeCmdName(tok) {
-  const base = String(tok || '').split(/[\\/]/).pop() || '';
-  return base.replace(/\.(?:exe|cmd|ps1|bat)$/i, '').toLowerCase();
+function stripQuotedStrings(cmd, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  return cp ? cp.stripQuotedStrings(cmd, opts) : fallbackStripQuoted(cmd);
 }
 
-function pathBasenameLower(tok) {
-  return (String(tok || '').split(/[\\/]/).pop() || '').toLowerCase();
+function tokenizeShellSegments(command, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  return cp ? cp.splitSegments(command, opts) : fallbackSplitSegments(command);
 }
 
-function commandIndex(words) {
-  let i = 0;
-  while (i < words.length) {
-    const w = words[i];
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) { i += 1; continue; }
-    const low = w.toLowerCase();
-    if (low === 'env' || low === 'npx' || low === 'sudo' || low === '&') { i += 1; continue; }
-    if (low === 'timeout') {
-      i += 1;
-      if (i < words.length && /^\d+(?:\.\d+)?$/.test(words[i])) i += 1;
-      continue;
-    }
-    return i;
-  }
-  return -1;
+function hasShellRedirection(command, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  return cp ? cp.hasShellRedirection(command, opts) : fallbackHasRedirection(fallbackStripQuoted(command));
 }
 
-function hasStrippedRedirection(stripped) {
-  const s = String(stripped || '');
-  for (let i = 0; i < s.length; i += 1) {
-    if (s[i] !== '>') continue;
-    // Arrow operators ('=>' and '->') are never file redirections.
-    if (i > 0 && (s[i - 1] === '=' || s[i - 1] === '-')) continue;
-    // Skip fd duplication/close such as 2>&1, 1>&2, >&2, >&-.
-    if (s[i + 1] === '&' && /[0-9-]/.test(s[i + 2] || '')) {
-      i += 2;
-      continue;
-    }
-    let j = i + 1;
-    if (s[j] === '>') j += 1;
-    if (s[j] === '|') j += 1;
-    while (j < s.length && (s[j] === ' ' || s[j] === '\t')) j += 1;
-    if (j < s.length && !'&;|<>='.includes(s[j])) return true;
-  }
-  return false;
+function isWriteSegment(seg, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  if (cp) return cp.isWriteSegment(seg, opts);
+  const stripped = typeof seg === 'string' ? fallbackStripQuoted(seg) : String((seg && seg.stripped) || '');
+  return fallbackHasRedirection(stripped) || WRITE_VERB_FALLBACK_RE.test(stripped);
 }
 
-/** Does a shell command redirect stdout/stderr to a file outside quotes (excluding =>, ->, 2>&1)? */
-function hasShellRedirection(command) {
-  return hasStrippedRedirection(stripQuotedStrings(command));
+function isWriteCommand(command, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  return cp ? cp.isWriteCommand(command, opts) : fallbackSplitSegments(command).some((s) => isWriteSegment(s, opts));
 }
 
-function isShortFlagContaining(arg, letter) {
-  return /^-[A-Za-z]+$/.test(arg) && !arg.startsWith('--') && arg.includes(letter);
-}
-
-function hasInPlaceFlag(args, valueFlags) {
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i];
-    if (a === '--') break;
-    if (valueFlags.includes(a)) { i += 1; continue; }
-    if (a === '-i' || a.startsWith('-i') || a === '--in-place' || a.startsWith('--in-place=') || isShortFlagContaining(a, 'i')) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function extractEvalScripts(args, flagSet, shortLetter, prefixRe) {
-  const out = [];
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i];
-    if (a === '--') break;
-    if (flagSet.has(a) || isShortFlagContaining(a, shortLetter)) {
-      if (i + 1 < args.length) { out.push(args[i + 1]); i += 1; }
-    } else if (prefixRe) {
-      const m = prefixRe.exec(a);
-      if (m && m[1]) out.push(m[1]);
-    }
-  }
-  return out;
-}
-
-function isWriteOpenModeExpr(expr) {
-  const t = String(expr || '').trim();
-  if (t.length >= 2 && ((t[0] === '\'' && t[t.length - 1] === '\'') || (t[0] === '"' && t[t.length - 1] === '"'))) {
-    const mode = t.slice(1, -1);
-    return /^[wax]/.test(mode) || mode.includes('+');
-  }
-  return false;
-}
-
-function hasPythonOpenWriteMode(script) {
-  const s = String(script || '');
-  let from = 0;
-  while (from < s.length) {
-    const pos = s.indexOf('open(', from);
-    if (pos < 0) break;
-    if (pos === 0 || !/[A-Za-z0-9_]/.test(s[pos - 1])) {
-      let p = pos + 5;
-      let depth = 1;
-      let quote = '';
-      let escaped = false;
-      while (p < s.length && depth > 0) {
-        const ch = s[p];
-        if (quote) {
-          if (escaped) escaped = false;
-          else if (ch === '\\') escaped = true;
-          else if (ch === quote) quote = '';
-        } else if (ch === '\'' || ch === '"') {
-          quote = ch;
-        } else if (ch === '(') {
-          depth += 1;
-        } else if (ch === ')') {
-          depth -= 1;
-          if (depth === 0) break;
-        }
-        p += 1;
-      }
-      if (depth === 0) {
-        const inner = s.slice(pos + 5, p);
-        const callArgs = [];
-        let cur = '';
-        let argDepth = 0;
-        let argQuote = '';
-        let argEsc = false;
-        for (const ch of inner) {
-          if (argQuote) {
-            cur += ch;
-            if (argEsc) argEsc = false;
-            else if (ch === '\\') argEsc = true;
-            else if (ch === argQuote) argQuote = '';
-          } else if (ch === '\'' || ch === '"') {
-            argQuote = ch; cur += ch;
-          } else if (ch === '(' || ch === '[' || ch === '{') {
-            argDepth += 1; cur += ch;
-          } else if (ch === ')' || ch === ']' || ch === '}') {
-            argDepth = Math.max(0, argDepth - 1); cur += ch;
-          } else if (ch === ',' && argDepth === 0) {
-            callArgs.push(cur); cur = '';
-          } else {
-            cur += ch;
-          }
-        }
-        callArgs.push(cur);
-        if (callArgs.length >= 2) {
-          const second = callArgs[1].trim();
-          if (!second.includes('=') && isWriteOpenModeExpr(second)) return true;
-        }
-        for (const arg of callArgs) {
-          const eq = arg.indexOf('=');
-          if (eq > 0 && arg.slice(0, eq).trim() === 'mode' && isWriteOpenModeExpr(arg.slice(eq + 1))) return true;
-        }
-      }
-    }
-    from = pos + 1;
-  }
-  return false;
-}
-
-function scriptHasWriteMarkers(script) {
-  const s = String(script || '');
-  return EVAL_WRITE_MARKERS.some((m) => s.includes(m)) || hasPythonOpenWriteMode(s);
-}
-
-function isWriteSegment(seg) {
-  const raw = typeof seg === 'string' ? seg : String((seg && seg.raw) || '');
-  const stripped = typeof seg === 'string' ? stripQuotedStrings(seg) : String((seg && seg.stripped) || '');
-  if (hasStrippedRedirection(stripped)) return true;
-  const words = tokenizeWords(raw);
-  const idx = commandIndex(words);
-  if (idx < 0) return false;
-  const cmd = normalizeCmdName(words[idx]);
-  const args = words.slice(idx + 1);
-  if (WRITE_VERBS.has(cmd)) return true;
-  if (cmd === 'sed') return hasInPlaceFlag(args, ['-e', '-f', '--expression', '--file']);
-  if (cmd === 'perl') {
-    if (hasInPlaceFlag(args, ['-e', '-E'])) return true;
-    return extractEvalScripts(args, new Set(['-e', '-E']), 'e', null).some(scriptHasWriteMarkers);
-  }
-  if (cmd === 'node' || cmd === 'nodejs' || cmd === 'bun') {
-    return extractEvalScripts(args, new Set(['-e', '--eval']), 'e', /^--eval=(.+)$/).some(scriptHasWriteMarkers);
-  }
-  if (cmd === 'py' || /^python(?:\d+(?:\.\d+)*)?$/.test(cmd)) {
-    return extractEvalScripts(args, new Set(['-c']), 'c', /^-c(.+)$/).some(scriptHasWriteMarkers);
-  }
-  return false;
-}
-
-function isDispatchNodeSegment(words, idx) {
-  const bin = normalizeCmdName(words[idx]);
-  if (bin === 'dispatch-node.cjs') return true;
-  if (bin !== 'node' && bin !== 'nodejs' && bin !== 'bun') return false;
-  const args = words.slice(idx + 1);
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i];
-    if (a === '--') {
-      return i + 1 < args.length && pathBasenameLower(args[i + 1]) === 'dispatch-node.cjs';
-    }
-    if (a === '-e' || a === '--eval' || a === '-p' || a === '--print' || a.startsWith('--eval=')) {
-      return false;
-    }
-    if (a === '-r' || a === '--require' || a === '--import' || a === '--loader' || a === '--experimental-loader' || a === '--env-file') {
-      i += 1;
-      continue;
-    }
-    if (a.startsWith('-')) continue;
-    return pathBasenameLower(a) === 'dispatch-node.cjs';
-  }
-  return false;
-}
-
-/**
- * A direct external agent CLI invocation at command position in a shell command, or null.
- * Per segment (split on unquoted &&, ||, ;, |, newline): a `dispatch-node.cjs` segment at script
- * position is the sanctioned path and passes; a read-only probe (`--version`, `--help`, `models`,
- * `auth`, `help`) passes; the execution forms are blocked - `opencode run`, `claude -p`/`--print`,
- * and any substantive `qwen` / `codex` invocation.
- */
-function agentCliViolation(command) {
+function agentCliViolation(command, opts = {}) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  if (cp) return cp.agentCliViolation(command, opts);
   const cmd = String(command || '');
   if (!cmd.trim()) return null;
-  for (const seg of tokenizeShellSegments(cmd)) {
-    const words = tokenizeWords(seg.raw);
-    const idx = commandIndex(words);
-    if (idx < 0) continue;
-    if (isDispatchNodeSegment(words, idx)) continue;
-    const bin = normalizeCmdName(words[idx]);
-    if (bin !== 'opencode' && bin !== 'claude' && bin !== 'qwen' && bin !== 'codex') continue;
-    const args = words.slice(idx + 1);
-    const rest = args.join(' ');
-    const head = args[0] || '';
-    const readonly = /^(--version|--help|-h|-v|help|models|auth|login)$/i.test(head);
-    const printFlag = args.some((a) => /^(-p|--print|--prompt)(?:=|$)/.test(a));
-    let exec = false;
-    if (bin === 'opencode') exec = args.includes('run');
-    else if (bin === 'claude') exec = printFlag;
-    else if (bin === 'qwen') exec = printFlag || rest.trim() !== '';
-    else if (bin === 'codex') exec = args.includes('exec') || rest.trim() !== '';
-    if (exec && !readonly) return { bin, rest: rest.trim() };
+  for (const seg of fallbackSplitSegments(cmd)) {
+    const m = /^\s*(opencode|claude|qwen|codex)\b(.*)$/i.exec(seg.raw);
+    if (!m) continue;
+    const bin = m[1].toLowerCase();
+    const rest = m[2].trim();
+    if (/^(--version|--help|-h|-v|help|models|auth|login)\b/i.test(rest)) continue;
+    if ((bin === 'opencode' && /\brun\b/.test(rest)) || (bin === 'claude' && /(?:^|\s)(?:-p|--print)\b/.test(rest))
+      || (bin === 'qwen' && rest) || (bin === 'codex' && rest)) {
+      return { bin, rest };
+    }
   }
   return null;
 }
 
-/** Does the shell command invoke an external agent CLI directly, bypassing the dispatcher? */
-function isDirectAgentCli(command) {
-  return agentCliViolation(command) != null;
+function isDirectAgentCli(command, opts = {}) {
+  return agentCliViolation(command, opts) != null;
 }
 
-/** The deny decision for a direct agent-CLI shell command, or null. */
-function directAgentCliDeny(command) {
-  const violation = agentCliViolation(command);
+function directAgentCliDeny(command, opts = {}) {
+  const violation = agentCliViolation(command, opts);
   if (!violation) return null;
   return {
     decision: 'deny',
@@ -659,10 +364,50 @@ function directAgentCliDeny(command) {
   };
 }
 
-/** Does a shell command write anything? Reads and searches do not. */
-function isWriteCommand(command) {
-  return tokenizeShellSegments(command).some((seg) => isWriteSegment(seg));
+function analyzeShellFallback(command, tool, call, opts) {
+  const cp = loadCommandPolicy(opts && opts.root);
+  const root = opts.root;
+  if (cp) {
+    const res = cp.analyzeCommand(command, {
+      root,
+      toolName: tool,
+      role: String((call && call.agent_type) || ''),
+      engine: 'claude',
+      checkDelete: true,
+      isWriteProtected: (tok, r) => isProtectedName(tok, { ...opts, root: r }),
+      relOf: (tok, r) => relOf(tok, r),
+    });
+    if (!res.allow) {
+      const reason = res.kind === 'write-law'
+        ? res.reason + ' (AGENTS.md section 5, prohibition 8).'
+        : res.reason;
+      return { decision: 'deny', reason };
+    }
+    return { decision: 'allow' };
+  }
+  for (const seg of fallbackSplitSegments(command)) {
+    if (/\bcard-move(?:\.cjs)?\b/i.test(seg.stripped) && MOVE_DONE_RE.test(seg.raw)) {
+      return { decision: 'deny', reason: 'Run/Verifier confirms nothing (AGENTS.md section 5, prohibition 1).' };
+    }
+    if (!isWriteSegment(seg, opts)) continue;
+    const hit = shellProtectedMatch(seg.raw, opts);
+    if (hit) return { decision: 'deny', reason: 'Writing ' + hit + ' is frozen (AGENTS.md section 5, prohibition 8).' };
+    if (isRun(call)) {
+      for (const m of seg.raw.matchAll(CARDS_IN_CMD_RE)) {
+        if (isMaterialOutsideCard(relOf(m[0], root))) {
+          return { decision: 'deny', reason: 'Run writes card material only under project/cards/card-NNN/ (AGENTS.md section 6).' };
+        }
+      }
+    }
+  }
+  return { decision: 'allow' };
 }
+
+
+
+
+
+
 
 /** The decision for one tool call: { decision: 'allow' | 'deny', reason? }. */
 function guardRunBoundaries(call, opts = {}) {
@@ -672,7 +417,7 @@ function guardRunBoundaries(call, opts = {}) {
   // The dispatcher bypass (section 2) is judged for every node: a direct agent CLI in a shell
   // command never reaches card-move.cjs / dispatch-node.cjs, whoever typed it.
   if (BUILTIN_TOOLS.has(tool)) {
-    const direct = directAgentCliDeny(input.command);
+    const direct = directAgentCliDeny(input.command, opts);
     if (direct) return direct;
   }
   const run = isRun(call);
@@ -706,23 +451,7 @@ function guardRunBoundaries(call, opts = {}) {
       return { decision: 'allow' };
     }
     if (BUILTIN_TOOLS.has(tool)) {
-      const command = String(input.command || '');
-      for (const seg of tokenizeShellSegments(command)) {
-        if (/\bcard-move(?:\.cjs)?\b/i.test(seg.stripped) && MOVE_DONE_RE.test(seg.raw)) {
-          return {
-            decision: 'deny',
-            reason: 'Run/Verifier confirms nothing: a card is moved into done/close/accept/core-close by the receiving node, never by the doer (AGENTS.md section 5, prohibition 1).',
-          };
-        }
-        if (!isWriteSegment(seg)) continue;
-        const protectedHit = shellProtectedMatch(seg.raw, opts);
-        if (protectedHit) {
-          return {
-            decision: 'deny',
-            reason: 'Verifier does not write ' + protectedHit + ' through a shell command: GOAL.md, AGENTS.md, CLAUDE.md and the protected-paths registry stay frozen until the human confirms (AGENTS.md section 5, prohibition 8).',
-          };
-        }
-      }
+      return analyzeShellFallback(String(input.command || ''), tool, call, opts);
     }
     return { decision: 'allow' };
   }
@@ -751,31 +480,7 @@ function guardRunBoundaries(call, opts = {}) {
   }
 
   if (BUILTIN_TOOLS.has(tool)) {
-    const command = String(input.command || '');
-    for (const seg of tokenizeShellSegments(command)) {
-      if (/\bcard-move(?:\.cjs)?\b/i.test(seg.stripped) && MOVE_DONE_RE.test(seg.raw)) {
-        return {
-          decision: 'deny',
-          reason: 'Run/Verifier confirms nothing: a card is moved into done/close/accept/core-close by the receiving node, never by the doer (AGENTS.md section 5, prohibition 1).',
-        };
-      }
-      if (!isWriteSegment(seg)) continue;
-      const protectedHit = shellProtectedMatch(seg.raw, opts);
-      if (protectedHit) {
-        return {
-          decision: 'deny',
-          reason: 'Run does not write ' + protectedHit + ' through a shell command: GOAL.md, AGENTS.md, CLAUDE.md and the protected-paths registry stay frozen until the human confirms (AGENTS.md section 5, prohibition 8).',
-        };
-      }
-      for (const m of seg.raw.matchAll(CARDS_IN_CMD_RE)) {
-        if (isMaterialOutsideCard(relOf(m[0], root))) {
-          return {
-            decision: 'deny',
-            reason: 'Run writes card material only under project/cards/card-NNN/: the command names ' + relOf(m[0], root) + ' (AGENTS.md section 6).',
-          };
-        }
-      }
-    }
+    return analyzeShellFallback(String(input.command || ''), tool, call, opts);
   }
 
   return { decision: 'allow' };

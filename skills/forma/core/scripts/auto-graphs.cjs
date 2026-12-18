@@ -8,8 +8,10 @@
 // A build failure is not rethrown: the hook must not block writes.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
+const { acquireLock, releaseLock, transferLock, isPidAlive } = require('./lease-lock.cjs');
 
 function findRoot() {
   if (process.env.FORMA_ROOT) return path.resolve(process.env.FORMA_ROOT);
@@ -34,6 +36,7 @@ const LOG = path.join(DIR, 'graphs-auto.log');
 const DEBOUNCE_MS = Number(process.env.AUTO_GRAPHS_DEBOUNCE_MS) || 30000;
 const STALE_LOCK_MS = 10 * 60 * 1000;
 const POLL_MS = 2000;
+const LOCK_ACTOR = 'auto-graphs';
 const CARD_ASSET_MEDIA_RE = /(?:^|\/)project\/cards\/[^/]+\/assets\/.+\.(?:png|jpe?g|webp|gif|avif|svg|ico|bmp|tiff?|heic|mp4|mov|webm|mkv|avi|mp3|wav|ogg|m4a|flac)$/i;
 const CARD_PATH_RE = /(?:^|\/)project\/cards\//i;
 
@@ -48,12 +51,18 @@ function mark(file = STAMP) {
 }
 
 function takeLock() {
-  fs.mkdirSync(DIR, { recursive: true });
-  if (mtime(LOCK) && now() - mtime(LOCK) > STALE_LOCK_MS) { try { fs.unlinkSync(LOCK); } catch { /* held by another */ } }
-  try { fs.closeSync(fs.openSync(LOCK, 'wx')); return true; } catch { return false; }
+  try {
+    return acquireLock(LOCK, { actor: LOCK_ACTOR, pid: process.pid, minAgeMs: STALE_LOCK_MS }).acquired;
+  } catch {
+    return false;
+  }
 }
 
-const dropLock = () => { try { fs.unlinkSync(LOCK); } catch { /* already removed */ } };
+const dropLock = () => {
+  try {
+    releaseLock(LOCK, { actor: LOCK_ACTOR, pid: process.pid });
+  } catch { /* already removed */ }
+};
 
 function resolveEnginesLib() {
   const candidates = [
@@ -101,18 +110,40 @@ function touch(filePath) {
   if (mode === 'ignore') return;
   mark(mode === 'resources-only' ? RES_STAMP : STAMP);
   if (!takeLock()) return;                       // the worker is already waiting or building - it will see the fresh mark
-  const child = spawn(process.execPath, [__filename, '--worker'], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true });
-  child.unref();
+  try {
+    const child = spawn(process.execPath, [__filename, '--worker'], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true });
+    if (!child || !child.pid) {
+      dropLock();
+      return;
+    }
+    transferLock(LOCK, { actor: LOCK_ACTOR, fromPid: process.pid, toPid: child.pid });
+    child.unref();
+  } catch {
+    dropLock();
+  }
+}
+
+async function ensureWorkerLock() {
+  const lockOpts = { actor: LOCK_ACTOR, pid: process.pid, minAgeMs: STALE_LOCK_MS };
+  let res = acquireLock(LOCK, lockOpts);
+  for (let i = 0; i < 10 && !res.acquired; i += 1) {
+    await sleep(25);
+    res = acquireLock(LOCK, lockOpts);
+  }
+  return res.acquired;
 }
 
 async function worker() {
+  const ownsLock = await ensureWorkerLock();
+  if (!ownsLock) return;
   try {
     let fullBuiltAt = 0;
     for (;;) {
       while (now() - Math.max(mtime(STAMP), mtime(RES_STAMP)) < DEBOUNCE_MS) {
-        fs.utimesSync(LOCK, new Date(), new Date());
+        acquireLock(LOCK, { actor: LOCK_ACTOR, pid: process.pid, minAgeMs: STALE_LOCK_MS });
         await sleep(POLL_MS);
       }
+      acquireLock(LOCK, { actor: LOCK_ACTOR, pid: process.pid, minAgeMs: STALE_LOCK_MS });
       const started = now();
       const needFull = mtime(STAMP) > fullBuiltAt;
       // The resources registry first (a quiet no-vision pass); its failure never blocks the graphs.
@@ -142,9 +173,41 @@ async function worker() {
   finally { dropLock(); }
 }
 
+function selfTest() {
+  const assert = require('assert');
+  const base = process.env.FORMA_TEST_TMP && fs.existsSync(process.env.FORMA_TEST_TMP) ? process.env.FORMA_TEST_TMP : os.tmpdir();
+  const dir = fs.mkdtempSync(path.join(base, 'auto-graphs-test-'));
+  try {
+    const testLock = path.join(dir, 'graphs.lock');
+    fs.writeFileSync(testLock, `other-actor\t${process.pid}\t1\t1\n`, 'utf8');
+    const busy = acquireLock(testLock, { actor: LOCK_ACTOR, pid: process.pid, minAgeMs: STALE_LOCK_MS });
+    assert.strictEqual(busy.acquired, false, 'live PID lock protected');
+    assert.strictEqual(busy.code, 6, 'live lock returns code 6');
+    fs.unlinkSync(testLock);
+
+    let deadPid = 999999;
+    while (isPidAlive(deadPid)) deadPid -= 1;
+    const nowTs = Date.now();
+    fs.writeFileSync(testLock, `dead-actor\t${deadPid}\t${nowTs}\t${nowTs}\n`, 'utf8');
+    const reclaimed = acquireLock(testLock, { actor: LOCK_ACTOR, pid: process.pid, minAgeMs: STALE_LOCK_MS });
+    assert.strictEqual(reclaimed.acquired, true, 'dead PID lock reclaimed immediately');
+    assert.strictEqual(reclaimed.reclaimed, true, 'reclaimed flag set');
+    const xfer = transferLock(testLock, { actor: LOCK_ACTOR, fromPid: process.pid, toPid: deadPid });
+    assert.strictEqual(xfer.transferred, true, 'transferLock hands lease to child PID');
+    releaseLock(testLock, { force: true });
+    assert.strictEqual(classifyTouchTarget('project/cards/card-1/notes.md'), 'ignore');
+    assert.strictEqual(classifyTouchTarget('project/cards/card-1/assets/img.png'), 'resources-only');
+    assert.strictEqual(classifyTouchTarget('src/app.js'), 'full');
+    console.log('PASS: auto-graphs self-test (green)');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const cmd = process.argv[2];
 const fi = process.argv.indexOf('--file');
 const fileArg = fi >= 0 ? process.argv[fi + 1] : (process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : process.env.FORMA_CHANGED_FILE || '');
 if (cmd === 'touch') touch(fileArg);
 else if (cmd === '--worker') worker();
-else { console.error('auto-graphs: touch [file] | --worker'); process.exit(2); }
+else if (cmd === '--self-test') selfTest();
+else { console.error('auto-graphs: touch [file] | --worker | --self-test'); process.exit(2); }

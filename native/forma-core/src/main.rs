@@ -1,5 +1,6 @@
 pub mod board;
 pub mod guard;
+pub mod health;
 pub mod index;
 pub mod json;
 pub mod scrub;
@@ -15,7 +16,8 @@ fn print_usage() {
          \x20 forma-core guard <PreToolUse|PostToolUse|PreInvocation|PostInvocation>\n\
          \x20 forma-core scrub [--file <path> | --stdin] [--root <dir>] [--mode <secrets|clean-zone|all>]\n\
          \x20 forma-core board [--root <dir>] [--card <NNN>] [--json]\n\
-         \x20 forma-core index <transcript|graph> [args...]"
+         \x20 forma-core index <transcript|graph> [args...]\n\
+         \x20 forma-core health [--json]"
     );
 }
 
@@ -38,6 +40,7 @@ fn main() {
         "scrub" => scrub::run(&args[1..]),
         "board" => board::run(&args[1..]),
         "index" => index::run(&args[1..]),
+        "health" => health::run(&args[1..]),
         other => {
             eprintln!("forma-core: unknown subcommand '{other}'");
             print_usage();

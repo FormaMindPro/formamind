@@ -123,6 +123,100 @@ const TRANSPORTS = ['harness', 'cli', 'bridge', 'native'];
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'max', 'xhigh'];
 const HARNESS_LEVELS = ['low', 'high', 'max'];
 const CLI_FLAVORS = ['qwen-code', 'qwen-preview'];
+const NATIVE_CORE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const MEMORY_HEALTH_TIMEOUT_MS = 500;
+
+function findFormaCoreBinary(root, opts = {}) {
+  if (opts && opts.formaCoreBin) {
+    try {
+      if (fs.statSync(opts.formaCoreBin).isFile()) return opts.formaCoreBin;
+    } catch {
+      return null;
+    }
+  }
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_CORE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Fast fail-open host RAM/swap check via `forma-core health --json` (500 ms timeout). */
+function checkHostMemory(root, opts = {}) {
+  try {
+    const binPath = findFormaCoreBinary(root, opts);
+    const runFn = (opts && opts._spawnSync) || spawnSync;
+    if (!binPath && !(opts && opts._spawnSync)) {
+      return { status: 'UNKNOWN' };
+    }
+    const timeoutMs = Number.isFinite(Number(opts && opts.timeoutMs))
+      ? Number(opts.timeoutMs)
+      : MEMORY_HEALTH_TIMEOUT_MS;
+    const res = runFn(binPath || NATIVE_CORE_BIN_NAME, ['health', '--json'], {
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    if (!res || res.error || res.status !== 0 || !res.stdout) {
+      return { status: 'UNKNOWN' };
+    }
+    const parsed = JSON.parse(String(res.stdout).trim());
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { status: 'UNKNOWN' };
+    }
+    const st = typeof parsed.status === 'string' ? parsed.status.toUpperCase() : '';
+    if (!['OK', 'WARNING', 'CRITICAL', 'UNKNOWN'].includes(st)) {
+      return { status: 'UNKNOWN' };
+    }
+    return Object.assign({}, parsed, { status: st });
+  } catch {
+    return { status: 'UNKNOWN' };
+  }
+}
+
+/** Map host health reading into concurrency cap and operator warning (fail-open on UNKNOWN). */
+function evaluateMemoryHealth(health) {
+  const h = health && typeof health === 'object' ? health : { status: 'UNKNOWN' };
+  const status = typeof h.status === 'string' ? h.status.toUpperCase() : 'UNKNOWN';
+  const details = [];
+  if (Number.isFinite(h.mem_used_pct)) details.push('mem_used=' + h.mem_used_pct + '%');
+  if (Number.isFinite(h.mem_available_gb)) details.push('avail=' + h.mem_available_gb + ' GB');
+  if (Number.isFinite(h.swap_used_pct)) details.push('swap=' + h.swap_used_pct + '%');
+  const detailStr = details.length ? ' (' + details.join(', ') + ')' : '';
+  if (status === 'CRITICAL') {
+    return {
+      status: 'CRITICAL',
+      recommendedMaxConcurrency: 1,
+      warning: 'host memory CRITICAL' + detailStr + '; capping recommendedMaxConcurrency=1',
+      health: h,
+    };
+  }
+  if (status === 'WARNING') {
+    return {
+      status: 'WARNING',
+      recommendedMaxConcurrency: 2,
+      warning: 'host memory WARNING' + detailStr + '; capping recommendedMaxConcurrency=2',
+      health: h,
+    };
+  }
+  if (status === 'OK') {
+    return {
+      status: 'OK',
+      recommendedMaxConcurrency: null,
+      warning: null,
+      health: h,
+    };
+  }
+  return {
+    status: 'UNKNOWN',
+    recommendedMaxConcurrency: null,
+    warning: null,
+    health: h,
+  };
+}
 
 function resolveEnginesLib(root) {
   const candidates = [
@@ -1112,6 +1206,18 @@ async function dispatchNode(opts) {
     selected.transport = 'harness';
   }
 
+  // Preflight host memory guard before external runner dispatch (CLI or bridge)
+  let memoryGuard = null;
+  if (execMode && !opts.probe && (selected.transport === 'cli' || selected.transport === 'bridge')) {
+    const rawHealth = opts._hostHealth !== undefined
+      ? opts._hostHealth
+      : checkHostMemory(root, { _spawnSync: opts._healthSpawnSync, formaCoreBin: opts.formaCoreBin });
+    memoryGuard = evaluateMemoryHealth(rawHealth);
+    if (memoryGuard.warning && !opts._quietMemoryWarning) {
+      console.error('[memory-guard] ' + memoryGuard.warning);
+    }
+  }
+
   // Transport execution / preparation
   let transportResult = null;
   if (selected.transport === 'cli') {
@@ -1300,6 +1406,15 @@ async function dispatchNode(opts) {
   if (brokerReport) output.broker_report = brokerReport;
   if (helper) output.helper = helper;
   if (helperCheck) output.helperCheck = helperCheck;
+  if (memoryGuard) {
+    output.hostHealth = memoryGuard.health;
+    if (memoryGuard.recommendedMaxConcurrency !== null) {
+      output.recommendedMaxConcurrency = memoryGuard.recommendedMaxConcurrency;
+    }
+    if (memoryGuard.warning) {
+      output.memoryWarning = memoryGuard.warning;
+    }
+  }
 
   if (helperCheck && !helperCheck.ok) {
     return {
@@ -2006,6 +2121,64 @@ async function selfTest() {
       assert.deepEqual(plumbArgs({ card: 'c.md', root: 'r', dry: false }), ['c.md', '--root', 'r']);
       assert.deepEqual(plumbArgs({ card: 'c.md', root: 'r', dry: true, engine: 'beta' }), ['c.md', '--root', 'r', '--engine', 'beta', '--dry']);
     });
+
+    // 26. evaluateMemoryHealth and checkHostMemory preflight guard
+    await ok('evaluateMemoryHealth classifies CRITICAL, WARNING, OK, and UNKNOWN fail-open', () => {
+      const crit = evaluateMemoryHealth({ status: 'CRITICAL', mem_used_pct: 94.5, mem_available_gb: 1.1, swap_used_pct: 91.0 });
+      assert.equal(crit.status, 'CRITICAL');
+      assert.equal(crit.recommendedMaxConcurrency, 1);
+      assert.match(crit.warning, /CRITICAL/i);
+
+      const warn = evaluateMemoryHealth({ status: 'WARNING', mem_used_pct: 84.0, mem_available_gb: 2.4, swap_used_pct: 76.0 });
+      assert.equal(warn.status, 'WARNING');
+      assert.equal(warn.recommendedMaxConcurrency, 2);
+      assert.match(warn.warning, /WARNING/i);
+
+      const healthy = evaluateMemoryHealth({ status: 'OK', mem_used_pct: 48.0, mem_available_gb: 16.5, swap_used_pct: 12.0 });
+      assert.equal(healthy.status, 'OK');
+      assert.equal(healthy.recommendedMaxConcurrency, null);
+      assert.equal(healthy.warning, null);
+
+      const unk = evaluateMemoryHealth({ status: 'UNKNOWN' });
+      assert.equal(unk.status, 'UNKNOWN');
+      assert.equal(unk.recommendedMaxConcurrency, null);
+      assert.equal(unk.warning, null);
+
+      const missing = evaluateMemoryHealth(null);
+      assert.equal(missing.status, 'UNKNOWN');
+      assert.equal(missing.recommendedMaxConcurrency, null);
+      assert.equal(missing.warning, null);
+    });
+
+    await ok('checkHostMemory fails open on missing binary/error and parses valid JSON', async () => {
+      assert.deepEqual(checkHostMemory(dir), { status: 'UNKNOWN' });
+      assert.deepEqual(checkHostMemory(dir, { _spawnSync: () => ({ status: 1, error: new Error('timeout'), stdout: '' }) }), { status: 'UNKNOWN' });
+      assert.deepEqual(checkHostMemory(dir, { _spawnSync: () => ({ status: 0, stdout: 'not-json' }) }), { status: 'UNKNOWN' });
+      const okSample = { status: 'OK', platform: 'windows', mem_total_gb: 32, mem_available_gb: 18, mem_used_pct: 43.75, swap_used_pct: 12.5 };
+      const parsed = checkHostMemory(dir, { _spawnSync: () => ({ status: 0, stdout: JSON.stringify(okSample) }) });
+      assert.equal(parsed.status, 'OK');
+      assert.equal(parsed.mem_total_gb, 32);
+
+      const critDispatch = await dispatchNode({
+        root: dir, node: 'Run', card: l3Card, marker: 'holding course', engine: 'alpha', exec: true,
+        _quietMemoryWarning: true,
+        _hostHealth: { status: 'CRITICAL', mem_used_pct: 95, mem_available_gb: 1.0, swap_used_pct: 92 },
+        _spawnSync: () => ({ status: 0, stdout: 'done', stderr: '' }),
+      });
+      assert.equal(critDispatch.exitCode, 0);
+      assert.equal(critDispatch.output.recommendedMaxConcurrency, 1);
+      assert.match(critDispatch.output.memoryWarning, /CRITICAL/i);
+
+      const warnDispatch = await dispatchNode({
+        root: dir, node: 'Run', card: l3Card, marker: 'holding course', engine: 'alpha', exec: true,
+        _quietMemoryWarning: true,
+        _hostHealth: { status: 'WARNING', mem_used_pct: 85, mem_available_gb: 2.5, swap_used_pct: 76 },
+        _spawnSync: () => ({ status: 0, stdout: 'done', stderr: '' }),
+      });
+      assert.equal(warnDispatch.exitCode, 0);
+      assert.equal(warnDispatch.output.recommendedMaxConcurrency, 2);
+      assert.match(warnDispatch.output.memoryWarning, /WARNING/i);
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -2094,4 +2267,6 @@ module.exports = {
   validateVerifierPayload,
   checkHelperOutput,
   runDocsPrivacy,
+  checkHostMemory,
+  evaluateMemoryHealth,
 };

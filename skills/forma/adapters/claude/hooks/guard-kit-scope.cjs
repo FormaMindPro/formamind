@@ -18,6 +18,7 @@
  * Part of the core: carries no project traces (prohibition 16). ASCII only (prohibition 19).
  */
 
+const fs = require('node:fs');
 const path = require('node:path');
 const {
   stripQuotedStrings,
@@ -26,6 +27,22 @@ const {
   isWriteSegment,
   isWriteCommand,
 } = require('./guard-run-boundaries.cjs');
+
+function loadCommandPolicy(root) {
+  const candidates = [
+    root && path.join(root, '.forma', 'rules', 'command-policy.cjs'),
+    path.resolve(__dirname, '..', '..', '..', 'core', 'rules', 'command-policy.cjs'),
+    root && path.join(root, '.forma', 'protocol', 'skills', 'forma', 'core', 'rules', 'command-policy.cjs'),
+  ].filter(Boolean);
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) return require(p);
+    } catch {
+      // keep trying
+    }
+  }
+  return null;
+}
 
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const BUILTIN_TOOLS = new Set(['Bash', 'PowerShell']);
@@ -78,6 +95,28 @@ function guardKitScope(call, opts = {}) {
     }
   } else if (BUILTIN_TOOLS.has(tool)) {
     const command = String(input.command || '');
+    const cp = loadCommandPolicy(root);
+    if (cp) {
+      const res = cp.analyzeCommand(command, {
+        toolName: tool,
+        engine: 'claude',
+        root,
+        role: String((call && call.agent_type) || 'kit'),
+        checkDelete: false,
+        checkCd: false,
+        checkAgentCli: false,
+        checkWriteLaw: false,
+        checkBoundaries: true,
+        relOf: (t, r) => relOf(t, r),
+      });
+      if (!res.allow && res.kind === 'kit-scope') {
+        return {
+          decision: 'deny',
+          reason: 'Kit does not edit product code: ' + res.target + ' is outside the kit scope (AGENTS.md section 2, prohibition 12).',
+        };
+      }
+      return { decision: 'allow' };
+    }
     for (const seg of tokenizeShellSegments(command)) {
       if (!isWriteSegment(seg)) continue;
       for (const m of seg.raw.matchAll(PRODUCT_IN_CMD_RE)) targets.push(m[0]);

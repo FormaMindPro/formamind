@@ -7,8 +7,9 @@
 //   forma template list [--root <dir>] [--json]
 //   forma template check [--root <dir>] [--dir <templateDir>] [--json]
 //   forma template pack --name <name> [--root <dir>] [--out <dir>] [--version <ver>] [--description <text>] [--json]
-//   forma template apply <name-or-path> [--root <dir>] [--yes] [--json]
+//   forma template apply <name-or-path> [--root <dir>] [--yes] [--consent <fact>] [--json]
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -19,6 +20,9 @@ const { loadAdapters } = require('../dashboard/lib/engines.cjs');
 const plumbScrub = require('../scripts/plumb-scrub.cjs');
 
 const SCHEMA = 'forma-template@1';
+const ALLOWED_CONSENTS = ['hooks', 'mcp', 'scripts', 'network'];
+const ALLOWED_CONSENTS_SET = new Set(ALLOWED_CONSENTS);
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.sessions']);
 const TEXT_EXT = /\.(md|txt|json|cjs|js|mjs|sh|ps1|py|yml|yaml|toml|html|css|svg)$/i;
 const KEY_PATTERNS = [
   { name: 'private-key-block', re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/ },
@@ -46,18 +50,129 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-function writeJson(file, obj) {
-  ensureDir(path.dirname(file));
-  fs.writeFileSync(file, JSON.stringify(obj, null, 2) + '\n', 'utf8');
+function isSymlinkPath(filePath) {
+  try {
+    return fs.lstatSync(filePath).isSymbolicLink();
+  } catch {
+    return false;
+  }
 }
 
-function walkFiles(dir, base = dir, out = []) {
-  if (!fs.existsSync(dir)) return out;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    if (e.name === '.git' || e.name === 'node_modules' || e.name === '.sessions') continue;
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) walkFiles(full, base, out);
-    else if (e.isFile()) out.push(posix(path.relative(base, full)));
+function assertNotSymlink(filePath, relLabel) {
+  const st = fs.lstatSync(filePath);
+  if (st.isSymbolicLink()) {
+    throw new Error(`symlink not allowed in template: ${relLabel}`);
+  }
+  return st;
+}
+
+function scanTree(dir, opts = {}) {
+  const base = opts.base || dir;
+  const files = opts.files || [];
+  const symlinks = opts.symlinks || [];
+  const throwOnSymlink = opts.throwOnSymlink !== false;
+  if (!fs.existsSync(dir)) return { files, symlinks };
+  const rootSt = fs.lstatSync(dir);
+  if (rootSt.isSymbolicLink()) {
+    const rel = posix(path.relative(base, dir)) || '.';
+    if (throwOnSymlink) throw new Error(`symlink not allowed in template: ${rel}`);
+    symlinks.push(rel);
+    return { files, symlinks };
+  }
+  if (!rootSt.isDirectory()) return { files, symlinks };
+  const entries = fs.readdirSync(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const name of entries) {
+    if (SKIP_DIRS.has(name)) continue;
+    const full = path.join(dir, name);
+    const rel = posix(path.relative(base, full));
+    const st = fs.lstatSync(full);
+    if (st.isSymbolicLink()) {
+      if (throwOnSymlink) throw new Error(`symlink not allowed in template: ${rel}`);
+      symlinks.push(rel);
+      continue;
+    }
+    if (st.isDirectory()) scanTree(full, { base, files, symlinks, throwOnSymlink });
+    else if (st.isFile()) files.push(rel);
+  }
+  return { files, symlinks };
+}
+
+function walkFiles(dir, base = dir) {
+  return scanTree(dir, { base, throwOnSymlink: true }).files;
+}
+
+function normalizeDigestBytes(buf) {
+  if (buf.includes(0)) return buf;
+  const text = buf.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(buf)) return buf;
+  if (!text.includes('\r\n')) return buf;
+  return Buffer.from(text.replace(/\r\n/g, '\n'), 'utf8');
+}
+
+function computeTreeDigest(dir) {
+  const absDir = path.resolve(dir);
+  const { files } = scanTree(absDir, { throwOnSymlink: true });
+  const included = files
+    .filter((rel) => rel !== 'template.json')
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const hash = crypto.createHash('sha256');
+  for (const rel of included) {
+    const raw = fs.readFileSync(path.join(absDir, ...rel.split('/')));
+    const norm = normalizeDigestBytes(raw);
+    hash.update(`file:${rel}\n`, 'utf8');
+    hash.update(norm);
+    hash.update('\n', 'utf8');
+  }
+  return `sha256:${hash.digest('hex')}`;
+}
+
+function isHookPath(rel) {
+  return /(?:^|\/)hooks\//i.test(rel) || /(?:^|\/)[^/]+\.hook\.[^/]+$/i.test(rel);
+}
+
+function isMcpPath(rel) {
+  return /(?:^|\/)(?:\.mcp|mcp[^/]*|template-mcp)\.json$/i.test(rel);
+}
+
+function isScriptPath(rel) {
+  if (isHookPath(rel)) return false;
+  return /(?:^|\/)scripts\//i.test(rel) || /\.(?:cjs|mjs|sh|ps1)$/i.test(rel);
+}
+
+function detectRequiredConsents(files, opts = {}) {
+  const found = new Set();
+  for (const rel of files || []) {
+    const p = posix(rel);
+    if (isHookPath(p)) found.add('hooks');
+    if (isMcpPath(p)) found.add('mcp');
+    if (isScriptPath(p)) found.add('scripts');
+  }
+  if (Array.isArray(opts.mcpServers) && opts.mcpServers.length > 0) found.add('mcp');
+  const manifest = opts.manifest;
+  if (manifest && manifest.mcp && Array.isArray(manifest.mcp.servers) && manifest.mcp.servers.length > 0) {
+    found.add('mcp');
+  }
+  for (const src of [opts.projectMeta, manifest]) {
+    if (!src || typeof src !== 'object') continue;
+    if (src.network === true) found.add('network');
+    if (Array.isArray(src.requiredConsents)) {
+      for (const c of src.requiredConsents) {
+        if (ALLOWED_CONSENTS_SET.has(c)) found.add(c);
+      }
+    }
+  }
+  return ALLOWED_CONSENTS.filter((c) => found.has(c));
+}
+
+function normalizeConsents(input) {
+  const out = new Set();
+  const items = input instanceof Set ? [...input] : (Array.isArray(input) ? input : (input ? [input] : []));
+  for (const item of items) {
+    if (item === undefined || item === null) continue;
+    for (const part of String(item).split(',')) {
+      const s = part.trim();
+      if (s) out.add(s);
+    }
   }
   return out;
 }
@@ -106,6 +221,18 @@ function validateManifest(manifest) {
   }
   if (manifest.anonymize !== undefined && typeof manifest.anonymize !== 'object' && typeof manifest.anonymize !== 'boolean') {
     errors.push('anonymize must be an object or boolean');
+  }
+  if (manifest.treeDigest !== undefined) {
+    if (typeof manifest.treeDigest !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(manifest.treeDigest)) {
+      errors.push('treeDigest must be a sha256:<64 hex> string');
+    }
+  }
+  if (manifest.requiredConsents !== undefined) {
+    const valid = Array.isArray(manifest.requiredConsents)
+      && manifest.requiredConsents.every((c) => typeof c === 'string' && ALLOWED_CONSENTS_SET.has(c));
+    if (!valid) {
+      errors.push(`requiredConsents must be an array of values from [${ALLOWED_CONSENTS.join(', ')}]`);
+    }
   }
   return errors;
 }
@@ -301,40 +428,82 @@ function checkMcpFile(file, rel, findings) {
   }
 }
 
+function checkManifestAndDigest({ tplDir, root, manifestPath, hasSymlinks, findings }) {
+  if (!manifestPath) return null;
+  const relMf = posix(path.relative(tplDir || root, manifestPath));
+  if (isSymlinkPath(manifestPath)) {
+    findings.push({ address: relMf, expected: 'regular file (no symlinks)', found: 'symbolic link' });
+    return null;
+  }
+  let manifest = null;
+  try {
+    manifest = readJson(manifestPath);
+    for (const err of validateManifest(manifest)) {
+      findings.push({ address: relMf, expected: 'valid template.json manifest', found: err });
+    }
+  } catch (e) {
+    findings.push({ address: relMf, expected: 'valid JSON', found: e.message });
+    return null;
+  }
+  if (tplDir && manifest && manifest.treeDigest !== undefined && !hasSymlinks) {
+    const actual = computeTreeDigest(tplDir);
+    if (actual !== manifest.treeDigest) {
+      findings.push({ address: 'template.json#treeDigest', expected: String(manifest.treeDigest), found: actual });
+    }
+  }
+  return manifest;
+}
+
+function collectCheckScanFiles({ tplDir, root, routeFile, routeRel, manifestPath, findings }) {
+  const scanFiles = [];
+  if (tplDir) {
+    const tree = scanTree(tplDir, { throwOnSymlink: false });
+    for (const sym of tree.symlinks) {
+      findings.push({ address: sym, expected: 'regular file or directory (no symlinks)', found: 'symbolic link' });
+    }
+    for (const rel of tree.files) {
+      if (TEXT_EXT.test(rel)) scanFiles.push({ abs: path.join(tplDir, rel), rel });
+    }
+    return scanFiles;
+  }
+  const extTplDir = path.join(root, extensions.ROOT_DIR, 'template');
+  const extTree = scanTree(extTplDir, { throwOnSymlink: false });
+  for (const sym of extTree.symlinks) {
+    findings.push({ address: posix(path.join(extensions.ROOT_DIR, 'template', sym)), expected: 'regular file or directory (no symlinks)', found: 'symbolic link' });
+  }
+  for (const rel of extTree.files) {
+    if (TEXT_EXT.test(rel)) scanFiles.push({ abs: path.join(extTplDir, rel), rel: posix(path.join(extensions.ROOT_DIR, 'template', rel)) });
+  }
+  if (routeFile && !isSymlinkPath(routeFile)) scanFiles.push({ abs: routeFile, rel: routeRel });
+  if (manifestPath && !isSymlinkPath(manifestPath)) scanFiles.push({ abs: manifestPath, rel: posix(path.relative(root, manifestPath)) });
+  const tplMcp = path.join(root, 'project', 'config', 'template-mcp.json');
+  if (fs.existsSync(tplMcp)) {
+    if (isSymlinkPath(tplMcp)) findings.push({ address: 'project/config/template-mcp.json', expected: 'regular file (no symlinks)', found: 'symbolic link' });
+    else scanFiles.push({ abs: tplMcp, rel: 'project/config/template-mcp.json' });
+  }
+  return scanFiles;
+}
+
 function checkTemplate(opts = {}) {
   const root = path.resolve(opts.root || process.cwd());
   const tplDir = opts.dir || opts.templateDir ? path.resolve(opts.dir || opts.templateDir) : null;
   const findings = [];
   const target = tplDir ? posix(tplDir) : posix(root);
 
-  if (tplDir && !fs.existsSync(tplDir)) {
+  if (tplDir && !fs.existsSync(tplDir) && !isSymlinkPath(tplDir)) {
     findings.push({ address: target, expected: 'existing template directory', found: 'directory missing' });
     return { ok: false, target, route: null, manifest: null, scannedFiles: 0, findings };
   }
 
-  // 1. template.json (or project/config/TEMPLATE.json)
   let manifestPath = null;
   if (tplDir) {
     const p = path.join(tplDir, 'template.json');
-    if (fs.existsSync(p)) manifestPath = p;
+    if (fs.existsSync(p) || isSymlinkPath(p)) manifestPath = p;
   } else {
     const cands = [path.join(root, 'project', 'config', 'TEMPLATE.json'), path.join(root, 'template.json')];
-    manifestPath = cands.find((c) => fs.existsSync(c)) || null;
-  }
-  let manifest = null;
-  if (manifestPath) {
-    const relMf = posix(path.relative(tplDir || root, manifestPath));
-    try {
-      manifest = readJson(manifestPath);
-      for (const err of validateManifest(manifest)) {
-        findings.push({ address: relMf, expected: 'valid template.json manifest', found: err });
-      }
-    } catch (e) {
-      findings.push({ address: relMf, expected: 'valid JSON', found: e.message });
-    }
+    manifestPath = cands.find((c) => fs.existsSync(c) || isSymlinkPath(c)) || null;
   }
 
-  // 2. ROUTE.md presence and structure
   const routeFile = findRouteFile(root, tplDir);
   let routeRel = null;
   if (!routeFile) {
@@ -345,37 +514,30 @@ function checkTemplate(opts = {}) {
     });
   } else {
     routeRel = posix(path.relative(tplDir || root, routeFile));
-    const routeText = fs.readFileSync(routeFile, 'utf8');
-    const sk = skeletonOf(routeText);
-    if (!routeText.trim()) {
-      findings.push({ address: routeRel, expected: 'non-empty ROUTE.md', found: 'empty file' });
+    if (isSymlinkPath(routeFile)) {
+      findings.push({ address: routeRel, expected: 'regular file (no symlinks)', found: 'symbolic link' });
     } else {
-      if (sk.h1 < 1) findings.push({ address: routeRel, expected: 'at least one # heading', found: `${sk.h1} heading(s)` });
-      if (sk.h2 < 1) findings.push({ address: routeRel, expected: 'at least one ## section (Steps/Passed/Choice points)', found: `${sk.h2} section(s)` });
+      const routeText = fs.readFileSync(routeFile, 'utf8');
+      const sk = skeletonOf(routeText);
+      if (!routeText.trim()) findings.push({ address: routeRel, expected: 'non-empty ROUTE.md', found: 'empty file' });
+      else {
+        if (sk.h1 < 1) findings.push({ address: routeRel, expected: 'at least one # heading', found: `${sk.h1} heading(s)` });
+        if (sk.h2 < 1) findings.push({ address: routeRel, expected: 'at least one ## section (Steps/Passed/Choice points)', found: `${sk.h2} section(s)` });
+      }
     }
   }
 
-  // 3. Privacy / leak scan via plumb-scrub.cjs
+  const scanFiles = collectCheckScanFiles({ tplDir, root, routeFile, routeRel, manifestPath, findings });
+  const hasSymlinks = findings.some((f) => f.found === 'symbolic link');
+  const manifest = checkManifestAndDigest({ tplDir, root, manifestPath, hasSymlinks, findings });
+
   const siteHosts = new Set();
   const secrets = plumbScrub.loadSecrets(root, siteHosts);
-  const scanFiles = [];
-  if (tplDir) {
-    for (const rel of walkFiles(tplDir)) {
-      if (TEXT_EXT.test(rel)) scanFiles.push({ abs: path.join(tplDir, rel), rel });
-    }
-  } else {
-    const extTplDir = path.join(root, extensions.ROOT_DIR, 'template');
-    for (const rel of walkFiles(extTplDir)) {
-      if (TEXT_EXT.test(rel)) scanFiles.push({ abs: path.join(extTplDir, rel), rel: posix(path.join(extensions.ROOT_DIR, 'template', rel)) });
-    }
-    if (routeFile) scanFiles.push({ abs: routeFile, rel: routeRel });
-    if (manifestPath) scanFiles.push({ abs: manifestPath, rel: posix(path.relative(root, manifestPath)) });
-    const tplMcp = path.join(root, 'project', 'config', 'template-mcp.json');
-    if (fs.existsSync(tplMcp)) scanFiles.push({ abs: tplMcp, rel: 'project/config/template-mcp.json' });
-  }
-
   for (const item of scanFiles) {
-    const text = fs.readFileSync(item.abs, 'utf8');
+    let text = fs.readFileSync(item.abs, 'utf8');
+    if (path.basename(item.abs) === 'template.json' || path.basename(item.abs) === 'TEMPLATE.json') {
+      text = text.replace(/"treeDigest"\s*:\s*"sha256:[a-f0-9]{64}"/g, '"treeDigest": "sha256:<digest>"');
+    }
     findings.push(...scanPrivacy(text, item.rel, secrets, siteHosts));
     if (path.basename(item.abs) === 'mcp.json' || path.basename(item.abs) === 'template-mcp.json') {
       checkMcpFile(item.abs, item.rel, findings);
@@ -386,7 +548,7 @@ function checkTemplate(opts = {}) {
     ok: findings.length === 0,
     target,
     route: routeRel,
-    manifest: manifest ? { name: manifest.name, version: manifest.version, schema: manifest.schema } : null,
+    manifest: manifest ? { name: manifest.name, version: manifest.version, schema: manifest.schema, treeDigest: manifest.treeDigest || null, requiredConsents: manifest.requiredConsents || [] } : null,
     scannedFiles: scanFiles.length,
     findings,
   };
@@ -519,6 +681,7 @@ function packTemplate(opts = {}) {
     };
 
     // 1. ROUTE.md
+    assertNotSymlink(routeSrc, 'project/config/ROUTE.md');
     const routeText = anonymizeContent(fs.readFileSync(routeSrc, 'utf8'), 'ROUTE.md', secrets, siteHosts, root, totals);
     putText('ROUTE.md', routeText);
 
@@ -541,7 +704,9 @@ function packTemplate(opts = {}) {
       for (const stubRel of projectMeta.configStubs) {
         const relNorm = posix(String(stubRel));
         const absStub = path.join(root, ...relNorm.split('/'));
-        if (!fs.existsSync(absStub) || !fs.statSync(absStub).isFile()) continue;
+        if (!fs.existsSync(absStub)) continue;
+        const stStub = assertNotSymlink(absStub, relNorm);
+        if (!stStub.isFile()) continue;
         const base = path.basename(relNorm);
         putFile(absStub, posix(path.join('config', base)));
         configStubs.push(relNorm);
@@ -555,7 +720,9 @@ function packTemplate(opts = {}) {
       putText('mcp.json', JSON.stringify(mcpDoc, null, 2) + '\n');
     }
 
-    // 6. template.json
+    // 6. template.json (treeDigest computed over staged files excluding template.json)
+    const requiredConsents = detectRequiredConsents(written, { mcpServers: serverNames, projectMeta });
+    const treeDigest = computeTreeDigest(stageDir);
     const manifest = {
       schema: SCHEMA,
       name,
@@ -565,6 +732,8 @@ function packTemplate(opts = {}) {
       extensionsLayer: 'template',
       configStubs,
       mcp: serverNames.length ? { file: 'mcp.json', servers: serverNames } : { servers: [] },
+      requiredConsents,
+      treeDigest,
       anonymize: { scrubber: 'plumb-scrub', counts: totals },
     };
     const errs = validateManifest(manifest);
@@ -613,6 +782,28 @@ function findPrimaryRoleEngine(root) {
   return Object.keys(extensions.engineDirs(root));
 }
 
+function verifyTemplateBeforeApply({ tplDir, manifest, consent }) {
+  const tree = scanTree(tplDir, { throwOnSymlink: true });
+  if (manifest && manifest.treeDigest !== undefined) {
+    const actualDigest = computeTreeDigest(tplDir);
+    if (actualDigest !== manifest.treeDigest) {
+      throw new Error(`template treeDigest mismatch: expected ${manifest.treeDigest}, got ${actualDigest}`);
+    }
+  }
+  const requiredConsents = (manifest && Array.isArray(manifest.requiredConsents))
+    ? manifest.requiredConsents
+    : detectRequiredConsents(tree.files, { manifest });
+  const granted = normalizeConsents(consent);
+  const missing = requiredConsents.filter((c) => !granted.has(c));
+  if (missing.length) {
+    const tplName = (manifest && manifest.name) || path.basename(tplDir);
+    throw new Error(
+      `template "${tplName}" requires explicit consent for: ${missing.join(', ')} (pass --consent ${missing.join(',')})`
+    );
+  }
+  return { tree, requiredConsents };
+}
+
 function applyTemplate(target, opts = {}) {
   const root = path.resolve(opts.root || process.cwd());
   const yes = !!opts.yes;
@@ -621,6 +812,7 @@ function applyTemplate(target, opts = {}) {
     throw new Error(`template not found: ${target}`);
   }
   const tplDir = resolved.dir;
+  scanTree(tplDir, { throwOnSymlink: true });
   const mfPath = path.join(tplDir, 'template.json');
   let manifest = null;
   if (fs.existsSync(mfPath)) {
@@ -628,6 +820,7 @@ function applyTemplate(target, opts = {}) {
     const errs = validateManifest(manifest);
     if (errs.length) throw new Error(`invalid template.json in ${tplDir}: ${errs.join('; ')}`);
   }
+  verifyTemplateBeforeApply({ tplDir, manifest, consent: opts.consent });
 
   const name = (manifest && manifest.name) || resolved.name;
   const version = (manifest && manifest.version) || readLegacyVersion(tplDir);
@@ -740,13 +933,21 @@ function parseCliArgs(argv) {
   const opts = {};
   const rest = [];
   const flags = new Set(['json', 'yes', 'help', 'selftest']);
+  const multi = new Set(['consent']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-h') { opts.help = true; continue; }
     const m = /^--([^=]+)(?:=(.*))?$/.exec(a);
     if (!m) { rest.push(a); continue; }
-    if (flags.has(m[1])) opts[m[1]] = true;
-    else opts[m[1]] = m[2] !== undefined ? m[2] : argv[++i];
+    if (flags.has(m[1])) {
+      opts[m[1]] = true;
+    } else if (multi.has(m[1])) {
+      const val = m[2] !== undefined ? m[2] : argv[++i];
+      if (!Array.isArray(opts[m[1]])) opts[m[1]] = [];
+      if (val !== undefined) opts[m[1]].push(val);
+    } else {
+      opts[m[1]] = m[2] !== undefined ? m[2] : argv[++i];
+    }
   }
   return { cmd: rest[0] || null, rest: rest.slice(1), opts };
 }
@@ -758,7 +959,7 @@ const HELP = [
   '  forma template list [--root <dir>] [--json]',
   '  forma template check [--root <dir>] [--dir <templateDir>] [--json]',
   '  forma template pack --name <name> [--root <dir>] [--out <dir>] [--version <ver>] [--description <text>] [--json]',
-  '  forma template apply <name-or-path> [--root <dir>] [--yes] [--json]',
+  '  forma template apply <name-or-path> [--root <dir>] [--yes] [--consent <fact>] [--json]',
   '  forma template --selftest',
   '',
 ].join('\n');
@@ -861,6 +1062,11 @@ function selftest() {
 
     const packed = packTemplate({ root: srcRoot, name: 'demo-tpl', out: packDir, version: '1.2.0', description: 'Demo template' });
     expect(packed.ok, 'packTemplate succeeds');
+    expect(/^sha256:[a-f0-9]{64}$/.test(packed.manifest.treeDigest || ''), 'packTemplate writes sha256 treeDigest');
+    expect(
+      JSON.stringify(packed.manifest.requiredConsents) === JSON.stringify(['mcp', 'scripts']),
+      'packTemplate detects requiredConsents'
+    );
     expect(fs.existsSync(path.join(packDir, 'template.json')), 'template.json created');
     expect(fs.existsSync(path.join(packDir, 'ROUTE.md')), 'ROUTE.md packed');
     expect(fs.existsSync(path.join(packDir, 'mcp.json')), 'mcp.json packed');
@@ -877,7 +1083,15 @@ function selftest() {
     ensureDir(path.join(dstRoot, 'project', 'config'));
     fs.writeFileSync(path.join(dstRoot, 'project', 'config', 'PROJECT.md'), fs.readFileSync(path.join(srcRoot, 'project', 'config', 'PROJECT.md'), 'utf8'));
 
-    const applied = applyTemplate(packDir, { root: dstRoot, yes: true });
+    let deniedWithoutConsent = false;
+    try {
+      applyTemplate(packDir, { root: dstRoot, yes: true });
+    } catch (e) {
+      deniedWithoutConsent = /consent/i.test(e.message);
+    }
+    expect(deniedWithoutConsent, 'applyTemplate refuses without --consent when requiredConsents non-empty');
+
+    const applied = applyTemplate(packDir, { root: dstRoot, yes: true, consent: ['mcp', 'scripts'] });
     expect(applied.ok, 'applyTemplate succeeds');
     expect(fs.existsSync(path.join(dstRoot, 'project', 'config', 'ROUTE.md')), 'ROUTE.md applied');
     expect(fs.existsSync(path.join(dstRoot, 'project', 'extensions', 'template', 'shared', 'skills', 'demo-skill', 'SKILL.md')), 'template extension laid');
@@ -932,8 +1146,13 @@ function main(argv, envOpts = {}) {
     }
     if (cmd === 'apply') {
       const target = rest[0] || opts.name;
-      if (!target) throw new Error('usage: forma template apply <name-or-path> [--root <dir>] [--yes]');
-      const res = applyTemplate(target, { root: opts.root || opts.dir, yes: !!opts.yes, templatesDir: envOpts.templatesDir });
+      if (!target) throw new Error('usage: forma template apply <name-or-path> [--root <dir>] [--yes] [--consent <fact>]');
+      const res = applyTemplate(target, {
+        root: opts.root || opts.dir,
+        yes: !!opts.yes,
+        consent: opts.consent,
+        templatesDir: envOpts.templatesDir,
+      });
       printResult(res, !!opts.json);
       return 0;
     }
@@ -951,7 +1170,11 @@ function main(argv, envOpts = {}) {
 
 module.exports = {
   SCHEMA,
+  ALLOWED_CONSENTS,
   validateManifest,
+  computeTreeDigest,
+  detectRequiredConsents,
+  normalizeConsents,
   listTemplates,
   checkTemplate,
   packTemplate,

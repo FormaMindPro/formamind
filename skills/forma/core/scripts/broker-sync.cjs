@@ -25,6 +25,7 @@ const os = require('os');
 const path = require('path');
 const https = require('https');
 const { spawn, spawnSync } = require('child_process');
+const { acquireLock, releaseLock, transferLock, isPidAlive } = require('./lease-lock.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const DEFAULT_TTL_HOURS = 12;
@@ -34,11 +35,12 @@ const EXTRA_CLI_BINS = ['ollama', 'openrouter', 'gemini'];
 const TRACKED_ENV_KEYS = ['SUBQ_API_KEY', 'TYPESAFE_API_KEY', 'OPENCODE_GO_API_KEY'];
 
 function parseArgs(argv) {
-  const o = { sync: false, bg: false, repair: false, apply: false, force: false, noNet: false, json: false, selfTest: false, ttlHours: DEFAULT_TTL_HOURS, root: null };
+  const o = { sync: false, bg: false, bgWorker: false, repair: false, apply: false, force: false, noNet: false, json: false, selfTest: false, ttlHours: DEFAULT_TTL_HOURS, root: null };
   for (let i = 0; i < argv.length; i += 1) {
     const v = argv[i];
     if (v === '--sync') o.sync = true;
     else if (v === '--bg') o.bg = true;
+    else if (v === '--bg-worker') o.bgWorker = true;
     else if (v === '--repair') o.repair = true;
     else if (v === '--apply') o.apply = true;
     else if (v === '--force') o.force = true;
@@ -713,17 +715,29 @@ function runBg(opts) {
   const outFile = indexPathFor(root);
   if (isFresh(outFile, opts.ttlHours)) return { spawned: false, reason: 'fresh' };
   const lock = lockPathFor(root);
-  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  const lockOpts = { actor: 'broker-sync', pid: process.pid, minAgeMs: STALE_LOCK_MS };
+  let lockRes;
   try {
-    const age = fs.existsSync(lock) ? Date.now() - fs.statSync(lock).mtimeMs : -1;
-    if (age >= 0 && age < STALE_LOCK_MS) return { spawned: false, reason: 'locked' };
-    if (age >= 0) fs.unlinkSync(lock);
-    fs.writeFileSync(lock, String(Date.now()), 'utf8');
-  } catch { return { spawned: false, reason: 'lock_error' }; }
-  const args = [__filename, '--sync', '--ttl-hours', String(opts.ttlHours), '--root', root];
-  const child = spawn(process.execPath, args, { cwd: root, detached: true, stdio: 'ignore', windowsHide: true });
-  child.unref();
-  return { spawned: true };
+    lockRes = acquireLock(lock, lockOpts);
+  } catch {
+    return { spawned: false, reason: 'lock_error' };
+  }
+  if (!lockRes.acquired) return { spawned: false, reason: 'locked', holder: lockRes.holder || null };
+  const args = [__filename, '--sync', '--bg-worker', '--ttl-hours', String(opts.ttlHours), '--root', root];
+  const spawnFn = typeof opts._spawn === 'function' ? opts._spawn : spawn;
+  try {
+    const child = spawnFn(process.execPath, args, { cwd: root, detached: true, stdio: 'ignore', windowsHide: true });
+    if (!child || !child.pid) {
+      releaseLock(lock, lockOpts);
+      return { spawned: false, reason: 'spawn_error' };
+    }
+    transferLock(lock, { actor: 'broker-sync', fromPid: process.pid, toPid: child.pid });
+    if (typeof child.unref === 'function') child.unref();
+    return { spawned: true, pid: child.pid };
+  } catch {
+    releaseLock(lock, lockOpts);
+    return { spawned: false, reason: 'spawn_error' };
+  }
 }
 
 async function selfTest() {
@@ -810,12 +824,39 @@ async function selfTest() {
     check('diff catches newly appeared free model', res.diff.addedFree.includes('openrouter:vendor/new-vision:free'));
     const skipped = await runSync({ root: dir, force: false, ttlHours: 12 });
     check('TTL gate skips fresh re-sync', skipped.skipped === true && skipped.reason === 'fresh');
+
+    const lockFile = lockPathFor(dir);
+    fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+    fs.writeFileSync(lockFile, `other-actor\t${process.pid}\t1\t1\n`, 'utf8');
+    const bgBusy = runBg({ root: dir, ttlHours: 0 });
+    check('runBg refuses to steal lock held by live PID', bgBusy.spawned === false && bgBusy.reason === 'locked');
+    fs.unlinkSync(lockFile);
+
+    let deadPid = 999999;
+    while (isPidAlive(deadPid)) deadPid -= 1;
+    const nowTs = Date.now();
+    fs.writeFileSync(lockFile, `dead-actor\t${deadPid}\t${nowTs}\t${nowTs}\n`, 'utf8');
+    const bgReclaim = runBg({ root: dir, ttlHours: 0, _spawn: () => ({ pid: deadPid, unref() {} }) });
+    check('runBg reclaims dead PID lock immediately', bgReclaim.spawned === true && bgReclaim.pid === deadPid);
+    releaseLock(lockFile, { force: true });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
   if (failures) { console.log('broker-sync self-test: ' + failures + ' failed'); process.exit(1); }
   console.log('broker-sync self-test: green');
   process.exit(0);
+}
+
+async function acquireWorkerLock(lockFile, bgWorker) {
+  const lockOpts = { actor: 'broker-sync', pid: process.pid, minAgeMs: STALE_LOCK_MS };
+  let res = acquireLock(lockFile, lockOpts);
+  if (!res.acquired && bgWorker) {
+    for (let i = 0; i < 10 && !res.acquired; i += 1) {
+      await new Promise((r) => setTimeout(r, 25));
+      res = acquireLock(lockFile, lockOpts);
+    }
+  }
+  return res;
 }
 
 async function main() {
@@ -826,20 +867,32 @@ async function main() {
     if (opts.json) console.log(JSON.stringify(r));
     process.exit(0);
   }
-  if (opts.repair) {
-    const idx = await runSync({ ...opts, ttlHours: opts.force ? 0 : opts.ttlHours });
-    const bp = require('./broker-preset.cjs');
-    const rep = bp.repairPreset({ root: opts.root ? path.resolve(opts.root) : ROOT, apply: opts.apply });
-    const out = { indexUpdatedAt: idx.updatedAt || null, repair: rep };
-    console.log(opts.json ? JSON.stringify(out, null, 2) : `broker-sync repair: verdict=${rep.audit && rep.audit.verdict}, repairs=${(rep.plan || []).length}`);
-    process.exit(rep.error ? 2 : 0);
+  const root = opts.root ? path.resolve(opts.root) : ROOT;
+  const lockFile = lockPathFor(root);
+  const lockRes = await acquireWorkerLock(lockFile, opts.bgWorker);
+  if (!lockRes.acquired) {
+    if (opts.json) console.log(JSON.stringify({ skipped: true, reason: 'locked', holder: lockRes.holder || null }));
+    else console.log('broker-sync: skipped (locked)');
+    process.exit(0);
   }
-  const idx = await runSync(opts);
-  if (idx.error) { console.error(idx.error); process.exit(idx.code || 2); }
-  if (opts.json) console.log(JSON.stringify(idx, null, 2));
-  else if (idx.skipped) console.log('broker-sync: skipped (fresh)');
-  else console.log(`broker-sync: ok (${idx.cli.length} CLIs, opencode=${idx.sources.opencode.count}, openrouter=${idx.sources.openrouter.count}, free=${idx.highlights.freeCount})`);
-  process.exit(0);
+  try {
+    if (opts.repair) {
+      const idx = await runSync({ ...opts, ttlHours: opts.force ? 0 : opts.ttlHours });
+      const bp = require('./broker-preset.cjs');
+      const rep = bp.repairPreset({ root, apply: opts.apply });
+      const out = { indexUpdatedAt: idx.updatedAt || null, repair: rep };
+      console.log(opts.json ? JSON.stringify(out, null, 2) : `broker-sync repair: verdict=${rep.audit && rep.audit.verdict}, repairs=${(rep.plan || []).length}`);
+      process.exit(rep.error ? 2 : 0);
+    }
+    const idx = await runSync(opts);
+    if (idx.error) { console.error(idx.error); process.exit(idx.code || 2); }
+    if (opts.json) console.log(JSON.stringify(idx, null, 2));
+    else if (idx.skipped) console.log('broker-sync: skipped (fresh)');
+    else console.log(`broker-sync: ok (${idx.cli.length} CLIs, opencode=${idx.sources.opencode.count}, openrouter=${idx.sources.openrouter.count}, free=${idx.highlights.freeCount})`);
+    process.exit(0);
+  } finally {
+    releaseLock(lockFile, { actor: 'broker-sync', pid: process.pid });
+  }
 }
 
 if (require.main === module) main();

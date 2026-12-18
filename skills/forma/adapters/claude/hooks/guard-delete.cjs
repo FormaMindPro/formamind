@@ -90,12 +90,33 @@ function invokeNativeGuard(binPath, payload, root) {
   }
 }
 
-function loadCore() {
-  try {
-    return require(path.join(__dirname, CORE_REL));
-  } catch {
-    return null;
+function loadCore(root) {
+  const candidates = [
+    path.join(__dirname, CORE_REL),
+    path.join(rootOf(root), '.forma', 'rules', 'guard-delete.cjs'),
+    path.resolve(__dirname, '../../../core/rules/guard-delete.cjs'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return require(c);
+    } catch {}
   }
+  return null;
+}
+
+function loadCommandPolicy(root) {
+  const candidates = [
+    path.join(rootOf(root), '.forma', 'rules', 'command-policy.cjs'),
+    path.join(__dirname, '../../.forma/rules/command-policy.cjs'),
+    path.resolve(__dirname, '../../../core/rules/command-policy.cjs'),
+    path.join(rootOf(root), '.forma', 'protocol', 'skills', 'forma', 'core', 'rules', 'command-policy.cjs'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return require(c);
+    } catch {}
+  }
+  return null;
 }
 
 /** The core dictionary message; without the dictionary - an English line, never a silent pass. */
@@ -146,7 +167,7 @@ function decide(payload, root) {
       }
     }
   }
-  const core = loadCore();
+  const core = loadCore(resolvedRoot);
   if (!core) {
     return {
       decision: 'deny',
@@ -155,9 +176,17 @@ function decide(payload, root) {
     };
   }
   if (!command) return { decision: 'allow' };
-  const res = core.checkCommand(command, resolvedRoot);
+  const toolName = (payload && (payload.tool_name || payload.toolName)) || 'Bash';
+  const res = core.checkCommand(command, resolvedRoot, { toolName });
   if (res && res.blocked) {
-    return { decision: 'deny', exitCode: 2, reason: blockText(command, core), target: res.target || null };
+    return { decision: 'deny', exitCode: 2, reason: res.reason || blockText(command, core), target: res.target || null };
+  }
+  const policy = loadCommandPolicy(resolvedRoot);
+  if (policy && typeof policy.checkCdPolicy === 'function') {
+    const cd = policy.checkCdPolicy(command, { toolName, engine: 'claude' });
+    if (cd && cd.blocked) {
+      return { decision: 'deny', exitCode: 2, reason: cd.reason, target: cd.verb || 'cd' };
+    }
   }
   return { decision: 'allow' };
 }

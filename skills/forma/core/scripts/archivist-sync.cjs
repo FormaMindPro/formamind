@@ -33,6 +33,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
+const { acquireLock, releaseLock, isPidAlive } = require('./lease-lock.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const STALE_LOCK_MS = 10 * 60 * 1000;
@@ -1264,33 +1265,29 @@ function handleBg(root, opts) {
   }
   const lockFile = lockPathFor(root);
   const pendingFlag = pendingFlagPathFor(root);
-  if (fs.existsSync(lockFile)) {
-    try {
-      const age = Date.now() - fs.statSync(lockFile).mtimeMs;
-      if (age < STALE_LOCK_MS) {
-        if (opts.event === 'accept' || opts.event === 'close' || opts.event !== 'idle') {
-          writeJson(pendingFlag, { event: opts.event, card: opts.card || null, requestedAt: new Date().toISOString() });
-          return { skipped: 'locked', pendingFlagged: true };
-        }
-        return { skipped: 'locked', pendingFlagged: false };
-      }
-    } catch {}
+  const lockOpts = { actor: 'archivist-sync', pid: process.pid, minAgeMs: STALE_LOCK_MS };
+  const lockRes = acquireLock(lockFile, lockOpts);
+  if (!lockRes.acquired) {
+    if (opts.event === 'accept' || opts.event === 'close' || opts.event !== 'idle') {
+      writeJson(pendingFlag, { event: opts.event, card: opts.card || null, requestedAt: new Date().toISOString() });
+      return { skipped: 'locked', pendingFlagged: true };
+    }
+    return { skipped: 'locked', pendingFlagged: false };
   }
-  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
-  fs.writeFileSync(lockFile, String(process.pid), 'utf8');
   try {
     let result = runSyncWorkflow(root, opts);
     let drainRuns = 0;
     while (fs.existsSync(pendingFlag) && drainRuns < 2) {
       const pending = readJson(pendingFlag, { event: 'close' });
-      try { fs.unlinkSync(pendingFlag); } catch {}
+      try { fs.unlinkSync(pendingFlag); } catch { /* ignore */ }
       drainRuns += 1;
+      acquireLock(lockFile, lockOpts);
       const drainOpts = { ...opts, event: (pending && pending.event) || 'close', card: null };
       result = runSyncWorkflow(root, drainOpts);
     }
     return result;
   } finally {
-    try { fs.unlinkSync(lockFile); } catch {}
+    releaseLock(lockFile, lockOpts);
   }
 }
 
@@ -1474,7 +1471,7 @@ function runSelfTest() {
       'successful chunk progress persisted to state.archived');
     console.log('ok   per-chunk progress persisted and errors logged');
 
-    // Lock contention + archivist-pending.flag test
+    // Lock contention + archivist-pending.flag + PID-verified lease test
     const lockFile = lockPathFor(tmp);
     fs.mkdirSync(path.dirname(lockFile), { recursive: true });
     fs.writeFileSync(lockFile, '99999', 'utf8');
@@ -1482,6 +1479,20 @@ function runSelfTest() {
     assert(lockedRes.skipped === 'locked' && lockedRes.pendingFlagged === true && fs.existsSync(pendingFlagPathFor(tmp)),
       'locked accept/close sets archivist-pending.flag');
     fs.unlinkSync(lockFile);
+    try { fs.unlinkSync(pendingFlagPathFor(tmp)); } catch { /* ignore */ }
+
+    fs.writeFileSync(lockFile, `other-actor\t${process.pid}\t1\t1\n`, 'utf8');
+    const liveLocked = handleBg(tmp, { event: 'close', card: '11' });
+    assert(liveLocked.skipped === 'locked', 'live PID lock is protected even when epoch is old');
+    fs.unlinkSync(lockFile);
+    try { fs.unlinkSync(pendingFlagPathFor(tmp)); } catch { /* ignore */ }
+
+    let deadPid = 999999;
+    while (isPidAlive(deadPid)) deadPid -= 1;
+    const nowTs = Date.now();
+    fs.writeFileSync(lockFile, `dead-actor\t${deadPid}\t${nowTs}\t${nowTs}\n`, 'utf8');
+    const deadReclaimed = handleBg(tmp, { event: 'close', card: '11' });
+    assert(deadReclaimed.ok === true && !fs.existsSync(lockFile), 'dead PID lock is reclaimed immediately and released');
 
     // Baseline archive test
     const baseRes = runSyncWorkflow(tmp, { baselineArchive: true });

@@ -62,6 +62,7 @@ function buildData(projectRoot) {
   const totals = cardTotals(cards, epics);
   const { byNode, economy } = buildSpend(projectRoot, cards);
   const waves = buildWaves(projectRoot);
+  const nodesState = buildNodesState(projectRoot);
   return {
     generatedAt: new Date().toISOString(),
     totals,
@@ -74,7 +75,8 @@ function buildData(projectRoot) {
     dialog: readDialog(projectRoot),
     bort: buildBort(projectRoot),
     nodeConfig: readNodeConfig(projectRoot),
-    nodesState: buildNodesState(projectRoot),
+    nodesState,
+    hostHealth: nodesState.hostHealth,
     formaCatalog: readFormaCatalog(projectRoot),
     ...buildGraphify(projectRoot),
     subagents: readSubagentsRegistry(projectRoot),

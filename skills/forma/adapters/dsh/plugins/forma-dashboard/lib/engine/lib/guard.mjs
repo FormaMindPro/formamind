@@ -119,9 +119,9 @@ export function createGuardFeature(options) {
       if (DOER_ROLE_RE.test(role) && tokenizeShellSegments(command).some(isCardMoveCloseSegment)) {
         return 'Forma guard: Run/Verifier confirms nothing: moving a card into done/close/accept/core-close is the receiving node\'s decision, never the doer\'s.'
       }
-      const finding = checkDangerousCommand(command, root, protectedConfig)
+      const finding = checkDangerousCommand(command, root, protectedConfig, { toolName, role })
       if (!finding) return undefined
-      if (consumeUnlock(sessionId)) return undefined
+      if (finding.kind !== 'cd-guard' && consumeUnlock(sessionId)) return undefined
       return denialText(finding, config.unlockPhrase)
     } catch {
       return undefined

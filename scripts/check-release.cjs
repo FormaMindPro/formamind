@@ -13,6 +13,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { gitOut } = require('./lib/git.cjs');
 const { updateEngineMapSnapshot } = require('./update-engine-map.cjs');
+const { checkDocAudiences, formatError: formatDocError } = require('./check-doc-audiences.cjs');
 const i18n = require('../skills/forma/core/i18n/index.cjs');
 // The console log speaks English (the engine's log rule); the ru/en dictionaries keep both canonical texts.
 const tr = (code, params) => i18n.message(code, params, 'en');
@@ -168,6 +169,47 @@ function changelogStop(dir) {
   process.exit(1);
 }
 
+function docAudiencesStop(dir) {
+  const res = checkDocAudiences(dir);
+  if (!res.ok) {
+    console.error(`doc-audiences: FAIL (${res.errors.length} issue(s))`);
+    for (const err of res.errors.slice(0, 40)) console.error(`  ${formatDocError(err)}`);
+    process.exit(1);
+  }
+  const wb = res.wordBudget;
+  console.log(`doc-audiences: OK (${res.totalFiles} files; word-budget max ${wb.maxObserved}/${wb.limit})`);
+}
+
+function parseParallelFlag(argv) {
+  const parallel = argv.includes('--parallel');
+  const eq = argv.find((a) => a.startsWith('--jobs='));
+  if (eq) return { parallel: true, jobs: eq.slice(7) };
+  const idx = argv.indexOf('--jobs');
+  if (idx !== -1 && argv[idx + 1]) return { parallel: true, jobs: argv[idx + 1] };
+  return { parallel, jobs: null };
+}
+
+function runReleaseChecks(dir, argv) {
+  const p = parseParallelFlag(argv);
+  const testStep = p.parallel
+    ? [tr('rel.label_tests'), process.execPath, ['scripts/test-parallel.cjs', ...(p.jobs ? ['--jobs', p.jobs] : [])], false]
+    : [tr('rel.label_tests'), 'npm', ['test'], true];
+  const steps = [testStep, [tr('rel.label_lint'), 'npm', ['run', 'lint'], true]];
+  for (const [label, bin, args, shell] of steps) {
+    const r = spawnSync(bin, args, { cwd: dir, encoding: 'utf8', shell, maxBuffer: 64 << 20 });
+    if (r.status) {
+      const lines = (r.stdout + r.stderr).split(/\r?\n/);
+      // Red tests - by their names and count, not by the tail of the output: the tail undercounts them.
+      const names = [...new Set(lines.filter((l) => /^\s*✖\s/.test(l) && !/failing tests/.test(l)).map((l) => l.trim().replace(/\s*\([\d.]+ms\)$/, '')))];
+      const summary = lines.filter((l) => /^ℹ (tests|pass|fail|skipped) /.test(l));
+      const head = label === tr('rel.label_tests') && names.length ? tr('rel.tests_head', { n: names.length, names: names.slice(0, 60).join('\n'), summary: summary.join('\n') }) : '';
+      console.error(tr('rel.checks_red', { label, head, tail: lines.slice(-25).join('\n') }));
+      process.exit(1);
+    }
+    console.log(tr('rel.checks_green', { label }));
+  }
+}
+
 function main() {
   const dir = path.join(__dirname, '..');
   const argv = process.argv.slice(2);
@@ -205,22 +247,11 @@ function main() {
     process.exit(1);
   }
   console.log(tr('rel.no_corruption'));
+  docAudiencesStop(dir);
   const em = updateEngineMapSnapshot(dir);
   if (!em.skipped) console.log(`engine-map: ${em.totalFiles} file(s), +${em.added.length} added, -${em.removed.length} removed`);
   if (argv.includes('--no-tests')) return;
-  for (const [label, args] of [[tr('rel.label_tests'), ['test']], [tr('rel.label_lint'), ['run', 'lint']]]) {
-    const r = spawnSync('npm', args, { cwd: dir, encoding: 'utf8', shell: true, maxBuffer: 64 << 20 });
-    if (r.status) {
-      const lines = (r.stdout + r.stderr).split(/\r?\n/);
-      // Red tests - by their names and count, not by the tail of the output: the tail undercounts them.
-      const names = [...new Set(lines.filter((l) => /^\s*✖\s/.test(l) && !/failing tests/.test(l)).map((l) => l.trim().replace(/\s*\([\d.]+ms\)$/, '')))];
-      const summary = lines.filter((l) => /^ℹ (tests|pass|fail|skipped) /.test(l));
-      const head = label === tr('rel.label_tests') && names.length ? tr('rel.tests_head', { n: names.length, names: names.slice(0, 60).join('\n'), summary: summary.join('\n') }) : '';
-      console.error(tr('rel.checks_red', { label, head, tail: lines.slice(-25).join('\n') }));
-      process.exit(1);
-    }
-    console.log(tr('rel.checks_green', { label }));
-  }
+  runReleaseChecks(dir, argv);
 }
 
 if (require.main === module) main();

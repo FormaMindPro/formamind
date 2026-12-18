@@ -34,7 +34,7 @@ The questions are the source of truth; the visual is derived from them.
 
 `<session>/visual.html`, **one self-contained file**: inline CSS and JS, system fonts, no
 network requests, no external assets except the Mermaid option below. These are artifact
-requirements; see [Server commands](README.md#server-commands) for the sandbox's security
+requirements; see [Server commands](UPSTREAM-README.md#server-commands) for the sandbox's security
 guarantees. Before you finish, run `grep -n '://' <session>/visual.html`; the only
 allowed hit is the Mermaid script tag described below.
 

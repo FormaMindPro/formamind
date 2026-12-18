@@ -85,6 +85,44 @@ const { checkBoard } = require('./check-board.cjs');
 const i18n = require('../i18n/index.cjs');
 const { projectFile } = require('../dashboard/lib/fs.cjs');
 const { formatSpendLine } = require('../dashboard/spend-line.cjs');
+let acquireLock = () => ({ acquired: true });
+let releaseLock = () => {};
+try {
+  ({ acquireLock, releaseLock } = require('../scripts/lease-lock.cjs'));
+} catch {
+  // minimal test fixtures may copy .forma/board/ without .forma/scripts/lease-lock.cjs
+}
+
+const CARD_LOCK_STALE_MS = 30000;
+const heldCardLocks = new Set();
+process.on('exit', () => {
+  for (const lp of heldCardLocks) {
+    try { releaseLock(lp, { actor: 'card-move', pid: process.pid }); } catch { /* ignore */ }
+  }
+  heldCardLocks.clear();
+});
+
+function cardLockPathFor(root, cardId) {
+  return path.join(root, '.forma', 'dashboard', '.cache', 'locks', `${cardId}.lock`);
+}
+
+function acquireCardLockOrExit(cardId) {
+  const lp = cardLockPathFor(ROOT, cardId);
+  const res = acquireLock(lp, { actor: 'card-move', pid: process.pid, minAgeMs: CARD_LOCK_STALE_MS });
+  if (!res.acquired) {
+    const who = res.holder ? ` (pid=${res.holder.pid}, actor=${res.holder.actor})` : '';
+    console.error(`card-move: card ${cardId} is locked: ${res.reason}${who}`);
+    process.exit(res.code || 6);
+  }
+  heldCardLocks.add(lp);
+  return lp;
+}
+
+function releaseCardLockSafe(lp) {
+  if (!lp) return;
+  heldCardLocks.delete(lp);
+  releaseLock(lp, { actor: 'card-move', pid: process.pid });
+}
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const BOARD = path.join(ROOT, '.devtool', 'features');
@@ -436,6 +474,21 @@ function selftest() {
     check('(m) stage skip close from todo on route-7 is blocked', checkTransition({ to: 'close', status: 'todo', assignee: 'Kit', labels: ['route-7'] }).allowed === false);
     check('(m) Plumb with HH:MM satisfies hasPlumbReading', hasPlumbReading('- `Plumb`, ' + day + ' 10:00: jev — role x.'));
     check('(m) Plumb not called satisfies hasPlumbReading', hasPlumbReading('- `Spec`, ' + day + ' 10:00: stage card — Plumb not called.'));
+    // (n) per-card lease-lock: live PID blocks, dead PID is reclaimed immediately
+    const lockProbePath = cardLockPathFor(dir, UNIQUE);
+    fs.mkdirSync(path.dirname(lockProbePath), { recursive: true });
+    fs.writeFileSync(lockProbePath, `other-actor\t${process.pid}\t1\t1\n`, 'utf8');
+    const liveLockTry = acquireLock(lockProbePath, { actor: 'card-move', pid: process.pid, minAgeMs: CARD_LOCK_STALE_MS });
+    check('(n) per-card lock blocks when held by live PID', liveLockTry.acquired === false && liveLockTry.code === 6);
+    fs.unlinkSync(lockProbePath);
+    const { isPidAlive } = require('../scripts/lease-lock.cjs');
+    let deadProbePid = 999999;
+    while (isPidAlive(deadProbePid)) deadProbePid -= 1;
+    const nowProbe = Date.now();
+    fs.writeFileSync(lockProbePath, `dead-actor\t${deadProbePid}\t${nowProbe}\t${nowProbe}\n`, 'utf8');
+    const deadLockTry = acquireLock(lockProbePath, { actor: 'card-move', pid: process.pid, minAgeMs: CARD_LOCK_STALE_MS });
+    check('(n) per-card lock reclaims dead PID immediately', deadLockTry.acquired === true && deadLockTry.reclaimed === true);
+    releaseLock(lockProbePath, { actor: 'card-move', pid: process.pid });
     const failed = results.filter((r) => !r.ok);
     console.log((failed.length ? '✗ ' : '✓ ') + (failed.length
       ? 'mismatch: ' + failed.map((r) => r.name).join('; ')
@@ -625,69 +678,79 @@ if (to === 'core-close') {
   if (!note || /[\n]/.test(note)) die(msg('board.card-move.need_note_reason'));
   if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role', 'skip-broker-check'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
   const day0 = new Date().toISOString().slice(0, 10);
-  const plan = [];
+  const resolved = [];
   for (const cid of ids) {
     const found = resolveCardFiles(ROOT, cid);
     if (found.ambiguous) dieAmbiguous(cid, found.ambiguous);
     if (!found.file) die(msg('board.card-move.no_card_nowrite', { cid }));
-    if (plan.some((p) => p.cid === path.basename(found.file, '.md'))) die(msg('board.card-move.twice_nowrite', { cid }));
-    const f0 = found.file;
-    const cid0 = path.basename(f0, '.md');
-    let tx = fs.readFileSync(f0, 'utf8');
-    const fm0 = parseFrontmatter(tx);
-    if (fm0.status !== 'done' || fm0.assignee !== 'Core') die(msg('board.card-move.need_done_core', { cid0, status: fm0.status, assignee: fm0.assignee }));
-    const zh = zoneHeadingIn(tx, 'history');
-    if (!zh) die(msg('board.card-move.no_history_zone_nowrite', { cid0 }));
-    const hAt = tx.indexOf('\n## ' + zh);
-    const zr = zoneHeadingIn(tx, 'result');
-    const rAt = zr ? tx.indexOf('\n## ' + zr, hAt + 1) : -1;
-    const hEnd = rAt === -1 ? tx.length : rAt;
-    const hb = tx.slice(hAt, hEnd).replace(/\s*$/, '');
-    tx = tx.slice(0, hAt) + hb + '\n- `Core`, ' + day0 + ': closed — ' + note.replace(/\.?\s*$/, '.') + '\n' + (rAt === -1 ? '' : tx.slice(rAt));
-    if (!/^assignee:.*$/m.test(tx)) die(msg('board.card-move.no_assignee_field_nowrite', { cid0 }));
-    tx = tx.replace(/^assignee:.*$/m, 'assignee: null');
-    plan.push({ cid: cid0, file: f0, text: tx, before: fs.readFileSync(f0, 'utf8') });
+    const cid0 = path.basename(found.file, '.md');
+    if (resolved.some((p) => p.cid === cid0)) die(msg('board.card-move.twice_nowrite', { cid }));
+    resolved.push({ cid: cid0, file: found.file });
   }
-  // The early parity check - before the write: a numeric drift stops the closing, "the journal does not cover" - a summary.
-  {
-    const gate = preWriteParity(plan.map((p) => p.cid));
-    if (gate.problems.length) die(msg('board.card-move.close_stopped_parity', { problems: gate.problems.join('\n') }));
-    if (gate.notes.length) console.error(gate.notes.map((n) => '· ' + n).join('\n'));
-  }
-  // The tally over the closing cards (tally.cjs): a printed summary fact, or `tally: unknown` when no
-  // attempt records are recorded (or the counter fails) - a warning in the output, never a broken close.
-  {
-    let tallyLine;
-    try {
-      const { tally } = require('../dashboard/tally.cjs');
-      const t = tally(plan.map((p) => p.file));
-      const total = (t && t.total) || {};
-      tallyLine = total.attempts
-        ? 'tally: attempts=' + total.attempts + ' tokens=' + (total.tokens ? total.tokens : (total.tokensUnknown ? 'unknown' : 0))
-          + (total.tokensUnknown && total.tokens ? ' (unknown: ' + total.tokensUnknown + ')' : '')
-          + ' seconds=' + (total.seconds ? total.seconds : (total.secondsUnknown ? 'unknown' : 0))
-          + ' cards=' + plan.length
-        : 'tally: unknown (no attempt records on ' + plan.length + ' card(s))';
-    } catch (e) {
-      tallyLine = 'tally: unknown (' + e.message + ')';
-    }
-    console.log(tallyLine);
-  }
-  if (flag('dry')) { for (const p of plan) console.log(path.relative(ROOT, p.file).replace(/\\/g, '/') + '\n' + p.text); process.exit(0); }
-  const restore = () => { for (const p of plan) { try { fs.writeFileSync(p.file, p.before); } catch {} } };
+  const closeLocks = flag('dry') ? [] : [...resolved].sort((a, b) => a.cid.localeCompare(b.cid)).map((r) => acquireCardLockOrExit(r.cid));
   try {
-    for (const p of plan) fs.writeFileSync(p.file, p.text);
-    const bad = boardCheck(plan.map((q) => q.cid));
-    if (bad.length) {
-      restore();
-      console.error(msg('board.card-move.close_rolled_back', { problems: bad.join('\n') }));
-      process.exit(1);
+    const plan = [];
+    for (const item of resolved) {
+      const f0 = item.file;
+      const cid0 = item.cid;
+      let tx = fs.readFileSync(f0, 'utf8');
+      const fm0 = parseFrontmatter(tx);
+      if (fm0.status !== 'done' || fm0.assignee !== 'Core') die(msg('board.card-move.need_done_core', { cid0, status: fm0.status, assignee: fm0.assignee }));
+      const zh = zoneHeadingIn(tx, 'history');
+      if (!zh) die(msg('board.card-move.no_history_zone_nowrite', { cid0 }));
+      const hAt = tx.indexOf('\n## ' + zh);
+      const zr = zoneHeadingIn(tx, 'result');
+      const rAt = zr ? tx.indexOf('\n## ' + zr, hAt + 1) : -1;
+      const hEnd = rAt === -1 ? tx.length : rAt;
+      const hb = tx.slice(hAt, hEnd).replace(/\s*$/, '');
+      tx = tx.slice(0, hAt) + hb + '\n- `Core`, ' + day0 + ': closed — ' + note.replace(/\.?\s*$/, '.') + '\n' + (rAt === -1 ? '' : tx.slice(rAt));
+      if (!/^assignee:.*$/m.test(tx)) die(msg('board.card-move.no_assignee_field_nowrite', { cid0 }));
+      tx = tx.replace(/^assignee:.*$/m, 'assignee: null');
+      plan.push({ cid: cid0, file: f0, text: tx, before: fs.readFileSync(f0, 'utf8') });
     }
-  } catch (e) {
-    restore();
-    throw e;
+    // The early parity check - before the write: a numeric drift stops the closing, "the journal does not cover" - a summary.
+    {
+      const gate = preWriteParity(plan.map((p) => p.cid));
+      if (gate.problems.length) die(msg('board.card-move.close_stopped_parity', { problems: gate.problems.join('\n') }));
+      if (gate.notes.length) console.error(gate.notes.map((n) => '· ' + n).join('\n'));
+    }
+    // The tally over the closing cards (tally.cjs): a printed summary fact, or `tally: unknown` when no
+    // attempt records are recorded (or the counter fails) - a warning in the output, never a broken close.
+    {
+      let tallyLine;
+      try {
+        const { tally } = require('../dashboard/tally.cjs');
+        const t = tally(plan.map((p) => p.file));
+        const total = (t && t.total) || {};
+        tallyLine = total.attempts
+          ? 'tally: attempts=' + total.attempts + ' tokens=' + (total.tokens ? total.tokens : (total.tokensUnknown ? 'unknown' : 0))
+            + (total.tokensUnknown && total.tokens ? ' (unknown: ' + total.tokensUnknown + ')' : '')
+            + ' seconds=' + (total.seconds ? total.seconds : (total.secondsUnknown ? 'unknown' : 0))
+            + ' cards=' + plan.length
+          : 'tally: unknown (no attempt records on ' + plan.length + ' card(s))';
+      } catch (e) {
+        tallyLine = 'tally: unknown (' + e.message + ')';
+      }
+      console.log(tallyLine);
+    }
+    if (flag('dry')) { for (const p of plan) console.log(path.relative(ROOT, p.file).replace(/\\/g, '/') + '\n' + p.text); process.exit(0); }
+    const restore = () => { for (const p of plan) { try { fs.writeFileSync(p.file, p.before); } catch {} } };
+    try {
+      for (const p of plan) fs.writeFileSync(p.file, p.text);
+      const bad = boardCheck(plan.map((q) => q.cid));
+      if (bad.length) {
+        restore();
+        console.error(msg('board.card-move.close_rolled_back', { problems: bad.join('\n') }));
+        process.exit(1);
+      }
+    } catch (e) {
+      restore();
+      throw e;
+    }
+    for (const p of plan) console.log(msg('board.card-move.closed_ok', { cid: p.cid }));
+  } finally {
+    for (const lp of closeLocks) releaseCardLockSafe(lp);
   }
-  for (const p of plan) console.log(msg('board.card-move.closed_ok', { cid: p.cid }));
   autoResources([]);
   touchAutoGraphs();
   syncBrokerBg();
@@ -722,48 +785,54 @@ if (stage != null && !to) {
   const fileS = foundS.file;
   if (path.dirname(fileS) !== BOARD) die(msg('board.card-move.in_done', { id }));
   const cardIdS = path.basename(fileS, '.md');
-  let textS = fs.readFileSync(fileS, 'utf8');
-  const originalTextS = textS;
-  if (stage === 'approve') {
-    const gh = gateHashOf(zoneText(textS, 'task'));
-    if (!gh) {
-      if (ghArg) die(msg('board.card-move.gate_hash_no_five', { id: cardIdS }));
-    } else {
-      if (ghArg && ghArg !== gh.hash) die(msg('board.card-move.gate_hash_mismatch', { id: cardIdS, got: ghArg, expected: gh.hash }));
-      if (!/gate-hash:/i.test(zoneText(textS, 'history')) && !/gate-hash:/i.test(note)) note = `${note} (gate-hash: ${gh.hash})`;
-    }
-  }
-  const nowS = new Date().toISOString();
-  textS = setField(textS, 'modified', `"${nowS}"`);
-  const zoneHist = zoneHeadingIn(textS, 'history');
-  const zoneRes = zoneHeadingIn(textS, 'result');
-  if (!zoneHist) die(msg('board.card-move.no_history_zone'));
-  const lineS = stageLine(snode, nowS, stage, note);
-  const histAt = textS.indexOf('\n## ' + zoneHist);
-  const resAt = zoneRes ? textS.indexOf('\n## ' + zoneRes, histAt + 1) : -1;
-  const histEnd = resAt === -1 ? textS.length : resAt;
-  const body = textS.slice(histAt, histEnd).replace(/\s*$/, '');
-  textS = textS.slice(0, histAt) + body + '\n' + lineS + '\n' + (resAt === -1 ? '' : textS.slice(resAt));
-  const preS = preWriteStageProblems(cardIdS + '.md', textS);
-  if (preS.length) die(msg('board.card-move.prewrite_red', { id: cardIdS, problems: preS.join('\n') }));
-  if (flag('dry')) { console.log(path.relative(ROOT, fileS).replace(/\\/g, '/') + '\n' + textS); process.exit(0); }
+  const stageLock = flag('dry') ? null : acquireCardLockOrExit(cardIdS);
   try {
-    fs.writeFileSync(fileS, textS);
-    const mine = boardCheck(cardIdS);
-    if (mine.length) {
-      fs.writeFileSync(fileS, originalTextS);
-      refreshDashboardCache();
-      console.error(msg('board.card-move.stage_rolled_back', { id: cardIdS, problems: mine.join('\n') }));
-      process.exit(1);
+    if (!fs.existsSync(fileS)) die(msg('board.card-move.no_card', { id }));
+    let textS = fs.readFileSync(fileS, 'utf8');
+    const originalTextS = textS;
+    if (stage === 'approve') {
+      const gh = gateHashOf(zoneText(textS, 'task'));
+      if (!gh) {
+        if (ghArg) die(msg('board.card-move.gate_hash_no_five', { id: cardIdS }));
+      } else {
+        if (ghArg && ghArg !== gh.hash) die(msg('board.card-move.gate_hash_mismatch', { id: cardIdS, got: ghArg, expected: gh.hash }));
+        if (!/gate-hash:/i.test(zoneText(textS, 'history')) && !/gate-hash:/i.test(note)) note = `${note} (gate-hash: ${gh.hash})`;
+      }
     }
-  } catch (e) {
-    try { fs.writeFileSync(fileS, originalTextS); } catch {}
+    const nowS = new Date().toISOString();
+    textS = setField(textS, 'modified', `"${nowS}"`);
+    const zoneHist = zoneHeadingIn(textS, 'history');
+    const zoneRes = zoneHeadingIn(textS, 'result');
+    if (!zoneHist) die(msg('board.card-move.no_history_zone'));
+    const lineS = stageLine(snode, nowS, stage, note);
+    const histAt = textS.indexOf('\n## ' + zoneHist);
+    const resAt = zoneRes ? textS.indexOf('\n## ' + zoneRes, histAt + 1) : -1;
+    const histEnd = resAt === -1 ? textS.length : resAt;
+    const body = textS.slice(histAt, histEnd).replace(/\s*$/, '');
+    textS = textS.slice(0, histAt) + body + '\n' + lineS + '\n' + (resAt === -1 ? '' : textS.slice(resAt));
+    const preS = preWriteStageProblems(cardIdS + '.md', textS);
+    if (preS.length) die(msg('board.card-move.prewrite_red', { id: cardIdS, problems: preS.join('\n') }));
+    if (flag('dry')) { console.log(path.relative(ROOT, fileS).replace(/\\/g, '/') + '\n' + textS); process.exit(0); }
+    try {
+      fs.writeFileSync(fileS, textS);
+      const mine = boardCheck(cardIdS);
+      if (mine.length) {
+        fs.writeFileSync(fileS, originalTextS);
+        refreshDashboardCache();
+        console.error(msg('board.card-move.stage_rolled_back', { id: cardIdS, problems: mine.join('\n') }));
+        process.exit(1);
+      }
+    } catch (e) {
+      try { fs.writeFileSync(fileS, originalTextS); } catch {}
+      refreshDashboardCache();
+      throw e;
+    }
+    console.log(path.relative(ROOT, fileS).replace(/\\/g, '/'));
     refreshDashboardCache();
-    throw e;
+    console.log(`ok: ${cardIdS} · stage ${stage} (no move)`);
+  } finally {
+    releaseCardLockSafe(stageLock);
   }
-  console.log(path.relative(ROOT, fileS).replace(/\\/g, '/'));
-  refreshDashboardCache();
-  console.log(`ok: ${cardIdS} · stage ${stage} (no move)`);
   process.exit(0);
 }
 
@@ -1026,263 +1095,271 @@ if (!found.file) die(msg('board.card-move.no_card', { id }));
 const file = found.file;
 if (path.dirname(file) !== BOARD) die(msg('board.card-move.in_done', { id }));
 const cardId = path.basename(file, '.md');
-
-let text = fs.readFileSync(file, 'utf8');
-const originalText = text;
-const fm = parseFrontmatter(text);
-
-// 1a. The route gate (AGENTS.md section 2, prohibition 12): no direct return to `run` bypassing `Kit`.
-// Legal from the kitting state (Kit holds the card), from `Spec` or `Intent` on `route-6` with a filled Kit, and from execution (in-progress, the same live call);
-// also blocks stage skips from backlog/todo to accept/close on production routes (route-2, route-5, route-6, route-7).
-const existingKitNonEmpty = Boolean((zoneText(text, 'kit') || '').trim());
-const hasKit = Boolean((kitText && kitText.trim()) || existingKitNonEmpty);
-const routeGate = checkTransition({ to, status: fm.status, assignee: fm.assignee, labels: labelsOf(text), hasKit });
-if (!routeGate.allowed) die(routeGate.reason);
-
-// 1a-bis. The epic's cycle volume at the handover to execution (§3, `k:volume`): while the epic already holds
-// the threshold of accepted (done/Core) cards the cycle closes first (`--to core-close`); the card is untouched.
-// A card without an epic has no lane to count: no gate.
-if (to === 'run' && fm.epic) {
-  const gate = checkCycleVolume({ root: ROOT, epic: fm.epic, volume: i18n.rowNumber(projectMd, 'volume'),
-    count: doneCoreCount(path.join(BOARD, 'done'), fm.epic) });
-  if (gate.decision === 'deny') die('the handover to Run is stopped - the epic ' + JSON.stringify(fm.epic) + ' holds '
-    + gate.accepted + '/' + gate.volume + ' cards; the cycle closes first (--to core-close)');
-}
-
-// 1b. The attempt budget (§3, prohibition 3): only the executor's passes count; --to kit at the used-up budget
-// is refused before any write. An explicit --override unlocks this one pass and writes the bypass line below.
-const override = flag('override');
-let budgetBlocked = false;
-if (to === 'kit') {
-  const labels = labelsOf(text);
-  const approvalRoute = labels.find((l) => l === 'route-4' || l === 'route-5');
-  if (approvalRoute) {
-    const histBody = zoneText(text, 'history') || '';
-    const approvalRe = new RegExp('(?:stage\\s+approve\\b|' + i18n.alt('hist.approved') + ')', 'i');
-    if (!approvalRe.test(histBody)) {
-      die(approvalRoute + ' -> Kit is stopped - ## History has no five-field approval line (stage approve / human approved)');
-    }
-  }
-  const executor = executorOf(labels);
-  const attempts = attemptsIn(zoneText(text, 'history'), executor);
-  const budget = budgetOf(zoneText(text, 'task'));
-  const exhausted = budgetGate({ attempts, budget }) === 'block';
-  if (exhausted && !override) die(msg('board.card-move.budget_exhausted', { id: cardId, budget, attempts, executor }));
-  budgetBlocked = exhausted && override;
-}
-
-// 1c. --gate-hash is scoped: the approval line or the first handover to execution.
-const ghArg = gateHashArg(to === 'run');
-
-// 1d. The epic's volume at acceptance (§3, `k:volume`): at or over the threshold the card waits before any write —
-// the cycle closes first (`--to core-close`), the next acceptance comes after; below it the move goes as before.
-// A card without an epic has no lane to count: no gate.
-if (to === 'accept' && fm.epic) {
-  const volume = i18n.rowNumber(projectMd, 'volume') ?? 25;
-  const count = doneCoreCount(path.join(BOARD, 'done'), fm.epic);
-  if (acceptVolumeGate({ count, volume }) === 'block') die(msg('board.card-move.accept_volume_stop', { id: cardId, epic: fm.epic, count, vol: volume }));
-}
-
-// 2. Who holds `run` (§7): by the route-N label - the short route (route-4) is executed by Kit, route-0/1 - by Intent
-let assignee = t.assignee;
-if (to === 'run') {
-  const labels = labelsOf(text);
-  if (labels.includes('route-4')) assignee = 'Kit';
-  else if (labels.includes('route-0') || labels.includes('route-1')) assignee = 'Intent';
-
-  // The route-5/route-6/route-7 handover to execution follows the Plumb reading (§2): the role was measured (or explicitly
-  // marked `Plumb not called`) before Run takes it, unless `--allow-no-role` is passed.
-  const plumbRoute = labels.find((l) => l === 'route-5' || l === 'route-6' || l === 'route-7');
-  if (plumbRoute && !flag('allow-no-role') && !hasPlumbReading(zoneText(text, 'history'))) {
-    die(plumbRoute + ' -> Run is stopped - the History has no Plumb line or "Plumb not called" marker (the role measurement before execution); '
-      + 'measure the role first (plumb-run.cjs --write)');
-  }
-
-  // The Run-role gate (AGENTS.md section 2, section 6; guard-run-role.cjs): the prospective
-  // `## Kit` - the `--kit` body when this call writes it, else the card's zone - must name a
-  // Role whose profile exists, unless the route is `route-0`/`route-4` or `--allow-no-role`
-  // was passed explicitly. A deny stops before any write.
-  const roleGate = checkRunRole({
-    root: ROOT, cardText: text, labels,
-    kitText: kitBody != null ? kitBody : undefined,
-    allowNoRole: flag('allow-no-role'),
-  });
-  if (roleGate.decision === 'deny') die(roleGate.reason);
-
-  // The kit-completeness + Broker gates (kit-completeness-gate.cjs): the prospective kit - the `--kit`
-  // body when this call writes it, else the card's zone - must carry all six units, and an explicit,
-  // external or paid Model must carry a resource-verification trail. `route-0`/`route-4` and
-  // `--allow-no-role` are exempt from both; `--skip-broker-check` exempts only the Broker check.
-  // A deny stops before any write - no incomplete start in Run.
-  const prospectiveKit = kitBody != null ? kitBody : zoneText(text, 'kit');
-  const kitGateExempt = labels.includes('route-0') || labels.includes('route-4') || flag('allow-no-role');
-  if (!kitGateExempt) {
-    const missing = kitGateProblems(prospectiveKit);
-    if (missing.length) die('the handover to Run is stopped - the prospective ## Kit misses unit(s): '
-      + missing.join(', ') + ' (' + missing.length + ' of 6); expected: all six kit units filled '
-      + '(Role, Skill, Tool, Access, Data, Model)');
-    const broker = brokerGateCheck(prospectiveKit, { skip: flag('skip-broker-check') });
-    if (broker.decision === 'deny') die(broker.reason);
-  }
-
-  // Gate integrity: the criterion's hash is recorded at the first handover to execution if approval did not.
-  const gh = gateHashOf(zoneText(text, 'task'));
-  if (!gh) {
-    if (ghArg) die(msg('board.card-move.gate_hash_no_five', { id: cardId }));
-  } else {
-    if (ghArg && ghArg !== gh.hash) die(msg('board.card-move.gate_hash_mismatch', { id: cardId, got: ghArg, expected: gh.hash }));
-    if (ghArg && !lastGateHash(zoneText(text, 'history')) && !/gate-hash:/i.test(note)) note = `${note} (gate-hash: ${gh.hash})`;
-  }
-}
-
-// Kit-completeness gate on --to intent|accept|close for production routes (route-2, route-5, route-6, route-7),
-// unless History carries an `exception:` entry or `--allow-no-role` is passed.
-if (['intent', 'accept', 'close'].includes(to)) {
-  const labels = labelsOf(text);
-  const prodRoute = labels.find((l) => l === 'route-2' || l === 'route-5' || l === 'route-6' || l === 'route-7');
-  if (prodRoute) {
-    const histBody = zoneText(text, 'history') || '';
-    const hasException = /\bexception:/i.test(histBody);
-    if (!hasException && !flag('allow-no-role')) {
-      const missing = kitGateProblems(zoneText(text, 'kit'));
-      if (missing.length) {
-        die('the handover to ' + to + ' is stopped - ## Kit on ' + prodRoute + ' misses unit(s): '
-          + missing.join(', ') + ' (' + missing.length + ' of 6); expected: all six kit units filled '
-          + '(Role, Skill, Tool, Access, Data, Model), or an exception: line in ## History, or --allow-no-role');
-      }
-    }
-  }
-}
-
-// Gate integrity check on close: criterion must match the recorded hash unless gate-amendment was recorded.
-if (to === 'close') {
-  const gh = gateHashOf(zoneText(text, 'task'));
-  const histText = zoneText(text, 'history') || '';
-  if (gh) {
-    const lastHash = lastGateHash(histText);
-    if (lastHash && !gh.hash.startsWith(lastHash) && !lastHash.startsWith(gh.hash)) {
-      if (!/gate-amendment/i.test(histText)) {
-        die(msg('board.card-move.gate_hash_changed', { id: cardId, last: lastHash, current: gh.hash }));
-      }
-    } else if (!lastHash && !/gate-amendment/i.test(histText)) {
-      // A legacy card may close without a hash; record the baseline and say so, never hide the gap.
-      console.error(msg('board.card-move.gate_hash_missing', { id: cardId }));
-      note = `${note} (gate-hash: ${gh.hash}, recorded at close)`;
-    }
-  }
-}
-// 3. Whose line: for `intent` - the one who executed, otherwise the node by the table
-const node = arg('node') || (to === 'intent' && ['Run', 'Kit', 'Intent'].includes(fm.assignee) ? fm.assignee : t.by);
-if (!/^[A-Za-z]\w*$/.test(node)) die(msg('board.card-move.bad_node', { node }));
-
-// 4. The frontmatter edit: status, assignee, modified (+ completedAt on close)
-const now = new Date().toISOString();
-const day = now.slice(0, 10);
-text = setField(text, 'status', `"${t.status}"`);
-text = setField(text, 'assignee', `"${assignee}"`);
-text = setField(text, 'modified', `"${now}"`);
-if (to === 'close') text = setField(text, 'completedAt', `"${now}"`);
-
-// 4b. The body of the "Kit" / "Result" zone - the heading is searched by the anchor or by the dictionary, in any card language
-const setZone = (src, key, body) => {
-  const head = i18n.headingRe('zone.' + key, '');
-  const lines = src.split('\n');
-  const i = lines.findIndex((l) => head.test(l.replace(/\r$/, '')));
-  if (i < 0) die(msg('board.card-move.no_zone', { key }));
-  let end = lines.findIndex((l, k) => k > i && l.startsWith('## '));
-  if (end < 0) end = lines.length;
-  return lines.slice(0, i + 1).concat(['', ...body.split('\n'), ''], lines.slice(end)).join('\n');
-};
-if (kitBody != null) text = setZone(text, 'kit', kitBody);
-if (resultBody != null) text = setZone(text, 'result', resultBody);
-
-// 5. The stage line - to the end of the "History" zone (before the result zone)
-const zoneHist = zoneHeadingIn(text, 'history');
-const zoneRes = zoneHeadingIn(text, 'result');
-if (!zoneHist) die(msg('board.card-move.no_history_zone'));
-const line = stageLine(node, now, t.stage, note);
-const histAt = text.indexOf('\n## ' + zoneHist);
-const resAt = zoneRes ? text.indexOf('\n## ' + zoneRes, histAt + 1) : -1;
-const histEnd = resAt === -1 ? text.length : resAt;
-const body = text.slice(histAt, histEnd).replace(/\s*$/, '');
-const n = note.replace(/\.?\s*$/, '.');
-const bypass = budgetBlocked ? `\n- \`${node}\`, ${day}: budget override — ${n}` : '';
-const spend = !spendGiven ? '' : formatSpendLine({
-  node, date: day,
-  tokens: tokens != null ? Number(tokens) : (resolvedTok ? resolvedTok.total : null),
-  cache_read: cacheRead != null ? Number(cacheRead) : (resolvedTok ? resolvedTok.cacheRead : null),
-  tokens_out: tokens != null ? undefined : (resolvedTok ? resolvedTok.output : undefined),
-  duration_s: durationMs != null ? Math.round(Number(durationMs) / 1000) : resolvedDurationS,
-  turns: turns != null ? Number(turns) : undefined,
-  call_id: agentId, engine,
-  desc: n + (cacheRead != null || (resolvedTok && resolvedTok.cacheRead != null) || trWhy ? '' : msg('board.card-move.cache_read_unknown')) + trWhy,
-}).replace(/^/, '- ') + '\n';
-const sessionLines = sessionSpendArg == null ? '' : sessionSpendLines(sessionSpendArg.padStart(3, '0'))
-  .filter((l) => !text.includes(l.split(' — ')[0])).map((l) => l + '\n').join('');
-text = text.slice(0, histAt) + body + '\n' + spend + sessionLines + line + bypass + '\n' + (resAt === -1 ? '' : text.slice(resAt));
-
-// 5b. The pre-write gate: the prospective card's route and stage are judged before any mutation.
-const pre = preWriteStageProblems(cardId + '.md', text);
-if (pre.length) die(msg('board.card-move.prewrite_red', { id: cardId, problems: pre.join('\n') }));
-
-// 5c. The early spend-parity check - before the write and before --dry: a numeric drift of the line from the journal
-// stops the handover before the status mutation (the exit not after the write); "the journal does not cover" - a summary, not a barrier.
-{
-  const extraRows = [];
-  if (spend) extraRows.push({ file: cardId + '.md', line: spend });
-  for (const l of sessionLines.split('\n').filter(Boolean)) extraRows.push({ file: cardId + '.md', line: l });
-  const gate = preWriteParity([cardId], extraRows);
-  if (gate.problems.length) die(msg('board.card-move.move_stopped_parity', { problems: gate.problems.join('\n') }));
-  if (gate.notes.length) console.error(gate.notes.map((n) => '· ' + n).join('\n'));
-}
-
-// 6. The write; on close the file goes to done/ (the board extension does it itself, without it - we).
-// The move is committed only if the board check over the written card is green; otherwise the card is restored,
-// so a failed handover never leaves a broken state behind.
-const target = to === 'close' ? path.join(BOARD, 'done', cardId + '.md') : file;
-if (target !== file && fs.existsSync(target)) die(msg('board.card-move.target_exists', { target: path.relative(ROOT, target).replace(/\\/g, '/') }));
-if (flag('dry')) { console.log(path.relative(ROOT, target).replace(/\\/g, '/') + '\n' + text); process.exit(0); }
-const rollback = () => {
-  try { if (target !== file && fs.existsSync(target)) fs.rmSync(target, { force: true }); } catch {}
-  try { fs.writeFileSync(file, originalText); } catch {}
-  refreshDashboardCache();
-};
-if (target !== file) { fs.mkdirSync(path.dirname(target), { recursive: true }); fs.renameSync(file, target); }
+const moveLock = flag('dry') ? null : acquireCardLockOrExit(cardId);
+let text;
+let fm;
+let assignee;
 try {
-  fs.writeFileSync(target, text);
-  // 7. The check over this card - before the move is reported as done
-  const mine = boardCheck(cardId);
-  if (mine.length) {
-    rollback();
-    console.error(msg('board.card-move.move_rolled_back', { id: cardId, problems: mine.join('\n') }));
-    process.exit(1);
+  if (!fs.existsSync(file)) die(msg('board.card-move.no_card', { id }));
+  text = fs.readFileSync(file, 'utf8');
+  const originalText = text;
+  fm = parseFrontmatter(text);
+
+  // 1a. The route gate (AGENTS.md section 2, prohibition 12): no direct return to `run` bypassing `Kit`.
+  // Legal from the kitting state (Kit holds the card), from `Spec` or `Intent` on `route-6` with a filled Kit, and from execution (in-progress, the same live call);
+  // also blocks stage skips from backlog/todo to accept/close on production routes (route-2, route-5, route-6, route-7).
+  const existingKitNonEmpty = Boolean((zoneText(text, 'kit') || '').trim());
+  const hasKit = Boolean((kitText && kitText.trim()) || existingKitNonEmpty);
+  const routeGate = checkTransition({ to, status: fm.status, assignee: fm.assignee, labels: labelsOf(text), hasKit });
+  if (!routeGate.allowed) die(routeGate.reason);
+
+  // 1a-bis. The epic's cycle volume at the handover to execution (§3, `k:volume`): while the epic already holds
+  // the threshold of accepted (done/Core) cards the cycle closes first (`--to core-close`); the card is untouched.
+  // A card without an epic has no lane to count: no gate.
+  if (to === 'run' && fm.epic) {
+    const gate = checkCycleVolume({ root: ROOT, epic: fm.epic, volume: i18n.rowNumber(projectMd, 'volume'),
+      count: doneCoreCount(path.join(BOARD, 'done'), fm.epic) });
+    if (gate.decision === 'deny') die('the handover to Run is stopped - the epic ' + JSON.stringify(fm.epic) + ' holds '
+      + gate.accepted + '/' + gate.volume + ' cards; the cycle closes first (--to core-close)');
   }
-} catch (e) {
-  rollback();
-  throw e;
-}
-console.log(path.relative(ROOT, target).replace(/\\/g, '/'));
 
-// On --to run, write the clean history-stripped card (prohibition 7) to .forma/living/task-clean/<card-NNN>.md
-// and also to project/cards/<card-NNN>/work/task-clean.md when the card's material directory already exists.
-if (to === 'run') {
-  try {
-    const cleanText = cleanCardForRun(text);
-    const cardShort = (cardId.match(/^(card-\d+)/) || [])[1] || cardId;
-    const livingCleanDir = path.join(ROOT, '.forma', 'living', 'task-clean');
-    fs.mkdirSync(livingCleanDir, { recursive: true });
-    fs.writeFileSync(path.join(livingCleanDir, cardShort + '.md'), cleanText, 'utf8');
-    const cardMatDir = path.join(ROOT, 'project', 'cards', cardShort);
-    if (fs.existsSync(cardMatDir) && fs.statSync(cardMatDir).isDirectory()) {
-      const workDir = path.join(cardMatDir, 'work');
-      fs.mkdirSync(workDir, { recursive: true });
-      fs.writeFileSync(path.join(workDir, 'task-clean.md'), cleanText, 'utf8');
+  // 1b. The attempt budget (§3, prohibition 3): only the executor's passes count; --to kit at the used-up budget
+  // is refused before any write. An explicit --override unlocks this one pass and writes the bypass line below.
+  const override = flag('override');
+  let budgetBlocked = false;
+  if (to === 'kit') {
+    const labels = labelsOf(text);
+    const approvalRoute = labels.find((l) => l === 'route-4' || l === 'route-5');
+    if (approvalRoute) {
+      const histBody = zoneText(text, 'history') || '';
+      const approvalRe = new RegExp('(?:stage\\s+approve\\b|' + i18n.alt('hist.approved') + ')', 'i');
+      if (!approvalRe.test(histBody)) {
+        die(approvalRoute + ' -> Kit is stopped - ## History has no five-field approval line (stage approve / human approved)');
+      }
     }
-  } catch {}
-}
+    const executor = executorOf(labels);
+    const attempts = attemptsIn(zoneText(text, 'history'), executor);
+    const budget = budgetOf(zoneText(text, 'task'));
+    const exhausted = budgetGate({ attempts, budget }) === 'block';
+    if (exhausted && !override) die(msg('board.card-move.budget_exhausted', { id: cardId, budget, attempts, executor }));
+    budgetBlocked = exhausted && override;
+  }
 
-// 6b. The dashboard cache invalidation / recalculation at a card update
-refreshDashboardCache();
+  // 1c. --gate-hash is scoped: the approval line or the first handover to execution.
+  const ghArg = gateHashArg(to === 'run');
+
+  // 1d. The epic's volume at acceptance (§3, `k:volume`): at or over the threshold the card waits before any write —
+  // the cycle closes first (`--to core-close`), the next acceptance comes after; below it the move goes as before.
+  // A card without an epic has no lane to count: no gate.
+  if (to === 'accept' && fm.epic) {
+    const volume = i18n.rowNumber(projectMd, 'volume') ?? 25;
+    const count = doneCoreCount(path.join(BOARD, 'done'), fm.epic);
+    if (acceptVolumeGate({ count, volume }) === 'block') die(msg('board.card-move.accept_volume_stop', { id: cardId, epic: fm.epic, count, vol: volume }));
+  }
+
+  // 2. Who holds `run` (§7): by the route-N label - the short route (route-4) is executed by Kit, route-0/1 - by Intent
+  assignee = t.assignee;
+  if (to === 'run') {
+    const labels = labelsOf(text);
+    if (labels.includes('route-4')) assignee = 'Kit';
+    else if (labels.includes('route-0') || labels.includes('route-1')) assignee = 'Intent';
+
+    // The route-5/route-6/route-7 handover to execution follows the Plumb reading (§2): the role was measured (or explicitly
+    // marked `Plumb not called`) before Run takes it, unless `--allow-no-role` is passed.
+    const plumbRoute = labels.find((l) => l === 'route-5' || l === 'route-6' || l === 'route-7');
+    if (plumbRoute && !flag('allow-no-role') && !hasPlumbReading(zoneText(text, 'history'))) {
+      die(plumbRoute + ' -> Run is stopped - the History has no Plumb line or "Plumb not called" marker (the role measurement before execution); '
+        + 'measure the role first (plumb-run.cjs --write)');
+    }
+
+    // The Run-role gate (AGENTS.md section 2, section 6; guard-run-role.cjs): the prospective
+    // `## Kit` - the `--kit` body when this call writes it, else the card's zone - must name a
+    // Role whose profile exists, unless the route is `route-0`/`route-4` or `--allow-no-role`
+    // was passed explicitly. A deny stops before any write.
+    const roleGate = checkRunRole({
+      root: ROOT, cardText: text, labels,
+      kitText: kitBody != null ? kitBody : undefined,
+      allowNoRole: flag('allow-no-role'),
+    });
+    if (roleGate.decision === 'deny') die(roleGate.reason);
+
+    // The kit-completeness + Broker gates (kit-completeness-gate.cjs): the prospective kit - the `--kit`
+    // body when this call writes it, else the card's zone - must carry all six units, and an explicit,
+    // external or paid Model must carry a resource-verification trail. `route-0`/`route-4` and
+    // `--allow-no-role` are exempt from both; `--skip-broker-check` exempts only the Broker check.
+    // A deny stops before any write - no incomplete start in Run.
+    const prospectiveKit = kitBody != null ? kitBody : zoneText(text, 'kit');
+    const kitGateExempt = labels.includes('route-0') || labels.includes('route-4') || flag('allow-no-role');
+    if (!kitGateExempt) {
+      const missing = kitGateProblems(prospectiveKit);
+      if (missing.length) die('the handover to Run is stopped - the prospective ## Kit misses unit(s): '
+        + missing.join(', ') + ' (' + missing.length + ' of 6); expected: all six kit units filled '
+        + '(Role, Skill, Tool, Access, Data, Model)');
+      const broker = brokerGateCheck(prospectiveKit, { skip: flag('skip-broker-check') });
+      if (broker.decision === 'deny') die(broker.reason);
+    }
+
+    // Gate integrity: the criterion's hash is recorded at the first handover to execution if approval did not.
+    const gh = gateHashOf(zoneText(text, 'task'));
+    if (!gh) {
+      if (ghArg) die(msg('board.card-move.gate_hash_no_five', { id: cardId }));
+    } else {
+      if (ghArg && ghArg !== gh.hash) die(msg('board.card-move.gate_hash_mismatch', { id: cardId, got: ghArg, expected: gh.hash }));
+      if (ghArg && !lastGateHash(zoneText(text, 'history')) && !/gate-hash:/i.test(note)) note = `${note} (gate-hash: ${gh.hash})`;
+    }
+  }
+
+  // Kit-completeness gate on --to intent|accept|close for production routes (route-2, route-5, route-6, route-7),
+  // unless History carries an `exception:` entry or `--allow-no-role` is passed.
+  if (['intent', 'accept', 'close'].includes(to)) {
+    const labels = labelsOf(text);
+    const prodRoute = labels.find((l) => l === 'route-2' || l === 'route-5' || l === 'route-6' || l === 'route-7');
+    if (prodRoute) {
+      const histBody = zoneText(text, 'history') || '';
+      const hasException = /\bexception:/i.test(histBody);
+      if (!hasException && !flag('allow-no-role')) {
+        const missing = kitGateProblems(zoneText(text, 'kit'));
+        if (missing.length) {
+          die('the handover to ' + to + ' is stopped - ## Kit on ' + prodRoute + ' misses unit(s): '
+            + missing.join(', ') + ' (' + missing.length + ' of 6); expected: all six kit units filled '
+            + '(Role, Skill, Tool, Access, Data, Model), or an exception: line in ## History, or --allow-no-role');
+        }
+      }
+    }
+  }
+
+  // Gate integrity check on close: criterion must match the recorded hash unless gate-amendment was recorded.
+  if (to === 'close') {
+    const gh = gateHashOf(zoneText(text, 'task'));
+    const histText = zoneText(text, 'history') || '';
+    if (gh) {
+      const lastHash = lastGateHash(histText);
+      if (lastHash && !gh.hash.startsWith(lastHash) && !lastHash.startsWith(gh.hash)) {
+        if (!/gate-amendment/i.test(histText)) {
+          die(msg('board.card-move.gate_hash_changed', { id: cardId, last: lastHash, current: gh.hash }));
+        }
+      } else if (!lastHash && !/gate-amendment/i.test(histText)) {
+        // A legacy card may close without a hash; record the baseline and say so, never hide the gap.
+        console.error(msg('board.card-move.gate_hash_missing', { id: cardId }));
+        note = `${note} (gate-hash: ${gh.hash}, recorded at close)`;
+      }
+    }
+  }
+  // 3. Whose line: for `intent` - the one who executed, otherwise the node by the table
+  const node = arg('node') || (to === 'intent' && ['Run', 'Kit', 'Intent'].includes(fm.assignee) ? fm.assignee : t.by);
+  if (!/^[A-Za-z]\w*$/.test(node)) die(msg('board.card-move.bad_node', { node }));
+
+  // 4. The frontmatter edit: status, assignee, modified (+ completedAt on close)
+  const now = new Date().toISOString();
+  const day = now.slice(0, 10);
+  text = setField(text, 'status', `"${t.status}"`);
+  text = setField(text, 'assignee', `"${assignee}"`);
+  text = setField(text, 'modified', `"${now}"`);
+  if (to === 'close') text = setField(text, 'completedAt', `"${now}"`);
+
+  // 4b. The body of the "Kit" / "Result" zone - the heading is searched by the anchor or by the dictionary, in any card language
+  const setZone = (src, key, body) => {
+    const head = i18n.headingRe('zone.' + key, '');
+    const lines = src.split('\n');
+    const i = lines.findIndex((l) => head.test(l.replace(/\r$/, '')));
+    if (i < 0) die(msg('board.card-move.no_zone', { key }));
+    let end = lines.findIndex((l, k) => k > i && l.startsWith('## '));
+    if (end < 0) end = lines.length;
+    return lines.slice(0, i + 1).concat(['', ...body.split('\n'), ''], lines.slice(end)).join('\n');
+  };
+  if (kitBody != null) text = setZone(text, 'kit', kitBody);
+  if (resultBody != null) text = setZone(text, 'result', resultBody);
+
+  // 5. The stage line - to the end of the "History" zone (before the result zone)
+  const zoneHist = zoneHeadingIn(text, 'history');
+  const zoneRes = zoneHeadingIn(text, 'result');
+  if (!zoneHist) die(msg('board.card-move.no_history_zone'));
+  const line = stageLine(node, now, t.stage, note);
+  const histAt = text.indexOf('\n## ' + zoneHist);
+  const resAt = zoneRes ? text.indexOf('\n## ' + zoneRes, histAt + 1) : -1;
+  const histEnd = resAt === -1 ? text.length : resAt;
+  const body = text.slice(histAt, histEnd).replace(/\s*$/, '');
+  const n = note.replace(/\.?\s*$/, '.');
+  const bypass = budgetBlocked ? `\n- \`${node}\`, ${day}: budget override — ${n}` : '';
+  const spend = !spendGiven ? '' : formatSpendLine({
+    node, date: day,
+    tokens: tokens != null ? Number(tokens) : (resolvedTok ? resolvedTok.total : null),
+    cache_read: cacheRead != null ? Number(cacheRead) : (resolvedTok ? resolvedTok.cacheRead : null),
+    tokens_out: tokens != null ? undefined : (resolvedTok ? resolvedTok.output : undefined),
+    duration_s: durationMs != null ? Math.round(Number(durationMs) / 1000) : resolvedDurationS,
+    turns: turns != null ? Number(turns) : undefined,
+    call_id: agentId, engine,
+    desc: n + (cacheRead != null || (resolvedTok && resolvedTok.cacheRead != null) || trWhy ? '' : msg('board.card-move.cache_read_unknown')) + trWhy,
+  }).replace(/^/, '- ') + '\n';
+  const sessionLines = sessionSpendArg == null ? '' : sessionSpendLines(sessionSpendArg.padStart(3, '0'))
+    .filter((l) => !text.includes(l.split(' — ')[0])).map((l) => l + '\n').join('');
+  text = text.slice(0, histAt) + body + '\n' + spend + sessionLines + line + bypass + '\n' + (resAt === -1 ? '' : text.slice(resAt));
+
+  // 5b. The pre-write gate: the prospective card's route and stage are judged before any mutation.
+  const pre = preWriteStageProblems(cardId + '.md', text);
+  if (pre.length) die(msg('board.card-move.prewrite_red', { id: cardId, problems: pre.join('\n') }));
+
+  // 5c. The early spend-parity check - before the write and before --dry: a numeric drift of the line from the journal
+  // stops the handover before the status mutation (the exit not after the write); "the journal does not cover" - a summary, not a barrier.
+  {
+    const extraRows = [];
+    if (spend) extraRows.push({ file: cardId + '.md', line: spend });
+    for (const l of sessionLines.split('\n').filter(Boolean)) extraRows.push({ file: cardId + '.md', line: l });
+    const gate = preWriteParity([cardId], extraRows);
+    if (gate.problems.length) die(msg('board.card-move.move_stopped_parity', { problems: gate.problems.join('\n') }));
+    if (gate.notes.length) console.error(gate.notes.map((n) => '· ' + n).join('\n'));
+  }
+
+  // 6. The write; on close the file goes to done/ (the board extension does it itself, without it - we).
+  // The move is committed only if the board check over the written card is green; otherwise the card is restored,
+  // so a failed handover never leaves a broken state behind.
+  const target = to === 'close' ? path.join(BOARD, 'done', cardId + '.md') : file;
+  if (target !== file && fs.existsSync(target)) die(msg('board.card-move.target_exists', { target: path.relative(ROOT, target).replace(/\\/g, '/') }));
+  if (flag('dry')) { console.log(path.relative(ROOT, target).replace(/\\/g, '/') + '\n' + text); process.exit(0); }
+  const rollback = () => {
+    try { if (target !== file && fs.existsSync(target)) fs.rmSync(target, { force: true }); } catch {}
+    try { fs.writeFileSync(file, originalText); } catch {}
+    refreshDashboardCache();
+  };
+  if (target !== file) { fs.mkdirSync(path.dirname(target), { recursive: true }); fs.renameSync(file, target); }
+  try {
+    fs.writeFileSync(target, text);
+    // 7. The check over this card - before the move is reported as done
+    const mine = boardCheck(cardId);
+    if (mine.length) {
+      rollback();
+      console.error(msg('board.card-move.move_rolled_back', { id: cardId, problems: mine.join('\n') }));
+      process.exit(1);
+    }
+  } catch (e) {
+    rollback();
+    throw e;
+  }
+  console.log(path.relative(ROOT, target).replace(/\\/g, '/'));
+
+  // On --to run, write the clean history-stripped card (prohibition 7) to .forma/living/task-clean/<card-NNN>.md
+  // and also to project/cards/<card-NNN>/work/task-clean.md when the card's material directory already exists.
+  if (to === 'run') {
+    try {
+      const cleanText = cleanCardForRun(text);
+      const cardShort = (cardId.match(/^(card-\d+)/) || [])[1] || cardId;
+      const livingCleanDir = path.join(ROOT, '.forma', 'living', 'task-clean');
+      fs.mkdirSync(livingCleanDir, { recursive: true });
+      fs.writeFileSync(path.join(livingCleanDir, cardShort + '.md'), cleanText, 'utf8');
+      const cardMatDir = path.join(ROOT, 'project', 'cards', cardShort);
+      if (fs.existsSync(cardMatDir) && fs.statSync(cardMatDir).isDirectory()) {
+        const workDir = path.join(cardMatDir, 'work');
+        fs.mkdirSync(workDir, { recursive: true });
+        fs.writeFileSync(path.join(workDir, 'task-clean.md'), cleanText, 'utf8');
+      }
+    } catch {}
+  }
+
+  // 6b. The dashboard cache invalidation / recalculation at a card update
+  refreshDashboardCache();
+} finally {
+  releaseCardLockSafe(moveLock);
+}
 console.log(`ok: ${cardId} → ${t.status}/${assignee} · stage ${t.stage}`);
 const cardNumArg = (cardId.match(/^card-(\d+)/) || [])[1] || cardId;
 if (to === 'intent') autoResources(['--no-vision']);
