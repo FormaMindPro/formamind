@@ -8,6 +8,8 @@ const i18n = require('../../i18n/index.cjs');
 const { toEnglish, SPEND_TOKENS_OR_UNKNOWN_RE, engineTagRe } = require('../../dashboard/spend-line.cjs');
 const { cardLines, bulletList } = require('./support/lines.cjs');
 
+const DATE_COLON_RE = /\d{4}-\d{2}-\d{2}:/;
+
 function run({ root, since }) {
   const tagRe = engineTagRe(root);
   // The engine is off or removed - its past lines stay in the cards (prohibition 5): a tag like `name:` after the dash
@@ -17,6 +19,7 @@ function run({ root, since }) {
   const untagged = [];
   const zero = [];
   for (const { file, line } of cardLines(root)) {
+    if (!DATE_COLON_RE.test(line)) continue;
     const t = toEnglish(line.trim());
     const m = SPEND_TOKENS_OR_UNKNOWN_RE.exec(t);
     if (!m || m[2] < since) continue;

@@ -19,11 +19,12 @@ Antigravity operates in two distinct session modes depending on platform startup
      - `Spec`: `model: gemini-4-hydrogen`, write tools enabled;
      - `Kit`: `model: gemini-4-hydrogen`, write tools enabled;
      - `Run`: `model: gemini-4-hydrogen`, write tools enabled (base template in `agents/run.md`, specific task profiles registered on demand from `agents/run/*.md` per the wave matrix);
-     - `Core`: `model: gemini-4-hydrogen`, read-only tools;
+     - `Core`: `model: gemini-4-hydrogen`, read tools + sanctioned `core-close-cycle.cjs` / `tally.cjs` / `core-trend.cjs`, delegating live full-suite test execution to the `verifier` helper (`verifier.md`, `Model: "flash"`, temp output on RAM disk, workspace writes blocked by `guard-write-boundaries.cjs`);
      - `plumb`: `model: gemini-3.8-flash`, read-only tools, no project context, returns JSON only;
      - `extractor`: `model: gemini-3.8-flash`, read/write tools only — registered only when a graph build needs model extraction (`kit.md`, "Graphs");
      - `asset-describer`: `model: gemini-flash-lite`, read-only tools, no project context, returns JSON only;
-     - `broker`: `model: gemini-flash-lite`, read + bash tools, no project context, returns JSON only (resource inventory, availability and latency, connecting a missing resource, price versus value — `Spec`/`Kit`'s helper).
+     - `broker`: `model: gemini-flash-lite`, read + bash tools, no project context, returns JSON only (resource inventory, availability and latency, connecting a missing resource, price versus value — `Spec`/`Kit`'s helper);
+     - `verifier`: `model: flash`, read + bash tools, no project context, returns strict JSON only (read-only-on-workspace test and gate executor helper for `Core` and `Intent`; temp output on RAM disk, workspace writes blocked by `guard-write-boundaries.cjs`).
    * **Execution & Default Routing:** By default in Mode 2, `Intent` delegates all tasks along the route to isolated subagents via `invoke_subagent`. Independent tasks run in parallel waves to prevent main session stall. Prohibitions 1 (independent confirmation) and 7 (clean context) are physically guaranteed.
    * **Parallel Worktree Isolation:** When parallel agents execute separate cards, each runs in an isolated git worktree on its own branch off `dev`. Commits stage only explicit card paths (`forma-commit --card <number>`). The board (`.devtool/features/`), `JOURNAL.md` and spend ledgers remain unified in the primary working tree (`--root`). Merging into `dev` is serialized.
    * **Single-Session Override («Действуй сам»):** When the human explicitly commands «Действуй сам», «делай в сессии», or directly approves short-route execution (`route-1` / `route-4`), `Intent` is authorized to carry out the task directly within the main session context without subagent dispatch.

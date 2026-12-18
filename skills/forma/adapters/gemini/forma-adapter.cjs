@@ -202,11 +202,14 @@ function readNodes(agentsDir) {
     const abs = path.join(agentsDir, f);
     const content = fs.readFileSync(abs, 'utf8');
     const nameMatch = /^#\s+(.+)$/m.exec(content);
+    const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
+    const modelMatch = fmMatch ? /^model:[ \t]*([^\r\n]+)/m.exec(fmMatch[1]) : null;
+    const rawModel = modelMatch ? modelMatch[1].trim().replace(/^['"]|['"]$/g, '') : '';
     nodes.push({
       name: f.replace(/\.md$/, ''),
       title: nameMatch ? nameMatch[1].trim() : f.replace(/\.md$/, ''),
       file: path.relative(process.cwd(), abs).replace(/\\/g, '/'),
-      model: 'gemini-3.8-flash',
+      model: rawModel || null,
     });
   }
   return nodes;
@@ -320,6 +323,18 @@ module.exports = {
     Kit: { model: 'gemini-4-hydrogen', effort: 'medium' },
     Run: { model: 'gemini-4-hydrogen', effort: 'low' },
     Core: { model: 'gemini-4-hydrogen', effort: 'high' },
+  },
+  antigravityModelMap: {
+    Intent: 'inherit',
+    Spec: 'pro',
+    Kit: 'flash',
+    Run: 'inherit',
+    Core: 'pro',
+    verifier: 'flash',
+    plumb: 'flash',
+    broker: 'flash_lite',
+    extractor: 'flash_lite',
+    'asset-describer': 'flash_lite',
   },
   writeZones: ['.agents', '.devtool/features'],
   rolesDir: '.agents/plugins/forma/agents',

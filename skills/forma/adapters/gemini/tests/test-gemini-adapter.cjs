@@ -406,4 +406,177 @@ it('lint-agent-keys: a key typo gives an error with the address and the name; a 
   }
 });
 
+// 9. Wave 1 deliverables: forma-hook, guard-send-message, core-close-cycle, stop-names, unlock-delete
+it('forma-hook.cjs exists, exports dispatch handlers, and runs cleanly on dry PreInvocation JSON', () => {
+  const hookPath = path.join(root, '.agents', 'hooks', 'forma-hook.cjs');
+  assert.ok(fs.existsSync(hookPath), 'forma-hook.cjs must exist');
+  const hook = require(hookPath);
+  assert.equal(typeof hook.dispatch, 'function', 'forma-hook must export dispatch');
+  assert.equal(typeof hook.handlePreInvocation, 'function', 'forma-hook must export handlePreInvocation');
+  assert.equal(typeof hook.handlePreToolUse, 'function', 'forma-hook must export handlePreToolUse');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-hook-dry-'));
+  try {
+    const dryPayload = JSON.stringify({
+      workspacePaths: [dir],
+      conversationId: 'conv-dry-1',
+      prompt: 'dry run check',
+    });
+    const inProc = hook.dispatch('PreInvocation', JSON.stringify({ workspacePaths: [dir], prompt: 'plain' }));
+    assert.equal(inProc.exitCode, 0);
+    assert.deepEqual(inProc.output, { injectSteps: [] });
+
+    const r = runNode([hookPath, 'PreInvocation'], { input: dryPayload });
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    const parsed = JSON.parse(r.stdout);
+    assert.ok(Array.isArray(parsed.injectSteps), 'PreInvocation output must carry injectSteps array');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('guard-send-message.cjs allows 1st continuation and denies 2nd continuation for the same Run conversationId', () => {
+  const guardPath = path.join(root, '.agents', 'hooks', 'guard-send-message.cjs');
+  assert.ok(fs.existsSync(guardPath), 'guard-send-message.cjs must exist');
+  const guard = require(guardPath);
+  assert.equal(typeof guard.evaluate, 'function', 'guard-send-message must export evaluate');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-send-'));
+  try {
+    const ledgerDir = path.join(dir, '.agents', '.ledger');
+    fs.mkdirSync(ledgerDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(ledgerDir, 'calls.jsonl'),
+      JSON.stringify({
+        conversationId: 'conv-run-1',
+        subagentCall: { name: 'run-probe', role: 'run', promptSnippet: 'card-7' },
+      }) + '\n',
+      'utf8'
+    );
+
+    const payload = {
+      workspacePaths: [dir],
+      toolCall: {
+        name: 'send_message',
+        args: { Recipient: 'conv-run-1', Message: 'fix the typo' },
+      },
+    };
+    const first = guard.evaluate(payload);
+    assert.equal(first.decision, 'allow', '1st continuation to live Run must be allowed');
+
+    const second = guard.evaluate(payload);
+    assert.equal(second.decision, 'deny', '2nd continuation to the same Run conversationId must be denied');
+    assert.match(second.reason || '', /Kit/i, 'denial reason must instruct returning through Kit');
+
+    const other = guard.evaluate({
+      workspacePaths: [dir],
+      toolCall: {
+        name: 'send_message',
+        args: { Recipient: 'conv-other-1', Message: 'status update' },
+      },
+    });
+    assert.equal(other.decision, 'allow', 'non-Run or unknown recipient must stay allowed');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('core-close-cycle.cjs exists and passes --selftest', () => {
+  const closePath = path.join(root, '.forma', 'board', 'core-close-cycle.cjs');
+  assert.ok(fs.existsSync(closePath), 'core-close-cycle.cjs must exist');
+  const r = runNode([closePath, '--selftest']);
+  assert.equal(r.status, 0, 'core-close-cycle --selftest failed:\n' + (r.stderr || r.stdout));
+  assert.match(r.stdout, /OK core-close-cycle selftest/, 'selftest must report OK summary');
+});
+
+it('stop-names.cjs strips file:// URLs and fenced code blocks without false bare-code warnings', () => {
+  const stopPath = path.join(root, '.agents', 'hooks', 'stop-names.cjs');
+  assert.ok(fs.existsSync(stopPath), 'stop-names.cjs must exist');
+  const stopNames = require(stopPath);
+  assert.equal(typeof stopNames.findBareCodes, 'function', 'stop-names must export findBareCodes');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stop-names-strip-'));
+  try {
+    fs.mkdirSync(path.join(dir, '.devtool', 'features'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.devtool', 'features', 'card-12-probe.md'),
+      '---\nid: "card-12-probe"\n---\n# card-12 \u00b7 Probe Title\n\n## Task\n',
+      'utf8'
+    );
+
+    const urlText = 'See [notes](file:///tmp/card-12-probe.md) and file:///tmp/route-8-note.md';
+    assert.deepEqual(stopNames.findBareCodes(urlText, dir), [], 'file:// URLs must not trigger bare-code warnings');
+
+    const fencedText = 'Sample:\n```js\nconst code = "card-12";\n// route-8 prohibition 20\n```\nDone.';
+    assert.deepEqual(stopNames.findBareCodes(fencedText, dir), [], 'fenced code blocks must not trigger bare-code warnings');
+
+    assert.equal(stopNames.findBareCodes('finished card-12', dir).length, 1, 'real bare code outside URLs/fences must still be detected');
+
+    const r = runNode([stopPath], {
+      input: JSON.stringify({ workspacePaths: [dir], response: urlText + '\n' + fencedText }),
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr.trim(), '', 'file:// URLs and fenced code blocks must emit no stderr warning');
+    assert.deepEqual(JSON.parse(r.stdout), { injectSteps: [] });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('unlock-delete.cjs does not replay unlock on repeated invocation for the same transcript turn', () => {
+  const unlockPath = path.join(root, '.agents', 'hooks', 'unlock-delete.cjs');
+  assert.ok(fs.existsSync(unlockPath), 'unlock-delete.cjs must exist');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unlock-replay-'));
+  try {
+    const transcriptPath = path.join(dir, 'transcript.jsonl');
+    const phrase = '\u041e\u0442\u043a\u043b\u044e\u0447\u0438 \u0441\u0435\u043d\u0441\u043e\u0440\u0438\u043a\u0443';
+    fs.writeFileSync(
+      transcriptPath,
+      JSON.stringify({
+        source: 'USER_EXPLICIT',
+        conversationId: 'conv-unlock-1',
+        step_index: 1,
+        content: phrase,
+      }) + '\n',
+      'utf8'
+    );
+
+    const payload = JSON.stringify({
+      workspacePaths: [dir],
+      conversationId: 'conv-unlock-1',
+      transcriptPath,
+    });
+    const marker = path.join(dir, '.forma', '.delete-unlock');
+
+    const first = runNode([unlockPath], { input: payload });
+    assert.equal(first.status, 0, first.stderr);
+    assert.deepEqual(JSON.parse(first.stdout), { injectSteps: [] });
+    assert.ok(fs.existsSync(marker), '1st invocation for phrase turn must create unlock marker');
+
+    fs.unlinkSync(marker);
+
+    const second = runNode([unlockPath], { input: payload });
+    assert.equal(second.status, 0, second.stderr);
+    assert.deepEqual(JSON.parse(second.stdout), { injectSteps: [] });
+    assert.ok(!fs.existsSync(marker), 'repeated invocation for the same transcript turn must not replay unlock');
+
+    fs.appendFileSync(
+      transcriptPath,
+      JSON.stringify({
+        source: 'USER_EXPLICIT',
+        conversationId: 'conv-unlock-1',
+        step_index: 2,
+        content: phrase,
+      }) + '\n',
+      'utf8'
+    );
+    const nextTurn = runNode([unlockPath], { input: payload });
+    assert.equal(nextTurn.status, 0, nextTurn.stderr);
+    assert.ok(fs.existsSync(marker), 'a new transcript turn with the phrase must unlock again');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 console.log(`\nAll ${passed} Gemini adapter checks passed.`);

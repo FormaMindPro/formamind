@@ -13,12 +13,15 @@ const i18n = require('../../i18n/index.cjs');
 const { toEnglish, SPEND_TOKENS_RE, HAS_CALL_ID_RE } = require('../../dashboard/spend-line.cjs');
 const { cardLines, bulletList } = require('./support/lines.cjs');
 
+const DATE_COLON_RE = /\d{4}-\d{2}-\d{2}:/;
+
 function run({ root, since }) {
   // The claim of a spend record - SPEND_TOKENS_RE. The id - the last field of the spend block before the dash (HAS_CALL_ID_RE): the
   // identifier itself, or the unknown marker (ECONOMY.md, "The `unknown` marker"): the engine never returned it, the node said so,
   // and the line stays complete.
   const missing = [];
   for (const { file, line } of cardLines(root)) {
+    if (!DATE_COLON_RE.test(line)) continue;
     const t = toEnglish(line.trim());
     const m = SPEND_TOKENS_RE.exec(t);
     if (!m || m[2] < since) continue;

@@ -10,6 +10,14 @@
 const fs = require('fs');
 const path = require('path');
 
+function resolveScript(root, name) {
+  const formaPath = path.join(root, '.forma', 'scripts', name);
+  if (fs.existsSync(formaPath)) return formaPath;
+  const claudePath = path.join(root, '.claude', 'scripts', name);
+  if (fs.existsSync(claudePath)) return claudePath;
+  return null;
+}
+
 if (require.main === module) {
   let inputData = '';
 
@@ -38,22 +46,22 @@ if (require.main === module) {
         }
 
         // Trigger debounced background Kit graph rebuild (no model, non-blocking).
-        const autoGraphs = path.join(root, '.claude', 'scripts', 'auto-graphs.cjs');
-        if (fs.existsSync(autoGraphs)) {
+        const autoGraphs = resolveScript(root, 'auto-graphs.cjs');
+        if (autoGraphs) {
           require('child_process').spawn(process.execPath, [autoGraphs, 'touch'], {
             cwd: root, detached: true, stdio: 'ignore', windowsHide: true
           }).unref();
         }
         // Refresh Broker environment/catalog index in background when TTL (12h) expired (no model).
-        const brokerSync = path.join(root, '.claude', 'scripts', 'broker-sync.cjs');
-        if (fs.existsSync(brokerSync)) {
+        const brokerSync = resolveScript(root, 'broker-sync.cjs');
+        if (brokerSync) {
           require('child_process').spawn(process.execPath, [brokerSync, '--bg', '--ttl-hours', '12'], {
             cwd: root, detached: true, stdio: 'ignore', windowsHide: true
           }).unref();
         }
         // Refresh model-free Archivist 10-section queue in background when TTL (12h) expired.
-        const archSync = path.join(root, '.claude', 'scripts', 'archivist-sync.cjs');
-        if (fs.existsSync(archSync)) {
+        const archSync = resolveScript(root, 'archivist-sync.cjs');
+        if (archSync) {
           require('child_process').spawn(process.execPath, [archSync, '--bg', '--event', 'idle'], {
             cwd: root, detached: true, stdio: 'ignore', windowsHide: true
           }).unref();

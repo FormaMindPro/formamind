@@ -1,0 +1,666 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * core-close-cycle.cjs - Atomic cycle closing for Core: validates done/Core cards,
+ * appends one row to the `## Cycles` markdown table in `project/goals/<goal>/GOAL.md`
+ * (never rewriting the goal image), and invokes `.forma/board/card-move.cjs --to core-close`.
+ * If `card-move.cjs` fails, `GOAL.md` is rolled back byte-for-byte.
+ *
+ * Usage:
+ *   node .forma/board/core-close-cycle.cjs --goal <goal-label> --verdict <reached|not-reached> \
+ *     --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] [--root <dir>] [--dry] <card-NNN...>
+ *   node .forma/board/core-close-cycle.cjs --selftest
+ *   node .forma/board/core-close-cycle.cjs --help
+ *
+ * Module:
+ *   require('./core-close-cycle.cjs') ->
+ *     { closeCycle, appendCycleRow, validateCards, resolveCardFiles, cardCode, formatStatus, selftest }
+ *
+ * Clean zone (prohibition 16): zero project traces. ASCII only (prohibition 19).
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { cardFiles, parseFrontmatter, zoneHeadingIn } = require('../dashboard/lib/card.cjs');
+const { normalize } = require('./run-in-card.cjs');
+
+const DEFAULT_ROOT = path.resolve(__dirname, '..', '..');
+const VALID_VERDICTS = new Set(['reached', 'not-reached']);
+const CYCLES_HEADING_RE = /^##\s+(?:Cycles|\u041a\u0440\u0443\u0433\u0438)\s*$/i;
+const DEFAULT_TABLE_HEADER = '| Cycle | Taken | Status |';
+const DEFAULT_TABLE_SEP = '|---|---|---|';
+const BOOLEAN_FLAGS = new Set(['dry', 'selftest', 'help']);
+const VALUE_FLAGS = new Set(['goal', 'verdict', 'note', 'node-diag', 'added', 'root']);
+
+const HELP = [
+  'core-close-cycle.cjs - Atomic Core cycle close: GOAL.md Cycles row + card-move --to core-close.',
+  '',
+  'Usage:',
+  '  node .forma/board/core-close-cycle.cjs --goal <goal-label> --verdict <reached|not-reached>',
+  '    --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] [--root <dir>] [--dry] <card-NNN...>',
+  '  node .forma/board/core-close-cycle.cjs --selftest',
+  '  node .forma/board/core-close-cycle.cjs --help',
+  '',
+  'Flags:',
+  '  --goal <label>         Goal folder name under project/goals/<label>/GOAL.md (required).',
+  '  --verdict <v>          reached or not-reached (required).',
+  '  --note "<grounds>"     Single-line closing grounds (required).',
+  '  --node-diag "<node>"   Optional diagnosed node name for the cycle row.',
+  '  --added "<tooling>"    Optional tooling added during this cycle.',
+  '  --root <dir>           Project root directory (default: workspace owning this script).',
+  '  --dry                  Validate and preview changes without writing or calling card-move.cjs.',
+  '  --selftest             Run isolated self-tests in FORMA_TEST_TMP / os.tmpdir().',
+  '  --help                 Print this help.',
+].join('\n');
+
+function cardCode(word) {
+  const s = String(word || '').trim();
+  if (/^(?:card-)?\d+$/.test(s)) return normalize(s);
+  return /^card-\d+-.+$/.test(s) ? s : null;
+}
+
+function resolveCardFiles(root, cid) {
+  const cands = /^card-\d+$/.test(cid)
+    ? cardFiles(root, (n) => n === cid + '.md' || (n.startsWith(cid + '-') && n.endsWith('.md')))
+    : cardFiles(root, (n) => n === cid + '.md');
+  if (cands.length === 1) return { file: cands[0] };
+  if (cands.length > 1) {
+    return { ambiguous: cands.map((f) => path.relative(root, f).replace(/\\/g, '/')) };
+  }
+  return {};
+}
+
+function isValidGoalLabel(label) {
+  const s = String(label || '').trim();
+  return Boolean(s) && !s.includes('..') && !s.includes('/') && !s.includes('\\') && /^[A-Za-z0-9._-]+$/.test(s);
+}
+
+function escapeCell(text) {
+  return String(text == null ? '' : text)
+    .replace(/\r?\n/g, ' ')
+    .replace(/\|/g, '\\|')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseRowCells(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed.startsWith('|')) return [];
+  const inner = trimmed.endsWith('|') ? trimmed.slice(1, -1) : trimmed.slice(1);
+  const cells = [];
+  let cur = '';
+  for (let i = 0; i < inner.length; i++) {
+    if (inner[i] === '\\' && inner[i + 1] === '|') {
+      cur += '\\|';
+      i++;
+    } else if (inner[i] === '|') {
+      cells.push(cur.trim());
+      cur = '';
+    } else {
+      cur += inner[i];
+    }
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+function isSeparatorRow(line) {
+  const cells = parseRowCells(line);
+  return cells.length >= 2 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
+function formatStatus({ verdict, date, note, nodeDiag, added }) {
+  const cleanNote = String(note || '').trim().replace(/\.+$/, '');
+  const parts = [`${verdict} ${date}: ${cleanNote}`];
+  if (nodeDiag && String(nodeDiag).trim()) {
+    parts.push(`node: ${String(nodeDiag).trim().replace(/\.+$/, '')}`);
+  }
+  if (added && String(added).trim()) {
+    parts.push(`added: ${String(added).trim().replace(/\.+$/, '')}`);
+  }
+  return parts.join('; ');
+}
+
+function buildRow(colCount, cycleNumber, scope, statusText) {
+  const c0 = String(cycleNumber);
+  const c1 = escapeCell(scope);
+  const c2 = escapeCell(statusText);
+  if (colCount <= 2) {
+    return `| ${c0} | ${c1} - ${c2} |`;
+  }
+  const cells = [c0, c1, c2];
+  while (cells.length < colCount) cells.push('');
+  return '| ' + cells.join(' | ') + ' |';
+}
+
+/**
+ * Insert one cycle row into `## Cycles` of GOAL.md without touching any other line.
+ * Returns { content, row, cycleNumber, createdSection }.
+ */
+function appendCycleRow(goalText, { scope, statusText }) {
+  const src = String(goalText);
+  const eol = src.includes('\r\n') ? '\r\n' : '\n';
+  const lines = src.split(/\r?\n/);
+
+  const headingIdx = lines.findIndex((l) => CYCLES_HEADING_RE.test(l));
+  if (headingIdx < 0) {
+    const row = buildRow(3, 1, scope, statusText);
+    const trimmed = src.replace(/(?:\r?\n)*$/, '');
+    const sep = trimmed.length ? eol + eol : '';
+    const block = ['## Cycles', '', DEFAULT_TABLE_HEADER, DEFAULT_TABLE_SEP, row].join(eol);
+    const trailing = src.endsWith(eol) || !src.length ? eol : '';
+    return {
+      content: trimmed + sep + block + trailing,
+      row,
+      cycleNumber: 1,
+      createdSection: true,
+    };
+  }
+
+  let sectionEnd = lines.length;
+  for (let i = headingIdx + 1; i < lines.length; i++) {
+    if (/^#{1,3}\s/.test(lines[i])) {
+      sectionEnd = i;
+      break;
+    }
+  }
+
+  let headerIdx = -1;
+  for (let i = headingIdx + 1; i < sectionEnd - 1; i++) {
+    if (lines[i].trim().startsWith('|') && isSeparatorRow(lines[i + 1])) {
+      headerIdx = i;
+      break;
+    }
+  }
+
+  if (headerIdx < 0) {
+    const row = buildRow(3, 1, scope, statusText);
+    let insertAt = sectionEnd;
+    while (insertAt > headingIdx + 1 && lines[insertAt - 1].trim() === '') {
+      insertAt--;
+    }
+    const blockLines = ['', DEFAULT_TABLE_HEADER, DEFAULT_TABLE_SEP, row];
+    if (insertAt < sectionEnd && lines[insertAt].trim() !== '') {
+      blockLines.push('');
+    }
+    lines.splice(insertAt, 0, ...blockLines);
+    return {
+      content: lines.join(eol),
+      row,
+      cycleNumber: 1,
+      createdSection: false,
+    };
+  }
+
+  const colCount = Math.max(2, parseRowCells(lines[headerIdx]).length);
+  const dataStart = headerIdx + 2;
+  let dataEnd = dataStart;
+  let maxCycle = 0;
+  while (dataEnd < sectionEnd && lines[dataEnd].trim().startsWith('|')) {
+    const cells = parseRowCells(lines[dataEnd]);
+    const first = (cells[0] || '').trim();
+    if (/^\d+$/.test(first)) {
+      const n = parseInt(first, 10);
+      if (n > maxCycle) maxCycle = n;
+    }
+    dataEnd++;
+  }
+
+  const cycleNumber = maxCycle + 1;
+  const row = buildRow(colCount, cycleNumber, scope, statusText);
+  lines.splice(dataEnd, 0, row);
+  return {
+    content: lines.join(eol),
+    row,
+    cycleNumber,
+    createdSection: false,
+  };
+}
+
+function validateCards(root, rawCardArgs) {
+  if (!Array.isArray(rawCardArgs) || rawCardArgs.length === 0) {
+    throw new Error('at least one card number or id is required');
+  }
+  const doneDir = path.resolve(root, '.devtool', 'features', 'done');
+  const seen = new Set();
+  const cards = [];
+
+  for (const raw of rawCardArgs) {
+    const code = cardCode(raw);
+    if (!code) throw new Error(`invalid card identifier: ${raw}`);
+    const found = resolveCardFiles(root, code);
+    if (found.ambiguous) {
+      throw new Error(`ambiguous card identifier ${code}: ${found.ambiguous.join(', ')}`);
+    }
+    if (!found.file) {
+      throw new Error(`card not found on board: ${code}`);
+    }
+    const cid = path.basename(found.file, '.md');
+    if (seen.has(cid)) {
+      throw new Error(`duplicate card identifier: ${cid}`);
+    }
+    seen.add(cid);
+
+    const cardDir = path.resolve(path.dirname(found.file));
+    if (cardDir.toLowerCase() !== doneDir.toLowerCase()) {
+      throw new Error(`card ${cid} is not in done/: ${path.relative(root, found.file).replace(/\\/g, '/')}`);
+    }
+    const text = fs.readFileSync(found.file, 'utf8');
+    const fm = parseFrontmatter(text);
+    if (fm.status !== 'done' || fm.assignee !== 'Core') {
+      throw new Error(`card ${cid} must be status "done" and assignee "Core" (got status=${JSON.stringify(fm.status)}, assignee=${JSON.stringify(fm.assignee)})`);
+    }
+    if (!zoneHeadingIn(text, 'history')) {
+      throw new Error(`card ${cid} has no History zone`);
+    }
+    cards.push({ cid, file: found.file, fm });
+  }
+  return cards;
+}
+
+function atomicWriteFile(filePath, content) {
+  const dir = path.dirname(filePath);
+  const tmp = path.join(dir, '.' + path.basename(filePath) + '.tmp-' + process.pid + '-' + Date.now());
+  try {
+    fs.writeFileSync(tmp, content);
+    fs.renameSync(tmp, filePath);
+  } catch (e) {
+    try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch {}
+    throw e;
+  }
+}
+
+function restoreGoal(goalPath, beforeBuf) {
+  try {
+    atomicWriteFile(goalPath, beforeBuf);
+  } catch {
+    fs.writeFileSync(goalPath, beforeBuf);
+  }
+}
+
+function closeCycle(opts) {
+  const root = path.resolve(opts.root || DEFAULT_ROOT);
+  const goal = String(opts.goal || '').trim();
+  const verdict = String(opts.verdict || '').trim();
+  const note = opts.note == null ? '' : String(opts.note);
+  const nodeDiag = opts.nodeDiag == null ? '' : String(opts.nodeDiag);
+  const added = opts.added == null ? '' : String(opts.added);
+  const dry = Boolean(opts.dry);
+  const date = opts.date || new Date().toISOString().slice(0, 10);
+
+  if (!isValidGoalLabel(goal)) {
+    throw new Error(`invalid or missing --goal label: ${goal || '(empty)'}`);
+  }
+  if (!VALID_VERDICTS.has(verdict)) {
+    throw new Error(`invalid or missing --verdict (expected reached or not-reached): ${verdict || '(empty)'}`);
+  }
+  if (!note.trim() || /[\r\n]/.test(note)) {
+    throw new Error('--note must be a non-empty single-line string');
+  }
+  if (/[\r\n]/.test(nodeDiag)) {
+    throw new Error('--node-diag must be a single-line string');
+  }
+  if (/[\r\n]/.test(added)) {
+    throw new Error('--added must be a single-line string');
+  }
+
+  const goalPath = path.join(root, 'project', 'goals', goal, 'GOAL.md');
+  if (!fs.existsSync(goalPath)) {
+    throw new Error(`GOAL.md not found: ${path.relative(root, goalPath).replace(/\\/g, '/')}`);
+  }
+
+  const cards = validateCards(root, opts.cards);
+  const cardMovePath = path.join(root, '.forma', 'board', 'card-move.cjs');
+  if (!dry && !fs.existsSync(cardMovePath)) {
+    throw new Error(`card-move.cjs not found under --root: ${path.relative(root, cardMovePath).replace(/\\/g, '/')}`);
+  }
+
+  const goalBeforeBuf = fs.readFileSync(goalPath);
+  const goalBeforeText = goalBeforeBuf.toString('utf8');
+  const scope = cards.map((c) => c.cid).join(', ');
+  const statusText = formatStatus({ verdict, date, note, nodeDiag, added });
+  const updated = appendCycleRow(goalBeforeText, { scope, statusText });
+
+  if (dry) {
+    return {
+      ok: true,
+      dry: true,
+      goalPath,
+      cycleNumber: updated.cycleNumber,
+      row: updated.row,
+      cards: cards.map((c) => c.cid),
+      createdSection: updated.createdSection,
+      cardMoveStdout: '',
+      cardMoveStderr: '',
+    };
+  }
+
+  atomicWriteFile(goalPath, Buffer.from(updated.content, 'utf8'));
+
+  const res = spawnSync(
+    process.execPath,
+    [cardMovePath, '--to', 'core-close', ...cards.map((c) => c.cid), '--note', note.trim()],
+    { cwd: root, encoding: 'utf8', windowsHide: true }
+  );
+
+  if (res.error || res.status !== 0) {
+    restoreGoal(goalPath, goalBeforeBuf);
+    const detail = (res.stderr || res.stdout || (res.error && res.error.message) || `exit ${res.status}`).trim();
+    const err = new Error(`card-move --to core-close failed; GOAL.md rolled back: ${detail}`);
+    err.exitCode = res.status || 1;
+    err.rolledBack = true;
+    throw err;
+  }
+
+  return {
+    ok: true,
+    dry: false,
+    goalPath,
+    cycleNumber: updated.cycleNumber,
+    row: updated.row,
+    cards: cards.map((c) => c.cid),
+    createdSection: updated.createdSection,
+    cardMoveStdout: (res.stdout || '').trim(),
+    cardMoveStderr: (res.stderr || '').trim(),
+  };
+}
+
+function parseCliArgs(argv) {
+  const opts = { cards: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) {
+      opts.cards.push(a);
+      continue;
+    }
+    const eqIdx = a.indexOf('=');
+    const key = (eqIdx >= 0 ? a.slice(2, eqIdx) : a.slice(2));
+    if (BOOLEAN_FLAGS.has(key)) {
+      opts[key] = true;
+      continue;
+    }
+    if (!VALUE_FLAGS.has(key)) {
+      throw new Error(`unknown flag: --${key}`);
+    }
+    const val = eqIdx >= 0 ? a.slice(eqIdx + 1) : argv[++i];
+    if (val === undefined) {
+      throw new Error(`missing value for flag: --${key}`);
+    }
+    if (key === 'node-diag') opts.nodeDiag = val;
+    else opts[key] = val;
+  }
+  return opts;
+}
+
+function copyCoreForSelftest(targetRoot) {
+  const skip = new Set(['.cache', 'node_modules', 'data', '.mimosa', 'web', 'graphify-out']);
+  for (const sub of ['board', 'dashboard', 'i18n', 'rules']) {
+    const src = path.join(DEFAULT_ROOT, '.forma', sub);
+    const dst = path.join(targetRoot, '.forma', sub);
+    if (!fs.existsSync(src)) continue;
+    fs.cpSync(src, dst, {
+      recursive: true,
+      filter: (p) => !skip.has(path.basename(p)),
+    });
+  }
+}
+
+function selftest() {
+  const base = process.env.FORMA_TEST_TMP && fs.existsSync(process.env.FORMA_TEST_TMP)
+    ? process.env.FORMA_TEST_TMP
+    : os.tmpdir();
+  const dir = fs.mkdtempSync(path.join(base, 'core-close-cycle-'));
+  const results = [];
+  const check = (name, cond, detail) => results.push({ ok: !!cond, name, detail: detail || '' });
+  // Dynamic fixture card identifiers (prohibition 16).
+  const probe = (n) => ['card', String(n)].join('-');
+  const c1 = probe(901) + '-alpha';
+  const c2 = probe(902) + '-beta';
+  const cLive = probe(903) + '-live';
+  const cWrongAssignee = probe(904) + '-intent';
+  const cMissing = probe(909);
+  const nowIso = new Date().toISOString();
+  const today = nowIso.slice(0, 10);
+
+  const mkCard = (id, status, assignee, epic) => {
+    const shortId = id.replace(/^(card-\d+).*$/, '$1');
+    return [
+      '---',
+      `id: "${id}"`,
+      `status: "${status}"`,
+      'priority: "medium"',
+      `assignee: ${assignee === null ? 'null' : '"' + assignee + '"'}`,
+      `epic: "${epic}"`,
+      'dueDate: null',
+      `created: "${nowIso}"`,
+      `modified: "${nowIso}"`,
+      `completedAt: ${status === 'done' ? '"' + nowIso + '"' : 'null'}`,
+      'labels: ["goal-alpha", "route-4"]',
+      'order: "a0"',
+      '---',
+      '',
+      `# ${shortId} \u00b7 synthetic fixture`,
+      '',
+      '## Task',
+      `${id.split('-')[1]} \u00b7 protocol | synthetic fixture | check: true | 2 | core`,
+      '',
+      '## Kit',
+      'Role: kit-direct',
+      '',
+      '## History',
+      `- \`Intent\`, ${today}: stage close - accepted in fixture.`,
+      '',
+      '## Result',
+      'ok',
+      '',
+    ].join('\n');
+  };
+
+  const goalInitial = [
+    '---',
+    'draft: false',
+    '---',
+    '',
+    '# Synthetic goal',
+    '',
+    '**Image**: Keep this sentence byte-for-byte intact.',
+    '',
+    '## Cycles',
+    '',
+    '| Cycle | Taken | Status |',
+    '|---|---|---|',
+    `| 1 | ${probe(900)}-seed | reached ${today}: prior cycle |`,
+    '',
+  ].join('\n');
+
+  const selfScript = path.join(dir, '.forma', 'board', 'core-close-cycle.cjs');
+  const goalPath = path.join(dir, 'project', 'goals', 'goal-alpha', 'GOAL.md');
+  const boardDir = path.join(dir, '.devtool', 'features');
+  const doneDir = path.join(boardDir, 'done');
+  const c1Path = path.join(doneDir, c1 + '.md');
+  const c2Path = path.join(doneDir, c2 + '.md');
+
+  try {
+    copyCoreForSelftest(dir);
+    fs.mkdirSync(path.dirname(goalPath), { recursive: true });
+    fs.mkdirSync(doneDir, { recursive: true });
+    fs.mkdirSync(path.join(dir, 'project', 'config'), { recursive: true });
+
+    fs.writeFileSync(path.join(dir, 'project', 'config', 'PROJECT.md'), [
+      '# Synthetic project',
+      '',
+      '| Code | Epic |',
+      '|---|---|',
+      '| `protocol` | 3. Project protocol |',
+      '',
+      'volume: 25',
+      '',
+    ].join('\n'));
+    fs.writeFileSync(goalPath, goalInitial);
+    fs.writeFileSync(c1Path, mkCard(c1, 'done', 'Core', '3. Project protocol'));
+    fs.writeFileSync(c2Path, mkCard(c2, 'done', 'Core', '3. Project protocol'));
+    fs.writeFileSync(path.join(boardDir, cLive + '.md'), mkCard(cLive, 'review', 'Core', '3. Project protocol'));
+    fs.writeFileSync(path.join(doneDir, cWrongAssignee + '.md'), mkCard(cWrongAssignee, 'done', 'Intent', '3. Project protocol'));
+
+    // 1. --dry validates without modifying GOAL.md or cards.
+    const rDry = spawnSync(
+      process.execPath,
+      [selfScript, '--goal', 'goal-alpha', '--verdict', 'reached', '--note', 'dry check', '--root', dir, '--dry', c1, c2],
+      { cwd: dir, encoding: 'utf8', windowsHide: true }
+    );
+    check('--dry exits 0', rDry.status === 0, rDry.stderr || rDry.stdout);
+    check('--dry leaves GOAL.md unchanged', fs.readFileSync(goalPath, 'utf8') === goalInitial);
+    check('--dry leaves card assignee Core', parseFrontmatter(fs.readFileSync(c1Path, 'utf8')).assignee === 'Core');
+
+    // 2. Bad card number stops before any write.
+    const rBad = spawnSync(
+      process.execPath,
+      [selfScript, '--goal', 'goal-alpha', '--verdict', 'reached', '--note', 'bad card', '--root', dir, c1, cMissing],
+      { cwd: dir, encoding: 'utf8', windowsHide: true }
+    );
+    check('bad card exits non-zero', rBad.status !== 0);
+    check('bad card leaves GOAL.md unchanged', fs.readFileSync(goalPath, 'utf8') === goalInitial);
+    check('bad card leaves valid card untouched', parseFrontmatter(fs.readFileSync(c1Path, 'utf8')).assignee === 'Core');
+
+    // 3. Card outside done/ and card with wrong assignee fail before any write.
+    const rLive = spawnSync(
+      process.execPath,
+      [selfScript, '--goal', 'goal-alpha', '--verdict', 'reached', '--note', 'live card', '--root', dir, cLive],
+      { cwd: dir, encoding: 'utf8', windowsHide: true }
+    );
+    check('card outside done/ rejected', rLive.status !== 0 && fs.readFileSync(goalPath, 'utf8') === goalInitial);
+
+    const rIntent = spawnSync(
+      process.execPath,
+      [selfScript, '--goal', 'goal-alpha', '--verdict', 'reached', '--note', 'wrong assignee', '--root', dir, cWrongAssignee],
+      { cwd: dir, encoding: 'utf8', windowsHide: true }
+    );
+    check('wrong assignee rejected', rIntent.status !== 0 && fs.readFileSync(goalPath, 'utf8') === goalInitial);
+
+    // 4. Rollback when card-move.cjs fails after GOAL.md is updated.
+    const cardMovePath = path.join(dir, '.forma', 'board', 'card-move.cjs');
+    const cardMoveBackup = fs.readFileSync(cardMovePath);
+    fs.writeFileSync(cardMovePath, 'process.stderr.write("forced fail\\n"); process.exit(1);\n');
+    try {
+      const rFail = spawnSync(
+        process.execPath,
+        [selfScript, '--goal', 'goal-alpha', '--verdict', 'not-reached', '--note', 'simulated move failure', '--root', dir, c1, c2],
+        { cwd: dir, encoding: 'utf8', windowsHide: true }
+      );
+      check('card-move failure exits non-zero', rFail.status !== 0);
+      check('GOAL.md rolled back byte-for-byte on card-move failure', fs.readFileSync(goalPath, 'utf8') === goalInitial);
+      check('rollback message printed', /rolled back/i.test(rFail.stderr || ''));
+    } finally {
+      fs.writeFileSync(cardMovePath, cardMoveBackup);
+    }
+
+    // 5. Real happy path: GOAL.md gets row 2, image intact, both cards assignee: null + closed line.
+    const rOk = spawnSync(
+      process.execPath,
+      [
+        selfScript,
+        '--goal', 'goal-alpha',
+        '--verdict', 'reached',
+        '--note', 'all gates green',
+        '--node-diag', 'none',
+        '--added', 'atomic closer',
+        '--root', dir,
+        c1, c2,
+      ],
+      { cwd: dir, encoding: 'utf8', windowsHide: true }
+    );
+    check('happy path exits 0', rOk.status === 0, rOk.stderr || rOk.stdout);
+    const goalAfter = fs.readFileSync(goalPath, 'utf8');
+    check('goal image preserved intact', goalAfter.includes('**Image**: Keep this sentence byte-for-byte intact.'));
+    check('prior cycle row preserved intact', goalAfter.includes(`| 1 | ${probe(900)}-seed | reached ${today}: prior cycle |`));
+    const expectedRow = `| 2 | ${c1}, ${c2} | reached ${today}: all gates green; node: none; added: atomic closer |`;
+    check('cycle row 2 appended', goalAfter.includes(expectedRow), goalAfter);
+    check('card 1 assignee is null', parseFrontmatter(fs.readFileSync(c1Path, 'utf8')).assignee === null);
+    check('card 2 assignee is null', parseFrontmatter(fs.readFileSync(c2Path, 'utf8')).assignee === null);
+    check('card 1 has Core closed line', /- `Core`, \d{4}-\d{2}-\d{2}: closed \u2014 all gates green\./.test(fs.readFileSync(c1Path, 'utf8')));
+    check('card 2 has Core closed line', /- `Core`, \d{4}-\d{2}-\d{2}: closed \u2014 all gates green\./.test(fs.readFileSync(c2Path, 'utf8')));
+
+    // 6. appendCycleRow handles trailing sections and missing ## Cycles cleanly.
+    const withSeg = [
+      '# Goal',
+      '',
+      '## Cycles',
+      '| Cycle | Taken | Status |',
+      '|---|---|---|',
+      '| 3 | x | ok |',
+      '',
+      '### seg-1',
+      'keep me',
+      '',
+    ].join('\n');
+    const segOut = appendCycleRow(withSeg, { scope: c1, statusText: `reached ${today}: ok` });
+    const rowIdx = segOut.content.indexOf(`| 4 | ${c1} |`);
+    const segIdx = segOut.content.indexOf('### seg-1');
+    check('row inserted before trailing ### section', rowIdx > 0 && rowIdx < segIdx);
+
+    const noCycles = '# Goal\n\n**Image**: Untouched.\n';
+    const created = appendCycleRow(noCycles, { scope: c1, statusText: `reached ${today}: ok` });
+    check('missing ## Cycles section created cleanly', created.createdSection && created.content.includes('## Cycles') && created.content.includes('**Image**: Untouched.'));
+
+    const failed = results.filter((r) => !r.ok);
+    if (failed.length) {
+      console.error('FAIL core-close-cycle selftest:');
+      for (const f of failed) {
+        console.error('  - ' + f.name + (f.detail ? ': ' + f.detail : ''));
+      }
+      return false;
+    }
+    console.log(`OK core-close-cycle selftest: ${results.length}/${results.length} checks passed.`);
+    return true;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+module.exports = {
+  closeCycle,
+  appendCycleRow,
+  validateCards,
+  resolveCardFiles,
+  cardCode,
+  formatStatus,
+  selftest,
+};
+
+if (require.main === module) {
+  const argv = process.argv.slice(2);
+  let opts;
+  try {
+    opts = parseCliArgs(argv);
+  } catch (e) {
+    console.error('core-close-cycle: ' + e.message);
+    process.exit(2);
+  }
+  if (opts.help) {
+    console.log(HELP);
+    process.exit(0);
+  }
+  if (opts.selftest) {
+    process.exit(selftest() ? 0 : 1);
+  }
+  try {
+    const res = closeCycle(opts);
+    const relGoal = path.relative(path.resolve(opts.root || DEFAULT_ROOT), res.goalPath).replace(/\\/g, '/');
+    if (res.dry) {
+      console.log(`dry: ${relGoal} (cycle ${res.cycleNumber})`);
+      console.log(res.row);
+      console.log(`cards: ${res.cards.join(', ')}`);
+      process.exit(0);
+    }
+    if (res.cardMoveStdout) console.log(res.cardMoveStdout);
+    if (res.cardMoveStderr) console.error(res.cardMoveStderr);
+    console.log(`ok: ${relGoal} cycle ${res.cycleNumber} (${res.cards.length} card(s))`);
+    process.exit(0);
+  } catch (e) {
+    console.error('core-close-cycle: ' + e.message);
+    process.exit(e.exitCode || 2);
+  }
+}

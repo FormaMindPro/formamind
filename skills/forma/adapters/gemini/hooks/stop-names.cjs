@@ -17,7 +17,7 @@
  * transcript or a missing names resolver never breaks the session - without the resolver a
  * regex fallback judges a code bare unless a quoted name stands beside it on the line.
  *
- * Module: require('./stop-names.cjs') -> { findBareCodes, extractResponseText }
+ * Module: require('./stop-names.cjs') -> { evaluate, findBareCodes, extractResponseText }
  * Part of the core: carries no project traces (prohibition 16). ASCII only (prohibition 19).
  */
 
@@ -110,6 +110,32 @@ function loadResolver(root) {
 }
 
 /**
+ * Strip fenced code blocks (lines between triple backticks), markdown link URL targets
+ * (keeping visible [label] intact), and inline bare file:// URLs before line scanning.
+ */
+function cleanScanLines(text) {
+  const out = [];
+  let fenceLen = 0;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    if (fenceLen > 0) {
+      const closeMatch = raw.match(/^\s*(`{3,})\s*$/);
+      if (closeMatch && closeMatch[1].length >= fenceLen) fenceLen = 0;
+      continue;
+    }
+    const openMatch = raw.match(/^\s*(`{3,})[^`]*$/);
+    if (openMatch) {
+      fenceLen = openMatch[1].length;
+      continue;
+    }
+    const cleaned = raw
+      .replace(/\]\((?:file|https?):\/\/[^)]*\)/gi, ']')
+      .replace(/file:\/\/[^\s)>\]["'`]+/gi, '');
+    if (cleaned.trim()) out.push(cleaned);
+  }
+  return out;
+}
+
+/**
  * Bare codes of one response text: [{ code, render }] - a code whose human name is not on
  * the same line. With the core resolver the name is the registry name (the Claude rule);
  * without it, a code is bare unless a quoted name stands within the line's neighborhood.
@@ -117,6 +143,8 @@ function loadResolver(root) {
 function findBareCodes(text, root) {
   const body = String(text || '');
   if (!body.trim()) return [];
+  const lines = cleanScanLines(body);
+  if (!lines.length) return [];
   const resolvedRoot = root ? path.resolve(String(root)) : process.cwd();
   const mod = loadResolver(resolvedRoot);
   const bare = [];
@@ -131,8 +159,7 @@ function findBareCodes(text, root) {
   if (mod && mod.names && typeof mod.names.scan === 'function') {
     let lang = 'en';
     try { lang = mod.i18n.projectLang(resolvedRoot); } catch { lang = 'en'; }
-    for (const line of body.split(/\r?\n/)) {
-      if (!line.trim()) continue;
+    for (const line of lines) {
       let hits = [];
       try { hits = mod.names.scan(resolvedRoot, line, lang) || []; } catch { hits = []; }
       for (const hit of hits) {
@@ -143,8 +170,7 @@ function findBareCodes(text, root) {
     return bare;
   }
 
-  for (const line of body.split(/\r?\n/)) {
-    if (!line.trim()) continue;
+  for (const line of lines) {
     CODE_RE.lastIndex = 0;
     let m;
     while ((m = CODE_RE.exec(line)) !== null) {
@@ -158,30 +184,46 @@ function findBareCodes(text, root) {
 
 // ---- PostInvocation hook ----------------------------------------------------------------------------
 
+/**
+ * Evaluate one PostInvocation payload in-process (for forma-hook.cjs).
+ * Warns on stderr for bare protocol codes and always returns { injectSteps: [] }.
+ */
+function evaluate(payload) {
+  try {
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const root = Array.isArray(p.workspacePaths) && p.workspacePaths[0]
+      ? path.resolve(String(p.workspacePaths[0]))
+      : path.resolve(process.cwd());
+    const text = extractResponseText(p);
+    const bare = text ? findBareCodes(text, root) : [];
+    if (bare.length) {
+      process.stderr.write('[stop-names] bare code without its human name (prohibition 20): '
+        + bare.map((b) => b.render || b.code).join(', ') + '\n');
+    }
+  } catch {
+    // Fail-open: a broken reminder never breaks the session.
+  }
+  return { injectSteps: [] };
+}
+
 function main() {
   let input = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (d) => { input += d; });
   process.stdin.on('end', () => {
+    let out = { injectSteps: [] };
     try {
       const payload = JSON.parse(input || '{}');
-      const root = Array.isArray(payload.workspacePaths) && payload.workspacePaths[0]
-        ? path.resolve(String(payload.workspacePaths[0]))
-        : path.resolve(process.cwd());
-      const text = extractResponseText(payload);
-      const bare = text ? findBareCodes(text, root) : [];
-      if (bare.length) {
-        process.stderr.write('[stop-names] bare code without its human name (prohibition 20): '
-          + bare.map((b) => b.render || b.code).join(', ') + '\n');
-      }
+      out = evaluate(payload);
     } catch {
       // Fail-open: a broken reminder never breaks the session.
+      out = { injectSteps: [] };
     }
-    process.stdout.write(JSON.stringify({ injectSteps: [] }) + '\n');
+    process.stdout.write(JSON.stringify(out) + '\n');
     process.exit(0);
   });
 }
 
-module.exports = { findBareCodes, extractResponseText };
+module.exports = { evaluate, findBareCodes, extractResponseText };
 
 if (require.main === module) main();

@@ -31,9 +31,10 @@ function checkCoreCycleGuard(opts = {}) {
   }
 
   if (toolName === 'invoke_subagent') {
-    const typeName = (args.TypeName || args.role || args.name || '').toLowerCase();
-    const role = (args.Role || '').toLowerCase();
-    const isCore = typeName === 'core' || role.includes('core');
+    const typeName = String(args.TypeName || args.role || args.name || '').trim();
+    const role = String(args.Role || '').trim();
+    const isCoreNode = (v) => /^core(?:$|[._-])/i.test(v);
+    const isCore = isCoreNode(typeName) || isCoreNode(role);
     if (!isCore) {
       return { decision: 'allow' };
     }

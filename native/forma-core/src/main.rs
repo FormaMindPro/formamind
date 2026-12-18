@@ -1,0 +1,48 @@
+pub mod board;
+pub mod guard;
+pub mod index;
+pub mod json;
+pub mod scrub;
+
+use std::env;
+use std::process;
+
+fn print_usage() {
+    eprintln!(
+        "forma-core 0.1.0\n\
+         Usage:\n\
+         \x20 forma-core --version\n\
+         \x20 forma-core guard <PreToolUse|PostToolUse|PreInvocation|PostInvocation>\n\
+         \x20 forma-core scrub [--file <path> | --stdin] [--root <dir>] [--mode <secrets|clean-zone|all>]\n\
+         \x20 forma-core board [--root <dir>] [--card <NNN>] [--json]\n\
+         \x20 forma-core index <transcript|graph> [args...]"
+    );
+}
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.is_empty() {
+        print_usage();
+        process::exit(2);
+    }
+    let code = match args[0].as_str() {
+        "--version" | "-V" => {
+            println!("forma-core {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
+        "--help" | "-h" | "help" => {
+            print_usage();
+            0
+        }
+        "guard" => guard::run(&args[1..]),
+        "scrub" => scrub::run(&args[1..]),
+        "board" => board::run(&args[1..]),
+        "index" => index::run(&args[1..]),
+        other => {
+            eprintln!("forma-core: unknown subcommand '{other}'");
+            print_usage();
+            2
+        }
+    };
+    process::exit(code);
+}

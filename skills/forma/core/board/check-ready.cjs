@@ -67,19 +67,96 @@ function criterionOf(text) {
   return f ? f[2] : null;
 }
 
-/** The `check:` clauses of the criterion - to the nearest `;` or the end of the criterion, in the order of appearance. */
+/** Split text on unquoted semicolons, respecting single/double quotes and backslash escapes. */
+function splitUnquotedSemicolons(input) {
+  const s = String(input);
+  const parts = [];
+  let cur = '';
+  let quote = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === '\\' && i + 1 < s.length && (quote === '"' || s[i + 1] === "'" || s[i + 1] === '\\')) {
+        cur += ch + s[++i];
+        continue;
+      }
+      if (ch === quote) quote = null;
+      cur += ch;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < s.length && (s[i + 1] === ';' || s[i + 1] === '"' || s[i + 1] === "'" || s[i + 1] === '\\')) {
+      cur += ch + s[++i];
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      cur += ch;
+      continue;
+    }
+    if (ch === ';') {
+      parts.push(cur);
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  parts.push(cur);
+  return parts;
+}
+
+/** Find the index of the first unquoted `check:` token in a single clause segment. */
+function findUnquotedCheck(segment) {
+  let quote = null;
+  for (let i = 0; i < segment.length; i++) {
+    const ch = segment[i];
+    if (quote) {
+      if (ch === '\\' && i + 1 < segment.length && (quote === '"' || segment[i + 1] === "'" || segment[i + 1] === '\\')) {
+        i++;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < segment.length && (segment[i + 1] === '"' || segment[i + 1] === "'" || segment[i + 1] === '\\')) {
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if ((i === 0 || !/[A-Za-z0-9_-]/.test(segment[i - 1])) && segment.startsWith('check:', i)) return i;
+  }
+  return -1;
+}
+
+/** Parse a criterion into `{ clauses, remainder }` using quote-aware semicolon splitting. */
+function parseCriterion(criterion) {
+  const clauses = [];
+  const remainder = [];
+  for (const part of splitUnquotedSemicolons(criterion)) {
+    const idx = findUnquotedCheck(part);
+    if (idx < 0) {
+      const trimmed = part.trim();
+      if (trimmed) remainder.push(trimmed);
+      continue;
+    }
+    const before = part.slice(0, idx).trim();
+    if (before) remainder.push(before);
+    const cmd = part.slice(idx + 'check:'.length).trim();
+    if (cmd) clauses.push(cmd);
+  }
+  return { clauses, remainder: remainder.join('; ') };
+}
+
+/** The `check:` clauses of the criterion - to the nearest unquoted `;` or the end of the criterion, in the order of appearance. */
 function checkClauses(criterion) {
-  const out = [];
-  const re = /check:\s*([^;]+)/g;
-  let m;
-  while ((m = re.exec(String(criterion))) !== null) out.push(m[1].trim());
-  return out.filter(Boolean);
+  return parseCriterion(criterion).clauses;
 }
 
 /** The verdict remainder - a criterion without `check:` clauses: what the script cannot decide. */
 function remainderOf(criterion) {
-  return String(criterion).replace(/check:\s*[^;]+;?/g, '')
-    .split(';').map((s) => s.trim()).filter(Boolean).join('; ');
+  return parseCriterion(criterion).remainder;
 }
 
 /** The exception lines of the History zone: any lines with `exception:` - { line, text (after "exception:") }. */

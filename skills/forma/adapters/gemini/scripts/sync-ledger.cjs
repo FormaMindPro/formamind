@@ -132,26 +132,129 @@ function checkLedgerParity(root, since) {
   }
 }
 
+function getGeminiAdapterModule(root) {
+  const candidates = [];
+  if (root) candidates.push(path.resolve(root, '.agents', 'forma-adapter.cjs'));
+  candidates.push(
+    path.resolve(__dirname, '../forma-adapter.cjs'),
+    path.resolve(process.cwd(), '.agents/forma-adapter.cjs'),
+    path.resolve(process.cwd(), '.forma/protocol/skills/forma/adapters/gemini/forma-adapter.cjs')
+  );
+  for (const c of candidates) {
+    if (!fs.existsSync(c)) continue;
+    try {
+      const mod = require(c);
+      if (mod && typeof mod.findSubagent === 'function' && typeof mod.stepOf === 'function' && typeof mod.parseUsage === 'function') {
+        return mod;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+function numOrNull(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function readTranscriptAggregates(conversationId, root, adapter, cache) {
+  if (!conversationId || !adapter) return null;
+  if (cache.has(conversationId)) return cache.get(conversationId);
+
+  const found = adapter.findSubagent(conversationId, root);
+  if (!found || !found.file || !fs.existsSync(found.file)) {
+    cache.set(conversationId, null);
+    return null;
+  }
+
+  let input = null;
+  let output = null;
+  let cacheRead = null;
+  let cacheWrite = null;
+  let minTs = null;
+  let maxTs = null;
+
+  const lines = fs.readFileSync(found.file, 'utf8').split('\n').filter(Boolean);
+  for (const line of lines) {
+    let parsed;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const step = adapter.stepOf(parsed);
+    if (!step) continue;
+
+    const u = adapter.parseUsage(step);
+    if (u.tokens_in !== null) input = (input ?? 0) + u.tokens_in;
+    if (u.tokens_out !== null) output = (output ?? 0) + u.tokens_out;
+    if (u.cache_read !== null) cacheRead = (cacheRead ?? 0) + u.cache_read;
+    if (u.cache_write !== null) cacheWrite = (cacheWrite ?? 0) + u.cache_write;
+
+    const ts = step.timestamp ? Date.parse(step.timestamp) : NaN;
+    if (Number.isFinite(ts)) {
+      if (minTs === null || ts < minTs) minTs = ts;
+      if (maxTs === null || ts > maxTs) maxTs = ts;
+    }
+  }
+
+  const duration_s = (minTs !== null && maxTs !== null && maxTs >= minTs)
+    ? Math.round((maxTs - minTs) / 1000)
+    : null;
+
+  const agg = {
+    input_tokens: input,
+    output_tokens: output,
+    cache_read_tokens: cacheRead,
+    cache_write_tokens: cacheWrite,
+    duration_s,
+  };
+  cache.set(conversationId, agg);
+  return agg;
+}
+
+function hydrateCallFromTranscript(call, root, adapter, cache) {
+  if (billOf(call) !== null || !call.conversationId) {
+    return call;
+  }
+  const agg = readTranscriptAggregates(call.conversationId, root, adapter, cache);
+  if (!agg) return call;
+
+  return Object.assign({}, call, {
+    input_tokens: agg.input_tokens,
+    output_tokens: agg.output_tokens,
+    cache_read_tokens: agg.cache_read_tokens,
+    cache_write_tokens: agg.cache_write_tokens,
+    duration_s: numOrNull(call.duration_s) !== null ? call.duration_s : agg.duration_s,
+  });
+}
+
 /**
  * Dumps the aggregated session spend into the dashboard's cache (.forma/dashboard/.cache/gemini-usage.json).
  */
 function dumpUsageCache(root) {
   const base = root || process.cwd();
   const calls = getLedgerCalls(base);
+  const adapter = getGeminiAdapterModule(base);
+  const transcriptCache = new Map();
+  const hydratedCalls = calls.map((c) => hydrateCallFromTranscript(c, base, adapter, transcriptCache));
 
   let totalInput = 0;
   let totalOutput = 0;
   let totalCacheRead = 0;
+  let totalCacheWrite = 0;
   let totalTokens = 0;
 
-  for (const c of calls) {
-    const inp = c.input_tokens || 0;
-    const out = c.output_tokens || 0;
-    const cr = c.cache_read_tokens || 0;
+  for (const c of hydratedCalls) {
+    const inp = numOrNull(c.input_tokens) ?? 0;
+    const out = numOrNull(c.output_tokens) ?? 0;
+    const cr = numOrNull(c.cache_read_tokens) ?? 0;
+    const cw = numOrNull(c.cache_write_tokens) ?? 0;
+    const bill = billOf(c);
     totalInput += inp;
     totalOutput += out;
     totalCacheRead += cr;
-    totalTokens += billOf(c) || 0;
+    totalCacheWrite += cw;
+    totalTokens += bill !== null ? bill : 0;
   }
 
   const payload = {
@@ -159,18 +262,22 @@ function dumpUsageCache(root) {
     engine: 'gemini',
     project: base,
     totals: {
-      calls: calls.length,
+      calls: hydratedCalls.length,
       tokens: totalTokens,
       input: totalInput,
       output: totalOutput,
       cacheRead: totalCacheRead,
+      cacheWrite: totalCacheWrite,
     },
-    calls: calls.map((c) => ({
+    calls: hydratedCalls.map((c) => ({
       conversationId: c.conversationId,
       timestamp: c.timestamp,
       tokens: billOf(c),
-      cacheRead: c.cache_read_tokens || null,
-      duration_s: c.duration_s || null,
+      input: numOrNull(c.input_tokens),
+      output: numOrNull(c.output_tokens),
+      cacheRead: numOrNull(c.cache_read_tokens),
+      cacheWrite: numOrNull(c.cache_write_tokens),
+      duration_s: numOrNull(c.duration_s),
       subagent: c.subagentCall ? c.subagentCall.name : null,
     })),
   };

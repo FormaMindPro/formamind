@@ -25,6 +25,8 @@
  * Exit codes: 0 - all lines green or skipped by an exception; 1 - there is a RED without an exception;
  * 2 - a runtime error (no card, no database).
  * Module: require('./approval-parity.cjs').runApprovalParity({ root, card, file }) → { ready, lines }.
+ * Also checks Antigravity transcripts (via .agents/forma-adapter.cjs::transcriptsDir or GEMINI_BRAIN_DIR)
+ * when the ZCode database is absent or has no matching record for the card.
  * Self-check - `--selftest` (a negative probe in temp: a fake approval line without a record = RED).
  * Part of the core: carries no project traces (prohibition 16); the database path comes from outside (an argument/environment).
  */
@@ -93,7 +95,146 @@ function hostRecords(dbPath, code) {
   } finally { db.close(); }
 }
 
-function runApprovalParity({ root, card, file, dbPath } = {}) {
+function escapeRegExp(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function textOfContent(value) {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    return value
+      .filter((p) => p && (typeof p === 'string' || p.type === 'text'))
+      .map((p) => (typeof p === 'string' ? p : p.text || ''))
+      .join(' ');
+  }
+  if (value && typeof value === 'object') {
+    if (typeof value.text === 'string') return value.text;
+    if (typeof value.content === 'string') return value.content;
+  }
+  return '';
+}
+
+function cleanUserAnswer(raw) {
+  return String(raw || '')
+    .replace(/<ADDITIONAL_METADATA>[\s\S]*$/i, '')
+    .replace(/<\/?USER_REQUEST>/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
+/** Resolve the Antigravity transcripts directory via GEMINI_BRAIN_DIR, .agents/forma-adapter.cjs, or default host paths. */
+function antigravityTranscriptDir(root, brainDir) {
+  if (brainDir) return fs.existsSync(brainDir) ? brainDir : null;
+  if (process.env.GEMINI_BRAIN_DIR) {
+    return fs.existsSync(process.env.GEMINI_BRAIN_DIR) ? process.env.GEMINI_BRAIN_DIR : null;
+  }
+  if (root) {
+    const adapterPath = path.join(root, '.agents', 'forma-adapter.cjs');
+    if (fs.existsSync(adapterPath)) {
+      try {
+        const adapter = require(adapterPath);
+        if (adapter && typeof adapter.transcriptsDir === 'function') {
+          const d = adapter.transcriptsDir(root);
+          if (d && fs.existsSync(d)) return d;
+        }
+      } catch { /* fall back to standard Antigravity locations */ }
+    }
+    const localDir = path.join(root, '.agents', 'transcripts');
+    if (fs.existsSync(localDir)) return localDir;
+  }
+  const base = process.env.GEMINI_ANTIGRAVITY_DIR || path.join(os.homedir(), '.gemini', 'antigravity');
+  for (const sub of ['brain', 'conversations']) {
+    const d = path.join(base, sub);
+    if (fs.existsSync(d)) return d;
+  }
+  return null;
+}
+
+/** List recent Antigravity transcript.jsonl files sorted newest first. */
+function recentTranscriptFiles(dir, limit) {
+  if (!dir || !fs.existsSync(dir)) return [];
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; }
+  const found = [];
+  for (const e of entries) {
+    if (e.isDirectory()) {
+      for (const rel of [path.join(e.name, '.system_generated', 'logs', 'transcript.jsonl'), path.join(e.name, 'transcript.jsonl')]) {
+        const candidate = path.join(dir, rel);
+        try {
+          const st = fs.statSync(candidate);
+          if (st.isFile()) { found.push({ file: candidate, session: e.name, mtimeMs: st.mtimeMs }); break; }
+        } catch { /* try next candidate */ }
+      }
+    } else if (e.isFile() && e.name.endsWith('.jsonl')) {
+      const candidate = path.join(dir, e.name);
+      try {
+        const st = fs.statSync(candidate);
+        if (st.isFile()) found.push({ file: candidate, session: e.name.replace(/\.jsonl$/, ''), mtimeMs: st.mtimeMs });
+      } catch { /* skip unreadable */ }
+    }
+  }
+  found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return found.slice(0, limit);
+}
+
+/** Answered human turns (USER_EXPLICIT / USER_INPUT) in Antigravity transcripts mentioning the card code. */
+function antigravityRecords(root, code, opts = {}) {
+  const dir = antigravityTranscriptDir(root, opts.brainDir);
+  if (!dir) return [];
+  const limit = Number(opts.limit || process.env.APPROVAL_TRANSCRIPT_LIMIT || 100);
+  const files = recentTranscriptFiles(dir, limit);
+  const codeRe = new RegExp('\\b' + escapeRegExp(code) + '\\b', 'i');
+  const out = [];
+
+  for (const item of files) {
+    let raw;
+    try { raw = fs.readFileSync(item.file, 'utf8'); } catch { continue; }
+    if (!codeRe.test(raw)) continue;
+    const lines = raw.split(/\r?\n/);
+    let firstMentionIdx = -1;
+    let firstMentionText = '';
+    let lastUser = null;
+
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx];
+      if (!line.trim()) continue;
+      if (firstMentionIdx < 0 && codeRe.test(line)) {
+        firstMentionIdx = idx;
+      }
+      let obj;
+      try { obj = JSON.parse(line); } catch { continue; }
+      if (!obj || typeof obj !== 'object') continue;
+      if (idx === firstMentionIdx && !firstMentionText) {
+        firstMentionText = cleanUserAnswer(textOfContent(obj.content)) || ('Antigravity transcript (' + code + ')');
+      }
+      if (obj.source === 'USER_EXPLICIT' || obj.type === 'USER_INPUT') {
+        if (firstMentionIdx >= 0 && idx >= firstMentionIdx) {
+          const ans = cleanUserAnswer(textOfContent(obj.content));
+          if (ans) {
+            lastUser = {
+              time: obj.created_at || new Date(item.mtimeMs).toISOString(),
+              answer: ans,
+            };
+          }
+        }
+      }
+    }
+
+    if (lastUser) {
+      out.push({
+        session: item.session,
+        time: lastUser.time,
+        questions: [firstMentionText || ('Antigravity transcript (' + code + ')')],
+        answer: lastUser.answer,
+        subagent: false,
+      });
+    }
+  }
+  return out;
+}
+
+function runApprovalParity({ root, card, file, dbPath, brainDir } = {}) {
   root = root || process.cwd();
   dbPath = dbPath || process.env.APPROVAL_DB || path.join(os.homedir(), '.zcode', 'cli', 'db', 'db.sqlite');
   const loaded = loadCard(root, card, file);
@@ -102,8 +243,14 @@ function runApprovalParity({ root, card, file, dbPath } = {}) {
   const history = zone(loaded.text, 'history') || '';
   const approvalLines = (history.match(/^- `Intent`, \d{4}-\d{2}-\d{2}: human approved[^\n]*/gm) || []);
   const exceptions = (history.match(/^- `[^`]+`, \d{4}-\d{2}-\d{2}: exception: [^\n]*approval-parity[^\n]*/gm) || []);
-  if (!fs.existsSync(dbPath)) throw err(msg('board.approval-parity.no_db', { db: dbPath }));
-  const records = hostRecords(dbPath, code);
+  const hasDb = Boolean(dbPath && fs.existsSync(dbPath));
+  const transcriptDir = antigravityTranscriptDir(root, brainDir);
+  const hasTranscripts = Boolean(transcriptDir && fs.existsSync(transcriptDir));
+  if (!hasDb && !hasTranscripts) throw err(msg('board.approval-parity.no_db', { db: dbPath }));
+  let records = hasDb ? hostRecords(dbPath, code) : [];
+  if (!records.length && hasTranscripts) {
+    records = antigravityRecords(root, code, { brainDir: transcriptDir });
+  }
   const lines = [];
   let red = 0;
   for (const line of approvalLines) {
@@ -140,14 +287,33 @@ function selftest() {
     // (the clean-zone scanner looks for it in test fixtures too) - the same way the scanner itself assembles its regex.
     const synth = 'card-' + '009';
     const fake = path.join(dir, synth + '-fake-approval.md');
+    const emptyBrain = path.join(dir, 'brain');
+    fs.mkdirSync(emptyBrain, { recursive: true });
     fs.writeFileSync(fake, '# ' + synth + ' · synthetic\n\n## History\n\n- `Intent`, 1999-01-01: human approved — a fake line without a host record.\n');
-    const r = runApprovalParity({ root: dir, file: synth + '-fake-approval.md', dbPath: process.env.APPROVAL_DB || path.join(os.homedir(), '.zcode', 'cli', 'db', 'db.sqlite') });
+    const r = runApprovalParity({
+      root: dir,
+      file: synth + '-fake-approval.md',
+      dbPath: process.env.APPROVAL_DB || path.join(os.homedir(), '.zcode', 'cli', 'db', 'db.sqlite'),
+      brainDir: emptyBrain,
+    });
     if (r.ready) return { ok: false, note: msg('board.approval-parity.selftest_not_caught') };
+    // Also verify fail-closed when a transcript mentions the code without a human reply after it.
+    const convDir = path.join(emptyBrain, 'selftest-conv', '.system_generated', 'logs');
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.writeFileSync(path.join(convDir, 'transcript.jsonl'),
+      JSON.stringify({ type: 'PLANNER_RESPONSE', content: 'proposed ' + synth }) + '\n');
+    const r2 = runApprovalParity({
+      root: dir,
+      file: synth + '-fake-approval.md',
+      dbPath: path.join(dir, 'no-such-db.sqlite'),
+      brainDir: emptyBrain,
+    });
+    if (r2.ready) return { ok: false, note: msg('board.approval-parity.selftest_not_caught') };
     return { ok: true, note: msg('board.approval-parity.selftest_ok') };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-module.exports = { runApprovalParity, selftest };
+module.exports = { runApprovalParity, selftest, antigravityRecords };
 
 if (require.main === module) {
   try {

@@ -57,6 +57,11 @@ function checkTransition({ to, status, assignee, labels, hasKit } = {}) {
   if (!s && !a) return { allowed: true, legacy: true };
   // The kitting state: `Kit` holds the reassembled card and hands it to execution.
   if (a === 'Kit') return { allowed: true };
+  // route-0/route-1 (Intent executes) and route-2 (with a filled Kit) hand off straight from backlog without `Kit`.
+  if (s === 'backlog' && Array.isArray(labels)
+    && (labels.includes('route-0') || labels.includes('route-1') || (labels.includes('route-2') && hasKit === true))) {
+    return { allowed: true, directRoute: true };
+  }
   // route-6 ("by the pattern"): `Spec` wrote the kit and hands straight to `Run` without `Kit`.
   if (s === 'backlog' && a === 'Spec' && Array.isArray(labels) && labels.includes('route-6') && hasKit) {
     return { allowed: true, route6: true };

@@ -9,7 +9,7 @@
  *
  * The default directory - the Gemini zone's agents (.agents/plugins/forma/agents, recursively).
  * The frontmatter keys are checked against the closed list, collated with the zone's real files:
- * name, description, model, effort, tier, uses, tools, skills, omitClaudeMd.
+ * name, description, model, effort, tier, uses, tools, skills, omitClaudeMd, excludeDefaultComponents.
  * An unknown (typoed) key - an error with the file's address and the key's name, exit 1, not silence.
  * An agent file without a frontmatter block - an error (fail-closed, a silent skip is inadmissible).
  * The on-demand layer's files (on-demand instructions without a frontmatter) are skipped.
@@ -39,6 +39,7 @@ const KEYS = [
   'tools',
   'skills',
   'omitClaudeMd',
+  'excludeDefaultComponents',
 ];
 const ALLOWED = new Set(KEYS);
 

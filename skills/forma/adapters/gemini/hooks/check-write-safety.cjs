@@ -11,8 +11,8 @@
  *    is never printed (the scanner's own dossier masks values; this hook forwards none
  *    of its output text at all).
  *  - prohibition 16: a write into a clean zone is checked for project traces by
- *    sync-engines.cjs --file <path> (the .claude/scripts copy; the protocol-layout Claude
- *    adapter copy is the fallback). Problems are reported on stderr and never block.
+ *    sync-engines.cjs --file <path> (.forma/scripts copy, falling back to .claude/scripts
+ *    and the protocol-layout Claude adapter copy). Problems are reported on stderr and never block.
  *
  * Input (Antigravity PostToolUse JSON): { workspacePaths?, toolCall: { name, args } } for
  * write_file, edit_file, replace_file_content, multi_replace_file_content, write_to_file.
@@ -69,6 +69,7 @@ function firstExisting(candidates) {
 function credentialsScanner(root) {
   return firstExisting([
     path.join(root, '.forma', 'board', 'checks', 'credentials-zone.cjs'),
+    path.resolve(__dirname, '../../.forma/board/checks/credentials-zone.cjs'),
     path.resolve(__dirname, '../../../core/board/checks/credentials-zone.cjs'),
     path.resolve(__dirname, '../../core/board/checks/credentials-zone.cjs'),
   ]);
@@ -76,7 +77,9 @@ function credentialsScanner(root) {
 
 function cleanZoneScanner(root) {
   return firstExisting([
+    path.join(root, '.forma', 'scripts', 'sync-engines.cjs'),
     path.join(root, '.claude', 'scripts', 'sync-engines.cjs'),
+    path.resolve(__dirname, '../../.forma/scripts/sync-engines.cjs'),
     path.resolve(__dirname, '../../claude/scripts/sync-engines.cjs'),
     path.resolve(__dirname, '../../../claude/scripts/sync-engines.cjs'),
   ]);

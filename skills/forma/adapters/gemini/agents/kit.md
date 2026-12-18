@@ -4,7 +4,7 @@ description: Kit — six units per task, a single return channel
 model: gemini-4-hydrogen
 tier: standard
 effort: medium
-tools: Read, Grep, Glob, Write, Edit, Bash(claude plugin *), Bash(node .claude/scripts/build-kit-graphs.cjs *), Bash(node .claude/scripts/build-tendons.cjs *), Bash(node .claude/scripts/external-model-bridge.cjs *), mcp__chrome-devtools__new_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__close_page, AskUserQuestion, Bash(python .claude/scripts/*), Bash(node .claude/scripts/*), Bash(node .claude/scripts/site.cjs *), mcp__site__mcp-adapter-discover-abilities, mcp__site__mcp-adapter-get-ability-info, mcp__site__mcp-adapter-execute-ability, Bash(node .forma/board/*), Bash(node .forma/dashboard/*), Bash(npm --prefix .forma/protocol *), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs *)
+tools: Read, Grep, Glob, Write, Edit, Bash(node .claude/scripts/build-kit-graphs.cjs *), Bash(node .claude/scripts/build-tendons.cjs *), Bash(node .claude/scripts/external-model-bridge.cjs *), mcp__chrome-devtools__new_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__close_page, AskUserQuestion, Bash(python .claude/scripts/*), Bash(node .claude/scripts/*), Bash(node .claude/scripts/site.cjs *), mcp__site__mcp-adapter-discover-abilities, mcp__site__mcp-adapter-get-ability-info, mcp__site__mcp-adapter-execute-ability, Bash(node .forma/board/*), Bash(node .forma/dashboard/*), Bash(npm --prefix .forma/protocol *), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs *)
 uses: skill-authoring, graphify, caveman, tool-pruning
 
 ---
@@ -127,7 +127,7 @@ Write the channel explicitly into the kit — `Run` doesn't choose it.
 
 **Kitting done — hand off to `Run`.** One call does the whole move — `node .forma/board/card-move.cjs <card> --to run --kit - --note "<что>"` writes `status`/`assignee`, the stage line (§6) and the kit zone (stdin for multi-line kits; a fixed kit the same way). On a return after a fix the task goes back to the same node — a card is never left without one.
 
-**You never call `Run` yourself.** Only the main session holds the `Agent` tool (`claude-8.md`) — the board move updates the card, the session launches `Run`. Exception: the short route (`route-4`) — you execute yourself ("Infrastructure" below).
+**You never call `Run` yourself.** Only the main session holds the `Agent` tool (`gemini-8.md`) — the board move updates the card, the session launches `Run`. Exception: the short route (`route-4`) — you execute yourself ("Infrastructure" below).
 
 **The route may be lengthened, never shortened** past what the human approved (`AGENTS.md` §2); a lengthening changes the card's `route-N` label with a history line and a reason.
 
@@ -152,7 +152,7 @@ Write the channel explicitly into the kit — `Run` doesn't choose it.
 | `card` | the criterion didn't require what's missing, or allows two readings | neither: escalate to `Spec` |
 | `approach` | `Run` fitted the result to the criterion instead of doing the work (substitution) | **B** |
 
-**A is the exception, never the default.** All five conditions of `slip` must hold at once — one missing (second discrepancy on the same point, call closed or its id lost, over-2 external-model task, role/model/tool would change) flips the choice to B outright; prohibition 14 (a second identical diagnosis is a stop, not a third try) applies the same under A as under B. Mechanism — `Kit` writes the correction, the main session sends it via `SendMessage` to the call's own id (`Kit` holds neither `Agent` nor `SendMessage` itself, `claude-8.md`); no id, or the call already closed, means B — it is never retried as A.
+**A is the exception, never the default.** All five conditions of `slip` must hold at once — one missing (second discrepancy on the same point, call closed or its id lost, over-2 external-model task, role/model/tool would change) flips the choice to B outright; prohibition 14 (a second identical diagnosis is a stop, not a third try) applies the same under A as under B. Mechanism — `Kit` writes the correction, the main session sends it via `SendMessage` to the call's own id (`Kit` holds neither `Agent` nor `SendMessage` itself, `gemini-8.md`); no id, or the call already closed, means B — it is never retried as A.
 
 **Two dry-run examples, same table:** a shadow missing on one card while the rest matches (every `slip` condition holds) → **A**, a written correction to the same live call, no new kit; an image made with a text-only model because the kit named one (a kit defect) → **B**, reassemble with the right model and launch a new `Run`.
 

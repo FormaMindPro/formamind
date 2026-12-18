@@ -45,32 +45,21 @@ function folderProblems(dir, codes) {
   return problems;
 }
 
-/** Images outside assets/ - at any weight. */
-function imageProblems(dir) {
-  const problems = [];
-  if (!fs.existsSync(dir)) return problems;
+/** Images outside assets/ (any weight) and material files heavier than the ceiling, in a single walk. */
+function fileProblems(dir) {
+  const images = [];
+  const heavy = [];
+  if (!fs.existsSync(dir)) return [];
   const files = walk(dir, { symlinks: true, skip: (e) => e.isDirectory() && UNTRACKED.has(e.name) });
   for (const rel of files) {
-    if (!IMAGE.test(rel)) continue;
-    const kb = Math.round(fs.statSync(path.join(dir, rel)).size / 1024);
-    problems.push(i18n.message('board.card-materials.image_outside', { rel, kb }, 'ru'));
-  }
-  return problems;
-}
-
-/** Material files heavier than the ceiling. */
-function heavyProblems(dir) {
-  const problems = [];
-  if (!fs.existsSync(dir)) return problems;
-  const files = walk(dir, { symlinks: true, skip: (e) => e.isDirectory() && UNTRACKED.has(e.name) });
-  for (const rel of files) {
-    if (IMAGE.test(rel)) continue;
     const size = fs.statSync(path.join(dir, rel)).size;
-    if (size > LIMIT) {
-      problems.push(i18n.message('board.card-materials.heavy', { rel, kb: Math.round(size / 1024) }, 'ru'));
+    if (IMAGE.test(rel)) {
+      images.push(i18n.message('board.card-materials.image_outside', { rel, kb: Math.round(size / 1024) }, 'ru'));
+    } else if (size > LIMIT) {
+      heavy.push(i18n.message('board.card-materials.heavy', { rel, kb: Math.round(size / 1024) }, 'ru'));
     }
   }
-  return problems;
+  return [...images, ...heavy];
 }
 
 /** The other side: a card references a folder that does not exist. */
@@ -88,7 +77,7 @@ function danglingProblems(root, dir) {
 function run({ root }) {
   if (!fs.existsSync(boardDir(root))) return [];
   const dir = path.join(root, 'project', 'cards');
-  return [...folderProblems(dir, cardCodes(root)), ...imageProblems(dir), ...heavyProblems(dir), ...danglingProblems(root, dir)];
+  return [...folderProblems(dir, cardCodes(root)), ...fileProblems(dir), ...danglingProblems(root, dir)];
 }
 
 module.exports = { id: 'card-materials', since: null, run };

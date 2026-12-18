@@ -22,7 +22,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const i18n = require('../i18n/index.cjs');
 const TOOL = path.join(__dirname, 'check-ready.cjs');
-const { runReady } = require('./check-ready.cjs');
+const { runReady, checkClauses, remainderOf } = require('./check-ready.cjs');
 
 const msg = (key, params) => i18n.message(key, params, 'ru');
 
@@ -170,6 +170,22 @@ function runSandbox() {
     fs.writeFileSync(cardFile(dir), text.replace(/\n\d+ · tooling \| [^\n]+/, '\nbroken task line'));
     const badFive = runCli(dir, ['--gate', GREEN]);
     push('five fields', badFive.status === 2, 'code ' + badFive.status + ' instead of 2 with a broken five-fields line');
+
+    // 8. Quoted semicolons inside check: clauses stay intact (never truncated to a false green).
+    const quotedRed = 'node -e "const a=1; process.exit(3)"';
+    const quotedCrit = 'check: ' + quotedRed + '; residual clause';
+    const qClauses = checkClauses(quotedCrit);
+    const qRem = remainderOf(quotedCrit);
+    push('quoted semicolon', qClauses.length === 1 && qClauses[0] === quotedRed, 'truncated check clause: ' + JSON.stringify(qClauses));
+    push('quoted semicolon', qRem === 'residual clause', 'leaked fragment into remainder: ' + JSON.stringify(qRem));
+    const singleCrit = "check: node -e 'const a=1; process.exit(3)'; after";
+    push('quoted semicolon', checkClauses(singleCrit)[0] === "node -e 'const a=1; process.exit(3)'" && remainderOf(singleCrit) === 'after', 'single-quoted semicolon split: ' + JSON.stringify(checkClauses(singleCrit)));
+    const escapedCrit = 'check: node -e "const s=\\"a;b\\"; process.exit(3)"; tail';
+    push('quoted semicolon', checkClauses(escapedCrit)[0] === 'node -e "const s=\\"a;b\\"; process.exit(3)"' && remainderOf(escapedCrit) === 'tail', 'escaped-quote semicolon split: ' + JSON.stringify(checkClauses(escapedCrit)));
+    writeCard(dir);
+    fs.writeFileSync(cardFile(dir), fs.readFileSync(cardFile(dir), 'utf8').replace(GREEN, quotedRed));
+    const qRun = runReady({ root: dir, card: CARD });
+    push('quoted semicolon', qRun.ready === false && qRun.gates.length === 1 && qRun.gates[0].status === 'red' && qRun.gates[0].code === 3, 'quoted failing gate did not stay RED (code 3): ready=' + qRun.ready + ', gate=' + JSON.stringify(qRun.gates[0]));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

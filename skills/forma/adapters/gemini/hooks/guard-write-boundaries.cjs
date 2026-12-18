@@ -7,24 +7,33 @@
  *  - write law (prohibition 8, registry writeProtectedFiles): writing AGENTS.md, CLAUDE.md,
  *    GOAL.md or protected-paths.json is denied without a sanction (the one-time unlock
  *    marker of the code phrase, consumed by this hook's main on the allowed write);
- *  - Run boundaries (prohibitions 1 and section 6): Run never writes cards directly
- *    (only new-card.cjs / card-move.cjs), never moves a card into done, and writes card
- *    material only under project/cards/card-NNN/;
+ *  - Run boundaries (prohibitions 1, 7 and section 6): Run never writes cards directly
+ *    (only new-card.cjs / card-move.cjs), never moves a card into done, writes card
+ *    material only under project/cards/card-NNN/, and reads task-clean.md instead of
+ *    .devtool/features/card-NNN-*.md when task-clean.md exists;
+ *  - Verifier boundaries: verifier / test-executor never writes files outside
+ *    project/cards/card-NNN/work/ or temp RAM disk (R:/forma-tmp/);
  *  - Kit scope (prohibition 12): Kit never edits product code under project/ outside the
  *    bookkeeping trees (config, cards, goals, experience, extensions, docs, reference, brief);
+ *  - PreToolUse credential scan (prohibition 15): blocks secret VALUES in incoming write
+ *    text before disk write (except .env, .env.example, project/VARS/credentials.md) without
+ *    printing the secret value;
  *  - direct external agent CLI (opencode run, claude -p, qwen, codex) in run_command is
  *    denied for every node: dispatch goes through dispatch-node.cjs; read-only probes pass.
  *
  * Input (Antigravity PreToolUse JSON): { agent_type, workspacePaths?, toolCall: { name, args } }.
  * File tools: write_file, edit_file, replace_file_content, multi_replace_file_content,
- * write_to_file. Shell tool: run_command (args CommandLine or command). The Claude payload
- * shape ({ tool_name, tool_input }) is accepted too. Output: { decision, reason? } on stdout.
+ * write_to_file. Read tools: read_file, view_file. Shell tool: run_command (args CommandLine
+ * or command). The Claude payload shape ({ tool_name, tool_input }) is accepted too.
+ * Output: { decision, reason? } on stdout.
  * Fail-open on unreadable input (allow), like the Claude boundary guards.
  *
  * Module: require('./guard-write-boundaries.cjs') ->
- *   { guardWriteBoundaries, isRunAgent, isKitAgent, isWriteLawPath, writeLawTarget,
- *     isMaterialOutsideCard, isProductPath, agentCliViolation, isDirectAgentCli,
- *     extractTargetPath, extractCommand, relOf }
+ *   { guardWriteBoundaries, isRunAgent, isKitAgent, isVerifierAgent, isWriteLawPath,
+ *     writeLawTarget, isMaterialOutsideCard, isProductPath, isVerifierAllowedWritePath,
+ *     isCredentialAllowedTarget, scanIncomingCredentials, stripQuotedStrings,
+ *     tokenizeShellSegments, hasShellRedirection, isWriteCommand, agentCliViolation,
+ *     isDirectAgentCli, extractTargetPath, extractCommand, extractWriteContent, relOf }
  * Part of the core: carries no project traces (prohibition 16). ASCII only (prohibition 19).
  */
 
@@ -32,25 +41,32 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const FILE_TOOLS = new Set(['write_file', 'edit_file', 'replace_file_content', 'multi_replace_file_content', 'write_to_file']);
+const READ_TOOLS = new Set(['read_file', 'view_file']);
 const SHELL_TOOLS = new Set(['run_command', 'bash', 'powershell']);
 const BOOKKEEPING = new Set(['config', 'cards', 'goals', 'experience', 'extensions', 'docs', 'reference', 'brief']);
 const CARD_DIR_RE = /(^|\/)\.devtool\/features(\/|$)/;
+const CARD_FILE_RE = /(?:^|\/)\.devtool\/features\/(card-\d+)-[^/]*\.md$/i;
 const CARDS_DIR_RE = /(^|\/)project\/cards(\/|$)/;
 const CARD_FOLDER_RE = /(^|\/)project\/cards\/card-\d+(\/|$)/;
+const CARD_WORK_RE = /^project\/cards\/card-\d+\/work\/.+$/i;
+const RAM_DISK_TMP_RE = /^r:\/forma-tmp\/.+$/i;
 const CARDS_README_RE = /(^|\/)project\/cards\/README\.md$/i;
 const WRITE_LAW_RE = /(^|\/)(AGENTS|CLAUDE|GOAL)\.md$/i;
 const PROTECTED_PATHS_RE = /(^|\/)protected-paths\.json$/i;
 const DONE_RE = /status:\s*["']?done["']?/i;
 const MOVE_DONE_RE = /--to[=\s]+["']?done["']?/i;
 const WRITE_RE = /\b(?:rm|rmdir|mv|cp|install|touch|truncate|tee|sed\s+-i|perl\s+-i|python[0-9.]*\s+-c|node\s+-e|del|erase|rd|remove-item|move-item|copy-item|set-content|out-file|new-item|rename-item)\b/i;
-const REDIRECT_RE = /(?:^|[^>])>{1,2}\s*[^&\s;|]+/;
+const FD_DUP_RE = /(?:[0-9*])?>&[0-9-]/g;
+const STRIPPED_REDIRECT_RE = /(?:^|[^>])(?:[0-9*])?>>?\|?[ \t]*[^\s&;|<>=]/;
 const CARDS_IN_CMD_RE = /project[\\/]cards[^\s"'`;|&<>()]*/gi;
 const PRODUCT_IN_CMD_RE = /project\/[^\s"'`;|&<>()]+/gi;
 const CARD_DIR_IN_CMD_RE = /\.devtool[\\/]features[^\s"'`;|&<>()]*/gi;
-const WRITE_LAW_IN_CMD_RE = /(?:(^|[\s"'`\/\\])(AGENTS|CLAUDE|GOAL)\.md\b|protected-paths\.json\b)/i;
+const WRITE_LAW_IN_CMD_RE = /(?:(^|[\s"'`\/\\>|&])(AGENTS|CLAUDE|GOAL)\.md\b|protected-paths\.json\b)/i;
 
 const PATH_KEYS = ['targetfile', 'absolutepath', 'filepath', 'file_path', 'targetpath', 'path', 'filename', 'file', 'fileuri', 'uri'];
 const COMMAND_KEYS = ['commandline', 'command_line', 'command', 'cmd'];
+const WRITE_CONTENT_KEYS = new Set(['content', 'codecontent', 'replacement', 'replacementcontent', 'new_string', 'newstring', 'text', 'body']);
+const EDIT_REPLACEMENT_KEYS = new Set(['replacement', 'replacementcontent', 'new_string', 'newstring', 'content']);
 
 /** The payload fields of one call, whatever shape the host sent. */
 function normalizeCall(call) {
@@ -98,6 +114,14 @@ function isKitAgent(call) {
   return type === 'kit' || /^kit[._-]/.test(type);
 }
 
+/** Is the agent a Verifier / test-executor node (writes restricted to card work/ or RAM disk). */
+function isVerifierAgent(call) {
+  const type = String(agentTypeOf(call) || '').toLowerCase().trim();
+  if (!type) return false;
+  return type === 'verifier' || /^verifier[._-]/.test(type)
+    || type === 'test-executor' || /^test-executor[._-]/.test(type);
+}
+
 function rootOf(root, call) {
   if (root) return path.resolve(root);
   const c = call && typeof call === 'object' ? call : {};
@@ -135,6 +159,70 @@ function incomingText(call) {
   return Object.values(args).filter((v) => typeof v === 'string').join('\n');
 }
 
+/** Only the incoming replacement/content text of a file-tool call (excludes old Target/OldString). */
+function extractWriteContent(call) {
+  const { args } = normalizeCall(call);
+  const parts = [];
+  for (const [k, v] of Object.entries(args || {})) {
+    const lk = k.toLowerCase();
+    if (typeof v === 'string' && WRITE_CONTENT_KEYS.has(lk)) {
+      parts.push(v);
+    } else if ((lk === 'edits' || lk === 'replacementchunks') && Array.isArray(v)) {
+      for (const item of v) {
+        if (!item || typeof item !== 'object') continue;
+        for (const [ik, iv] of Object.entries(item)) {
+          if (typeof iv === 'string' && EDIT_REPLACEMENT_KEYS.has(ik.toLowerCase())) {
+            parts.push(iv);
+          }
+        }
+      }
+    }
+  }
+  return parts.join('\n');
+}
+
+/** Allowed credential destinations (prohibition 15) plus .env.example template. */
+function isCredentialAllowedTarget(rel) {
+  const p = String(rel || '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  if (!p) return false;
+  return p === '.env' || p === '.env.example' || p === 'vars/credentials.md' || p === 'project/vars/credentials.md';
+}
+
+function loadCredentialsScanner(root) {
+  const candidates = [
+    path.join(rootOf(root), '.forma', 'board', 'checks', 'credentials-zone.cjs'),
+    path.resolve(__dirname, '../../.forma/board/checks/credentials-zone.cjs'),
+    path.resolve(__dirname, '../../../core/board/checks/credentials-zone.cjs'),
+    path.resolve(__dirname, '../../core/board/checks/credentials-zone.cjs'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const mod = require(candidate);
+        if (mod && typeof mod.scanText === 'function') return mod.scanText;
+      }
+    } catch { /* try next candidate */ }
+  }
+  return null;
+}
+
+/** Scan incoming write text with credentials-zone.cjs; returns findings array (values masked). */
+function scanIncomingCredentials(call, opts = {}) {
+  const root = rootOf(opts.root, call);
+  const rel = relOf(extractTargetPath(call), root);
+  if (isCredentialAllowedTarget(rel)) return [];
+  const text = extractWriteContent(call);
+  if (!text) return [];
+  const scanText = typeof opts.scanText === 'function' ? opts.scanText : loadCredentialsScanner(root);
+  if (!scanText) return [];
+  try {
+    const findings = scanText(text);
+    return Array.isArray(findings) ? findings : [];
+  } catch {
+    return [];
+  }
+}
+
 /** AGENTS.md, CLAUDE.md, GOAL.md or protected-paths.json, wherever they lie (write law). */
 function isWriteLawPath(target, root) {
   const rel = relOf(target, root);
@@ -160,24 +248,153 @@ function isProductPath(target, root) {
   return !BOOKKEEPING.has(sub);
 }
 
+/** Allowed write destinations for Verifier / test-executor: card work/ or R:/forma-tmp/. */
+function isVerifierAllowedWritePath(target, root) {
+  const raw = String(target == null ? '' : target).trim().replace(/^['"]|['"]$/g, '').replace(/\\/g, '/');
+  if (!raw) return false;
+  const normRaw = path.posix.normalize(raw);
+  if (RAM_DISK_TMP_RE.test(normRaw)) return true;
+  const rel = path.posix.normalize(relOf(target, root));
+  if (RAM_DISK_TMP_RE.test(rel)) return true;
+  return CARD_WORK_RE.test(rel);
+}
+
+/**
+ * Strip characters inside single ('...') and double ("...") quotes while keeping the outer quote
+ * delimiters ("" or ''). Handles POSIX/JS backslash escapes inside double quotes, PowerShell
+ * backtick escapes inside double quotes, and PowerShell doubled '' inside single quotes.
+ * Does not treat backslashes inside single quotes as escapes so Windows paths like 'D:\dir\' close.
+ */
+function stripQuotedStrings(cmd) {
+  const s = String(cmd || '');
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    if (!quote) {
+      if (ch === '\\' && i + 1 < s.length && (s[i + 1] === '"' || s[i + 1] === '\'' || s[i + 1] === '>' || s[i + 1] === '`')) {
+        out += '  ';
+        i += 1;
+        continue;
+      }
+      if (ch === '"' || ch === '\'') {
+        quote = ch;
+        out += ch;
+      } else {
+        out += ch;
+      }
+    } else if (quote === '\'') {
+      if (ch === '\'') {
+        if (i + 1 < s.length && s[i + 1] === '\'') {
+          i += 1;
+        } else {
+          quote = '';
+          out += ch;
+        }
+      }
+    } else {
+      if ((ch === '\\' || ch === '`') && i + 1 < s.length && (s[i + 1] === '"' || s[i + 1] === ch)) {
+        i += 1;
+      } else if (ch === '"') {
+        quote = '';
+        out += ch;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Split a shell command into segments on unquoted &&, ||, ;, |, and newlines.
+ * Returns [{ raw, stripped }] preserving raw segment text for target path checks and
+ * quote-stripped text for syntax checks (redirection, write verbs, command position).
+ */
+function tokenizeShellSegments(command) {
+  const s = String(command || '');
+  if (!s) return [];
+  const segments = [];
+  let rawStart = 0;
+  let quote = '';
+  const pushSeg = (endIdx) => {
+    const raw = s.slice(rawStart, endIdx);
+    if (raw.trim()) segments.push({ raw, stripped: stripQuotedStrings(raw) });
+  };
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    const next = i + 1 < s.length ? s[i + 1] : '';
+    if (!quote) {
+      if (ch === '\\' && next && (next === '"' || next === '\'' || next === ';' || next === '|' || next === '&' || next === '>')) {
+        i += 1;
+        continue;
+      }
+      if (ch === '"' || ch === '\'') {
+        quote = ch;
+      } else if (ch === ';' || ch === '\n') {
+        pushSeg(i);
+        rawStart = i + 1;
+      } else if (ch === '\r') {
+        pushSeg(i);
+        if (next === '\n') i += 1;
+        rawStart = i + 1;
+      } else if (ch === '&' && next === '&') {
+        pushSeg(i);
+        i += 1;
+        rawStart = i + 1;
+      } else if (ch === '|') {
+        if (i > 0 && s[i - 1] === '>' && next !== '|') continue;
+        pushSeg(i);
+        if (next === '|') i += 1;
+        rawStart = i + 1;
+      }
+    } else if (quote === '\'') {
+      if (ch === '\'') {
+        if (next === '\'') i += 1;
+        else quote = '';
+      }
+    } else {
+      if ((ch === '\\' || ch === '`') && next && (next === '"' || next === ch)) {
+        i += 1;
+      } else if (ch === '"') {
+        quote = '';
+      }
+    }
+  }
+  pushSeg(s.length);
+  return segments;
+}
+
+function hasStrippedRedirection(stripped) {
+  const cleaned = String(stripped || '').replace(FD_DUP_RE, ' ');
+  return STRIPPED_REDIRECT_RE.test(cleaned);
+}
+
+/** Does a shell command redirect stdout/stderr to a file outside quotes (ignoring 2>&1)? */
+function hasShellRedirection(command) {
+  return hasStrippedRedirection(stripQuotedStrings(command));
+}
+
+function isWriteSegment(seg) {
+  const stripped = typeof seg === 'string' ? stripQuotedStrings(seg) : String(seg && seg.stripped || '');
+  return hasStrippedRedirection(stripped) || WRITE_RE.test(stripped);
+}
+
 /** Does a shell command write anything? Reads and searches do not. */
 function isWriteCommand(command) {
-  const cmd = String(command || '');
-  return REDIRECT_RE.test(cmd) || WRITE_RE.test(cmd);
+  return tokenizeShellSegments(command).some((seg) => isWriteSegment(seg));
 }
 
 /**
  * A direct external agent CLI invocation at command position in a shell command, or null.
- * Per segment (split on &&, ||, ;, |, newline): a `dispatch-node.cjs` segment is the sanctioned
- * path and passes; a read-only probe (`--version`, `--help`, `models`, `auth`, `help`) passes;
- * the execution forms are blocked - `opencode run`, `claude -p`/`--print`, and any substantive
- * `qwen` / `codex` invocation. A binary named inside an argument (a grep pattern, a path) is
- * not at command position and passes. (Parity with guard-run-boundaries.cjs.)
+ * Per segment (split on unquoted &&, ||, ;, |, newline): a `dispatch-node.cjs` segment is the
+ * sanctioned path and passes; a read-only probe (`--version`, `--help`, `models`, `auth`, `help`)
+ * passes; the execution forms are blocked - `opencode run`, `claude -p`/`--print`, and any
+ * substantive `qwen` / `codex` invocation. A binary named inside an argument (a grep pattern,
+ * a path) is not at command position and passes. (Parity with guard-run-boundaries.cjs.)
  */
 function agentCliViolation(command) {
   const cmd = String(command || '');
   if (!cmd.trim()) return null;
-  for (const seg of cmd.split(/&&|\|\||;|\r?\n|\|/)) {
+  for (const { raw: seg } of tokenizeShellSegments(cmd)) {
     if (/dispatch-node\.cjs/.test(seg)) continue;
     let s = seg.trim();
     for (;;) {
@@ -229,10 +446,12 @@ function writeLawTarget(call, opts = {}) {
   }
   if (SHELL_TOOLS.has(tool)) {
     const command = extractCommand(call);
-    if (isWriteCommand(command) && WRITE_LAW_IN_CMD_RE.test(command)) {
-      const m = /(?:(^|[\s"'`\/\\])((?:AGENTS|CLAUDE|GOAL)\.md|protected-paths\.json)\b)/i.exec(command);
-      const named = command.match(/[\w./\\-]*(?:AGENTS|CLAUDE|GOAL)\.md|[\w./\\-]*protected-paths\.json/i);
-      return relOf((m && m[2]) || (named && named[0]) || 'protected file', root);
+    for (const seg of tokenizeShellSegments(command)) {
+      if (isWriteSegment(seg) && WRITE_LAW_IN_CMD_RE.test(seg.raw)) {
+        const m = /(?:(^|[\s"'`\/\\>|&])((?:AGENTS|CLAUDE|GOAL)\.md|protected-paths\.json)\b)/i.exec(seg.raw);
+        const named = seg.raw.match(/[\w./\\-]*(?:AGENTS|CLAUDE|GOAL)\.md|[\w./\\-]*protected-paths\.json/i);
+        return relOf((m && m[2]) || (named && named[0]) || 'protected file', root);
+      }
     }
   }
   return null;
@@ -254,6 +473,7 @@ function guardWriteBoundaries(call, opts = {}) {
   const root = opts.root;
   const run = isRunAgent(call);
   const kit = isKitAgent(call);
+  const verifier = isVerifierAgent(call);
 
   if (SHELL_TOOLS.has(tool)) {
     const command = extractCommand(call);
@@ -267,39 +487,67 @@ function guardWriteBoundaries(call, opts = {}) {
           + ' Read-only probes (--version, --help, models, auth) stay allowed.',
       };
     }
-    if (run && /\bcard-move(?:\.cjs)?\b/.test(command) && MOVE_DONE_RE.test(command)) {
-      return {
-        decision: 'deny',
-        reason: 'Run confirms nothing: a card is moved into done by the receiving node, never by the doer (AGENTS.md section 5, prohibition 1).',
-      };
-    }
-    const lawHit = writeLawTarget(call, opts);
-    if (lawHit && !isSanctioned(call, opts)) return writeLawDeny(lawHit);
-    if (!isWriteCommand(command)) return { decision: 'allow' };
-    if (run && !/\b(?:new-card|card-move)(?:\.cjs)?\b/.test(command)) {
-      for (const m of command.matchAll(CARD_DIR_IN_CMD_RE)) {
-        return {
-          decision: 'deny',
-          reason: 'Run does not write cards directly: ' + relOf(m[0], root) + ' goes through new-card.cjs / card-move.cjs (AGENTS.md section 6).',
-        };
-      }
-    }
+    const segments = tokenizeShellSegments(command);
     if (run) {
-      for (const m of command.matchAll(CARDS_IN_CMD_RE)) {
-        if (isMaterialOutsideCard(relOf(m[0], root))) {
+      for (const seg of segments) {
+        if (/\bcard-move(?:\.cjs)?\b/.test(seg.stripped) && MOVE_DONE_RE.test(seg.raw)) {
           return {
             decision: 'deny',
-            reason: 'Run writes card material only under project/cards/card-NNN/: the command names ' + relOf(m[0], root) + ' (AGENTS.md section 6).',
+            reason: 'Run confirms nothing: a card is moved into done by the receiving node, never by the doer (AGENTS.md section 5, prohibition 1).',
           };
         }
       }
     }
-    if (kit) {
-      for (const m of command.matchAll(PRODUCT_IN_CMD_RE)) {
-        if (isProductPath(m[0], root)) {
+    const lawHit = writeLawTarget(call, opts);
+    if (lawHit && !isSanctioned(call, opts)) return writeLawDeny(lawHit);
+    for (const seg of segments) {
+      if (!isWriteSegment(seg)) continue;
+      if (run && !/\b(?:new-card|card-move)(?:\.cjs)?\b/.test(seg.stripped)) {
+        for (const m of seg.raw.matchAll(CARD_DIR_IN_CMD_RE)) {
           return {
             decision: 'deny',
-            reason: 'Kit does not edit product code: ' + relOf(m[0], root) + ' is outside the kit scope (AGENTS.md section 2, prohibition 12).',
+            reason: 'Run does not write cards directly: ' + relOf(m[0], root) + ' goes through new-card.cjs / card-move.cjs (AGENTS.md section 6).',
+          };
+        }
+      }
+      if (run) {
+        for (const m of seg.raw.matchAll(CARDS_IN_CMD_RE)) {
+          if (isMaterialOutsideCard(relOf(m[0], root))) {
+            return {
+              decision: 'deny',
+              reason: 'Run writes card material only under project/cards/card-NNN/: the command names ' + relOf(m[0], root) + ' (AGENTS.md section 6).',
+            };
+          }
+        }
+      }
+      if (kit) {
+        for (const m of seg.raw.matchAll(PRODUCT_IN_CMD_RE)) {
+          if (isProductPath(m[0], root)) {
+            return {
+              decision: 'deny',
+              reason: 'Kit does not edit product code: ' + relOf(m[0], root) + ' is outside the kit scope (AGENTS.md section 2, prohibition 12).',
+            };
+          }
+        }
+      }
+    }
+    return { decision: 'allow' };
+  }
+
+  if (READ_TOOLS.has(tool)) {
+    if (run) {
+      const rel = path.posix.normalize(relOf(extractTargetPath(call), root));
+      const cardMatch = CARD_FILE_RE.exec(rel);
+      if (cardMatch) {
+        const cardId = cardMatch[1].toLowerCase();
+        const taskCleanRel = 'project/cards/' + cardId + '/work/task-clean.md';
+        const taskCleanAbs = path.join(rootOf(root, call), 'project', 'cards', cardId, 'work', 'task-clean.md');
+        if (fs.existsSync(taskCleanAbs)) {
+          return {
+            decision: 'deny',
+            reason: 'Run gets a clean card without past failure history (AGENTS.md section 5, prohibition 7): '
+              + taskCleanRel + ' exists for ' + cardId + '. Read ' + taskCleanRel
+              + ' instead of ' + rel + '.',
           };
         }
       }
@@ -309,8 +557,16 @@ function guardWriteBoundaries(call, opts = {}) {
 
   if (!FILE_TOOLS.has(tool)) return { decision: 'allow' };
 
-  const rel = relOf(extractTargetPath(call), root);
+  const target = extractTargetPath(call);
+  const rel = relOf(target, root);
   if (rel && isWriteLawPath(rel, root) && !isSanctioned(call, opts)) return writeLawDeny(rel);
+  if (verifier && !isVerifierAllowedWritePath(target, root)) {
+    return {
+      decision: 'deny',
+      reason: 'Verifier (' + agentTypeOf(call) + ') writes only inside project/cards/card-NNN/work/ or R:/forma-tmp/: '
+        + (rel || '(no path)') + ' is denied (AGENTS.md section 5, prohibition 1; section 6).',
+    };
+  }
   if (run && rel && isMaterialOutsideCard(rel)) {
     return {
       decision: 'deny',
@@ -333,6 +589,16 @@ function guardWriteBoundaries(call, opts = {}) {
     return {
       decision: 'deny',
       reason: 'Kit does not edit product code: ' + rel + ' is outside the kit scope (AGENTS.md section 2, prohibition 12).',
+    };
+  }
+  const secretFindings = scanIncomingCredentials(call, opts);
+  if (secretFindings.length > 0) {
+    return {
+      decision: 'deny',
+      reason: 'Blocked write to ' + (rel || 'file') + ' (AGENTS.md section 5, prohibition 15):'
+        + ' detected ' + secretFindings.length + ' credential value(s) outside allowed places'
+        + ' (.env, .env.example, project/VARS/credentials.md). Secret values are not printed;'
+        + ' use references by name ([[name]] or VARIABLE_NAME) instead.',
     };
   }
   return { decision: 'allow' };
@@ -394,17 +660,26 @@ module.exports = {
   guardWriteBoundaries,
   isRunAgent,
   isKitAgent,
+  isVerifierAgent,
   isWriteLawPath,
   writeLawTarget,
   isMaterialOutsideCard,
   isProductPath,
+  isVerifierAllowedWritePath,
+  isCredentialAllowedTarget,
+  scanIncomingCredentials,
+  stripQuotedStrings,
+  tokenizeShellSegments,
+  hasShellRedirection,
   isWriteCommand,
   agentCliViolation,
   isDirectAgentCli,
   extractTargetPath,
   extractCommand,
+  extractWriteContent,
   relOf,
   FILE_TOOLS,
+  READ_TOOLS,
   BOOKKEEPING,
 };
 

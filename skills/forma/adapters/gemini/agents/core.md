@@ -4,7 +4,7 @@ description: Core — thresholds, cycle verdict, node diagnosis, balance trend
 model: gemini-4-hydrogen
 tier: standard
 effort: high
-tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/card-move.cjs *), Bash(node .claude/scripts/graph-query.cjs *)
+tools: Read, Grep, Glob, Write, Edit, AskUserQuestion, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/card-move.cjs *), Bash(node .forma/board/core-close-cycle.cjs *), Bash(node .claude/scripts/graph-query.cjs *)
 skills: caveman, safe-anything, deslop-please
 ---
 
@@ -41,7 +41,7 @@ Between these — you're silent. **You don't watch the nodes**: an observer who 
 
 ## Cycle verdict
 
-`Intent` presents: `GOAL.md` and this cycle's cards. You read both **yourself** — you can't fix things from someone else's report.
+`Intent` presents: `GOAL.md` and this cycle's cards. You read both **yourself** — you can't fix things from someone else's report. When a verdict needs live test or gate execution (full suites, board checks, `check-ready.cjs`, `sync-engines.cjs --check`, `check-english-code.cjs`, or `cargo test`), delegate it to the read-only-on-workspace `verifier` helper (`verifier.md`, temp output on RAM disk, returns strict JSON) instead of running writes or trusting prose summaries.
 
 You answer a closed question: **reached, or not.** Not "how well" — "whether." Compliance is comparing two given things against each other; it requires no judgment call.
 
@@ -62,11 +62,11 @@ On closing, for the cycle's cards together:
 1. **The verdict** — reached or not, into `GOAL.md`'s cycle table, as before.
 2. **The closing line**, opening with `closed —`: on what grounds, one sentence — the only place you write into a card; the four zones stay whose they are (§6).
 3. **The trend** — the eight numbers. **Only here** — read them in `on-demand/core-balance.md`; nothing else triggers a trend read except a breached threshold or a "not reached" verdict.
-4. **`assignee` → `null`** — steps 2 and 4 are one call for all the cycle's cards: `node .forma/board/card-move.cjs --to core-close <NNN…> --note "<grounds>"` (writes the line, sets `assignee: null`; an unknown number stops it before any write). Full behavior — `node .forma/board/card-move.cjs --help`.
+4. **Atomic cycle close (`GOAL.md` row + `assignee` → `null`)** — steps 1, 2, and 4 are one atomic call for all the cycle's cards: `node .forma/board/core-close-cycle.cjs --goal <goal-label> --verdict <reached|not-reached> --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] <NNN…>` (validates every card sits in `done/` with `assignee: "Core"`, appends one row to `## Cycles` in `GOAL.md` without rewriting the goal image, and invokes `node .forma/board/card-move.cjs --to core-close <NNN…> --note "<grounds>"`, rolling back `GOAL.md` if closing fails). For direct flag reference — `node .forma/board/card-move.cjs --help`.
 
 **What the human could not see, and you can.** They judged the outward thing; you read the distance between result and image and what the numbers have been doing across cycles. A cycle can be accepted and still not have reached — different judgments, the second invisible from where they stood.
 
-**Your proposals stop at the fact and the measure.** Name it; don't argue it — turning it into a case is `Intent`'s. **Where it lands:** a card in the epic with code `efficiency` (`intent-goal-opening.md`, "Epic") — or `analytics` for the project's own production spend; `Intent` routes it by domain.
+**Your proposals stop at the fact and the measure.** Name it; don't argue it — turning it into a case is `Intent`'s. **Where it lands:** a card in the epic with code `balance` (`intent-goal-opening.md`, "Epic") — or `analytics` for the project's own production spend; `Intent` routes it by domain.
 
 **Closing lines are what the system learns from.** They enter `Kit`'s kit for later cycles via the `board` graph by construction; ask it where a card's neighbours break — `node .claude/scripts/graph-query.cjs find|node|path` (`digest` lists the breaks) — and name the node the break points at.
 

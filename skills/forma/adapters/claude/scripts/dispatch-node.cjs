@@ -213,6 +213,7 @@ function inferTransportFromChannel(channel, model) {
   const m = String(model || '').toLowerCase();
   if (m.startsWith('qwen-subscription/') || m.startsWith('qwen/')) return 'cli';
   if (m.startsWith('antigravity/') || m.startsWith('agy/')) return 'cli';
+  if (m.startsWith('opencode/') || m.startsWith('opencode-go/')) return 'cli';
   if (m.startsWith('openrouter:') || m.startsWith('openrouter/') || m.startsWith('deepseek/')) return 'bridge';
   return 'harness';
 }
@@ -1727,6 +1728,8 @@ async function selfTest() {
     // 22. agy CLI command builder and Windows .cmd/.exe auto-resolve
     await ok('agy CLI command builder and Windows .cmd/.exe auto-resolve', async () => {
       assert.equal(inferTransportFromChannel(null, 'antigravity/gemini-4-hydrogen-medium'), 'cli');
+      assert.equal(inferTransportFromChannel(null, 'opencode-go/muse-ember-1.1'), 'cli');
+      assert.equal(inferTransportFromChannel(null, 'opencode/subq-savant-1.4'), 'cli');
       const mockEnv = {
         PATH: '',
         APPDATA: 'C:\\MockAppData',

@@ -8,7 +8,7 @@ omitClaudeMd: true
 skills: caveman
 ---
 
-# `archivist` (Claude Engine)
+# `archivist` (Gemini Engine)
 
 Audit, systematize, and structure project documentation (`project/docs/01..10`, `.forma/manual/`, `project/config/STRUCTURE.md`) using full-corpus context without duplicating sections or drifting from live behavior.
 

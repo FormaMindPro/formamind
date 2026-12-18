@@ -38,12 +38,16 @@ function lacksOf(m, body) {
   return lacks;
 }
 
+const DATE_COLON_RE = /\d{4}-\d{2}-\d{2}:/;
+
 function run({ root, since }) {
   const RE = ATTEMPT_FORMAT_RE;
   const missing = [];
   for (const file of cardFiles(root)) {
+    const raw = fs.readFileSync(file, 'utf8');
+    if (!DATE_COLON_RE.test(raw)) continue;
     const f = path.basename(file);
-    const body = fs.readFileSync(file, 'utf8').split(/\r?\n/).map(toEnglish).join('\n');
+    const body = raw.split(/\r?\n/).map((l) => (DATE_COLON_RE.test(l) ? toEnglish(l) : l)).join('\n');
     RE.lastIndex = 0;
     let m;
     while ((m = RE.exec(body)) !== null) {

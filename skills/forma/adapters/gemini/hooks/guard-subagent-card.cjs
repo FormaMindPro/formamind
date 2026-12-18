@@ -6,15 +6,26 @@ const path = require('path');
 
 /**
  * PreToolUse hook for Antigravity:
- * Intercepts invoke_subagent, verifies that the call is bound to a valid card (card-NNN)
- * per AGENTS.md §6 ("Any reach to a subagent is tied to a card — no exceptions"),
- * and validates that Run roles follow the catalog convention.
- * Outputs { decision: "deny" | "allow", reason?: string } on stdout.
+ * Intercepts invoke_subagent:
+ *  1. Verifies that the call names a card (card-NNN) per AGENTS.md section 6.
+ *  2. When the workspace has .devtool/features/, verifies that card-NNN exists as an
+ *     active card (not missing and not already in done/, except when TypeName/Role is Core).
+ *  3. When TypeName or Role is one of the 4 delegated nodes (Spec, Kit, Run, Core, or run-*),
+ *     verifies that the first non-empty line of Prompt is one of the 4 lawful position markers
+ *     (AGENTS.md section 4) via .forma/rules/guard-route-transition.cjs::checkPositionMarker.
+ *  4. Warns on stderr if a Run role does not follow the catalog convention.
+ *
+ * Exports evaluate(payload) for in-process callers (e.g. forma-hook.cjs) and supports
+ * CLI stdin -> stdout ({ decision: "deny" | "allow", reason?: string }).
+ * Part of the core: carries no project traces (prohibition 16). ASCII only (prohibition 19).
  */
 
-/** Message from the core dictionary by its English key, fixed ru language (the labels the hook has
- * always printed); English fallback when the dictionary is absent. The hook file runs from the
- * installed layout only, where the dictionary sits two levels up at .forma/i18n. */
+const DELEGATED_NODE_RE = /^(?:spec|kit|run|core)(?:[._-\s]|$)/i;
+const CORE_NODE_RE = /^core(?:[._-\s]|$)/i;
+const RUN_NODE_RE = /^run(?:[._-\s]|$)/i;
+const FALLBACK_MARKERS = ['holding course', 'counting cost', 'assembling', 'preserving'];
+
+/** Message from the core dictionary by its English key, fixed ru language; English fallback when absent. */
 function msg(code, params, fallback) {
   try {
     return require('../../.forma/i18n/index.cjs').message(code, params, 'ru');
@@ -23,25 +34,116 @@ function msg(code, params, fallback) {
   }
 }
 
-/** Run role names read dynamically from the on-disk catalogs: the installed layout
- * (.agents/plugins/forma/agents/run/), the template layout (.agents/../agents/run/ next to
- * this hook in the adapters tree), and the project extensions (project/extensions/<x>/agents/run/
- * and project/extensions/<x>/<y>/agents/run/) under the project root when present. The project
- * root is the nearest ancestor holding project/extensions; the installed depth is the fallback.
- * A missing or empty catalog yields an empty list and never throws: the caller then falls back
- * to the plain run- prefix check. */
-function catalogRoleNames() {
+function escapeRegExp(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function resolveRoot(payload) {
+  if (payload && Array.isArray(payload.workspacePaths) && payload.workspacePaths.length > 0 && payload.workspacePaths[0]) {
+    return path.resolve(String(payload.workspacePaths[0]));
+  }
+  return path.resolve(process.cwd());
+}
+
+/** Load checkPositionMarker and POSITION_MARKERS from guard-route-transition.cjs (with safe fallback). */
+function loadRouteTransition(root) {
+  const candidates = [
+    root ? path.resolve(root, '.forma/rules/guard-route-transition.cjs') : null,
+    root ? path.resolve(root, '.forma/protocol/skills/forma/core/rules/guard-route-transition.cjs') : null,
+    path.resolve(__dirname, '../../.forma/rules/guard-route-transition.cjs'),
+    path.resolve(__dirname, '../../.forma/protocol/skills/forma/core/rules/guard-route-transition.cjs'),
+    path.resolve(__dirname, '../../../core/rules/guard-route-transition.cjs'),
+    path.resolve(process.cwd(), '.forma/rules/guard-route-transition.cjs'),
+    path.resolve(process.cwd(), '.forma/protocol/skills/forma/core/rules/guard-route-transition.cjs'),
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      try {
+        const mod = require(candidate);
+        if (mod && typeof mod.checkPositionMarker === 'function') return mod;
+      } catch { /* try next candidate */ }
+    }
+  }
+
+  return {
+    POSITION_MARKERS: FALLBACK_MARKERS,
+    checkPositionMarker(prompt) {
+      const first = String(prompt || '').split('\n')[0].trim();
+      if (FALLBACK_MARKERS.includes(first)) return { ok: true, marker: first };
+      return {
+        ok: false,
+        reason: 'the first line is not a position marker: expected one of ' + FALLBACK_MARKERS.join('|'),
+      };
+    },
+  };
+}
+
+/** True when TypeName or Role identifies one of the 4 delegated nodes (Spec, Kit, Run, Core, or run-*). */
+function isDelegatedNode(typeName, role) {
+  const t = String(typeName || '').trim();
+  const r = String(role || '').trim();
+  return DELEGATED_NODE_RE.test(t) || DELEGATED_NODE_RE.test(r);
+}
+
+/** True when TypeName or Role identifies the Core node. */
+function isCoreNode(typeName, role) {
+  const t = String(typeName || '').trim();
+  const r = String(role || '').trim();
+  return CORE_NODE_RE.test(t) || CORE_NODE_RE.test(r);
+}
+
+/**
+ * Inspect .devtool/features/ under root for cardCode (e.g. "card-12").
+ * Returns:
+ *   "no-board" when .devtool/features/ does not exist in root,
+ *   "active"   when card-NNN*.md exists directly in .devtool/features/,
+ *   "done"     when card-NNN*.md exists only in .devtool/features/done/,
+ *   "missing"  when card-NNN*.md is not found in either place.
+ */
+function findCardStatus(root, cardCode) {
+  const featuresDir = path.join(root, '.devtool', 'features');
+  if (!fs.existsSync(featuresDir)) return 'no-board';
+
+  const re = new RegExp('^' + escapeRegExp(cardCode) + '(?:-.*)?\\.md$', 'i');
+
+  try {
+    const entries = fs.readdirSync(featuresDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isFile() && re.test(entry.name)) return 'active';
+    }
+  } catch {
+    return 'no-board';
+  }
+
+  const doneDir = path.join(featuresDir, 'done');
+  try {
+    if (fs.existsSync(doneDir)) {
+      const doneEntries = fs.readdirSync(doneDir, { withFileTypes: true });
+      for (const entry of doneEntries) {
+        if (entry.isFile() && re.test(entry.name)) return 'done';
+      }
+    }
+  } catch { /* ignore unreadable done dir */ }
+
+  return 'missing';
+}
+
+/** Run role names read dynamically from the on-disk catalogs. */
+function catalogRoleNames(rootOverride) {
   const dirs = [
     path.resolve(__dirname, '../plugins/forma/agents/run'),
     path.resolve(__dirname, '../agents/run'),
   ];
-  let root = path.resolve(__dirname, '../..');
-  let cursor = __dirname;
-  for (let i = 0; i < 10; i += 1) {
-    if (fs.existsSync(path.join(cursor, 'project', 'extensions'))) { root = cursor; break; }
-    const parent = path.dirname(cursor);
-    if (parent === cursor) break;
-    cursor = parent;
+  let root = rootOverride ? path.resolve(rootOverride) : path.resolve(__dirname, '../..');
+  if (!rootOverride) {
+    let cursor = __dirname;
+    for (let i = 0; i < 10; i += 1) {
+      if (fs.existsSync(path.join(cursor, 'project', 'extensions'))) { root = cursor; break; }
+      const parent = path.dirname(cursor);
+      if (parent === cursor) break;
+      cursor = parent;
+    }
   }
   const extRoot = path.join(root, 'project', 'extensions');
   try {
@@ -66,52 +168,116 @@ function catalogRoleNames() {
   return [...names];
 }
 
-let inputData = '';
+/** Extract toolName and toolArgs from either Antigravity or Claude hook payload shape. */
+function normalizePayload(payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const toolCall = p.toolCall && typeof p.toolCall === 'object' ? p.toolCall : {};
+  const toolName = String(toolCall.name || p.tool_name || p.toolName || '');
+  const toolArgs = toolCall.args && typeof toolCall.args === 'object'
+    ? toolCall.args
+    : (p.tool_input && typeof p.tool_input === 'object' ? p.tool_input : {});
+  return { toolName, toolArgs };
+}
 
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => {
-  inputData += chunk;
-});
-
-process.stdin.on('end', () => {
-  let decision = { decision: 'allow' };
-
-  try {
-    if (inputData.trim()) {
-      const payload = JSON.parse(inputData);
-      const toolCall = payload.toolCall || {};
-      const toolName = toolCall.name || '';
-      const toolArgs = toolCall.args || {};
-
-      if (toolName === 'invoke_subagent') {
-        const prompt = String(toolArgs.Prompt || '');
-        const role = String(toolArgs.Role || '');
-        const typeName = String(toolArgs.TypeName || '');
-
-        // 1. A card number (card-NNN) must be named in the prompt or the role
-        const cardMatch = (prompt + ' ' + role).match(/\b(card-\d{1,4})\b/i);
-        if (!cardMatch) {
-          decision = {
-            decision: 'deny',
-            reason: msg('hook.subagent_no_card', {},
-              'Blocked invoke_subagent (AGENTS.md §6): every subagent call (including browser, research, etc.) must be tied to its own card to record the work. If a card already exists, pass "Card: card-NNN" (or "card-NNN") in Prompt or Role and retry. If no card exists yet, ask the user whether to open a task to continue and what to name it, create the card, and retry with its number.'),
-          };
-        }
-
-        // 2. A Run role must follow the catalog convention (a warning on stderr)
-        if (decision.decision === 'allow' && (typeName.toLowerCase() === 'run' || role.toLowerCase().startsWith('run'))) {
-          const knownRunRoles = catalogRoleNames();
-          const isCatalog = knownRunRoles.some(r => role.toLowerCase().includes(r) || typeName.toLowerCase().includes(r));
-          if (!isCatalog && !role.toLowerCase().startsWith('run-')) {
-            process.stderr.write(msg('hook.subagent_role_uncataloged', { role },
-              `[guard-subagent-card warning] Role "${role}" does not follow the catalog .agents/plugins/forma/agents/run/ (expected: run-site-php, run-image, etc.).`) + '\n');
-          }
-        }
-      }
-    }
-  } catch (err) {
-    process.stderr.write(`[guard-subagent-card error] ${err.message}\n`);
+/**
+ * Evaluate one PreToolUse payload.
+ * Returns { decision: "allow" } or { decision: "deny", reason: string }.
+ */
+function evaluate(payload) {
+  const { toolName, toolArgs } = normalizePayload(payload);
+  if (toolName !== 'invoke_subagent') {
+    return { decision: 'allow' };
   }
 
-  process.stdout.write(JSON.stringify(decision) + '\n');
-});
+  const prompt = String(toolArgs.Prompt || '');
+  const role = String(toolArgs.Role || '');
+  const typeName = String(toolArgs.TypeName || '');
+  const root = resolveRoot(payload);
+
+  // 1. A card number (card-NNN) must be named in the prompt or the role
+  const cardMatch = (prompt + ' ' + role).match(/\b(card-\d{1,4})\b/i);
+  if (!cardMatch) {
+    return {
+      decision: 'deny',
+      reason: msg('hook.subagent_no_card', {},
+        'Blocked invoke_subagent (AGENTS.md section 6): every subagent call (including browser, research, etc.) must be tied to its own card to record the work. If a card already exists, pass "Card: card-NNN" (or "card-NNN") in Prompt or Role and retry. If no card exists yet, ask the user whether to open a task to continue and what to name it, create the card, and retry with its number.'),
+    };
+  }
+
+  const cardCode = cardMatch[1].toLowerCase();
+  const isCore = isCoreNode(typeName, role);
+
+  // 2. When .devtool/features/ exists, verify card-NNN exists as an active card (Core may also read done/)
+  const cardStatus = findCardStatus(root, cardCode);
+  if (cardStatus === 'missing') {
+    return {
+      decision: 'deny',
+      reason: 'Blocked invoke_subagent (AGENTS.md section 6): card "' + cardCode
+        + '" does not exist in .devtool/features/. Open or verify the card before invoking a subagent.',
+    };
+  }
+  if (cardStatus === 'done' && !isCore) {
+    return {
+      decision: 'deny',
+      reason: 'Blocked invoke_subagent (AGENTS.md section 6): card "' + cardCode
+        + '" is already closed in .devtool/features/done/. Only Core may reference a done card when closing a cycle.',
+    };
+  }
+
+  // 3. Delegated nodes (Spec, Kit, Run, Core, or run-*) require a lawful position marker on the first non-empty line
+  if (isDelegatedNode(typeName, role)) {
+    const routeMod = loadRouteTransition(root);
+    const firstNonEmpty = prompt.split(/\r?\n/).find((line) => line.trim() !== '') || '';
+    const markerCheck = routeMod.checkPositionMarker(firstNonEmpty);
+    if (!markerCheck || !markerCheck.ok) {
+      const valid = (routeMod.POSITION_MARKERS || FALLBACK_MARKERS).join(', ');
+      return {
+        decision: 'deny',
+        reason: 'Blocked invoke_subagent (AGENTS.md section 4): the first non-empty line of Prompt for delegated node "'
+          + (typeName || role) + '" must be one of the 4 position markers: ' + valid + '.',
+      };
+    }
+  }
+
+  // 4. A Run role should follow the catalog convention (warning on stderr)
+  if (RUN_NODE_RE.test(typeName.trim()) || RUN_NODE_RE.test(role.trim())) {
+    const knownRunRoles = catalogRoleNames(root);
+    const isCatalog = knownRunRoles.some((r) => role.toLowerCase().includes(r) || typeName.toLowerCase().includes(r));
+    if (!isCatalog && !role.toLowerCase().startsWith('run-')) {
+      process.stderr.write(msg('hook.subagent_role_uncataloged', { role },
+        `[guard-subagent-card warning] Role "${role}" does not follow the catalog .agents/plugins/forma/agents/run/ (expected: run-site-php, run-image, etc.).`) + '\n');
+    }
+  }
+
+  return { decision: 'allow' };
+}
+
+function main() {
+  let inputData = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => {
+    inputData += chunk;
+  });
+  process.stdin.on('end', () => {
+    let decision = { decision: 'allow' };
+    try {
+      if (inputData.trim()) {
+        const payload = JSON.parse(inputData);
+        decision = evaluate(payload);
+      }
+    } catch (err) {
+      process.stderr.write(`[guard-subagent-card error] ${err.message}\n`);
+    }
+    process.stdout.write(JSON.stringify(decision) + '\n');
+  });
+}
+
+module.exports = {
+  evaluate,
+  isDelegatedNode,
+  isCoreNode,
+  findCardStatus,
+  catalogRoleNames,
+};
+
+if (require.main === module) main();

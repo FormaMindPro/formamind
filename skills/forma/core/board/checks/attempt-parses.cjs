@@ -9,9 +9,12 @@ const i18n = require('../../i18n/index.cjs');
 const { toEnglish, CLAIM_LINE_RE, PARSES_RE } = require('../../dashboard/spend-line.cjs');
 const { cardLines, bulletList } = require('./support/lines.cjs');
 
+const DATE_COLON_RE = /\d{4}-\d{2}-\d{2}:/;
+
 function run({ root }) {
   const bad = [];
   for (const { file, line } of cardLines(root)) {
+    if (!DATE_COLON_RE.test(line)) continue;
     const t = toEnglish(line.trim());
     if (CLAIM_LINE_RE.test(t) && !PARSES_RE.test(t)) bad.push(`${file}: ${t.replace(/^-\s*/, '').slice(0, 90)}`);
   }

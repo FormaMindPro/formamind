@@ -51,7 +51,9 @@ function readLedger(root, adapter) {
 
 /** A spend line → `{ file, date, id, tag, session, tokens, cache, out }`; no numbers - `null` (not zero). */
 function spendRow(file, line) {
-  const t = toEnglish(line.trim());
+  const trimmed = line.trim();
+  if (trimmed[0] !== '-' || !/\d{4}-\d{2}-\d{2}:/.test(trimmed)) return null;
+  const t = toEnglish(trimmed);
   const d = LINE_DATE_RE.exec(t);
   if (!d || !/^-\s/.test(t)) return null;
   const idm = LINE_ID_RE.exec(t);
