@@ -197,7 +197,7 @@ function resolveModels() {
     return row.tier;
   };
   const effortOf = (rel) => {
-    if (rel === 'broker.md') return 'low';
+    if (rel === 'broker.md' || rel === 'verifier.md') return 'low';
     const node = nodeOf(rel);
     return node ? nodeDefault[node].effort : null;
   };
@@ -214,6 +214,7 @@ const BODY_TRANSFORMS = [
   [/\.claude\/rules\/claude-8\.md/g, '.zcode/rules/zcode-8.md'],
   [/\bclaude-8\.md\b/g, 'zcode-8.md'],
   [/\bCLAUDE\.md\b/g, 'AGENTS.md'],
+  [/\(Claude Engine\)/g, '(ZCode Engine)'],
 ];
 
 /** The tools: the clone's name -> my runtime's name. The order matters: the long ones first. */
@@ -239,8 +240,8 @@ const FILE_RULES = {
 
 /**
  * The write zones: where a role puts a new file. These places belong to the engine, so my
- * zone has its own paths. Reading the shared scripts (`.claude/scripts/*`) stays: it is a dependency,
- * named in section 8, not an ownership.
+ * zone has its own paths. Reading the shared scripts (`.forma/scripts/*`, fallback `.claude/scripts/*`)
+ * stays: it is a dependency, named in section 8, not an ownership.
  */
 const WRITE_PATH_RULES = [
   [/project\/extensions\/claude\//g, 'project/extensions/zcode/'],

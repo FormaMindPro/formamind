@@ -9,7 +9,7 @@ uses: caveman
 omitClaudeMd: true
 ---
 
-# `archivist` (Claude Engine)
+# `archivist` (ZCode Engine)
 
 Audit, systematize, and structure project documentation (`project/docs/01..10`, `.forma/manual/`, `project/config/STRUCTURE.md`) using full-corpus context without duplicating sections or drifting from live behavior.
 

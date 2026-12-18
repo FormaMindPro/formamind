@@ -4,15 +4,15 @@
 
 ## Root rules (Contract 1: constructive)
 
-Корень читает `AGENTS.md` — единственный закон, обёртки нет. Роли узлов — `.zcode/agents/` (зеркало `.claude/agents/`, собирает `node .zcode/scripts/gen-roles.cjs`). Скиллы движок читает нативно из `.forma/skills/`, копий не держит. Общие скрипты ядра (`.claude/scripts/*`, `.forma/**`) — зависимость по имени, не владение.
+Корень читает `AGENTS.md` — единственный закон, обёртки нет. Роли узлов — `.zcode/agents/` (зеркало `.claude/agents/`, собирает `node .zcode/scripts/gen-roles.cjs`; дополнительные профили зоны — `verifier.md`, `run/run-protocol-rust.md`). Скиллы движок читает нативно из `.forma/skills/`, копий не держит. Общие скрипты ядра предпочитаются из `.forma/scripts/` с откатом к `.claude/scripts/` (зависимость по имени, не владение).
 
 ## Isolation of nodes (Contract 2: constructive)
 
-`Agent` вызывает подагентов в отдельных контекстах. Хост регистрирует роли типами из `.zcode/agents/`: `intent`, `spec`, `kit`, `run`, `core`, `plumb`, `extractor`, `asset-describer` (исполнитель Отвеса носит одно имя во всех зонах). Источник — эта зона: шапка несёт переименования инструментов, существующие только в её генераторе (`mcp_browser` вместо `mcp__chrome-devtools__*`). Живая делегация вернулась с метаданными вызова (токены, длительность, id) — запреты 1 и 7 держатся конструкцией.
+`Agent` вызывает подагентов в отдельных контекстах. Хост регистрирует роли типами из `.zcode/agents/`: `intent`, `spec`, `kit`, `run`, `core`, `plumb`, `extractor`, `asset-describer`, `broker`, `verifier` (исполнитель Отвеса носит одно имя во всех зонах; `verifier` — read-only исполнитель тестов и ворот для `Core` и `Intent`, пишет временные артефакты только в `project/cards/card-NNN/work/` или `R:/forma-tmp/` и возвращает строгий JSON). В `agents/run/` добавлен профиль `run-protocol-rust.md` для сборки и проверки нативного Rust-ядра `forma-core`. Источник — эта зона: шапка несёт переименования инструментов, существующие только в её генераторе (`mcp_browser` вместо `mcp__chrome-devtools__*`). Живая делегация вернулась с метаданными вызова (токены, длительность, id) — запреты 1 и 7 держатся конструкцией.
 
 **Деградированный режим** (`degraded-mode.md`): пока роли не зарегистрированы, стадии идут в одном контексте под метками `[STAGE: SPEC] → [STAGE: KIT] → [STAGE: RUN] → [STAGE: INTENT]`, проверки — по осмотрённым фактам, деградация объявляется человеку до старта. Реестр типов агента читается в начале сессии: факт проверяется, не предполагается.
 
-**Диспетч-промпты** (§4, §6): `node .claude/scripts/dispatch-prompt.cjs --node <Intent|Spec|Kit|Run|Core> --card <путь> [--marker <маркер>] [--note "текст"]` — одно аудируемое место. Шаблон несёт маркер первой строкой, адрес карточки (вся инструкция — карточка) и формат возврата; `--note` проходит скраб скриптом, не моделью (запрет 17): секретоподобный остаток — отказ fail-closed. Диспетчер зоны собирает промпты этим скриптом, не от руки.
+**Диспетч-промпты** (§4, §6): `node .forma/scripts/dispatch-prompt.cjs --node <Intent|Spec|Kit|Run|Core> --card <путь> [--marker <маркер>] [--note "текст"]` (резервный путь — `.claude/scripts/dispatch-prompt.cjs`) — одно аудируемое место. Шаблон несёт маркер первой строкой, адрес карточки (вся инструкция — карточка) и формат возврата; `--note` проходит скраб скриптом, не моделью (запрет 17): секретоподобный остаток — отказ fail-closed. Диспетчер зоны собирает промпты этим скриптом, не от руки.
 
 ## Main session = `Intent` (§1) (Contract 3: constructive)
 
@@ -40,13 +40,13 @@
 
 Денежный слой: `cost: { script, label, currency, ttlMs }`, у ZCode — `.zcode/scripts/go-cost.cjs` (лимиты Go 5 ч / неделя / месяц, цены и потолки по моделям, оценка по токенам); ядро зовёт `node <script> --json --project`, блок «Экономика» — только при отчёте. Долларовая оценка в строку §3 не попадает (строка — по факту вызова); `opencode.allowance` хост не сохраняет — `unknown`, не ноль.
 
-## Deletion guard (§1, §2) (Contract 6: constructive)
+## Deletion and boundary guards (§1, §2, §5, §6) (Contract 6: constructive)
 
-`PreToolUse`/`Bash` зовёт `.zcode/hooks/guard-destructive.cjs`, который спрашивает ядро `.forma/rules/guard-delete.cjs`: реестр `protected-paths.json` (`.zcode` и `zcode-8.md` в нём), рекурсивные маски, разовый маркер. Отказ — код 2 и stderr, хост превращает его в `permissionDecision: "deny"`. Фразу человека ловит `UserPromptSubmit` `.zcode/hooks/unlock-delete.cjs` и ставит `.zcode/.state/.delete-unlock` в своей зоне; ядро гасит маркер на первом действии, следующее снова отклоняется. Оба файла несут `--selftest`. Недоверенный хук молча не срабатывает — состояние называет `node .zcode/scripts/hooks-trust.cjs` (красная строка, ненулевой код).
+`.zcode/config.json` подключает два хука `PreToolUse`: `Bash` → `.zcode/hooks/guard-destructive.cjs` и `Write|Edit|MultiEdit|Read|write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|read_file` → `.zcode/hooks/guard-write-boundaries.cjs`. Оба хука сначала вызывают нативный ускоритель `.forma/bin/forma-core.exe` (`forma-core` на POSIX) командой `guard PreToolUse` (отключается флагом `FORMA_DISABLE_NATIVE=1`), а при отсутствии бинарника, ошибке, таймауте или невалидном ответе прозрачно откатываются на JS-ядро: `.forma/rules/guard-delete.cjs` (fail-closed для удаления) и логику `guard-write-boundaries.cjs` (write-law, write-cards, run-boundaries, границы `verifier`, kit-scope, прямой вызов внешних CLI-агентов и PreToolUse-скан реквизитов через `.forma/board/checks/credentials-zone.cjs`). Реестр `protected-paths.json` (`.zcode` и `zcode-8.md` в нём), рекурсивные маски и разовый маркер сохраняются. Отказ — код 2 и stderr, хост превращает его в `permissionDecision: "deny"`. Фразу человека ловит `UserPromptSubmit` `.zcode/hooks/unlock-delete.cjs` и ставит `.zcode/.state/.delete-unlock` в своей зоне; охрана гасит маркер на первом разрешённом действии, следующее снова отклоняется. Все три хука несут `--selftest`. Недоверенный хук молча не срабатывает — после правки `.zcode/config.json` доверие выдаётся заново; состояние называет `node .zcode/scripts/hooks-trust.cjs` (красная строка, ненулевой код).
 
 ## The board and the card path (Contract 7: constructive)
 
-Доска и карточки — общее ядро (`.forma/board/*`): `new-card.cjs`, `card-move.cjs`, `check-board.cjs` вызываются как есть. Ключи зон и снаряжения — английские (§6); неанглийский ключ останавливает проверку доски.
+Доска и карточки — общее ядро (`.forma/board/*`): `new-card.cjs`, `card-move.cjs`, `check-board.cjs` вызываются как есть. Атомарное закрытие цикла `Core` (запись строки в `## Cycles` файла `GOAL.md` + `card-move.cjs --to core-close` с откатом `GOAL.md` при ошибке) — `node .forma/board/core-close-cycle.cjs --goal <goal-label> --verdict <reached|not-reached> --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] <NNN…>`. Предложения `Core` по балансу идут в эпик с кодом `balance` (не `efficiency`). Ключи зон и снаряжения — английские (§6); неанглийский ключ останавливает проверку доски.
 
 ## The Plumb (Contract 8: constructive)
 
@@ -84,9 +84,9 @@
 
 Движок пишет только в `.zcode/` и карточки (`.devtool/features`) — `writeZones` адаптера. Чтение общих скриптов и закона — зависимость; правка чужих папок — возврат по маршруту (запрет 12).
 
-## Охрана реквизитов (§5, запрет 15: дисциплина)
+## Охрана реквизитов (§5, запрет 15: платформенная PreToolUse + дисциплина)
 
-Значения реквизитов (API-ключи, токены, пароли, PEM-ключи) живут только в `.env` в корне и `project/VARS/credentials.md`. Событий хуков на запись файлов у движка нет, поэтому запрет 15 держится **дисциплиной** (ENGINE-CONTRACT.md): перед записью или коммитом файла, который может нести реквизит, узел прогоняет `node .forma/board/checks/credentials-zone.cjs --file <путь>`; находка останавливает запись (fail-closed). Ссылки по имени — `[[name]]` для VARS/, `VARIABLE_NAME` для `.env` — значениями не считаются и разрешены всегда.
+Значения реквизитов (API-ключи, токены, пароли, PEM-ключи) живут только в `.env` в корне и `project/VARS/credentials.md` (шаблон `.env.example` разрешён). Хук `PreToolUse` `.zcode/hooks/guard-write-boundaries.cjs` (через нативный `forma-core guard PreToolUse` с JS-откатом на `.forma/board/checks/credentials-zone.cjs`) блокирует запись значений секретов до попадания на диск (код 2, без вывода самого значения), после выдачи доверия workspace на `.zcode/config.json`. Дополнительно перед коммитом или в сессии без доверия хуков узел прогоняет `node .forma/board/checks/credentials-zone.cjs --file <путь>`; находка останавливает запись (fail-closed). Ссылки по имени — `[[name]]` для VARS/, `VARIABLE_NAME` для `.env` — значениями не считаются и разрешены всегда.
 
 ## Verification of this zone
 

@@ -28,12 +28,17 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const BUILTIN_TOOLS = new Set(['Bash', 'PowerShell']);
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_GUARD_TIMEOUT_MS = 5000;
 const CARD_DIR_RE = /(^|\/)\.devtool\/features(\/|$)/;
 const CARDS_DIR_RE = /(^|\/)project\/cards(\/|$)/;
 const CARD_FOLDER_RE = /(^|\/)project\/cards\/card-\d+(\/|$)/;
+const CARD_WORK_RE = /^project\/cards\/card-\d+\/work\/.+$/i;
+const RAM_DISK_TMP_RE = /^r:\/forma-tmp\/.+$/i;
 const CARDS_README_RE = /(^|\/)project\/cards\/README\.md$/i;
 const PROTECTED_RE = /(^|\/)(GOAL|AGENTS|CLAUDE)\.md$/i;
 // The built-in write-protected set: the law files (any directory) and the registry file itself.
@@ -48,6 +53,65 @@ const CARDS_IN_CMD_RE = /project[\\/]cards[^\s"'`;|&<>()]*/gi;
 
 function rootOf(root) {
   return path.resolve(root || process.env.CLAUDE_PROJECT_DIR || process.cwd());
+}
+
+/** Resolve <root>/.forma/bin/forma-core(.exe) unless FORMA_DISABLE_NATIVE === '1'. */
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1') return null;
+  const base = rootOf(root);
+  const candidate = path.join(base, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseLastJson(stdout) {
+  const text = String(stdout || '').trim();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      try {
+        return JSON.parse(lines[i]);
+      } catch {
+        // continue scanning backwards
+      }
+    }
+    return null;
+  }
+}
+
+/**
+ * Run native `forma-core guard PreToolUse` with JSON payload on stdin.
+ * Returns { decision: 'allow' | 'deny', reason?: string } or null on any error.
+ */
+function invokeNativeGuard(binPath, payload, root) {
+  try {
+    const r = spawnSync(binPath, ['guard', 'PreToolUse'], {
+      input: typeof payload === 'string' ? payload : JSON.stringify(payload || {}),
+      encoding: 'utf8',
+      cwd: root,
+      timeout: NATIVE_GUARD_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (r.error || r.status !== 0) return null;
+    const parsed = parseLastJson(r.stdout);
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      (parsed.decision === 'allow' || parsed.decision === 'deny')
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 const protectedCache = new Map();
@@ -124,6 +188,25 @@ function isRun(call) {
   const type = String((call && call.agent_type) || '').toLowerCase().trim();
   if (!type) return false;
   return type === 'run' || /^run[._-]/.test(type);
+}
+
+/** Is the agent a Verifier / test-executor node (writes restricted to card work/ or RAM disk). */
+function isVerifierAgent(call) {
+  const type = String((call && call.agent_type) || '').toLowerCase().trim();
+  if (!type) return false;
+  return type === 'verifier' || /^verifier[._-]/.test(type)
+    || type === 'test-executor' || /^test-executor[._-]/.test(type);
+}
+
+/** Allowed write destinations for Verifier / test-executor: card work/ or R:/forma-tmp/. */
+function isVerifierAllowedWritePath(target, root) {
+  const raw = String(target == null ? '' : target).trim().replace(/^['"]|['"]$/g, '').replace(/\\/g, '/');
+  if (!raw) return false;
+  const normRaw = path.posix.normalize(raw);
+  if (RAM_DISK_TMP_RE.test(normRaw)) return true;
+  const rel = path.posix.normalize(relOf(target, root));
+  if (RAM_DISK_TMP_RE.test(rel)) return true;
+  return CARD_WORK_RE.test(rel);
 }
 
 /** The text a tool call puts into a file: Write - the whole content, Edit - the injected string. */
@@ -252,7 +335,37 @@ function guardRunBoundaries(call, opts = {}) {
     const direct = directAgentCliDeny(input.command);
     if (direct) return direct;
   }
-  if (!isRun(call)) return { decision: 'allow' };
+  const run = isRun(call);
+  const verifier = isVerifierAgent(call);
+  if (!run && !verifier) return { decision: 'allow' };
+
+  if ((EDIT_TOOLS.has(tool) || BUILTIN_TOOLS.has(tool)) && !(opts && opts.protectedPathsFile)) {
+    const resolvedRoot = rootOf(root);
+    const skipNativeForNonDoneCard = run && EDIT_TOOLS.has(tool)
+      && CARD_DIR_RE.test(relOf(input.file_path || input.path || input.notebook_path, root))
+      && !DONE_RE.test(incomingText(call));
+    if (!skipNativeForNonDoneCard) {
+      const nativeBin = findNativeBinary(resolvedRoot);
+      if (nativeBin) {
+        const nativeDecision = invokeNativeGuard(nativeBin, { ...call, workspacePaths: [resolvedRoot] }, resolvedRoot);
+        if (nativeDecision) return nativeDecision;
+      }
+    }
+  }
+
+  if (verifier) {
+    if (EDIT_TOOLS.has(tool)) {
+      const target = input.file_path || input.path || input.notebook_path;
+      if (!isVerifierAllowedWritePath(target, root)) {
+        return {
+          decision: 'deny',
+          reason: 'Verifier (' + String((call && call.agent_type) || 'verifier') + ') writes only inside project/cards/card-NNN/work/ or R:/forma-tmp/: '
+            + (relOf(target, root) || '(no path)') + ' is denied (AGENTS.md section 5, prohibition 1; section 6).',
+        };
+      }
+    }
+    return { decision: 'allow' };
+  }
 
   if (EDIT_TOOLS.has(tool)) {
     const rel = relOf(input.file_path || input.path || input.notebook_path, root);
@@ -329,6 +442,6 @@ function main() {
   });
 }
 
-module.exports = { isRun, isProtectedName, isProtectedPath, isMaterialOutsideCard, isWriteCommand, agentCliViolation, isDirectAgentCli, guardRunBoundaries, relOf, loadWriteProtected, shellProtectedMatch, clearProtectedCache };
+module.exports = { isRun, isVerifierAgent, isVerifierAllowedWritePath, isProtectedName, isProtectedPath, isMaterialOutsideCard, isWriteCommand, agentCliViolation, isDirectAgentCli, guardRunBoundaries, relOf, loadWriteProtected, shellProtectedMatch, clearProtectedCache, findNativeBinary, invokeNativeGuard };
 
 if (require.main === module) main();

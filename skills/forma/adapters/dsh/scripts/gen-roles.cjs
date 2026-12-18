@@ -57,6 +57,9 @@ const PLUMB_MODEL = { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' };
 // The resource broker is a Spec-zone helper outside the five nodes: like the Plumb it is the zone's
 // cheap, low-effort executor, never the Run declaration.
 const BROKER_MODEL = { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' };
+// The verifier is a read-only test/gate executor helper outside the five nodes: like the Plumb and
+// the broker it runs on the zone's cheap, low-effort executor.
+const VERIFIER_MODEL = { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' };
 
 /** The five node declarations from the zone adapter; a broken declaration is a loud refusal. */
 function loadNodeModels() {
@@ -83,6 +86,7 @@ function loadNodeModels() {
   }
   models.plumb = { model: PLUMB_MODEL.model, effort: PLUMB_MODEL.effort };
   models.broker = { model: BROKER_MODEL.model, effort: BROKER_MODEL.effort };
+  models.verifier = { model: VERIFIER_MODEL.model, effort: VERIFIER_MODEL.effort };
   return models;
 }
 
@@ -93,6 +97,7 @@ function nodeOf(rel) {
   if (NODE_OF[base]) return NODE_OF[base];
   if (base === 'plumb.md') return 'plumb';
   if (base === 'broker.md') return 'broker';
+  if (base === 'verifier.md') return 'verifier';
   if (relPosix === 'run.md' || relPosix.indexOf('run/') === 0) return 'run';
   return FALLBACK_NODE;
 }

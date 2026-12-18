@@ -149,40 +149,44 @@
           ]
         },
         "write-law": {
-          "state": "absent",
-          "note": ".zcode/config.json wires PreToolUse on Bash to guard-destructive.cjs only: a file write to AGENTS.md or CLAUDE.md is not judged on ZCode.",
+          "state": "platform",
           "evidence": [
             ".zcode/config.json",
+            ".zcode/hooks/guard-write-boundaries.cjs",
+            ".zcode/hooks/guard-destructive.cjs",
             ".zcode/rules/zcode-8.md"
           ]
         },
         "write-cards": {
-          "state": "absent",
-          "note": "no card write guard on ZCode; the PreToolUse hook judges shell text, not file tools.",
+          "state": "platform",
           "evidence": [
             ".zcode/config.json",
+            ".zcode/hooks/guard-write-boundaries.cjs",
             ".zcode/rules/zcode-8.md"
           ]
         },
         "run-boundaries": {
-          "state": "absent",
-          "note": "no Run write boundary hook on ZCode: .zcode/config.json declares the deletion guard, the unlock prompt and the session start hooks only.",
+          "state": "platform",
           "evidence": [
             ".zcode/config.json",
+            ".zcode/hooks/guard-write-boundaries.cjs",
             ".zcode/rules/zcode-8.md"
           ]
         },
         "kit-scope": {
-          "state": "absent",
-          "note": "no Kit scope guard on ZCode.",
+          "state": "platform",
           "evidence": [
+            ".zcode/config.json",
+            ".zcode/hooks/guard-write-boundaries.cjs",
             ".zcode/rules/zcode-8.md"
           ]
         },
         "credentials": {
-          "state": "discipline",
-          "note": "the one-place rule of the engine law is held by awareness; there is no live credential guard on ZCode.",
+          "state": "platform",
           "evidence": [
+            ".zcode/config.json",
+            ".zcode/hooks/guard-write-boundaries.cjs",
+            ".forma/board/checks/credentials-zone.cjs",
             ".zcode/rules/zcode-8.md"
           ]
         },
@@ -201,16 +205,16 @@
         "deletion": {
           "state": "platform",
           "evidence": [
-            ".dsh/forma-engine/lib/guard.mjs",
-            ".dsh/forma-engine/lib/protect.mjs",
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/guard.mjs",
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/protect.mjs",
             ".dsh/rules/dsh-8.md"
           ]
         },
         "write-law": {
           "state": "platform",
           "evidence": [
-            ".dsh/forma-engine/lib/protect.mjs",
-            ".dsh/forma-engine/lib/guard.mjs",
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/protect.mjs",
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/guard.mjs",
             ".forma/rules/protected-paths.json",
             ".dsh/rules/dsh-8.md"
           ]
@@ -218,29 +222,31 @@
         "write-cards": {
           "state": "platform",
           "evidence": [
-            ".dsh/forma-engine/lib/run-bounds.mjs",
-            ".dsh/forma-engine/index.js"
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/run-bounds.mjs",
+            ".dsh/plugins/forma-dashboard/index.js"
           ]
         },
         "run-boundaries": {
           "state": "platform",
           "evidence": [
-            ".dsh/forma-engine/lib/run-bounds.mjs",
-            ".dsh/forma-engine/lib/guard.mjs",
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/run-bounds.mjs",
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/guard.mjs",
             ".dsh/rules/dsh-8.md"
           ]
         },
         "kit-scope": {
-          "state": "discipline",
-          "note": "the host guard bounds the Run child (run-bounds.mjs) and the root law (guard.mjs) but Intent and Kit are not judged; a Kit scope boundary is held by discipline only (dsh-8.md, isolation of nodes).",
+          "state": "platform",
           "evidence": [
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/native-guard.mjs",
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/guard.mjs",
             ".dsh/rules/dsh-8.md"
           ]
         },
         "credentials": {
-          "state": "discipline",
-          "note": "dsh-8.md (Credentials) holds the rule by awareness: the engine zone stores no values and prints none; there is no live guard.",
+          "state": "platform",
           "evidence": [
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/native-guard.mjs",
+            ".dsh/plugins/forma-dashboard/lib/engine/lib/guard.mjs",
             ".dsh/rules/dsh-8.md"
           ]
         },

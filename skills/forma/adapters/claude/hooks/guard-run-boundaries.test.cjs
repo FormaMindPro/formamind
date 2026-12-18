@@ -16,7 +16,10 @@ const { spawnSync } = require('node:child_process');
 
 const guard = require('./guard-run-boundaries.cjs');
 
-const PROTOCOL_ROOT = path.join(__dirname, '..', '..', '..', '..', '..');
+const PROTOCOL_ROOT = [
+  path.join(__dirname, '..', '..', '..', '..', '..'),
+  path.join(__dirname, '..', '..', '.forma', 'protocol'),
+].find((d) => fs.existsSync(path.join(d, 'bin', 'forma.cjs'))) || path.join(__dirname, '..', '..', '..', '..', '..');
 const FORMA_BIN = path.join(PROTOCOL_ROOT, 'bin', 'forma.cjs');
 const OPTS = { root: PROTOCOL_ROOT };
 
@@ -156,6 +159,23 @@ test('CLAUDE_HOOKS: protection hooks are wired for PreToolUse and PostToolUse Wr
   for (const name of ['guard-kit-scope.cjs', 'check-credentials.sh', 'check-clean-zone.sh', 'guard-run-boundaries.cjs']) {
     assert.ok(fs.existsSync(path.join(__dirname, name)), 'hook file present: ' + name);
   }
+});
+
+// ---- verifier boundary: writes only inside project/cards/card-NNN/work/ or R:/forma-tmp/ -------------
+
+test('guard-run-boundaries: verifier denies writes outside card work/ and R:/forma-tmp/', () => {
+  const ver = (tool_name, tool_input) =>
+    guard.guardRunBoundaries({ agent_type: 'verifier', tool_name, tool_input }, OPTS);
+  assert.equal(guard.isVerifierAgent({ agent_type: 'verifier' }), true);
+  assert.equal(guard.isVerifierAgent({ agent_type: 'test-executor' }), true);
+  assert.equal(guard.isVerifierAgent({ agent_type: 'run' }), false);
+
+  assert.equal(ver('Write', { file_path: 'project/src/main.js', content: 'x' }).decision, 'deny');
+  assert.equal(ver('Edit', { file_path: '.claude/hooks/stop-names.cjs', new_string: 'x' }).decision, 'deny');
+  assert.equal(ver('Write', { file_path: 'project/cards/card-' + (990) + '/assets/a.png', content: 'x' }).decision, 'deny');
+  assert.equal(ver('Write', { file_path: 'project/cards/card-' + (990) + '/work/report.json', content: '{}' }).decision, 'allow');
+  assert.equal(ver('Write', { file_path: 'R:/forma-tmp/test-out.txt', content: 'ok' }).decision, 'allow');
+  assert.equal(ver('Read', { file_path: 'project/src/main.js' }).decision, 'allow');
 });
 
 // ---- the hook CLI: a PreToolUse decision, always exit 0 ----------------------------------------------

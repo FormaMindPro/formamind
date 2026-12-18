@@ -27,7 +27,7 @@ The main session is always `Intent`, whoever launched the engine. On the `agent.
 ## Host facts (verified on the installed DSH build)
 
 - The host has no file hooks: an event reaction "after a tool" does not exist. The role of hooks is carried by the protocol plugin (`forma-mind`), which listens to session events.
-- The plugin is installed into the host profile through `plugin_manager install_bundle`; the profile is `desktop`. The engine's native bundles live in the zone - `.dsh/forma-mind/`.
+- The plugin is installed into the host profile through `plugin_manager install_bundle`; the profile is `desktop`. The engine's native bundles live in the zone - `.dsh/plugins/forma-dashboard/`.
 - Sessions are zstd-JSONL: `~/.dsh/sessions/<workspace-key>/<session-id>/session.v4.jsonl.zstd`. A step record is available to the plugin inside the process (`session/event`), so the spend line appears in the ledger right after the answer.
 - The CLI is `dsh` from the installation (`resources/runtime/cli/bin/dsh.cmd`); it also runs probe sessions.
 - `.dsh/skills` is the native project skills root (priority 100); on install the installer lays the protocol canon there (`.forma/skills`), so a child session sees the protocol skills without a plugin.
@@ -40,6 +40,24 @@ The main session is always `Intent`, whoever launched the engine. On the `agent.
 Continuing the same `Run` is not a new invocation but a continuation of the child: `send_message` to its session with the constraint `Kit` wrote. If the session has already ended, a continuation by id raises it again; the next task does not lose the execution context. Passing tasks through a repeated `subagent` is a new `Run`, not a continuation: the attempt count and the boundaries of §2 belong to `Kit`.
 
 The host has no file hooks, so the bundle reacts to `tools/result` itself: a card file changed by a write or edit is checked by `check-board` and a red report becomes one line in the session; `project/extensions/**` is copied into the engine zones; a tool call schedules the graph rebuild after five seconds of quiet; every call appends one line to the dashboard's tool-usage log. None of these reactions denies, delays or rewrites the call, and each failure leaves one line in `.dsh/.state`. The same guard holds a `Run` child: its writes to the law, the goal, a card other than its own and a `done` status are refused with the address, while `Intent` and `Kit` are not judged and an unnamed helper inherits the boundary of its parent. The main session is also reminded of the names on every step.
+
+## Helpers and atomic cycle closing
+
+- **`verifier` (`verifier.md`, low-effort helper):** read-only-on-workspace test and gate executor for `Core` and `Intent`. It runs requested suites and gates (Node suites, `check-board.cjs`, `check-ready.cjs`, `sync-engines.cjs --check`, `check-english-code.cjs`, `cargo test`), isolates temp outputs on the RAM disk when mounted (`FORMA_TEST_TMP` or `os.tmpdir()`), and returns strict JSON only.
+- **Rust native-core profile (`run-protocol-rust.md`):** `Run` profile for building, testing, linting, and smoke-verifying `native/forma-core/` binaries with `CARGO_TARGET_DIR` redirected off the workspace.
+- **Atomic cycle close (`core-close-cycle.cjs`):** `Core` closes a cycle's `done/` cards (with `assignee: "Core"`) through one atomic call: `node .forma/board/core-close-cycle.cjs --goal <goal-label> --verdict <reached|not-reached> --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] <NNN...>`. It appends one row to `## Cycles` in `GOAL.md` without rewriting the goal image and invokes `card-move.cjs --to core-close`, rolling back `GOAL.md` byte-for-byte if card closing fails.
+
+## Native `forma-core` acceleration
+
+The host bundle guard (`lib/engine/lib/guard.mjs` via `lib/engine/lib/native-guard.mjs`) checks for `.forma/bin/forma-core.exe` (or `forma-core` on POSIX) before running the JS fallback. When present and not disabled via `FORMA_DISABLE_NATIVE=1`, it invokes `forma-core guard PreToolUse` synchronously for:
+
+- quote-aware Bash/PowerShell AST lexing (quoted arrows and quoted command strings stay allowed; real redirections and destructive commands stay blocked);
+- `kit-scope` enforcement (blocks `Kit` edits to product code while allowing bookkeeping directories);
+- `PreToolUse` credential scanning (prohibition 15; blocks secret values outside `.env`, `.env.example`, and `project/VARS/credentials.md` without printing them);
+- `Verifier` write restriction (only the active card's `work/` directory or the mounted RAM disk temp directory);
+- `Run` clean-card read protection (blocks reading the raw board card when `work/task-clean.md` exists).
+
+On missing binary, `FORMA_DISABLE_NATIVE=1`, timeout, spawn failure, or malformed output, the guard falls back transparently to the JS implementation (`protect.mjs` and `run-bounds.mjs`). Only delete-guard and write-law denials are eligible for the single-use unlock phrase; credential, `kit-scope`, `verifier`, `work/task-clean.md`, and `Run` boundary denials stay denied without consuming the unlock.
 
 ## Spend fields (§3) (Contract 5)
 

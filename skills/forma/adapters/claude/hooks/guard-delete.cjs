@@ -20,12 +20,74 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const CORE_REL = '../../.forma/rules/guard-delete.cjs';
 const I18N_REL = '../../.forma/i18n/index.cjs';
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_GUARD_TIMEOUT_MS = 5000;
 
 function rootOf(root) {
   return path.resolve(root || process.env.CLAUDE_PROJECT_DIR || process.cwd());
+}
+
+/** Resolve <root>/.forma/bin/forma-core(.exe) unless FORMA_DISABLE_NATIVE === '1'. */
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1') return null;
+  const base = rootOf(root);
+  const candidate = path.join(base, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseLastJson(stdout) {
+  const text = String(stdout || '').trim();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      try {
+        return JSON.parse(lines[i]);
+      } catch {
+        // continue scanning backwards
+      }
+    }
+    return null;
+  }
+}
+
+/**
+ * Run native `forma-core guard PreToolUse` with JSON payload on stdin.
+ * Returns { decision: 'allow' | 'deny', reason?: string } or null on any error.
+ */
+function invokeNativeGuard(binPath, payload, root) {
+  try {
+    const r = spawnSync(binPath, ['guard', 'PreToolUse'], {
+      input: typeof payload === 'string' ? payload : JSON.stringify(payload || {}),
+      encoding: 'utf8',
+      cwd: root,
+      timeout: NATIVE_GUARD_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (r.error || r.status !== 0) return null;
+    const parsed = parseLastJson(r.stdout);
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      (parsed.decision === 'allow' || parsed.decision === 'deny')
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 function loadCore() {
@@ -60,6 +122,30 @@ function commandOf(payload) {
  * The core consumes a one-time unlock marker itself, so the answer already accounts for the phrase.
  */
 function decide(payload, root) {
+  const command = commandOf(payload);
+  const resolvedRoot = rootOf(root);
+  if (command) {
+    const nativeBin = findNativeBinary(resolvedRoot);
+    if (nativeBin) {
+      const nativePayload = {
+        tool_name: (payload && payload.tool_name) || 'Bash',
+        tool_input: { command },
+        workspacePaths: [resolvedRoot],
+      };
+      const nativeDecision = invokeNativeGuard(nativeBin, nativePayload, resolvedRoot);
+      if (nativeDecision) {
+        if (nativeDecision.decision === 'deny') {
+          return {
+            decision: 'deny',
+            exitCode: 2,
+            reason: nativeDecision.reason || blockText(command),
+            target: null,
+          };
+        }
+        return { decision: 'allow' };
+      }
+    }
+  }
   const core = loadCore();
   if (!core) {
     return {
@@ -68,9 +154,8 @@ function decide(payload, root) {
       reason: 'guard-delete: fail-closed - the core rulebook .forma/rules/guard-delete.cjs is not readable, so the deletion guard cannot judge the command.',
     };
   }
-  const command = commandOf(payload);
   if (!command) return { decision: 'allow' };
-  const res = core.checkCommand(command, rootOf(root));
+  const res = core.checkCommand(command, resolvedRoot);
   if (res && res.blocked) {
     return { decision: 'deny', exitCode: 2, reason: blockText(command, core), target: res.target || null };
   }
@@ -101,6 +186,6 @@ function main(argv) {
   return verdict;
 }
 
-module.exports = { decide, main, commandOf, rootOf };
+module.exports = { decide, main, commandOf, rootOf, findNativeBinary, invokeNativeGuard };
 
 if (require.main === module) main(process.argv.slice(2));

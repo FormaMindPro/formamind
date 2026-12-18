@@ -44,6 +44,32 @@ function lastAssistantText(file) {
   return '';
 }
 
+/**
+ * Strip fenced code blocks (lines between triple backticks), markdown link URL targets
+ * (keeping visible [label] intact), and inline bare file:// URLs before line scanning.
+ */
+function cleanScanLines(text) {
+  const out = [];
+  let fenceLen = 0;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    if (fenceLen > 0) {
+      const closeMatch = raw.match(/^\s*(`{3,})\s*$/);
+      if (closeMatch && closeMatch[1].length >= fenceLen) fenceLen = 0;
+      continue;
+    }
+    const openMatch = raw.match(/^\s*(`{3,})[^`]*$/);
+    if (openMatch) {
+      fenceLen = openMatch[1].length;
+      continue;
+    }
+    const cleaned = raw
+      .replace(/\]\((?:file|https?):\/\/[^)]*\)/gi, ']')
+      .replace(/file:\/\/[^\s)>\]["'`]+/gi, '');
+    if (cleaned.trim()) out.push(cleaned);
+  }
+  return out;
+}
+
 function main() {
   let input;
   try { input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { return; }
@@ -59,8 +85,7 @@ function main() {
   // code on another line. A code left bare even once is a bare code - in speech it never travels without its name.
   const bare = [];
   const seen = new Set();
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.trim()) continue;
+  for (const line of cleanScanLines(text)) {
     for (const hit of names.scan(root, line, lang)) {
       if (line.includes(hit.name)) continue;
       if (seen.has(hit.code)) continue;
@@ -73,4 +98,6 @@ function main() {
   for (const line of bare) console.error('  - ' + line);
 }
 
-main();
+module.exports = { cleanScanLines, lastAssistantText, findRoot, main };
+
+if (require.main === module) main();

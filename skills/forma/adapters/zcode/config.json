@@ -47,6 +47,19 @@
               "timeoutMs": 10000
             }
           ]
+        },
+        {
+          "matcher": "Write|Edit|MultiEdit|Read|write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|read_file",
+          "hooks": [
+            {
+              "type": "process",
+              "command": "node",
+              "args": [
+                "${ZCODE_PROJECT_DIR}/.zcode/hooks/guard-write-boundaries.cjs"
+              ],
+              "timeoutMs": 10000
+            }
+          ]
         }
       ],
       "UserPromptSubmit": [
@@ -67,7 +80,8 @@
   },
   "plugins": {
     "enabledPlugins": {
-      "forma-hooks@forma-local": true
+      "forma-hooks@forma-local": true,
+      "forma-dashboard@forma-local": true
     }
   }
 }

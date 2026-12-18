@@ -2,23 +2,29 @@
 'use strict';
 
 /**
- * guard-destructive.cjs - PreToolUse / Bash: the destructive-command guard of the ZCode zone.
+ * guard-destructive.cjs - PreToolUse / Bash: the destructive-command and boundary guard of ZCode.
  *
- * The decision is the shared core's (`.forma/rules/guard-delete.cjs`): the protected-path registry
- * (`.forma/rules/protected-paths.json`), the one-time phrase marker and the recursive-mask rules live
- * in exactly one place, and every engine calls them - this file carries no copy of the logic.
+ * Fast-path: delegates to native `.forma/bin/forma-core(.exe) guard PreToolUse` when installed
+ * and `FORMA_DISABLE_NATIVE !== '1'`, covering deletion, write-law, write-cards, run-boundaries,
+ * kit-scope, PreToolUse credentials, and direct external agent CLI checks in one native pass.
+ * On missing binary, disable flag, timeout, non-zero exit, or invalid JSON output, falls back
+ * transparently to `.forma/rules/guard-delete.cjs` (fail-closed) plus `guard-write-boundaries.cjs`.
  *
  * The host's contract (zcode-8.md, "Host facts"): exit 0 - the call proceeds, exit 2 - the call is
  * denied and stderr comes back to the model as permissionDecisionReason. An unreadable input or a
  * missing core is fail-closed: a guard that cannot read its rulebook does not pass anything.
  *
- * --selftest runs the core's decisions on fixtures and the one-time marker round trip; nothing on
- * disk outside a temporary directory is touched.
+ * --selftest runs the guard's decisions on fixtures (both JS fallback and native fast-path when
+ * present) and the one-time marker round trip; nothing on disk outside a temporary directory is touched.
+ *
+ * Strictly ASCII (prohibition 19). Zero project traces (prohibition 16).
  */
 
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+
+const wb = require('./guard-write-boundaries.cjs');
 
 const MARKER = path.join('.zcode', '.state', '.delete-unlock');
 const FALLBACK = 'Blocked by the guard-delete hook: the command looks like deleting or overwriting a protected path.';
@@ -54,6 +60,23 @@ function deny(text) {
   process.exit(2);
 }
 
+function normalizePayload(payload, command) {
+  const base = payload && typeof payload === 'object' ? Object.assign({}, payload) : {};
+  const hasToolName = Boolean(
+    base.tool_name
+    || base.toolName
+    || base.name
+    || (base.toolCall && typeof base.toolCall === 'object' && base.toolCall.name)
+  );
+  if (!hasToolName && command) {
+    base.tool_name = 'Bash';
+    if (!base.tool_input && !base.toolInput && !base.args) {
+      base.tool_input = { command };
+    }
+  }
+  return base;
+}
+
 function selftest() {
   const root = findRoot(__dirname);
   const check = (name, ok) => {
@@ -70,9 +93,24 @@ function selftest() {
   if (!core) deny('guard-destructive selftest: .forma/rules/guard-delete.cjs does not export checkCommand');
 
   const blocked = ['rm -rf .forma/rules', 'rm -rf .claude', 'mv .zcode/agents elsewhere', 'git clean -fdx'];
-  for (const cmd of blocked) failed += check('must block: ' + cmd, core.checkCommand(cmd, root).blocked === true);
   const allowed = ['rm -rf build', 'git status', 'node .zcode/tests/test-zcode-adapter.cjs', 'echo "rm -rf .forma"'];
+  for (const cmd of blocked) failed += check('must block: ' + cmd, core.checkCommand(cmd, root).blocked === true);
   for (const cmd of allowed) failed += check('must allow: ' + cmd, core.checkCommand(cmd, root).blocked === false);
+
+  // Verify native fast-path parity when installed and not disabled.
+  const bin = wb.findNativeBinary(root);
+  if (bin) {
+    for (const cmd of blocked) {
+      const d = wb.invokeNativeGuard(bin, { cwd: root, tool_name: 'Bash', tool_input: { command: cmd } }, root);
+      failed += check('native must block: ' + cmd, d !== null && d.decision === 'deny');
+    }
+    for (const cmd of allowed) {
+      const d = wb.invokeNativeGuard(bin, { cwd: root, tool_name: 'Bash', tool_input: { command: cmd } }, root);
+      failed += check('native must allow: ' + cmd, d !== null && d.decision === 'allow');
+    }
+    const wl = wb.invokeNativeGuard(bin, { cwd: root, tool_name: 'Write', tool_input: { file_path: 'AGENTS.md', content: 'x' } }, root);
+    failed += check('native must block write-law AGENTS.md', wl !== null && wl.decision === 'deny');
+  }
 
   // The one-time marker of this zone: written where the listener writes it, consumed by the core on the
   // first protected hit, and a second hit is blocked again. A temporary root keeps the project untouched.
@@ -93,7 +131,7 @@ function selftest() {
   }
 
   if (failed) process.exit(1);
-  console.log('guard-destructive selftest: ok');
+  console.log('guard-destructive selftest: ok' + (bin ? ' (native+js)' : ' (js-only)'));
 }
 
 function main() {
@@ -114,9 +152,13 @@ function main() {
     deny('guard-destructive fail-closed: the hook input is not JSON: ' + error.message);
   }
 
-  const toolInput = payload.tool_input || payload.toolInput || {};
-  const command = typeof toolInput.command === 'string' ? toolInput.command : '';
-  if (!command.trim()) process.exit(0); // nothing to judge: not a command
+  const toolInput = payload.tool_input || payload.toolInput || (payload.toolCall && payload.toolCall.args) || {};
+  const toolName = String(payload.tool_name || payload.toolName || (payload.toolCall && payload.toolCall.name) || '');
+  const command = typeof toolInput.command === 'string'
+    ? toolInput.command
+    : (typeof toolInput.CommandLine === 'string' ? toolInput.CommandLine : '');
+  const isFileOrReadTool = wb.FILE_TOOLS.has(toolName.toLowerCase()) || wb.READ_TOOLS.has(toolName.toLowerCase());
+  if (!isFileOrReadTool && !command.trim()) process.exit(0); // nothing to judge
 
   const start = payload.cwd
     || (Array.isArray(payload.workspacePaths) && payload.workspacePaths[0])
@@ -125,17 +167,44 @@ function main() {
   const root = findRoot(start);
   if (!root) deny('guard-destructive fail-closed: the project root was not found from ' + start);
 
-  const core = loadCore(root);
-  if (!core) deny('guard-destructive fail-closed: .forma/rules/guard-delete.cjs does not export checkCommand');
+  const normalized = normalizePayload(payload, command);
 
-  let verdict;
-  try {
-    verdict = core.checkCommand(command, root);
-  } catch (error) {
-    deny('guard-destructive fail-closed: the rulebook did not answer: ' + error.message);
+  // Native fast-path (disabled via FORMA_DISABLE_NATIVE=1); transparent JS fallback on any failure.
+  const nativeBin = wb.findNativeBinary(root);
+  if (nativeBin) {
+    const nativeDecision = wb.invokeNativeGuard(nativeBin, normalized, root);
+    if (nativeDecision) {
+      if (nativeDecision.decision === 'deny') {
+        deny(nativeDecision.reason || message(root, command));
+      }
+      process.exit(0);
+    }
   }
-  if (verdict && verdict.blocked) {
-    deny(message(root, command) + (verdict.target ? ' [' + verdict.target + ']' : ''));
+
+  // JS fallback: fail-closed deletion guard for shell commands, then boundary guard.
+  if (!isFileOrReadTool) {
+    const core = loadCore(root);
+    if (!core) deny('guard-destructive fail-closed: .forma/rules/guard-delete.cjs does not export checkCommand');
+
+    let verdict;
+    try {
+      verdict = core.checkCommand(command, root);
+    } catch (error) {
+      deny('guard-destructive fail-closed: the rulebook did not answer: ' + error.message);
+    }
+    if (verdict && verdict.blocked) {
+      deny(message(root, command) + (verdict.target ? ' [' + verdict.target + ']' : ''));
+    }
+  }
+
+  const byMarker = wb.unlockActive(root);
+  const byField = normalized.sanction === true || normalized.sanctioned === true;
+  const bound = wb.guardWriteBoundaries(normalized, { root, sanctioned: byField || byMarker });
+  if (bound && bound.decision === 'allow' && byMarker && !byField && wb.writeLawTarget(normalized, { root })) {
+    wb.consumeUnlock(root);
+  }
+  if (bound && bound.decision === 'deny') {
+    deny(bound.reason || FALLBACK);
   }
   process.exit(0);
 }
