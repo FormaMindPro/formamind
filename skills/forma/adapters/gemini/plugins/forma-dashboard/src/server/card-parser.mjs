@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { buildBrokerRows } from "./broker-data.mjs";
 
 // ---- card parsing (mirrors .forma/dashboard/lib/card.cjs + data/board-card.cjs + data/attempts.cjs) ----
@@ -65,9 +66,32 @@ export const SESSION_WINDOW_END_RE = /(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3
 export const BATCH_SHARE_RE = /\(batch\s+(\d+)\/(\d+)\)/;
 
 export const RETURN_RE = /:\s*(?:task check|\u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u0437\u0430\u0434\u0430\u0447\u0438)\b[^—]*—?\s*(?:[^—]*\b)?(?:\u043d\u0435 \u043f\u0440\u043e\u0439\u0434\u0435\u043d|not passed)/i;
+// Broader return forms the trace classifier (production-data.mjs) also counts:
+// a line opening with the return word, or naming the node it returns to. The
+// board counter previously matched only the narrow RETURN_RE above and so
+// reported zero returns for every project.
+export const RETURN_LOOSE_RE = /(?:^|\u2014\s*|: )(?:\u0432\u043e\u0437\u0432\u0440\u0430\u0442|return(?:ed|s)?|check\s+failed)(?![\p{L}\d])/iu;
+export const RETURN_TO_RE = /\b(?:\u0432\u043e\u0437\u0432\u0440\u0430\u0442\s+(?:\u0432|\u043d\u0430|\u043a)\s+`?(?:Kit|Spec|Intent|Run|Core)\b|return(?:ed|s)?\s+to\s+`?(?:Kit|Spec|Intent|Run|Core)\b)/i;
 export const ROUTE_LEN_RE = /:\s*(?:\u043c\u0430\u0440\u0448\u0440\u0443\u0442\s*|route\s+)?route-\d+\s*→\s*route-\d+\s*—/;
 export const APPROVAL_RE = /human approved|human accepted|\u0447\u0435\u043b\u043e\u0432\u0435\u043a \u043e\u0434\u043e\u0431\u0440\u0438\u043b|\u0447\u0435\u043b\u043e\u0432\u0435\u043a \u043f\u0440\u0438\u043d\u044f\u043b|\u043e\u0434\u043e\u0431\u0440\u0438\u043b/i;
 export const HUMAN_RE = /awaiting a decision|awaiting decision|\u043e\u0436\u0438\u0434\u0430\u0435\u0442 \u0440\u0435\u0448\u0435\u043d\u0438\u044f|\u043e\u0436\u0438\u0434\u0430\u044e\u0442 \u0440\u0435\u0448\u0435\u043d\u0438\u044f|\u043e\u0436\u0438\u0434\u0430\u043d\u0438\u0435 \u0440\u0435\u0448\u0435\u043d\u0438\u044f|\u0436\u0434\u0451\u0442 \u0440\u0435\u0448\u0435\u043d\u0438\u044f/i;
+
+// Route stage dates and route lines go by history keys (mirrors .forma/dashboard/data/board-card.cjs).
+const dateOfLine = (history, re) => {
+  const l = history.find((x) => re.test(x));
+  const m = l && l.match(/\d{4}-\d{2}-\d{2}/);
+  return m ? m[0] : "";
+};
+export function routeDatesOf(history) {
+  return {
+    approve: dateOfLine(history, APPROVAL_RE),
+    check: dateOfLine(history, /:\s*(?:review|check|\u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430)/i),
+    accept: dateOfLine(history, /:\s*(?:accepted|human accepted|\u043f\u0440\u0438\u043d\u044f\u0442|\u0441\u0434\u0430\u043d)/i)
+  };
+}
+export function routeLinesOf(history) {
+  return history.filter((l) => /route-\d/i.test(l) || /:\s*(?:route|\u043c\u0430\u0440\u0448\u0440\u0443\u0442)\b/i.test(l));
+}
 
 export const spaceless = (s) => Number(String(s).replace(/[\s\u00a0\u202f]/g, ""));
 
@@ -277,7 +301,7 @@ export function readCard(filePath, isDone) {
   let routeLengthened = 0;
   const returnsByNode = {};
   for (const l of history) {
-    if (RETURN_RE.test(l)) {
+    if (RETURN_RE.test(l) || RETURN_LOOSE_RE.test(l) || RETURN_TO_RE.test(l)) {
       returns++;
       const node = (l.match(/^`(\w+)`,/) || [])[1] || "unknown";
       returnsByNode[node] = (returnsByNode[node] || 0) + 1;
@@ -287,6 +311,7 @@ export function readCard(filePath, isDone) {
 
   const status = isDone ? "done" : (fm.status || "backlog");
   const card = {
+    _file: filePath,
     id: fm.id || base,
     code,
     num: parseInt((code.match(/\d+/) || ["0"])[0], 10),
@@ -315,6 +340,9 @@ export function readCard(filePath, isDone) {
     returnsByNode,
     routeLengthened,
     humanFlag: HUMAN_RE.test(raw) && status !== "done",
+    routeDates: routeDatesOf(history),
+    routeLines: routeLinesOf(history),
+    historySpend: history.filter((l) => /: attempt,/.test(toEnglish(l))),
     lastEvent: history[history.length - 1] || ""
   };
   return {
@@ -352,9 +380,13 @@ export function compactCard(c) {
       tokensCached: c.spend.tokensCached,
       unknown: c.spend.unknown,
       sec: c.spend.sec,
-      out: c.spend.out
+      out: c.spend.out,
+      byEngine: c.spend.byEngine || {}
     },
     ready: c.done ? null : c.ready,
+    routeDates: c.routeDates || null,
+    routeLines: c.done ? undefined : c.routeLines,
+    links: c.links || null,
     returns: c.returns,
     returnsByNode: c.returnsByNode,
     routeLengthened: c.routeLengthened,
@@ -363,6 +395,59 @@ export function compactCard(c) {
   // "where next" is an open card's field; a closed card's is the closure line, shown in the modal
   if (!c.done) card.next = (c.next || "").slice(0, 200);
   return card;
+}
+
+// ---- card links (mirrors .forma/dashboard/data/board.cjs linkCards): materials, mentions, ADRs, commits ----
+
+const mentionRe = (code) => {
+  const n = code.replace("card-", "");
+  return new RegExp("(card-" + n + "(?!\\d)|[\u041a\u043a]\u0430\u0440\u0442\u043e\u0447\u043a\u0430\\p{L}*\\s+" + n + "(?!\\d))", "u");
+};
+
+function readAdrs(workspaceDir) {
+  const dir = path.join(workspaceDir, "project", "adr");
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  for (const f of fs.readdirSync(dir).filter((x) => /^\d{4}-.*\.md$/.test(x))) {
+    try { out.push({ f, t: fs.readFileSync(path.join(dir, f), "utf8") }); } catch {}
+  }
+  return out;
+}
+
+function readCommits(workspaceDir) {
+  try {
+    const out = execFileSync("git", ["log", "--pretty=format:%h%x09%ad%x09%s", "--date=short"], {
+      cwd: workspaceDir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], windowsHide: true
+    });
+    return out.split("\n").map((l) => l.split("\t"));
+  } catch { return []; }
+}
+
+function attachCardLinks(workspaceDir, internals) {
+  const cardsDir = path.join(workspaceDir, "project", "cards");
+  const adrs = readAdrs(workspaceDir);
+  const commits = readCommits(workspaceDir);
+  const texts = internals.map((x) => {
+    try { return fs.readFileSync(x.parsed.card._file || "", "utf8"); } catch { return ""; }
+  });
+  internals.forEach((x, i) => {
+    const code = x.parsed.card.code;
+    const re = mentionRe(code);
+    const md = path.join(cardsDir, code);
+    let materials = [];
+    try {
+      if (fs.existsSync(md)) {
+        materials = fs.readdirSync(md, { recursive: true }).map(String)
+          .filter((f) => { try { return fs.statSync(path.join(md, f)).isFile(); } catch { return false; } });
+      }
+    } catch {}
+    const mentions = internals.filter((o, j) => j !== i && re.test(texts[j] || "")).map((o) => o.parsed.card.code);
+    const cardAdrs = adrs.filter((a) => re.test(a.t)).map((a) => a.f);
+    const cardCommits = commits.filter((row) => re.test(row[2] || "")).slice(0, 15);
+    x.parsed.card.links = materials.length || mentions.length || cardAdrs.length || cardCommits.length
+      ? { materials, mentions, adrs: cardAdrs, commits: cardCommits }
+      : null;
+  });
 }
 
 // ---- totals (mirrors .forma/dashboard/data/cards.cjs: deduplicated, cache-normalized) ----
@@ -431,6 +516,7 @@ export function loadBoard(workspaceDir) {
   for (const x of internals) {
     x.parsed.card.ready.depsOpen = x.parsed.card.ready.deps.filter((d) => !doneCodes.has(d));
   }
+  attachCardLinks(workspaceDir, internals);
 
   const { stats } = out;
   const seen = new Set();
@@ -524,6 +610,39 @@ export function loadBoard(workspaceDir) {
   stats.activeEpics = stats.epics.filter((e) => (e.byStatus.done || 0) < e.count).length;
   stats.epicCount = stats.epics.length;
   stats.brokerRows = buildBrokerRows(workspaceDir, modelAgg);
+  return out;
+}
+
+/**
+ * Role usage from `## Kit` across the board: the first word of each card's
+ * Role unit, counted. Rows that are not catalog addresses (normalize to prose
+ * like "external") are kept aside as `prose` - the UI shows catalog usage and
+ * raw prose separately instead of merging them into one "roles used" number.
+ */
+export function roleUsageOf(workspaceDir) {
+  const out = { cardsWithKit: 0, cardsTotal: 0, distinct: 0, byRole: {}, prose: {} };
+  if (!workspaceDir) return out;
+  const featuresDir = path.join(workspaceDir, ".devtool", "features");
+  const dirs = [featuresDir, path.join(featuresDir, "done")];
+  const addrRe = /^[a-z][a-z0-9-]*$/i;
+  for (const dir of dirs) {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((f) => f.startsWith("card-") && f.endsWith(".md")); } catch { continue; }
+    for (const name of names) {
+      out.cardsTotal++;
+      let raw = "";
+      try { raw = fs.readFileSync(path.join(dir, name), "utf8"); } catch { continue; }
+      const kit = zone(raw, "kit");
+      const roleText = String(kitPartsOf(kit).role || "").replace(/`/g, "").trim();
+      if (!roleText) continue;
+      out.cardsWithKit++;
+      const first = roleText.split(/[\s\u00b7,;]/)[0] || "";
+      if (!first) continue;
+      if (addrRe.test(first)) out.byRole[first] = (out.byRole[first] || 0) + 1;
+      else out.prose[first] = (out.prose[first] || 0) + 1;
+    }
+  }
+  out.distinct = Object.keys(out.byRole).length + Object.keys(out.prose).length;
   return out;
 }
 

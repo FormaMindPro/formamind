@@ -447,7 +447,7 @@ claude plugin install forma@forma
 **DeepSeek Harness.** После установки с движком `dsh` файлы протокола на месте, а хостового бандла нет: его ставит человек в профиль DSH. Установщик печатает точную команду и сам в профиль не лезет:
 
 ```
-plugin_manager install_bundle <root>/.dsh/forma-engine
+plugin_manager install_bundle <root>/.dsh/plugins/forma-dashboard
 ```
 
 `<root>` — папка проекта. Бандл несёт автоматику протокола — доставку правил, защиту от удаления, журнал расходов.

@@ -447,7 +447,7 @@ Then in the project: `/forma`. Update the plugin: `claude plugin marketplace upd
 **DeepSeek Harness.** After an installation that includes the `dsh` engine the protocol files are in place, but the host bundle is not: the human installs it into the DSH profile. The installer prints the exact command and never touches the profile itself:
 
 ```
-plugin_manager install_bundle <root>/.dsh/forma-engine
+plugin_manager install_bundle <root>/.dsh/plugins/forma-dashboard
 ```
 
 `<root>` is the project folder. The bundle carries the protocol automation — rule delivery, the deletion guard, the spend ledger.

@@ -689,11 +689,20 @@
       formaRoleIndex = [];
       formaPresetIndex = {};
       let body = "";
-      if (formaSub === "nodes") body = renderFormaNodes(forma);
-      else if (formaSub === "roles") body = renderFormaRoles(forma);
-      else if (formaSub === "routes") body = renderFormaRoutes(forma);
-      else if (formaSub === "laws") body = renderFormaLaws(forma);
-      else if (formaSub === "skills") body = renderFormaSkills(forma);
+      if (formaSub === "nodes") {
+        const eng = (forma.engines || []).find((e) => formaHarnessFilter === "all" || e.engine === formaHarnessFilter || (formaHarnessFilter === "gemini" && e.engine === "agents"));
+        if (eng && !eng.detailLoaded) ensureFormaEngine(eng.engine);
+        body = renderFormaNodes(forma);
+      } else if (formaSub === "roles") {
+        const engines = forma.engines || [];
+        const sel = engines.find((e) => e.engine === formaEngineSel) || engines[0];
+        if (sel && !sel.detailLoaded) ensureFormaEngine(sel.engine);
+        body = renderFormaRoles(forma);
+      } else if (formaSub === "routes") body = renderFormaRoutes(forma);
+      else if (formaSub === "laws") {
+        if (!forma.extra || !forma.extra.law) ensureFormaLaw();
+        body = renderFormaLaws(forma);
+      } else if (formaSub === "skills") body = renderFormaSkills(forma);
       else if (formaSub === "mcp") body = renderFormaMcp(forma);
       else body = renderFormaMain(forma);
       el.innerHTML = formaSubChipsHtml() + body;

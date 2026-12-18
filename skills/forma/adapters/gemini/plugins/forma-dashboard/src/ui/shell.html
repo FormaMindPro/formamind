@@ -26,15 +26,22 @@
   </section>
 
   <section class="view" id="view-kanban">
-    <div class="kbar">
-      <input type="search" id="kq" placeholder="Поиск: номер (107), код, заголовок…" />
-      <select id="kEpic" title="Фильтр по эпику"></select>
-      <select id="kAssignee" title="Фильтр по узлу"></select>
-      <select id="kPriority" title="Фильтр по приоритету"></select>
-      <button id="kReset">Сброс</button>
-      <span class="kfound" id="kFound"></span>
+    <div class="kbar" id="kbar">
+      <div class="krow">
+        <input type="search" id="kq" placeholder="Поиск: номер (107), код, заголовок…" />
+        <select id="kEpic" title="Фильтр по эпику"></select>
+        <select id="kAssignee" title="Фильтр по узлу"></select>
+        <select id="kPriority" title="Фильтр по приоритету"></select>
+        <button id="kReset">Сброс</button>
+        <span class="kfound" id="kFound"></span>
+      </div>
+      <div class="krow" id="kFilters"></div>
+      <div class="krow" id="kGoals"></div>
+      <div class="krow" id="kSummary"></div>
     </div>
-    <main class="board" id="board"></main>
+    <main class="board-wrap" id="boardWrap">
+      <div class="board" id="board"></div>
+    </main>
   </section>
 
   <section class="view" id="view-economy"></section>

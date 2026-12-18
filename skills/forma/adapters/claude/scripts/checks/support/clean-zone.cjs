@@ -21,11 +21,14 @@ const CLEAN_ROOTS = ['AGENTS.md', '.claude/agents', '.claude/rules', '.claude/sc
   '.qoder/engine/agents', '.qoder/engine/hooks', '.qoder/engine/scripts', '.qoder/engine/qoder-8.md',
   '.qoder/tests', '.qoder/commands',
   // DeepSeek Harness: the zone ships without file hooks and without a zonal MCP; its `.dsh/agents`
-  // mirror is generated (gen-roles from .claude/agents) and stays out of the scan. The live host
-  // bundle is `.dsh/forma-mind` (`.dsh/forma-engine` is only a shim): its engine code is a copy of
-  // the protocol source scanned above, while the project panel beside it is the project's own plugin,
-  // not protocol material - so the package stays outside the clean roots by design.
-  '.dsh/rules', '.dsh/scripts', '.dsh/tests', '.dsh/skills', '.dsh/forma-adapter.cjs', '.dsh/verify-profile.cjs'];
+  // mirror is generated (gen-roles from .claude/agents) and stays out of the scan. The installer-laid
+  // plugin package `.dsh/plugins/forma-dashboard` is release material - its source is the protocol
+  // mirror scanned above - so it is a clean root. The live host bundle `.dsh/forma-mind` stays
+  // outside: it is the project's own plugin, not protocol material. The package trees themselves
+  // (zone copies and protocol mirrors, every engine) are exempt from the trace scan in inCleanZone:
+  // app code and test fixtures carry sample dates and card ids by design, not project traces.
+  '.dsh/rules', '.dsh/scripts', '.dsh/tests', '.dsh/skills', '.dsh/forma-adapter.cjs', '.dsh/verify-profile.cjs',
+  '.dsh/plugins/forma-dashboard'];
 const CLEAN_SKIP = new Set(['.cache', 'node_modules', 'graphify-out', 'data']);
 // Assembled from parts, so the check does not find itself. The human-decision phrase is a Cyrillic
 // scan pattern, held as \u escapes (ASCII file by construction).
@@ -66,6 +69,7 @@ function isOwn(rel, own) {
 /** `rel` - a path from the root with "/". Outside the clean zones or in layer 4 - `false` (not checked). */
 function inCleanZone(rel, own) {
   if (isOwn(rel, own) || !/\.(md|cjs|js|mjs|sh|py|html)$/.test(rel)) return false;
+  if (/(^|\/)plugins\/forma-dashboard\//.test(rel)) return false;
   if (rel.split('/').some((p) => CLEAN_SKIP.has(p) || (p.startsWith('.') && !['.claude', '.forma', '.agents', '.zcode', '.qoder', '.dsh'].includes(p)))) return false;
   if (/^protocol\/README[^/]*\.md$/.test(rel)) return true;
   return CLEAN_ROOTS.some((r) => rel === r || rel.startsWith(r + '/'));

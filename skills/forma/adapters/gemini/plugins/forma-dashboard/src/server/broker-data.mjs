@@ -139,13 +139,27 @@ export function loadArchivistStatus(workspaceDir) {
     doc = JSON.parse(fs.readFileSync(path.join(workspaceDir, ".forma", "living", "archivist-queue.json"), "utf8"));
   } catch { return null; }
   if (!doc || typeof doc !== "object") return null;
+  // The queue fields are written by the archivist sync; the file's own
+  // pendingAccept/pendingClose counters and the per-section pendingCards sums
+  // disagree on real boards (three different truths). The queue array length
+  // is recountable here, so it is the grounded number; the file's counters are
+  // kept under `declared*` and both stay visible instead of one silently
+  // winning. (Fixes the dashboard showing three unreconciled backlog numbers.)
+  const queueLen = Array.isArray(doc.queue) ? doc.queue.length : 0;
+  const sectionsPending = Array.isArray(doc.sections)
+    ? doc.sections.reduce((s, x) => s + (Number(x && x.pendingCards) || 0), 0)
+    : 0;
   return {
     updatedAt: doc.updatedAt || null,
     lastRunAt: doc.lastRunAt || null,
     lastModel: doc.lastModel || null,
     lastMode: doc.lastMode || null,
-    pendingAcceptCount: Number(doc.pendingAcceptCount) || 0,
+    pendingAcceptCount: queueLen,
     pendingCloseCount: Number(doc.pendingCloseCount) || 0,
+    declaredAcceptCount: Number(doc.pendingAcceptCount) || 0,
+    declaredCloseCount: Number(doc.pendingCloseCount) || 0,
+    queueLength: queueLen,
+    sectionsPendingCards: sectionsPending,
     draftsCount: Number(doc.draftsCount) || 0,
     experienceCount: Number(doc.experienceCount) || 0,
     sections: Array.isArray(doc.sections)

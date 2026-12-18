@@ -1,8 +1,12 @@
-# Forma engine bundle: one row inserted into the profile patch of DeepSeek Harness.
+# Forma Mind: one plugin row inserted into the profile patch of DeepSeek Harness.
+# The engine is merged into this package: the same row carries the engine
+# configuration (rules, start gates, guard, ledger, dashboard, post-call
+# reactions) and the project root used by the panel routes.
 - insert:
-    - id: forma-engine
-      name: '@formamindpro/dsh-forma'
+    - id: forma-mind
+      name: '@formamindpro/dsh-forma-mind'
       config:
+        projectRoot: null
         rulesFiles:
           - .dsh/rules/dsh-8.md
           - project/config/RULES.md
@@ -15,7 +19,6 @@
           - .forma/dashboard/ensure-running.js
         dashboardLogFile: .dsh/.state/dashboard.log
         ledgerFile: .dsh/.ledger/calls.jsonl
-        unlockPhrase: "Отключи сенсорику"
         notice: true
         noticeCore: .claude/hooks/check-repo-update.sh
         noticeManifest: .forma/install-manifest.json
@@ -25,7 +28,6 @@
         noticeTimeoutMs: 5000
         noticeMaxChars: 240
         ramdisk: true
-        ramdiskPath: 'R:\forma-tmp'
         ramdiskFallback: ''
         ramdiskSetupCommand: powershell.exe
         ramdiskSetupArgs:

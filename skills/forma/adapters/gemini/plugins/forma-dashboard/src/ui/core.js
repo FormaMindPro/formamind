@@ -6,6 +6,18 @@
       { key: "done", label: "\u0413\u043e\u0442\u043e\u0432\u043e", color: "var(--st-done)" }
     ];
     const STATUS_BY_KEY = Object.fromEntries(STATUSES.map((s) => [s.key, s]));
+    const BOARD_ACTIVE = new Set(["todo", "in-progress", "review"]);
+    const BOARD_ROUTE_DEF = {
+      "route-0": ["route0", [["card", "Intent", "card"], ["approve", "@human", "approve5"], ["exec", "Intent", "execSelf"], ["check", "Intent", "checkFact"], ["accept", "@human", "accept"], ["close", "Core", "closeCycle"]]],
+      "route-1": ["route1", [["card", "Intent", "card"], ["approve", "@human", "approve"], ["exec", "@copy", "exec"], ["check", "Intent", "check"], ["accept", "@human", "accept"], ["close", "Core", "closeCycle"]]],
+      "route-2": ["route2", [["card", "Intent", "cardKit"], ["approve", "@human", "approve"], ["exec", "Run", "exec"], ["check", "Intent", "check"], ["accept", "@human", "accept"], ["close", "Core", "closeCycle"]]],
+      "route-3": ["route3", [["card", "Intent", "question"], ["approve", "@human", "approve"], ["exec", "Kit", "gather"], ["check", "Intent", "sumDecision"], ["accept", "@human", "acceptDecision"], ["close", "Core", "closeCycle"]]],
+      "route-4": ["route4", [["card", "Intent", "card"], ["approve", "@human", "approve"], ["exec", "Kit", "kitExec"], ["check", "Intent", "check"], ["accept", "@human", "accept"], ["close", "Core", "closeCycle"]]],
+      "route-5": ["route5", [["card", "Intent", "card"], ["approve", "@human", "approve"], ["kit", "Kit", "kit"], ["exec", "Run", "exec"], ["check", "Intent", "check"], ["accept", "@human", "accept"], ["close", "Core", "closeCycle"]]],
+      "route-6": ["route6", [["card", "Spec", "slice"], ["exec", "Run", "exec"], ["check", "Intent", "check"], ["accept", "@human", "accept"], ["close", "Core", "closeCycle"]]],
+      "route-7": ["route7", [["card", "Spec", "slice"], ["kit", "Kit", "kit"], ["exec", "Run", "exec"], ["check", "Intent", "check"], ["accept", "@human", "accept"], ["close", "Core", "closeCycle"]]],
+      "route-8": ["route8", [["card", "Spec", "sliceSeg"], ["kit", "Kit", "kitWave"], ["exec", "Run", "exec"], ["check", "Intent", "check"], ["accept", "@human", "accept"], ["close", "Core", "closeCycle"]]]
+    };
     const ROUTE_NAMES = {
       "route-0": "\u043d\u0430 \u0445\u043e\u0434\u0443", "route-1": "\u0434\u0432\u043e\u0439\u043d\u0438\u043a", "route-2": "\u043f\u043e\u0440\u0443\u0447\u0435\u043d\u0438\u0435", "route-3": "\u0441\u043e\u0432\u0435\u0442",
       "route-4": "\u043c\u0430\u0441\u0442\u0435\u0440\u0441\u043a\u0430\u044f", "route-5": "\u043f\u043e\u0434 \u0437\u0430\u043a\u0430\u0437", "route-6": "\u043f\u043e \u043e\u0431\u0440\u0430\u0437\u0446\u0443", "route-7": "\u043f\u043e\u043b\u043d\u044b\u0439 \u0445\u043e\u0434",
@@ -190,12 +202,16 @@
     let lastSignature = "";
     let openedAt = Date.now();
     let pollTimer = null;
+    let pollInFlight = false;
+    let lastPollReqId = 0;
+    let lastAppliedPollId = 0;
+    const pollReqIds = new Set();
     let activeTab = "dashboard";
     let lastData = null;
     let lastStats = null;
     const details = new Map();
     const textCache = { interview: null, interviewPages: new Map(), interviewCovers: new Map(), docs: null, docPages: new Map(), docSearch: new Map(), forma: null, graphs: null, graphify: null, graphData: new Map(), goals: null, goalPages: new Map(), production: null, template: null };
-    const textRequested = { interview: false, interviewPages: new Set(), interviewCovers: new Set(), docs: false, docPages: new Set(), docSearch: new Set(), forma: false, graphs: false, graphData: new Set(), goals: false, goalPages: new Set(), production: false, template: false };
+    const textRequested = { interview: false, interviewPages: new Set(), interviewCovers: new Set(), docs: false, docPages: new Set(), docSearch: new Set(), forma: false, formaEngines: new Set(), formaLaw: false, graphs: false, graphData: new Set(), goals: false, goalPages: new Set(), production: false, productionCards: new Set(), template: false };
     let interviewState = { category: "all", status: "all", q: "", activePage: null };
     let goalsState = { filter: "all", q: "", expanded: {}, modalGoal: null, modalTab: "passport" };
     const docsState = { book: "project", lang: "", page: "", q: "", open: {} };
@@ -213,9 +229,29 @@
     let selectedGraph = "";
     let selectedGoal = "";
     let openCode = null;
+    let modalView = null; // null = card; {kind:"deps"|"kit"|"spend"|"route"|"goal"|"epic", code?, goal?, epic?}
     const kanbanScrolls = {};
     let boardScrollLeft = 0;
-    const K = { q: "", epic: "", assignee: "", priority: "", doneExpanded: false };
+    const K = { q: "", epic: "", assignee: "", priority: "", doneExpanded: false, group: "status", state: "all", goal: "", route: "", rdy: "", kbView: ".forma/board" };
+    try {
+      const savedK = JSON.parse(localStorage.getItem("formamind-kanban") || "{}");
+      if (savedK && typeof savedK === "object") {
+        for (const k of ["q", "epic", "assignee", "priority", "group", "state", "goal", "route", "rdy", "kbView"]) {
+          if (typeof savedK[k] === "string" && savedK[k]) K[k] = savedK[k];
+        }
+        if (!["status", "goal", "epic", "assignee"].includes(K.group)) K.group = "status";
+        if (!["all", "active", "open", "backlog", "done"].includes(K.state)) K.state = "all";
+        if (!["", "ready", "notReady"].includes(K.rdy)) K.rdy = "";
+      }
+    } catch {}
+    function saveK() {
+      try {
+        localStorage.setItem("formamind-kanban", JSON.stringify({
+          q: K.q, epic: K.epic, assignee: K.assignee, priority: K.priority,
+          group: K.group, state: K.state, goal: K.goal, route: K.route, rdy: K.rdy, kbView: K.kbView
+        }));
+      } catch {}
+    }
     const D = { q: "", status: "", epic: "" };
     let ecoState = { breakdown: "epics", modelFilter: "used" };
 
@@ -416,20 +452,32 @@
       return { byStatus, byPriority, epics: epicList, eco, activeEpics, withAttempts };
     }
 
-    // ---- polling / rpc (unchanged zero-token 2s local loop) ----
+    // ---- polling / rpc (unchanged zero-token 2s local loop with in-flight & visibility guard) ----
+    function sendPoll() {
+      if (pollInFlight || (typeof document !== "undefined" && document.hidden)) return;
+      pollInFlight = true;
+      const args = !boundWorkspace
+        ? { since: openedAt }
+        : { workspace: boundWorkspace, signature: lastSignature };
+      const id = postRpc("tools/call", { name: "poll_sync", arguments: args });
+      lastPollReqId = id;
+      pollReqIds.add(id);
+    }
+
     function startPolling() {
       if (pollTimer) return;
-      pollTimer = setInterval(() => {
-        if (!boundWorkspace) {
-          postRpc("tools/call", { name: "poll_sync", arguments: { since: openedAt } });
-        } else {
-          postRpc("tools/call", { name: "poll_sync", arguments: { workspace: boundWorkspace, signature: lastSignature } });
-        }
-      }, 2000);
+      pollTimer = setInterval(sendPoll, 2000);
+      if (typeof document !== "undefined" && document.addEventListener) {
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden && !pollInFlight) sendPoll();
+        });
+      }
     }
 
     function postRpc(method, params = {}) {
-      window.parent.postMessage({ jsonrpc: "2.0", id: reqId++, method, params }, "*");
+      const id = reqId++;
+      window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+      return id;
     }
 
     function postNotification(method, params = {}) {

@@ -36,6 +36,32 @@
     "production.empty": "No cards match the current filters.",
     "production.emptyChains": "No root chains found.",
     "production.passport": "Route Passport",
+    "production.lifePath": "Card life path",
+    "production.lifeCreated": "Created",
+    "production.lifeOrigin": "Origin",
+    "production.lifeSpec": "Spec slicing",
+    "production.lifePlumb": "Plumb reading",
+    "production.lifePlumbNone": "No Plumb reading recorded",
+    "production.lifeRole": "Role",
+    "production.lifeRoleNone": "No role recorded in the kit",
+    "production.lifeKit": "Kit assembled",
+    "production.lifeRun": "Runner attempts",
+    "production.lifeContours": "Contours",
+    "production.lifeArchivist": "Archivist collected the card data",
+    "production.lifeArchivistPending": "Archivist queued the card; consolidation pending",
+    "production.lifeArchivistNone": "No Archivist record for this card",
+    "production.lifeDescriber": "Describer described assets",
+    "production.lifeDescriberPending": "Assets exist; not all described yet",
+    "production.lifeDescriberNone": "No assets registered for this card",
+    "production.lifeBroker": "Broker worked on the card",
+    "production.lifeBrokerNone": "No Broker step recorded",
+    "production.lifeApprovals": "Approvals",
+    "production.lifeNoApprovals": "No approval or acceptance recorded",
+    "production.lifeClose": "Closed",
+    "production.lifeOpen": "still open",
+    "production.lifeCloseBtn": "Close",
+    "production.lifeOpenFull": "Open full card",
+    "production.lifeLoading": "Loading the full path\u2026",
     "production.passportEmpty": "Select a card to see its route passport.",
     "production.noTrace": "No route trace recorded for this card yet.",
     "production.returnLoop": "Return loop",
@@ -59,7 +85,7 @@
     "production.selected": "Selected"
   };
 
-  var DEFAULT_STATE = { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "" };
+  var DEFAULT_STATE = { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "", lifeCode: "" };
   var STATUS_ORDER = ["backlog", "todo", "in-progress", "review", "done"];
   var STATUS_VAR = {
     "backlog": "--st-backlog", "todo": "--st-todo", "in-progress": "--st-progress",
@@ -67,7 +93,8 @@
   };
   var NODE_VAR = {
     "intent": "--accent", "spec": "--st-review", "plumb": "--st-todo",
-    "kit": "--st-progress", "run": "--st-done", "core": "--bad"
+    "kit": "--st-progress", "run": "--st-done", "core": "--bad",
+    "broker": "--st-progress", "archivist": "--st-todo", "describer": "--accent", "human": "--bad"
   };
   var ACTIVE_STATUSES = { "in-progress": true, "review": true };
 
@@ -128,6 +155,22 @@
     ".prodv-graph-head{fill:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em}",
     ".prodv-edge{stroke:var(--muted);stroke-width:1.5}",
     ".prodv-edge--similar{stroke-dasharray:5 4}",
+    ".prod-life-overlay{position:fixed;inset:0;background:rgba(10,12,20,0.55);display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;z-index:60;overflow-y:auto}",
+    ".prod-life-modal{background:var(--card);border:1px solid var(--border);border-radius:12px;max-width:880px;width:100%;padding:16px 18px;color:var(--text)}",
+    ".prod-life-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between;margin-bottom:4px}",
+    ".prod-life-title{font-size:17px;font-weight:700}",
+    ".prod-life-close{background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer}",
+    ".prod-life-close:hover{border-color:var(--accent)}",
+    ".prod-life-h{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin:16px 0 8px}",
+    ".prod-life-route{display:flex;flex-wrap:wrap;gap:6px;align-items:center}",
+    ".prod-life-node{border:1px solid var(--border);border-left:3px solid var(--lc,var(--muted));background:var(--surface);border-radius:8px;padding:6px 10px;font-size:12px}",
+    ".prod-life-node b{font-size:12px}",
+    ".prod-life-arrow{color:var(--muted);font-size:13px}",
+    ".prod-life-list{list-style:none;display:flex;flex-direction:column;gap:6px;margin:0;padding:0}",
+    ".prod-life-item{border:1px solid var(--border);border-left:3px solid var(--lc,var(--muted));background:var(--surface);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5}",
+    ".prod-life-item--miss{border-style:dashed;color:var(--muted)}",
+    ".prod-life-when{color:var(--muted);font-size:11px}",
+    ".prod-life-open{margin-top:14px}",
     ".prod-empty,.prodv-empty{color:var(--muted);font-size:13px;padding:12px 0}",
     ".prod-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}",
     "@media (max-width:720px){.prod-row{grid-template-columns:1fr}.prod-filters{margin-left:0}}"
@@ -780,6 +823,181 @@
     return passportHtmlInner(card, C, map);
   }
 
+  function lifeStepWhen(C, step) {
+    var when = C.dayOf(step && step.date) || (step && step.date) || "";
+    if (step && step.time) when = (when ? when + " " : "") + step.time;
+    return when;
+  }
+  function lifeNodeChip(C, label, nodeKey, when) {
+    var color = NODE_VAR[slug(nodeKey || label)] || "--muted";
+    return '<span class="prod-life-node" style="--lc:var(' + color + ')"><b>' + C.esc(label) + "</b>"
+      + (when ? ' <span class="prod-life-when">' + C.esc(when) + "</span>" : "") + "</span>";
+  }
+  function lifeItem(C, nodeKey, labelHtml, when, miss) {
+    var color = NODE_VAR[slug(nodeKey || "")] || "--muted";
+    return '<li class="prod-life-item' + (miss ? " prod-life-item--miss" : "") + '" style="--lc:var(' + color + ')">'
+      + labelHtml + (when ? ' <span class="prod-life-when">' + C.esc(when) + "</span>" : "") + "</li>";
+  }
+  function lifePathHtmlInner(card, C, map) {
+    if (!card || (!(card.code) && !(card.title))) {
+      return '<div class="prod-life-overlay" data-prod-life-overlay><div class="prod-life-modal" role="dialog" aria-modal="true" aria-label="'
+        + C.esc(C.t("production.lifePath")) + '"><div class="prod-life-head"><span class="prod-life-title">'
+        + C.esc(C.t("production.noCard")) + '</span><button type="button" class="prod-life-close" data-prod-life-close>'
+        + C.esc(C.t("production.lifeCloseBtn")) + "</button></div></div></div>";
+    }
+    var lp = isObj(card.lifePath) ? card.lifePath : {};
+    var steps = sortedSteps(card);
+    var hasTrace = steps.length > 0;
+    var createdWhen = C.dayOf(lp.created || card.created) || "";
+    var completedWhen = C.dayOf(lp.completedAt || card.completedAt) || "";
+    var firstByNode = {};
+    steps.forEach(function (s) {
+      var n = s && slug(s.node || "");
+      if (n && !firstByNode[n]) firstByNode[n] = s;
+    });
+    var routeParts = [];
+    var routeSeq = [["Intent", "production.lifeOrigin"], ["Spec", "production.lifeSpec"], ["Plumb", "production.lifePlumb"], ["Kit", "production.lifeKit"], ["Run", "production.lifeRun"], ["Core", "production.lifeClose"]];
+    routeSeq.forEach(function (pair, idx) {
+      var st = firstByNode[slug(pair[0])];
+      if (st) {
+        if (routeParts.length) routeParts.push('<span class="prod-life-arrow" aria-hidden="true">\u2192</span>');
+        routeParts.push(lifeNodeChip(C, C.t(pair[1]) + " \u00b7 " + pair[0], pair[0], lifeStepWhen(C, st)));
+      }
+      void idx;
+    });
+    if (!routeParts.length) routeParts.push(lifeNodeChip(C, C.t("production.lifeCreated"), "Intent", createdWhen));
+    var routeHtml = '<div class="prod-life-route">' + routeParts.join("") + "</div>";
+    var items = [];
+    items.push(lifeItem(C, "Intent", "<b>" + C.esc(C.t("production.lifeCreated")) + "</b> \u00b7 " + C.esc(card.code || "") + " \u00b7 " + C.esc(card.title || card.code || ""), createdWhen, false));
+    var specStep = firstByNode["spec"];
+    if (specStep) items.push(lifeItem(C, "Spec", "<b>" + C.esc(C.t("production.lifeSpec")) + "</b> \u00b7 " + C.esc(specStep.summary || ""), lifeStepWhen(C, specStep), false));
+    var plumbSteps = steps.filter(function (s) { return s && (s.kind === "plumb" || slug(s.node || "") === "plumb"); });
+    if (plumbSteps.length) {
+      plumbSteps.forEach(function (s) {
+        var verdict = s.plumb != null ? plumbVerdict(s.plumb) : null;
+        var facts = [];
+        if (s.plumb && isObj(s.plumb)) {
+          if (s.plumb.role) facts.push(C.t("production.lifeRole") + ": " + s.plumb.role);
+          if (s.plumb.confidence != null) facts.push("confidence: " + s.plumb.confidence);
+          if (s.plumb.gap != null) facts.push("gap: " + s.plumb.gap);
+          if (s.plumb.clarity != null) facts.push("clarity: " + s.plumb.clarity + (s.plumb.clarityMax != null ? "/" + s.plumb.clarityMax : ""));
+          if (s.plumb.noul != null) facts.push("noul: " + s.plumb.noul);
+          if (s.plumb.model) facts.push(s.plumb.model);
+        }
+        var label = "<b>" + C.esc(C.t("production.lifePlumb")) + "</b>";
+        if (verdict === "pass") label += " \u00b7 " + C.esc(C.t("production.plumbPass"));
+        else if (verdict === "fail") label += " \u00b7 " + C.esc(C.t("production.plumbFail"));
+        if (facts.length) label += " \u00b7 " + C.esc(facts.join(" \u00b7 "));
+        if (s.summary) label += " \u2014 " + C.esc(s.summary);
+        items.push(lifeItem(C, "Plumb", label, lifeStepWhen(C, s), verdict === "fail"));
+      });
+    } else {
+      items.push(lifeItem(C, "Plumb", "<b>" + C.esc(C.t("production.lifePlumb")) + "</b> \u00b7 " + C.esc(C.t("production.lifePlumbNone")), "", true));
+    }
+    var roleText = lp.role || "";
+    if (!roleText && isObj(card.kitParts) && card.kitParts.role) roleText = str(card.kitParts.role).replace(/`/g, "");
+    var kitStep = firstByNode["kit"] || steps.filter(function (s) { return s && s.roleDelta; })[0];
+    if (roleText) {
+      var roleLabel = "<b>" + C.esc(C.t("production.lifeRole")) + "</b> \u00b7 " + C.esc(roleText);
+      if (lp.model) roleLabel += " \u00b7 " + C.esc(lp.model);
+      if (kitStep && kitStep.summary) roleLabel += " \u2014 " + C.esc(kitStep.summary);
+      items.push(lifeItem(C, "Kit", roleLabel, kitStep ? lifeStepWhen(C, kitStep) : "", false));
+    } else {
+      items.push(lifeItem(C, "Kit", "<b>" + C.esc(C.t("production.lifeRole")) + "</b> \u00b7 " + C.esc(C.t("production.lifeRoleNone")), "", true));
+    }
+    var runSteps = steps.filter(function (s) { return s && (slug(s.node || "") === "run" || s.kind === "attempt"); });
+    if (runSteps.length) {
+      var attText = C.t("production.lifeRun") + " \u00b7 " + C.t("production.attempts") + ": " + C.fmt(attemptsOf(card));
+      var tok = spendTokens(card);
+      if (tok != null) attText += " \u00b7 " + C.t("production.statTokens") + " " + C.fmtC(tok);
+      var lastRun = runSteps[runSteps.length - 1];
+      if (lastRun && lastRun.summary) attText += " \u2014 " + lastRun.summary;
+      items.push(lifeItem(C, "Run", "<b>" + C.esc(attText) + "</b>", lifeStepWhen(C, lastRun), false));
+    }
+    var contourBlocks = [];
+    var contourSteps = steps.filter(function (s) { return s && s.contour; });
+    var archStep = contourSteps.filter(function (s) { return s.contour === "archivist"; })[0] || null;
+    var arch = isObj(lp.archivist) ? lp.archivist : null;
+    if (arch && arch.inQueue) {
+      var archLabel = "<b>" + C.esc(C.t("production.lifeArchivist")) + "</b>";
+      if (arch.needsConsolidate || arch.needsDraft) archLabel += " \u00b7 " + C.esc(C.t("production.lifeArchivistPending"));
+      if (arch.sections && arch.sections.length) archLabel += " \u00b7 " + C.esc(arch.sections.join(", "));
+      if (arch.lastModel) archLabel += " \u00b7 " + C.esc(arch.lastModel);
+      var archWhen = archStep ? lifeStepWhen(C, archStep) : (arch.lastRunAt ? C.dayOf(arch.lastRunAt) : "");
+      contourBlocks.push(lifeItem(C, "Archivist", archLabel + (archStep && archStep.summary ? " \u2014 " + C.esc(archStep.summary) : ""), archWhen, false));
+    } else if (archStep) {
+      contourBlocks.push(lifeItem(C, "Archivist", "<b>" + C.esc(C.t("production.lifeArchivist")) + "</b> \u2014 " + C.esc(archStep.summary || ""), lifeStepWhen(C, archStep), false));
+    } else {
+      contourBlocks.push(lifeItem(C, "Archivist", "<b>" + C.esc(C.t("production.lifeArchivist")) + "</b> \u00b7 " + C.esc(C.t("production.lifeArchivistNone")), "", true));
+    }
+    var assets = isObj(lp.assets) ? lp.assets : null;
+    var descStep = contourSteps.filter(function (s) { return s.contour === "describer"; })[0] || null;
+    if (assets && assets.total > 0) {
+      var descLabel = "<b>" + C.esc(C.t("production.lifeDescriber")) + "</b> \u00b7 " + C.fmt(assets.described) + "/" + C.fmt(assets.total);
+      if (assets.models && assets.models.length) descLabel += " \u00b7 " + C.esc(assets.models.join(", "));
+      var descWhen = descStep ? lifeStepWhen(C, descStep) : (assets.lastDescribed || "");
+      var missDesc = assets.described < assets.total;
+      contourBlocks.push(lifeItem(C, "Describer", descLabel + (missDesc ? " \u00b7 " + C.esc(C.t("production.lifeDescriberPending")) : "") + (descStep && descStep.summary ? " \u2014 " + C.esc(descStep.summary) : ""), descWhen, missDesc));
+    } else if (descStep) {
+      contourBlocks.push(lifeItem(C, "Describer", "<b>" + C.esc(C.t("production.lifeDescriber")) + "</b> \u2014 " + C.esc(descStep.summary || ""), lifeStepWhen(C, descStep), false));
+    } else {
+      contourBlocks.push(lifeItem(C, "Describer", "<b>" + C.esc(C.t("production.lifeDescriber")) + "</b> \u00b7 " + C.esc(C.t("production.lifeDescriberNone")), "", true));
+    }
+    var brokerSteps = contourSteps.filter(function (s) { return s.contour === "broker"; });
+    if (brokerSteps.length) {
+      brokerSteps.forEach(function (s) {
+        contourBlocks.push(lifeItem(C, "Broker", "<b>" + C.esc(C.t("production.lifeBroker")) + "</b> \u2014 " + C.esc(s.summary || ""), lifeStepWhen(C, s), false));
+      });
+    } else {
+      contourBlocks.push(lifeItem(C, "Broker", "<b>" + C.esc(C.t("production.lifeBroker")) + "</b> \u00b7 " + C.esc(C.t("production.lifeBrokerNone")), "", true));
+    }
+    var approvals = arr(lp.approvals);
+    if (!approvals.length) {
+      steps.forEach(function (s) {
+        if (s && (s.kind === "approval" || s.kind === "accept" || s.kind === "close")) {
+          approvals.push({ node: s.node, when: lifeStepWhen(C, s), summary: s.summary || "" });
+        }
+      });
+    }
+    var apprItems = [];
+    if (approvals.length) {
+      approvals.forEach(function (a) {
+        var label = "<b>" + C.esc(a.node || "") + "</b>";
+        if (a.summary) label += " \u2014 " + C.esc(a.summary);
+        apprItems.push(lifeItem(C, a.node || "Human", label, a.when || "", false));
+      });
+    } else {
+      apprItems.push(lifeItem(C, "Human", "<b>" + C.esc(C.t("production.lifeApprovals")) + "</b> \u00b7 " + C.esc(C.t("production.lifeNoApprovals")), "", true));
+    }
+    var closeLabel = completedWhen
+      ? "<b>" + C.esc(C.t("production.lifeClose")) + "</b> \u00b7 " + C.esc(statusText(C, card) || card.status || "")
+      : "<b>" + C.esc(C.t("production.lifeClose")) + "</b> \u00b7 " + C.esc(C.t("production.lifeOpen"));
+    var head = '<div class="prod-life-head"><span><span class="code">' + C.esc(card.code || "") + '</span> <span class="prod-life-title">'
+      + C.esc(card.title || card.code || "") + "</span></span>"
+      + '<button type="button" class="prod-life-close" data-prod-life-close>' + C.esc(C.t("production.lifeCloseBtn")) + "</button></div>"
+      + '<div class="prod-life-when">' + C.esc(C.t("production.lifePath")) + " \u00b7 " + C.esc(card.route || "") + " \u00b7 " + C.esc(C.t("production.lifeCreated") + " " + createdWhen) + "</div>";
+    var openFull = C.openCard ? '<div class="prod-life-open"><button type="button" class="prod-life-close" data-prod-life-open="' + C.esc(card.code || "") + '">' + C.esc(C.t("production.lifeOpenFull")) + "</button></div>" : "";
+    var emptyTraceNotice = hasTrace ? "" : '<div class="empty prodv-empty">' + C.esc(card.detailLoaded === false ? C.t("production.lifeLoading") : C.t("production.noTrace")) + "</div>";
+    var bodyInner = head
+      + '<h4 class="prod-life-h">' + C.esc(C.t("production.lifeOrigin")) + " / " + C.esc(C.t("production.passport")) + "</h4>" + routeHtml
+      + '<h4 class="prod-life-h">' + C.esc(C.t("production.lifePath")) + "</h4>"
+      + '<ul class="prod-life-list">' + items.join("") + "</ul>"
+      + emptyTraceNotice
+      + '<h4 class="prod-life-h">' + C.esc(C.t("production.lifeContours")) + "</h4>"
+      + '<ul class="prod-life-list">' + contourBlocks.join("") + "</ul>"
+      + '<h4 class="prod-life-h">' + C.esc(C.t("production.lifeApprovals")) + "</h4>"
+      + '<ul class="prod-life-list">' + apprItems.join("") + lifeItem(C, "Core", closeLabel, completedWhen, !completedWhen) + "</ul>"
+      + openFull;
+    void map;
+    return '<div class="prod-life-overlay" data-prod-life-overlay><div class="prod-life-modal" role="dialog" aria-modal="true" aria-label="'
+      + C.esc(C.t("production.lifePath") + " " + (card.code || "")) + '">' + bodyInner + "</div></div>";
+  }
+  function buildLifePathHtml(card, ctx) {
+    var C = normCtx(ctx);
+    var map = getCardsByCode(C, null);
+    return lifePathHtmlInner(card, C, map);
+  }
+
   function pageHtml(C) {
     var stream = getStream(C);
     var map = getCardsByCode(C, null);
@@ -797,8 +1015,13 @@
       if (selected) state.selectedCode = selected.code;
     }
     var body = state.mode === "chains" ? chainsHtml(C, chains, map, state) : streamHtml(C, filterCards(C, stream, map), state);
+    var lifeHtml = "";
+    if (state.lifeCode) {
+      var lifeCard = map[state.lifeCode] || null;
+      lifeHtml = lifePathHtmlInner(lifeCard, C, map);
+    }
     return '<div class="prodv-wrap prod-wrap" data-prod-mode-active="' + C.esc(state.mode) + '">'
-      + statsHtml(C, summary) + toolbarHtml(C, goals) + body + passportHtmlInner(selected, C, map) + "</div>";
+      + statsHtml(C, summary) + toolbarHtml(C, goals) + body + passportHtmlInner(selected, C, map) + lifeHtml + "</div>";
   }
 
   function ensureStyles(container) {
@@ -884,13 +1107,26 @@
     }
     function selectCode(code) {
       if (!code) return;
-      var next = setState({ selectedCode: code });
+      var next = setState({ selectedCode: code, lifeCode: code });
       if (typeof handlers.onSelectCard === "function") { try { handlers.onSelectCard(code, next, container); } catch (e) {} return; }
       if (typeof handlers.onStateChange === "function") { try { handlers.onStateChange(next, container); } catch (e) {} return; }
       if (typeof handlers.openCard === "function") { try { handlers.openCard(code); } catch (e) {} }
     }
+    function closeLife() { emit({ lifeCode: "" }); }
     function onClick(ev) {
       var target = ev && ev.target;
+      var lifeCloseEl = closestFrom(target, "[data-prod-life-close]", container);
+      if (lifeCloseEl) { closeLife(); return; }
+      var lifeOpenEl = closestFrom(target, "[data-prod-life-open]", container);
+      if (lifeOpenEl) {
+        var openCode = dataOf(lifeOpenEl, "data-prod-life-open", "prodLifeOpen");
+        // Clear the life window in the HOST state first (emit), otherwise the
+        // next poll re-render would put the window back over the full card.
+        emit({ lifeCode: "" });
+        if (typeof handlers.openCard === "function" && openCode) { try { handlers.openCard(openCode); } catch (e) {} }
+        return;
+      }
+      if (target && typeof target.getAttribute === "function" && target.getAttribute("data-prod-life-overlay") != null) { closeLife(); return; }
       var modeEl = closestFrom(target, "[data-prod-mode]", container);
       if (modeEl) { var m = dataOf(modeEl, "data-prod-mode", "prodMode"); if (m) emit({ mode: m }); return; }
       var filterEl = closestFrom(target, "[data-prod-filter]", container);
@@ -909,6 +1145,7 @@
       if (el) emit({ goal: el.value != null ? str(el.value) : "" });
     }
     function onKeydown(ev) {
+      if (ev && ev.key === "Escape") { closeLife(); return; }
       if (!ev || (ev.key !== "Enter" && ev.key !== " ")) return;
       var selEl = closestFrom(ev.target, "[data-prod-select]", container);
       if (!selEl) return;
@@ -928,6 +1165,7 @@
     renderProductionView: renderProductionView,
     bindProductionView: bindProductionView,
     buildPassportHtml: buildPassportHtml,
+    buildLifePathHtml: buildLifePathHtml,
     buildLinkGraphSvg: buildLinkGraphSvg
   };
 });

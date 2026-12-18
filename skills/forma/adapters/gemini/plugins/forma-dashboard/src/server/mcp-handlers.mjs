@@ -1,22 +1,29 @@
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
-import { APP_URI, PLUGIN_DIR, readConfig, writeConfigWorkspace, normWs, samePath, uriToPath, getActiveWorkspace, setActiveWorkspace } from "./config.mjs";
+import { APP_URI, PLUGIN_DIR, PLUGIN_VERSION, readConfig, writeConfigWorkspace, normWs, samePath, uriToPath, getActiveWorkspace, setActiveWorkspace } from "./config.mjs";
 import { readCard } from "./card-parser.mjs";
 import { getBoardSignature, readGoalPage, loadInterview, loadInterviewCatalog, readInterviewPage, readInterviewCover, loadDocsBooks, readDocPage, searchDocPages, loadTemplateData } from "./project-data.mjs";
-import { clearServerCache, loadFormaCatalog, loadGraphSummaries, loadGraphData, loadGraphifyStatus, loadGoalTexts, loadProduction } from "./forma-catalog.mjs";
-import { localesPayloadFields, buildPayload } from "./payload.mjs";
+import { clearServerCache, loadFormaCatalog, loadFormaEngineDetail, loadFormaLaw, loadGraphSummaries, loadGraphData, loadGraphifyStatus, loadGoalTexts, loadProduction, loadProductionCardDetail } from "./forma-catalog.mjs";
+import { localesPayloadFields, buildPayload, clearPayloadCache } from "./payload.mjs";
+
+export const READ_TEXT_KINDS = [
+  "interview", "docs", "forma", "forma_engine", "forma_law",
+  "graphs", "graph_data", "goals", "production", "production_card", "template"
+];
 
 export function send(msg) {
   process.stdout.write(JSON.stringify(msg) + "\n");
 }
 
 
-export function toolResult(text, structuredContent) {
-  return {
+export function toolResult(text, structuredContent, isError = false) {
+  const res = {
     content: [{ type: "text", text }],
     structuredContent
   };
+  if (isError) res.isError = true;
+  return res;
 }
 
 /** The workspace a tool call works on: the explicit argument, then the session binding, then the hook's config. */
@@ -48,6 +55,7 @@ export function startMcpServer() {
   try {
     req = JSON.parse(line);
   } catch {
+    send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
     return;
   }
   const { id, method, params, result } = req;
@@ -67,7 +75,11 @@ export function startMcpServer() {
 
   if (id === undefined) return; // other notifications
 
-  if (method === "initialize") {
+  if (method === "ping") {
+    send({ jsonrpc: "2.0", id, result: {} });
+  } else if (method === "resources/subscribe" || method === "resources/unsubscribe") {
+    send({ jsonrpc: "2.0", id, result: {} });
+  } else if (method === "initialize") {
     if (Array.isArray(params?.roots) && params.roots[0]?.uri) {
       const p = uriToPath(params.roots[0].uri);
       if (p) setActiveWorkspace(normWs(p));
@@ -78,7 +90,7 @@ export function startMcpServer() {
       result: {
         protocolVersion: "2024-11-05",
         capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: "FormaMind", version: "0.1.0" }
+        serverInfo: { name: "FormaMind", version: PLUGIN_VERSION }
       }
     });
     if (params?.capabilities?.roots) {
@@ -154,13 +166,15 @@ export function startMcpServer() {
               type: "object",
               properties: {
                 workspace: { type: "string" },
-                kind: { type: "string", enum: ["interview", "docs", "forma", "graphs", "graph_data", "goals", "production", "template"] },
+                kind: { type: "string", enum: READ_TEXT_KINDS },
                 book: { type: "string" },
                 lang: { type: "string" },
                 page: { type: "string" },
                 cover: { type: "string" },
                 q: { type: "string" },
-                name: { type: "string" }
+                name: { type: "string" },
+                code: { type: "string" },
+                engine: { type: "string" }
               },
               required: ["kind"]
             },
@@ -187,64 +201,53 @@ export function startMcpServer() {
       const explicitWs = normWs(params?.arguments?.workspace);
       const prevSig = params?.arguments?.signature ? String(params.arguments.signature) : "";
       const force = Boolean(params?.arguments?.force);
-      if (force) clearServerCache();
-      const cfg = readConfig();
-      const cfgWs = normWs(cfg.workspace);
+      const activeWs = resolveWorkspace(explicitWs);
+      if (force) {
+        clearServerCache(activeWs);
+        clearPayloadCache(activeWs);
+      }
       try {
-        if (explicitWs) {
-          // The session hook may have synced another workspace - follow it (auto-switching stays intact).
-          const activeWs = cfgWs && !samePath(cfgWs, explicitWs) ? cfgWs : explicitWs;
-          const signature = getBoardSignature(activeWs);
-          if (!force && samePath(activeWs, explicitWs) && prevSig && signature === prevSig) {
-            send({
-              jsonrpc: "2.0",
-              id,
-              result: toolResult("Unchanged", { unchanged: true, workspace: activeWs, signature })
-            });
-            return;
-          }
-          const payload = buildPayload(activeWs, signature);
-          send({
-            jsonrpc: "2.0",
-            id,
-            result: toolResult(`FormaMind (${activeWs}): ${payload.stats.total} cards, ${payload.stats.done} done`, payload)
-          });
-          return;
-        }
-
-        if (cfgWs) {
-          const signature = getBoardSignature(cfgWs);
-          const payload = buildPayload(cfgWs, signature);
-          send({
-            jsonrpc: "2.0",
-            id,
-            result: toolResult(`FormaMind (${cfgWs}): ${payload.stats.total} cards, ${payload.stats.done} done`, payload)
-          });
-        } else {
+        if (!activeWs) {
           send({
             jsonrpc: "2.0",
             id,
             result: toolResult("Waiting for session message", { cards: [], stats: null, workspace: "", hasBoard: false, needsMessage: true, ...localesPayloadFields() })
           });
+          return;
         }
+        const signature = getBoardSignature(activeWs);
+        if (!force && prevSig && signature === prevSig) {
+          send({
+            jsonrpc: "2.0",
+            id,
+            result: toolResult("Unchanged", { unchanged: true, workspace: activeWs, signature })
+          });
+          return;
+        }
+        const payload = buildPayload(activeWs, signature, { force });
+        send({
+          jsonrpc: "2.0",
+          id,
+          result: toolResult(`FormaMind (${activeWs}): ${payload.stats.total} cards, ${payload.stats.done} done`, payload)
+        });
       } catch (err) {
         send({
           jsonrpc: "2.0",
           id,
           result: toolResult(`FormaMind: ${err && err.message ? err.message : "read error"}`, {
-            workspace: explicitWs || cfgWs,
+            workspace: activeWs,
             hasBoard: false,
             needsMessage: false,
             error: String((err && err.message) || err),
             cards: [],
             stats: null
-          })
+          }, true)
         });
       }
     } else if (name === "read_text") {
       const ws = resolveWorkspace(params?.arguments?.workspace);
       const rawKind = params?.arguments?.kind;
-      const kind = ["interview", "docs", "forma", "graphs", "graph_data", "goals", "production", "template"].includes(rawKind) ? rawKind : "interview";
+      const kind = READ_TEXT_KINDS.includes(rawKind) ? rawKind : "interview";
       try {
         if (kind === "forma") {
           const forma = loadFormaCatalog(ws);
@@ -252,6 +255,21 @@ export function startMcpServer() {
             jsonrpc: "2.0",
             id,
             result: toolResult(`forma: ${forma.engines.length} engines, ${forma.arsenal ? forma.arsenal.providers.length : 0} providers`, { kind, forma })
+          });
+        } else if (kind === "forma_engine") {
+          const eng = params?.arguments?.engine;
+          const detail = loadFormaEngineDetail(ws, eng);
+          send({
+            jsonrpc: "2.0",
+            id,
+            result: toolResult(`forma_engine: ${detail ? detail.engine : eng || ""}`, { kind, engine: detail ? detail.engine : String(eng || ""), detail })
+          });
+        } else if (kind === "forma_law") {
+          const law = loadFormaLaw(ws);
+          send({
+            jsonrpc: "2.0",
+            id,
+            result: toolResult(`forma_law: ${law ? "loaded" : "empty"}`, { kind, law })
           });
         } else if (kind === "graphs") {
           const graphs = loadGraphSummaries(ws);
@@ -292,6 +310,14 @@ export function startMcpServer() {
             jsonrpc: "2.0",
             id,
             result: toolResult(`production: ${production.total} cards, ${production.done} done`, { kind, production })
+          });
+        } else if (kind === "production_card") {
+          const code = params?.arguments?.code;
+          const card = loadProductionCardDetail(ws, code);
+          send({
+            jsonrpc: "2.0",
+            id,
+            result: toolResult(`production_card: ${card ? card.code : code || ""}`, { kind, code: card ? card.code : String(code || ""), card })
           });
         } else if (kind === "template") {
           const template = loadTemplateData(ws);
@@ -355,7 +381,7 @@ export function startMcpServer() {
           }
         }
       } catch (err) {
-        send({ jsonrpc: "2.0", id, result: toolResult(`Text read error: ${err && err.message ? err.message : err}`, { kind, files: [], forma: { engines: [] }, graphs: [], goals: [], production: null }) });
+        send({ jsonrpc: "2.0", id, result: toolResult(`Text read error: ${err && err.message ? err.message : err}`, { kind, files: [], forma: { engines: [] }, graphs: [], goals: [], production: null }, true) });
       }
     } else if (name === "card_detail") {
       const ws = resolveWorkspace(params?.arguments?.workspace);
@@ -373,18 +399,18 @@ export function startMcpServer() {
           kit: parsed.kit,
           result: parsed.result
         };
+        delete card._file;
         send({
           jsonrpc: "2.0",
           id,
           result: toolResult(`${card.code} · ${card.title}`, { detail: card, code: card.code, workspace: ws })
         });
       } catch (err) {
-        send({ jsonrpc: "2.0", id, result: toolResult(`Card read error: ${err && err.message ? err.message : err}`, { detail: null, code: params?.arguments?.code }) });
+        send({ jsonrpc: "2.0", id, result: toolResult(`Card read error: ${err && err.message ? err.message : err}`, { detail: null, code: params?.arguments?.code }, true) });
       }
     } else if (name === "open_kanban") {
       const explicitWs = normWs(params?.arguments?.workspace);
-      const cfg = readConfig();
-      const ws = explicitWs || normWs(cfg.workspace);
+      const ws = resolveWorkspace(explicitWs);
       if (!ws) {
         send({
           jsonrpc: "2.0",
@@ -406,7 +432,7 @@ export function startMcpServer() {
           : `FormaMind (${ws}): .devtool/features not found`;
         send({ jsonrpc: "2.0", id, result: toolResult(text, payload) });
       } catch (err) {
-        send({ jsonrpc: "2.0", id, result: toolResult(`FormaMind: ${err && err.message ? err.message : "read error"}`, { cards: [], stats: null, workspace: ws, hasBoard: false, needsMessage: false, error: String((err && err.message) || err) }) });
+        send({ jsonrpc: "2.0", id, result: toolResult(`FormaMind: ${err && err.message ? err.message : "read error"}`, { cards: [], stats: null, workspace: ws, hasBoard: false, needsMessage: false, error: String((err && err.message) || err) }, true) });
       }
     } else {
       send({ jsonrpc: "2.0", id, error: { code: -32601, message: "Unknown tool" } });

@@ -6,15 +6,25 @@ import { PLUGIN_DIR } from "./config.mjs";
 import { escapeRe, loadBoard } from "./card-parser.mjs";
 import { brokerCaps } from "./broker-data.mjs";
 import { PROJECT_FILES, readFirstExisting, loadProject, loadJournal, mergeEpics } from "./project-data.mjs";
-import { buildProductionData } from "../../production-data.mjs";
+import { buildProductionData, loadProductionCard } from "../../production-data.mjs";
 
 // ---- forma catalog + graph summaries (loaded on demand via read_text, like interview/docs) ----
 
+export const ALLOWED_ENGINE_DIRS = new Set([".claude", ".agents", ".zcode", ".dsh", ".gemini"]);
+
 export const requireCjs = createRequire(import.meta.url);
-export function clearServerCache() {
+export function clearServerCache(workspaceDir) {
   try {
+    const wsNorm = workspaceDir ? path.resolve(workspaceDir).toLowerCase() : "";
     for (const k of Object.keys(requireCjs.cache || {})) {
-      delete requireCjs.cache[k];
+      const kNorm = path.resolve(k).toLowerCase();
+      if (wsNorm) {
+        if (kNorm.startsWith(wsNorm + path.sep) && kNorm.endsWith("forma-adapter.cjs")) {
+          delete requireCjs.cache[k];
+        }
+      } else if (kNorm.endsWith("forma-adapter.cjs")) {
+        delete requireCjs.cache[k];
+      }
     }
   } catch {}
 }
@@ -596,7 +606,7 @@ export const NODE_ENFORCEMENT = {
   },
   Run: {
     constructive: [
-      ".claude/hooks/guard-run-boundaries.cjs (Claude: \u0431\u043b\u043e\u043a \u043f\u0440\u0430\u0432\u043e\u043a AGENTS.md, GOAL.md, \u0441\u0430\u043c\u043e\u043f\u0440\u0438\u0451\u043c\u043a\u0438; DSH: .dsh/forma-engine/lib/run-bounds.mjs)",
+      ".claude/hooks/guard-run-boundaries.cjs (Claude: \u0431\u043b\u043e\u043a \u043f\u0440\u0430\u0432\u043e\u043a AGENTS.md, GOAL.md, \u0441\u0430\u043c\u043e\u043f\u0440\u0438\u0451\u043c\u043a\u0438; DSH: .dsh/plugins/forma-dashboard/lib/engine/lib/run-bounds.mjs)",
       ".agents/hooks/guard-subagent-card.cjs (Gemini: \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u0442 \u043f\u0440\u0438\u0432\u044f\u0437\u043a\u0443 \u043a \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0435 \u043f\u0440\u0438 invoke_subagent, \u043d\u043e \u041d\u0415 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u0438\u0440\u0443\u0435\u0442 write_file/edit_file)",
       ".forma/rules/guard-run-role.cjs + .forma/rules/guard-route-transition.cjs (\u0432\u044b\u0440\u0435\u0437\u0430\u0435\u0442 ## History \u043f\u043e \u0417\u0430\u043f\u0440\u0435\u0442\u0443 7)",
       ".forma/board/run-in-card.cjs + .forma/board/checks/run-model-override.cjs + .forma/board/checks/card-materials.cjs",
@@ -984,12 +994,13 @@ export function loadMcpServers(workspaceDir) {
   return sources;
 }
 
-/** The extra slices of the Forma tab's subtabs (Nodes/Laws/Routes/Skills/MCP), read from the workspace itself. */
-export function loadFormaExtra(workspaceDir) {
+/** The extra slices of the Forma tab's subtabs (Nodes/Routes/Skills/MCP), read from the workspace itself.
+ *  Law (`AGENTS.md` + protocol law) is loaded on demand via `loadFormaLaw`. */
+export function loadFormaExtra(workspaceDir, { includeLaw = false } = {}) {
   if (!workspaceDir) return null;
   try {
     return {
-      law: loadAgentsLaw(workspaceDir),
+      law: includeLaw ? loadAgentsLaw(workspaceDir) : null,
       rules: loadProjectRules(workspaceDir),
       routes: loadRouteRegistry(workspaceDir),
       skills: loadFormaSkills(workspaceDir),
@@ -1000,10 +1011,134 @@ export function loadFormaExtra(workspaceDir) {
   }
 }
 
+export function loadFormaLaw(workspaceDir) {
+  if (!workspaceDir) return null;
+  try { return loadAgentsLaw(workspaceDir); } catch { return null; }
+}
+
+const FORMA_NODE_LIST = [
+  { label: "Intent", files: ["intent.md"] },
+  { label: "Spec", files: ["spec.md"] },
+  { label: "Kit", files: ["kit.md"] },
+  { label: "Run", files: ["run.md"] },
+  { label: "Core", files: ["core.md"] },
+  { label: "Plumb", files: ["plumb.md"] },
+  { label: "Extractor", files: ["extractor.md"] },
+  { label: "Describer", files: ["asset-describer.md", "asset-describer-gemini.md", "asset-describer-haiku.md"] },
+  { label: "Broker", files: ["broker.md"] },
+  { label: "Archivist", files: ["archivist.md"] }
+];
+
+const ENGINE_TITLES = {
+  claude: "Claude Code",
+  gemini: "Antigravity / Gemini",
+  agents: "Antigravity / Gemini",
+  zcode: "ZCode",
+  dsh: "DeepSeek Harness"
+};
+
+function readRoleFile(workspaceDir, rel, fallbackName, light) {
+  const abs = path.join(workspaceDir, ...rel.split("/"));
+  try {
+    const text = fs.readFileSync(abs, "utf8");
+    const { fm } = mdFrontmatter(text);
+    const tools = fm.tools ? fmList(fm.tools) : [];
+    const base = {
+      name: fm.name || fallbackName,
+      file: rel,
+      model: fm.model || "unknown",
+      tier: fm.tier || "unknown",
+      effort: fm.effort || "unknown",
+      toolCount: tools.length
+    };
+    if (light) return base;
+    return {
+      ...base,
+      description: fm.description || "",
+      skills: fmList(fm.skills || fm.uses),
+      tools,
+      connectors: []
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readEngineEntry(workspaceDir, dir, { full = false } = {}) {
+  const file = path.join(workspaceDir, dir, "forma-adapter.cjs");
+  if (!fs.existsSync(file)) return null;
+  let mod = null;
+  try { mod = requireCjs(file); } catch { mod = null; }
+  const rawEngineId = (mod && typeof mod.engine === "string" && mod.engine) ? mod.engine : dir.replace(/^\./, "");
+  const engine = rawEngineId === "agents" ? "gemini" : rawEngineId;
+  const title = (mod && typeof mod.title === "string" && mod.title) || ENGINE_TITLES[rawEngineId] || ENGINE_TITLES[engine] || engine;
+  const agentsRel = dir === ".agents" ? ".agents/plugins/forma/agents" : `${dir.replace(/\\/g, "/")}/agents`;
+  const agentsAbs = path.join(workspaceDir, ...agentsRel.split("/"));
+
+  const nodes = [];
+  if (fs.existsSync(agentsAbs)) {
+    for (const { label, files } of FORMA_NODE_LIST) {
+      const rel = files.map((f) => `${agentsRel}/${f}`).find((r) => fs.existsSync(path.join(workspaceDir, ...r.split("/"))));
+      if (!rel) continue;
+      const row = readRoleFile(workspaceDir, rel, label, !full);
+      if (row) {
+        row.name = label;
+        nodes.push(row);
+      }
+    }
+  }
+
+  const runDirRel = `${agentsRel}/run`;
+  const runDirAbs = path.join(workspaceDir, ...runDirRel.split("/"));
+  let runFiles = [];
+  try {
+    runFiles = fs.readdirSync(runDirAbs).filter((f) => f.endsWith(".md")).sort();
+  } catch { runFiles = []; }
+
+  const runRoles = full
+    ? runFiles.map((f) => readRoleFile(workspaceDir, `${runDirRel}/${f}`, f.replace(/\.md$/, ""), false)).filter(Boolean)
+    : [];
+
+  const rolesMissing = nodes.length === 0 && runFiles.length === 0;
+  let finalNodes = nodes;
+  let finalRunRoles = runRoles;
+  let runNote = null;
+
+  // Fallback to adapter formaRoles only when direct reading found nothing and full detail was requested
+  if (full && rolesMissing && mod && typeof mod.formaRoles === "function") {
+    try {
+      const cat = mod.formaRoles(workspaceDir);
+      if (cat && typeof cat === "object") {
+        if (Array.isArray(cat.nodes)) finalNodes = cat.nodes;
+        if (Array.isArray(cat.runRoles)) finalRunRoles = cat.runRoles;
+        if (cat.runNote) runNote = cat.runNote;
+      }
+    } catch {}
+  }
+
+  if (full) {
+    const rowCache = new Map();
+    for (const r of finalNodes) enrichRoleRow(workspaceDir, r, rowCache);
+    for (const r of finalRunRoles) enrichRoleRow(workspaceDir, r, rowCache);
+  }
+
+  return {
+    engine,
+    dir,
+    title,
+    nodes: finalNodes,
+    runRoles: finalRunRoles,
+    runRoleCount: runFiles.length || finalRunRoles.length,
+    runNote,
+    rolesMissing: finalNodes.length === 0 && runFiles.length === 0 && finalRunRoles.length === 0,
+    plugins: { ran: false, items: [], reason: "skipped" },
+    detailLoaded: full
+  };
+}
+
 /**
- * The "Forma" tab's slice: one entry per installed engine adapter that declares
- * `formaRoles(root)` (mirrors .forma/dashboard/data/forma.cjs). An adapter that
- * throws on load or in `formaRoles` is skipped - the other engines live on.
+ * The "Forma" tab's lightweight slice: engine stubs read directly from `.md` files
+ * (no synchronous child-process spawns, no `enrichRoleRow`, no `extra.law`).
  */
 export function loadFormaCatalog(workspaceDir) {
   const engines = [];
@@ -1011,70 +1146,35 @@ export function loadFormaCatalog(workspaceDir) {
   let arsenal = null;
   try { arsenal = loadArsenal(workspaceDir); } catch { arsenal = null; }
   let entries = [];
-  try { entries = fs.readdirSync(workspaceDir, { withFileTypes: true }); } catch { return { engines, arsenal, extra: loadFormaExtra(workspaceDir) }; }
-  const dirs = entries.filter((e) => e.isDirectory() && e.name.startsWith(".")).map((e) => e.name).sort();
+  try { entries = fs.readdirSync(workspaceDir, { withFileTypes: true }); } catch { return { engines, arsenal, extra: loadFormaExtra(workspaceDir, { includeLaw: false }) }; }
+  const dirs = entries
+    .filter((e) => e.isDirectory() && ALLOWED_ENGINE_DIRS.has(e.name))
+    .map((e) => e.name)
+    .sort();
   for (const dir of dirs) {
-    if (dir === ".qoder") continue;
-    const file = path.join(workspaceDir, dir, "forma-adapter.cjs");
-    if (!fs.existsSync(file)) continue;
-    let mod;
-    try { mod = requireCjs(file); } catch { continue; }
-    if (!mod || typeof mod !== "object") continue;
-    const engineId = typeof mod.engine === "string" && mod.engine ? mod.engine : dir.replace(/^\./, "");
-    const agentsRel = dir === ".agents" ? ".agents/plugins/forma/agents" : `${dir.replace(/\\/g, "/")}/agents`;
-    const agentsAbs = path.join(workspaceDir, ...agentsRel.split("/"));
-    let cat = null;
-    if (typeof mod.formaRoles === "function") {
-      try { cat = mod.formaRoles(workspaceDir); } catch { cat = null; }
-    } else if (fs.existsSync(agentsAbs)) {
-      cat = { title: engineId === "dsh" ? "DeepSeek Harness" : engineId, nodes: [], runRoles: [], runNote: null, rolesMissing: false };
+    const entry = readEngineEntry(workspaceDir, dir, { full: false });
+    if (entry) engines.push(entry);
+  }
+  return { engines, arsenal, extra: loadFormaExtra(workspaceDir, { includeLaw: false }) };
+}
+
+/** Full detail for a single engine (nodes + runRoles + enrichRoleRow), loaded on demand. */
+export function loadFormaEngineDetail(workspaceDir, engineId) {
+  if (!workspaceDir || !engineId) return null;
+  const target = String(engineId).trim().toLowerCase();
+  let entries = [];
+  try { entries = fs.readdirSync(workspaceDir, { withFileTypes: true }); } catch { return null; }
+  const dirs = entries
+    .filter((e) => e.isDirectory() && ALLOWED_ENGINE_DIRS.has(e.name))
+    .map((e) => e.name)
+    .sort();
+  for (const dir of dirs) {
+    const stub = readEngineEntry(workspaceDir, dir, { full: false });
+    if (stub && (stub.engine.toLowerCase() === target || stub.dir.toLowerCase() === target || stub.dir.replace(/^\./, "").toLowerCase() === target)) {
+      return readEngineEntry(workspaceDir, dir, { full: true });
     }
-    if (!cat || typeof cat !== "object") continue;
-    const rawNodes = Array.isArray(cat.nodes) ? cat.nodes.slice() : [];
-    const byName = new Map(rawNodes.map((n) => [String(n.name || "").toLowerCase(), n]));
-    const NODE_LIST = [
-      { label: "Intent", files: ["intent.md"] },
-      { label: "Spec", files: ["spec.md"] },
-      { label: "Kit", files: ["kit.md"] },
-      { label: "Run", files: ["run.md"] },
-      { label: "Core", files: ["core.md"] },
-      { label: "Plumb", files: ["plumb.md"] },
-      { label: "Extractor", files: ["extractor.md"] },
-      { label: "Describer", files: ["asset-describer.md", "asset-describer-gemini.md", "asset-describer-haiku.md"] },
-      { label: "Broker", files: ["broker.md"] },
-      { label: "Archivist", files: ["archivist.md"] }
-    ];
-    const fullNodes = NODE_LIST.map(({ label, files }) => {
-      const existing = byName.get(label.toLowerCase());
-      if (existing) return existing;
-      const rel = files.map((f) => `${agentsRel}/${f}`).find((r) => fs.existsSync(path.join(workspaceDir, ...r.split("/"))));
-      if (!rel) return null;
-      const abs = path.join(workspaceDir, ...rel.split("/"));
-      try {
-        const text = fs.readFileSync(abs, "utf8");
-        const { fm } = mdFrontmatter(text);
-        const tools = fm.tools ? fmList(fm.tools) : [];
-        const skills = fmList(fm.skills || fm.uses);
-        return { name: label, file: rel, model: fm.model || "unknown", tier: fm.tier || "unknown", effort: fm.effort || "unknown", skills, connectors: [], toolCount: tools.length };
-      } catch { return null; }
-    }).filter(Boolean);
-    engines.push({
-      engine: engineId === "agents" ? "gemini" : engineId,
-      dir,
-      title: cat.title || engineId || dir,
-      nodes: fullNodes,
-      runRoles: Array.isArray(cat.runRoles) ? cat.runRoles : [],
-      runNote: cat.runNote || null,
-      rolesMissing: !!cat.rolesMissing,
-      plugins: cat.plugins || null
-    });
   }
-  const rowCache = new Map();
-  for (const e of engines) {
-    for (const r of e.nodes || []) enrichRoleRow(workspaceDir, r, rowCache);
-    for (const r of e.runRoles || []) enrichRoleRow(workspaceDir, r, rowCache);
-  }
-  return { engines, arsenal, extra: loadFormaExtra(workspaceDir) };
+  return null;
 }
 
 export const GRAPH_ORDER = ["goals", "arsenal", "structure", "resources", "board", "manual", "project", "central"];
@@ -1284,12 +1384,12 @@ export function loadGoalTexts(workspaceDir) {
   return out;
 }
 
-/** Production flow from the board (`.devtool/features`) + journal - the Production tab's slice. */
+/** Production flow from the board (`.devtool/features`) + journal - the Production tab's lightweight slice. */
 export function loadProduction(workspaceDir) {
   const board = loadBoard(workspaceDir);
   const project = loadProject(workspaceDir);
   const journal = loadJournal(workspaceDir);
-  const prod = buildProductionData(workspaceDir);
+  const prod = buildProductionData(workspaceDir, { light: true });
   const epics = mergeEpics(project.epics, board.stats.epics);
   const pick = (c) => ({
     code: c.code, num: c.num, title: c.title, epic: c.epic || "",
@@ -1318,5 +1418,10 @@ export function loadProduction(workspaceDir) {
     journalFile: journal.file,
     thresholds: project.thresholds
   };
+}
+
+/** Single production card detail (with wire `routeTrace` and `kitParts`), loaded on demand. */
+export function loadProductionCardDetail(workspaceDir, code) {
+  return loadProductionCard(workspaceDir, code);
 }
 

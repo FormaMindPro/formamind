@@ -5,6 +5,37 @@
       postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace || "", kind } });
     }
 
+    function ensureProductionCard(code) {
+      const c = String(code || "").trim();
+      if (!c || textRequested.productionCards.has(c)) return;
+      const prod = textCache.production;
+      const existing = prod && Array.isArray(prod.stream)
+        ? prod.stream.find((x) => x && x.code === c)
+        : null;
+      if (existing && existing.detailLoaded) return;
+      textRequested.productionCards.add(c);
+      postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace || "", kind: "production_card", code: c } });
+    }
+
+    function ensureFormaEngine(engineId) {
+      const eng = String(engineId || "").trim();
+      if (!eng || textRequested.formaEngines.has(eng)) return;
+      const forma = textCache.forma;
+      const existing = forma && Array.isArray(forma.engines)
+        ? forma.engines.find((e) => e && (e.engine === eng || e.dir === eng))
+        : null;
+      if (existing && existing.detailLoaded) return;
+      textRequested.formaEngines.add(eng);
+      postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace || "", kind: "forma_engine", engine: eng } });
+    }
+
+    function ensureFormaLaw() {
+      if (textRequested.formaLaw) return;
+      if (textCache.forma && textCache.forma.extra && textCache.forma.extra.law) return;
+      textRequested.formaLaw = true;
+      postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace || "", kind: "forma_law" } });
+    }
+
     function ensureInterviewPage(pageRel) {
       if (!pageRel) return;
       if (textCache.interviewPages.has(pageRel) || textRequested.interviewPages.has(pageRel)) return;

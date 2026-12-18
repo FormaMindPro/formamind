@@ -1,0 +1,37 @@
+{
+  "name": "forma-dashboard",
+  "version": "0.2.7-dev",
+  "description": "FormaMind Kanban & Protocol Dashboard for ZCode",
+  "author": {
+    "name": "Forma"
+  },
+  "mcpServers": {
+    "FormaMind": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/server.mjs"
+      ],
+      "cwd": "${ZCODE_PROJECT_DIR}",
+      "env": {
+        "ZCODE_WORKSPACE_ROOT": "${ZCODE_PROJECT_DIR}"
+      }
+    }
+  },
+  "ui": {
+    "surfaces": [
+      {
+        "id": "kanban",
+        "title": {
+          "en": "FormaMind Kanban",
+          "ru": "FormaMind — доска",
+          "zh-CN": "FormaMind 看板"
+        },
+        "server": "FormaMind",
+        "resourceUri": "ui://formma/kanban.html",
+        "availability": "session"
+      }
+    ]
+  },
+  "hooks": "./hooks/hooks.json"
+}

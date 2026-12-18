@@ -31,6 +31,8 @@
       const cacheOffset = cacheShare != null ? (circ * (1 - cacheShare / 100)).toFixed(2) : circ.toFixed(2);
 
       const secCards = list.filter((c) => (c.spend && c.spend.sec > 0) || (c.attempts || 0) > 0);
+      // Honest denominator: seconds are averaged over cards that actually
+      // recorded attempts (the previous caption read as "per card" overall).
       const avgSec = secCards.length && (eco.sec || 0) > 0 ? Math.round(eco.sec / secCards.length) : 0;
       const avgSecStr = avgSec > 0 ? (avgSec < 60 ? avgSec + " " + ecoT("eco.unit.sec", "s") : fmtSec(avgSec)) : "\u2014";
       const usd = eco.usd || 0;
@@ -60,6 +62,7 @@
             <div class="eco-kpi-meta">
               <span>${esc(ecoT("eco.kpi.outputLine", "Output: {out}", { out: fmt(output) }))}</span>
               <span>${esc(ecoT("eco.kpi.tokensBreakdown", "Cache {cache} · Input {input}", { cache: fmtC(cache), input: fmtC(freshInput) }))}</span>
+              ${eco.unknown ? `<span>${esc(ecoT("eco.kpi.tokensNote", "measured tokens only; unknown attempts excluded"))} (${fmt(eco.unknown)} ${esc(ecoT("eco.l2.unknownSeg", "unknown (no number)"))})</span>` : ""}
             </div>
           </div>
         </div>
@@ -84,7 +87,7 @@
           <div>
             <div class="num eco-l1-num-sm">${esc(fmtSec(eco.sec || 0))}</div>
             <div class="eco-kpi-meta">
-              <span>${avgSec > 0 ? esc(ecoT("eco.kpi.avgPerCard", "avg {avg} / card", { avg: avgSecStr })) : esc(ecoT("eco.kpi.noTime", "No duration recorded"))}</span>
+              <span>${avgSec > 0 ? esc(ecoT("eco.kpi.avgPerCard", "avg {avg} / card with attempts", { avg: avgSecStr })) : esc(ecoT("eco.kpi.noTime", "No duration recorded"))}</span>
               <span>${usd > 0 ? `<span class="eco-usd-val">${esc(ecoT("eco.kpi.directUsd", "direct: {usd}", { usd: usdStr }))}</span>` : esc(ecoT("eco.kpi.subZeroUsd", "subscription · $0 direct"))}</span>
             </div>
           </div>
@@ -134,23 +137,35 @@
       const engPalette = ["#6366f1", "#4cc27e", "#f59e0b", "#38bdf8", "#a084e6", "#e5675a"];
       const r = 44;
       const circ = 2 * Math.PI * r;
+      // Unknown attempts carry no token number, so they cannot take a fair
+      // slice of the ring. Instead of silently dropping them, the ring gets a
+      // hatched "unknown" segment sized by attempt share and the measured
+      // share is labeled - the donut then reads as "share of measured", not
+      // "share of everything".
+      const unkAttempts = eco.unknown || 0;
+      const measuredAttempts = Math.max(0, (eco.attempts || 0) - unkAttempts);
+      const unkShare = (eco.attempts || 0) > 0 ? unkAttempts / eco.attempts : 0;
+      const measuredPct = (eco.attempts || 0) > 0 ? Math.round((measuredAttempts / eco.attempts) * 100) : null;
       let acc = 0;
       const slicesSvg = totalEngTokens > 0
         ? engList.map(([name, E], idx) => {
             const tok = E.tokens || 0;
             if (!tok) return "";
-            const segLen = (tok / totalEngTokens) * circ;
+            const segLen = (tok / totalEngTokens) * circ * (1 - unkShare);
             const dashOffset = -acc;
             acc += segLen;
             const color = engPalette[idx % engPalette.length];
             return `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${color}" stroke-width="14" stroke-dasharray="${segLen.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}" transform="rotate(-90 60 60)" data-engine="${esc(name)}"></circle>`;
           }).join("")
+          + (unkShare > 0 ? `<circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--border)" stroke-width="14" stroke-dasharray="${(unkShare * circ).toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 60 60)" data-engine="unknown" opacity="0.55"></circle>` : "")
         : "";
 
       const centerTop = totalTokens ? fmtC(totalTokens) : "0";
-      const centerSub = cachePct != null
-        ? ecoT("dash.rhythm.cacheRead", "cache ~{pct}%", { pct: cachePct })
-        : ecoT("dash.rhythm.noCache", "no cache");
+      const centerSub = measuredPct != null && measuredPct < 100
+        ? ecoT("eco.l2.measuredShare", "{pct}% measured", { pct: measuredPct })
+        : (cachePct != null
+          ? ecoT("dash.rhythm.cacheRead", "cache ~{pct}%", { pct: cachePct })
+          : ecoT("dash.rhythm.noCache", "no cache"));
 
       const engBarsHtml = engList.length
         ? `<div class="eco-eng-bars">${engList.map(([name, E], idx) => {
@@ -187,7 +202,8 @@
                 <text x="60" y="72" text-anchor="middle" class="eco-donut-cache">${esc(centerSub)}</text>
               </svg>
               ${engBarsHtml}
-            </div>`
+            </div>
+            ${unkShare > 0 ? `<div class="sub">${esc(ecoT("eco.l2.unknownSeg", "unknown (no number)"))}: ${fmt(unkAttempts)} · ${esc(ecoT("eco.l2.measuredShare", "{pct}% measured", { pct: measuredPct }))}</div>` : ""}`
           : engBarsHtml}
       </section>`;
 
@@ -1609,6 +1625,10 @@
       }
       const prod = textCache.production;
       if (!prod && activeTab === "production") ensureText("production");
+      if (prod && activeTab === "production") {
+        const activeCode = prodState.lifeCode || prodState.selectedCode;
+        if (activeCode) ensureProductionCard(activeCode);
+      }
       const prodView = (typeof FormaProductionView !== "undefined"
         ? FormaProductionView
         : (typeof globalThis !== "undefined" && globalThis.FormaProductionView
@@ -1628,6 +1648,13 @@
           state: prodState,
           onStateChange: (next) => {
             prodState = { ...prodState, ...next };
+            const code = prodState.lifeCode || prodState.selectedCode;
+            if (code && textCache.production) ensureProductionCard(code);
+            renderProduction(lastData);
+          },
+          onSelectCard: (code, next) => {
+            prodState = { ...prodState, ...(next || {}), selectedCode: code, lifeCode: code };
+            if (textCache.production) ensureProductionCard(code);
             renderProduction(lastData);
           }
         });

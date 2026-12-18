@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { PLUGIN_DIR } from "./config.mjs";
-import { escapeRe, loadBoard } from "./card-parser.mjs";
+import { PLUGIN_DIR, PLUGIN_VERSION } from "./config.mjs";
+import { escapeRe, loadBoard, roleUsageOf } from "./card-parser.mjs";
 import { loadBrokerIndex, loadArchivistStatus } from "./broker-data.mjs";
-import { getBoardSignature, loadProject, loadJournal, mergeEpics, mergeGoals, loadGoalsTree, loadInterview, loadInterviewCatalog, loadDocsBooks, tocTitle } from "./project-data.mjs";
+import { getBoardSignature, loadProject, loadJournal, mergeEpics, mergeGoals, loadGoalsTree, loadBoardExtras, loadInterview, loadInterviewCatalog, loadDocsBooks, tocTitle } from "./project-data.mjs";
 
 // ---- project structure (compact: counts, not file lists) ----
 
@@ -166,7 +166,26 @@ export function localesPayloadFields(ws) {
   return { locales: base.locales, localeList: base.localeList, defaultLocale };
 }
 
-export function buildPayload(ws, signature) {
+const payloadCache = new Map();
+const MAX_PAYLOAD_CACHE = 8;
+
+export function clearPayloadCache(ws) {
+  if (!ws) {
+    payloadCache.clear();
+    return;
+  }
+  const prefix = `${ws}::`;
+  for (const k of payloadCache.keys()) {
+    if (k.startsWith(prefix)) payloadCache.delete(k);
+  }
+}
+
+export function buildPayload(ws, signature, { force = false } = {}) {
+  const sig = signature || getBoardSignature(ws);
+  const cacheKey = `${ws}::${sig}`;
+  if (!force && ws && sig && payloadCache.has(cacheKey)) {
+    return payloadCache.get(cacheKey);
+  }
   const board = loadBoard(ws);
   const project = loadProject(ws);
   const journal = loadJournal(ws);
@@ -185,11 +204,12 @@ export function buildPayload(ws, signature) {
     thresholds: project.thresholds
   };
   delete stats.goalAgg;
-  return {
+  const result = {
     workspace: ws,
+    pluginVersion: PLUGIN_VERSION,
     hasBoard: board.hasBoard,
     needsMessage: false,
-    signature: signature || getBoardSignature(ws),
+    signature: sig,
     stats,
     project: { ...project, goals, epics },
     goalsTree,
@@ -200,9 +220,19 @@ export function buildPayload(ws, signature) {
     interviewCatalog,
     docs,
     cards: board.cards,
+    roleUsage: roleUsageOf(ws),
+    boardExtras: loadBoardExtras(ws),
     broker: { rows: stats.brokerRows || [], file: "project/config/models.json", index: loadBrokerIndex(ws) },
     archivist: loadArchivistStatus(ws),
     ...localesPayloadFields(ws),
     updatedAt: new Date().toISOString()
   };
+  if (ws && sig) {
+    if (payloadCache.size >= MAX_PAYLOAD_CACHE) {
+      const firstKey = payloadCache.keys().next().value;
+      if (firstKey !== undefined) payloadCache.delete(firstKey);
+    }
+    payloadCache.set(cacheKey, result);
+  }
+  return result;
 }

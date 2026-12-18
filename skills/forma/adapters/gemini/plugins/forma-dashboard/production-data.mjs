@@ -221,7 +221,7 @@ function modelFromKit(kitParts) {
 // route trace: the actual path over `## History`, every return loop preserved
 // ---------------------------------------------------------------------------
 
-const NODE_ALIASES = { spec: "Spec", plumb: "Plumb", kit: "Kit", run: "Run", intent: "Intent", core: "Core", broker: "Broker", human: "Human" };
+const NODE_ALIASES = { spec: "Spec", plumb: "Plumb", kit: "Kit", run: "Run", intent: "Intent", core: "Core", broker: "Broker", human: "Human", archivist: "Archivist", describer: "Describer", "asset-describer": "Describer" };
 const nodeName = (n) => {
   const key = String(n || "").trim().toLowerCase();
   return NODE_ALIASES[key] || String(n || "").trim();
@@ -287,6 +287,19 @@ function summarize(rest) {
   return body.replace(/^[\s:;,.-]+/, "").trim().slice(0, 240);
 }
 
+function contourOf({ node, rest }) {
+  const text = node + " " + rest;
+  const byNode = { Archivist: "archivist", Describer: "describer", Broker: "broker", Plumb: "plumb" }[node];
+  if (byNode) return byNode;
+  if (/\barchivist\b[^\n]{0,60}\b(collected|sync|queue|draft|consolidat|gather|assembl|summar)/i.test(text)) return "archivist";
+  if (/\barchivist-(sync|queue)\b|\u0430\u0440\u0445?\u0438\u0432\u0430\u0440\u0438\u0443\u0441[^\n]{0,40}(\u0441\u043e\u0431\u0440\u0430\u043b|\u0441\u0438\u043d\u0445\u0440\u043e\u043d|\u043e\u0447\u0435\u0440\u0435\u0434|\u0447\u0435\u0440\u043d\u043e\u0432\u0438\u043a)/iu.test(text)) return "archivist";
+  if (/run-all-describer\b/i.test(text)) return "describer";
+  if (/\bdescriber\b[^\n]{0,60}\b(describ|caption|asset|run-all|vision|\u043e\u043f\u0438\u0441\u0430|\u043e\u043f\u0438\u0441\u044b\u0432\u0430\u043b|\u0430\u043a\u0442\u0438\u0432)/i.test(text)) return "describer";
+  if (/asset-describer\b[^\n]{0,60}\b(describ|caption|run|fail|error|\u043e\u043f\u0438\u0441\u0430)/i.test(text)) return "describer";
+  if (/\bbroker\b[^\n]{0,60}\b(checked|price|model|tier|attempt|lim)/i.test(text)) return "broker";
+  return null;
+}
+
 function classifyStep({ node, date, time, rest, raw, meta }) {
   const isAttempt = /^attempt\b/i.test(rest);
   const isPlumb = node === "Plumb" || /^plumb\b/i.test(rest);
@@ -303,8 +316,10 @@ function classifyStep({ node, date, time, rest, raw, meta }) {
   const close = /^close\b|closed\b|\u0437\u0430\u043a\u0440\u044b\u0442\w*|\u0432\u0435\u0440\u0434\u0438\u043a\u0442|core-close/i.test(rest);
   const stageM = /^stage\s+([A-Za-z]+)/i.exec(rest);
 
+  const contour = contourOf({ node, rest });
   let kind = "other";
-  if (isAttempt) kind = "attempt";
+  if (contour === "archivist" || contour === "describer" || contour === "broker") kind = "contour";
+  else if (isAttempt) kind = "attempt";
   else if (isPlumb) kind = "plumb";
   else if (lengthened) kind = "route_lengthened";
   else if (routeOpen) kind = "route";
@@ -320,6 +335,7 @@ function classifyStep({ node, date, time, rest, raw, meta }) {
 
   const isReturn = kind === "return";
   let stage = stageM ? stageM[1].toLowerCase() : "";
+  if (kind === "contour") stage = contour;
   if (kind === "plumb") stage = "fit";
   if (kind === "role_delta") stage = roleM ? roleM[1].toLowerCase() : "role";
   if (kind === "attempt") stage = "exec";
@@ -337,6 +353,7 @@ function classifyStep({ node, date, time, rest, raw, meta }) {
     returnTarget: isReturn ? parseReturnTarget(rest) : null,
     plumb: kind === "plumb" ? parsePlumb(rest) : null,
     roleDelta: roleM ? { action: roleM[1].toLowerCase(), role: roleM[2].replace(/[`.,;]+$/, "") } : null,
+    contour,
     attempt: isAttempt ? parseSpendLine(raw, meta) : null
   };
 }
@@ -801,34 +818,177 @@ function loadCycles(workspaceDir) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Converts a parsed routeTrace step to its wire representation (drops `raw` and `attempt`).
+ */
+export function toWireStep(step) {
+  if (!step || typeof step !== "object") return step;
+  const out = { ...step, contour: step.contour || null };
+  delete out.raw;
+  delete out.attempt;
+  return out;
+}
+
+/**
+ * Converts a parsed production card to its wire representation.
+ * Always drops server-only `textRefs` and `slicedFrom`.
+ * When `includeDetail` is false, also omits `routeTrace` and `kitParts`.
+ */
+export function toWireCard(card, { includeDetail = false } = {}) {
+  if (!card || typeof card !== "object") return card;
+  const out = { ...card };
+  delete out.textRefs;
+  delete out.slicedFrom;
+  if (includeDetail) {
+    out.routeTrace = Array.isArray(card.routeTrace) ? card.routeTrace.map(toWireStep) : [];
+    out.detailLoaded = true;
+  } else {
+    delete out.routeTrace;
+    delete out.kitParts;
+    out.detailLoaded = false;
+  }
+  return out;
+}
+
+/**
  * Reads the whole board and returns the production model:
  * `{ workspace, updatedAt, summary, stream, cardsByCode, chains, roots, links, epics, goals, cycles }`.
+ * When `options.light` is true, returns the lightweight wire form:
+ * omits `cardsByCode` duplicate, strips `routeTrace`/`kitParts`/`textRefs`/`slicedFrom` from `stream`.
  */
 export function buildProductionData(workspaceDir, options = {}) {
   const workspace = workspaceDir || (options && options.workspace) || "";
-  const stream = loadStream(workspace);
-  const { byCode, edges } = extractCardLinks(stream);
-  for (const card of stream) card.links = byCode[card.code];
+  const light = Boolean(options && options.light);
+  const fullStream = loadStream(workspace);
+  const { byCode, edges } = extractCardLinks(fullStream);
+  for (const card of fullStream) card.links = byCode[card.code];
 
   const slicedFrom = {};
-  for (const card of stream) if (card.slicedFrom) slicedFrom[card.code] = card.slicedFrom;
-  const chains = buildChains(stream, byCode, slicedFrom);
-  const summary = computeProductionMetrics(stream, { edges, chains });
+  for (const card of fullStream) if (card.slicedFrom) slicedFrom[card.code] = card.slicedFrom;
+  const chains = buildChains(fullStream, byCode, slicedFrom);
+  const summary = computeProductionMetrics(fullStream, { edges, chains });
+  const epics = aggregateBy(fullStream, (c) => c.epic || "—", "epic");
+  const goals = aggregateBy(fullStream, (c) => c.goal, "goal");
 
-  const cardsByCode = {};
-  for (const card of stream) cardsByCode[card.code] = card;
-
-  return {
+  const stream = light ? fullStream.map((c) => toWireCard(c, { includeDetail: false })) : fullStream;
+  const result = {
     workspace,
     updatedAt: new Date().toISOString(),
     summary,
     stream,
-    cardsByCode,
     chains,
     roots: chains.map((chain) => chain.rootCode),
     links: edges,
-    epics: aggregateBy(stream, (c) => c.epic || "—", "epic"),
-    goals: aggregateBy(stream, (c) => c.goal, "goal"),
+    epics,
+    goals,
     cycles: loadCycles(workspace)
   };
+  if (!light) {
+    const cardsByCode = {};
+    for (const card of stream) cardsByCode[card.code] = card;
+    result.cardsByCode = cardsByCode;
+  }
+  return result;
+}
+
+function roleFromKit(kitParts) {
+  const text = String((kitParts && kitParts.role) || "").replace(/`/g, "").trim();
+  if (!text) return null;
+  const run = /(?:^|[\s\u00b7:;-])(run-[a-z0-9-]+)/i.exec(text);
+  if (run) return run[1];
+  const first = text.split(/[\s\u00b7,;]/)[0];
+  return first || null;
+}
+
+function isObjSafe(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+
+function contourEvidence(workspace, code) {
+  let archivist = null;
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.join(workspace, ".forma", "living", "archivist-queue.json"), "utf8"));
+    const queue = Array.isArray(doc && doc.queue) ? doc.queue : [];
+    const hit = queue.find((x) => x && x.code === code);
+    if (hit) {
+      archivist = {
+        inQueue: true,
+        lastRunAt: doc.lastRunAt || null,
+        lastModel: doc.lastModel || null,
+        lastMode: doc.lastMode || null,
+        sections: Array.isArray(hit.sections) ? hit.sections.slice(0, 12) : [],
+        filesCount: Array.isArray(hit.files) ? hit.files.length : 0,
+        needsDraft: hit.needsDraft === true,
+        needsConsolidate: hit.needsConsolidate === true
+      };
+    }
+  } catch { archivist = null; }
+  let assets = null;
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.join(workspace, "project", "resources", "_assets.json"), "utf8"));
+    const entries = doc && isObjSafe(doc.entries) ? Object.values(doc.entries) : [];
+    const mine = entries.filter((e) => e && e.card === code);
+    if (mine.length) {
+      const described = mine.filter((e) => !!e.described);
+      const models = [...new Set(mine.map((e) => e.model).filter(Boolean))].slice(0, 3);
+      const dates = mine.map((e) => e.described).filter(Boolean).sort();
+      assets = {
+        total: mine.length,
+        described: described.length,
+        undescribed: mine.length - described.length,
+        models,
+        firstDescribed: dates.length ? dates[0] : null,
+        lastDescribed: dates.length ? dates[dates.length - 1] : null,
+        sample: mine.slice(0, 5).map((e) => ({ path: e.path || "", described: e.described || null, model: e.model || null }))
+      };
+    }
+  } catch { assets = null; }
+  return { archivist, assets };
+}
+
+function approvalEvents(steps) {
+  const out = [];
+  for (const s of steps || []) {
+    if (s.kind === "approval" || s.kind === "accept" || s.kind === "close" || (s.stage === "approve" && s.kind === "stage") || (s.stage === "accept" && s.kind === "stage")) {
+      out.push({
+        node: s.node,
+        date: s.date,
+        time: s.time || "",
+        when: (s.date || "") + (s.time ? " " + s.time : ""),
+        kind: s.kind,
+        stage: s.stage || "",
+        summary: s.summary || ""
+      });
+    }
+  }
+  return out;
+}
+
+function lifePathOf(card, workspace) {
+  const steps = card.routeTrace || [];
+  const plumbSteps = steps.filter((s) => s.kind === "plumb");
+  const lastPlumb = plumbSteps.length ? plumbSteps[plumbSteps.length - 1] : null;
+  const evid = contourEvidence(workspace, card.code);
+  return {
+    role: roleFromKit(card.kitParts) || (lastPlumb && lastPlumb.plumb ? lastPlumb.plumb.role : null),
+    model: modelFromKit(card.kitParts) || null,
+    created: card.created || null,
+    completedAt: card.completedAt || null,
+    approvals: approvalEvents(steps),
+    archivist: evid.archivist,
+    assets: evid.assets
+  };
+}
+
+/**
+ * Loads the full wire detail (with `routeTrace`, `kitParts`, and `lifePath`) for a single production card.
+ */
+export function loadProductionCard(workspaceDir, code) {
+  const target = String(code || "").trim().toLowerCase();
+  if (!workspaceDir || !target) return null;
+  const fullStream = loadStream(workspaceDir);
+  const { byCode } = extractCardLinks(fullStream);
+  const card = fullStream.find((c) => String(c.code || "").toLowerCase() === target);
+  if (!card) return null;
+  card.links = byCode[card.code];
+  const wire = toWireCard(card, { includeDetail: true });
+  wire.lifePath = lifePathOf(card, workspaceDir);
+  return wire;
 }

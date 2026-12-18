@@ -6,6 +6,11 @@ gate and update notice, the RAM-disk line, the dashboard raise, the delete and
 write guard, card checks, extension sync, graph rebuilds, tool-usage accounting
 and the boundaries of a `Run` child.
 
+> This engine now lives inside the single installed package
+> `@formamindpro/dsh-forma-mind`, at `lib/engine/`; the paths below are relative
+> to this directory. The old `@formamindpro/dsh-forma` package is a re-export
+> shim only and has no `dsh.bundle` section.
+
 The bundle contains no DSH-side changes and no npm dependencies: only Node.js
 built-in modules. It works in any project that has a Forma protocol root
 (`.forma/` directory or `AGENTS.md` file); outside such a project every feature

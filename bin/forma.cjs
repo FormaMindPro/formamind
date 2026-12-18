@@ -659,6 +659,37 @@ function mergeGeminiHooks(root, src) {
   }
 }
 
+function readJsonSafe(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }
+}
+function pluginDowngradeReason(destPkgPath, srcPkgPath) {
+  if (!fs.existsSync(destPkgPath) || process.env.FORMA_ALLOW_PLUGIN_DOWNGRADE === '1') return null
+  const cur = readJsonSafe(destPkgPath)
+  if (!cur || typeof cur !== 'object') return null
+  if (cur.devLock === true) {
+    return `devLock=true, installed v${cur.formaProtocolVersion || cur.version || 'dev'}; set FORMA_ALLOW_PLUGIN_DOWNGRADE=1 to overwrite`
+  }
+  const curProto = cur.formaProtocolVersion
+  if (curProto && compareRelease(parseRelease(VERSION, LINE), parseRelease(curProto, LINE)) < 0) {
+    return `installed protocol v${curProto} > v${VERSION}`
+  }
+  const src = srcPkgPath ? readJsonSafe(srcPkgPath) : null
+  const curPluginVer = cur.version
+  const srcPluginVer = src && src.version
+  if (curPluginVer && srcPluginVer && compareRelease(parseRelease(srcPluginVer, 1), parseRelease(curPluginVer, 1)) < 0) {
+    return `installed plugin v${curPluginVer} > v${srcPluginVer}`
+  }
+  return null
+}
+function keepExistingTree(dir) {
+  if (!fs.existsSync(dir)) return
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const abs = path.join(dir, e.name)
+    if (e.isDirectory()) keepExistingTree(abs)
+    else if (e.isFile()) keptFiles.add(abs)
+  }
+}
+
 // Gemini (beta, Antigravity): §8 wrapper, plugin, node roles; mcp_config.json is an empty stub, an existing one is not touched.
 // Skills are not laid here: the adapter declares the core canon .forma/skills, which the core step lays on every install.
 function installAntigravityPlugin(targetDir, { silent = false } = {}) {
@@ -669,17 +700,11 @@ function installAntigravityPlugin(targetDir, { silent = false } = {}) {
   }
   // Never downgrade a newer or dev-locked global forma-dashboard (unless explicitly forced).
   const destPkgPath = path.join(targetDir, 'plugin.json')
-  if (fs.existsSync(destPkgPath) && process.env.FORMA_ALLOW_PLUGIN_DOWNGRADE !== '1') {
-    try {
-      const curManifest = JSON.parse(fs.readFileSync(destPkgPath, 'utf8'))
-      if (curManifest && curManifest.devLock === true) {
-        return { code: 0, msg: `global Antigravity plugin kept (devLock=true, installed v${curManifest.formaProtocolVersion || curManifest.version || 'dev'}; set FORMA_ALLOW_PLUGIN_DOWNGRADE=1 to overwrite)` }
-      }
-      const curVer = curManifest && curManifest.formaProtocolVersion
-      if (curVer && compareRelease(parseRelease(VERSION, LINE), parseRelease(curVer, LINE)) < 0) {
-        return { code: 0, msg: `global Antigravity plugin kept (installed v${curVer} > v${VERSION})` }
-      }
-    } catch { /* unreadable manifest - overwrite cleanly */ }
+  const whyKept = pluginDowngradeReason(destPkgPath, path.join(dashSrc, 'plugin.json'))
+  if (whyKept) {
+    const msg = `global Antigravity plugin kept (${whyKept})`
+    if (!silent) console.log(msg)
+    return { code: 0, msg }
   }
   const copyClean = (src, dst) => {
     for (const e of fs.readdirSync(src, { withFileTypes: true })) {
@@ -828,9 +853,28 @@ function installZCode(root) {
   copyTree(path.join(A, 'tests'), path.join(Z, 'tests'))
   copyTree(path.join(A, 'scripts'), path.join(Z, 'scripts'))
   copyTree(path.join(A, 'agents'), path.join(Z, 'agents'))
-  copyTree(path.join(A, 'plugins'), path.join(Z, 'plugins')) // a local marketplace: plugin hooks need no workspace trust
+  const pluginsSrc = path.join(A, 'plugins')
+  const pluginsDst = path.join(Z, 'plugins')
+  copyTree(pluginsSrc, pluginsDst, { skip: (d) => path.basename(d) === 'forma-dashboard' && path.dirname(d) === pluginsDst })
+  const zDashSrc = path.join(pluginsSrc, 'forma-dashboard')
+  const zDashDst = path.join(pluginsDst, 'forma-dashboard')
+  const zDashPkg = path.join(zDashDst, '.zcode-plugin', 'plugin.json')
+  const zDashNote = pluginDowngradeReason(zDashPkg, path.join(zDashSrc, '.zcode-plugin', 'plugin.json'))
+  if (zDashNote) {
+    keepExistingTree(zDashDst)
+  } else {
+    copyTree(zDashSrc, zDashDst)
+    try {
+      const pj = JSON.parse(fs.readFileSync(zDashPkg, 'utf8'))
+      pj.formaProtocolVersion = VERSION
+      fs.writeFileSync(zDashPkg, JSON.stringify(pj, null, 2) + '\n', 'utf8')
+    } catch { /* keep custom zcode plugin manifest */ }
+    const zDashCfg = path.join(zDashDst, 'config.json')
+    if (fs.existsSync(zDashCfg)) keptFiles.add(zDashCfg)
+  }
   copyTree(path.join(A, 'hooks'), path.join(Z, 'hooks')) // the deletion guard and the phrase listener (project hooks: the human grants trust)
-  const out = ['ZCode: .zcode/rules, .zcode/tests, .zcode/scripts, .zcode/agents, .zcode/hooks, .zcode/plugins (forma-hooks) — installed (skills are read from the core .forma/skills)']
+  const out = ['ZCode: .zcode/rules, .zcode/tests, .zcode/scripts, .zcode/agents, .zcode/hooks, .zcode/plugins (forma-hooks, forma-dashboard) — installed (skills are read from the core .forma/skills)']
+  if (zDashNote) out.push(`  plugins/forma-dashboard kept (${zDashNote})`)
   if (fs.existsSync(path.join(root, '.claude', 'agents'))) out.push(rebuildZcodeRoles(root))
   else out.push('  ! .claude/agents not found — roles ship as installed; install Claude Code, then run: node .zcode/scripts/gen-roles.cjs')
   return out
@@ -889,14 +933,16 @@ function installQoder(root) {
   return out
 }
 
-// DSH (DeepSeek Harness): the adapter, its §8, scripts, tests, the standalone role catalog and the native
-// host bundle. The catalog (adapters/dsh/agents) ships with the release and needs no other engine zone;
+// DSH (DeepSeek Harness): the adapter, its §8, scripts, tests, the standalone role catalog and the host
+// plugin package. The catalog (adapters/dsh/agents) ships with the release and needs no other engine zone;
 // when the .claude/agents reference is installed, the shipped gen-roles script refreshes the catalog from
 // it (--from-claude), otherwise it syncs the catalog's frontmatter with the zone adapter autonomously.
-// The bundle (.dsh/forma-engine) is the host's plugin package and is laid down once — on update a
-// local edit or a node_modules tree there survives, and the kept files stay registered as owned so the
-// foreign-file cleaner does not archive them. The installer never touches a DSH profile: installing the
-// bundle into the profile is the human's step, printed with the check commands at the end.
+// The plugin package (.dsh/plugins/forma-dashboard) is the full dashboard host bundle: the downgrade guard
+// keeps a newer or dev-locked tree as it is, otherwise the tree is refreshed, the release version is stamped
+// into its package.json and the MCP client row (absolute server path and install root) is appended to its
+// cordis.patch.yml - the generated row lives only in the zone copy, never in the shipped source. The kept
+// files stay registered as owned so the foreign-file cleaner does not archive them. The installer never
+// touches a DSH profile: installing the package into the profile is the human's step, printed at the end.
 function rebuildDshRoles(root, why) {
   const fromClaude = fs.existsSync(path.join(root, '.claude', 'agents'))
   const args = [path.join(root, '.dsh', 'scripts', 'gen-roles.cjs')]
@@ -905,6 +951,32 @@ function rebuildDshRoles(root, why) {
   return r.status === 0
     ? '  gen-roles: role catalog synced' + (fromClaude ? ' from .claude/agents' : ' with the zone adapter') + (why ? ` — ${why}` : '')
     : '  ! gen-roles exited with code ' + r.status + ': ' + ((r.stdout || '') + (r.stderr || '')).trim().split(/\r?\n/).slice(-3).join(' | ')
+}
+// The zone copy of the plugin patch gets the generated MCP client row: the shipped patch carries only the
+// plugin's own row, because the row's absolute paths are install state - they are written here, into the
+// laid copy, and never into the release source. Idempotent: a copy that already carries the row is left.
+function appendDshMcpRow(patchFile, dashDst, root) {
+  if (!fs.existsSync(patchFile)) return
+  const text = fs.readFileSync(patchFile, 'utf8')
+  if (text.includes('id: forma-mind-mcp')) return
+  const server = path.join(dashDst, 'server.mjs').split(path.sep).join('/')
+  const rootPath = path.resolve(root).split(path.sep).join('/')
+  const row = [
+    '    - id: forma-mind-mcp',
+    "      name: '@deepseek-ai/dsh-mcp-client'",
+    '      config:',
+    '        serverName: formamind',
+    '        transport: stdio',
+    '        command: node',
+    '        args:',
+    '          - ' + server,
+    '        env:',
+    '          FORMA_WORKSPACE_ROOT: ' + rootPath,
+    '        cwd: ' + rootPath,
+    '        failOnStartupError: true',
+    '',
+  ].join('\n')
+  fs.appendFileSync(patchFile, (text.endsWith('\n') ? '' : '\n') + row, 'utf8')
 }
 function installDsh(root) {
   const A = path.join(ADAPTERS, 'dsh')
@@ -917,18 +989,33 @@ function installDsh(root) {
   copyTree(path.join(A, 'agents'), path.join(D, 'agents')) // the standalone role catalog: DSH needs no other engine zone
   copyFile(path.join(A, 'skills', '.gitkeep'), path.join(D, 'skills', '.gitkeep')) // the native skills root exists before a project adds its own
   copyTree(path.join(CORE, 'skills'), path.join(D, 'skills')) // the canon is laid into the native root, a project's own skills stay untouched
-  // The bundle is release-owned: an update refreshes the shipped files (a fixed guard or ledger must reach
-  // the project), and it never deletes what the release does not ship - a node_modules tree or a local file
-  // stays, and the report names it. The plugin is installed into the DSH profile by the human, not here.
-  copyTree(path.join(A, 'bundle'), path.join(D, 'forma-engine'), { overwrite: true })
-  // Every shipped bundle file is registered as owned, so the foreign-file cleaner never moves it out.
-  claimBundle(path.join(A, 'bundle'), path.join(D, 'forma-engine'))
-  const extras = bundleExtras(path.join(A, 'bundle'), path.join(D, 'forma-engine'))
-  const out = ['DeepSeek Harness: .dsh/rules, .dsh/scripts, .dsh/tests, .dsh/agents, .dsh/forma-engine (host bundle) - installed']
-  if (extras.length) out.push(`  ! .dsh/forma-engine has ${extras.length} local file(s) the release does not ship - kept as they are (node_modules and local edits stay); first: ${extras.slice(0, 3).join(', ')}`)
+  // The plugin package is release-owned down to the downgrade guard: a newer tree (or a dev-locked one)
+  // is kept whole, otherwise the shipped tree is laid, stamped with this release's version and given the
+  // generated MCP row. The plugin is installed into the DSH profile by the human, not here.
+  const dashSrc = path.join(A, 'plugins', 'forma-dashboard')
+  const dashDst = path.join(D, 'plugins', 'forma-dashboard')
+  const dashPkg = path.join(dashDst, 'package.json')
+  const dashNote = pluginDowngradeReason(dashPkg, path.join(dashSrc, 'package.json'))
+  if (dashNote) {
+    keepExistingTree(dashDst)
+  } else {
+    copyTree(dashSrc, dashDst)
+    try {
+      const pj = JSON.parse(fs.readFileSync(dashPkg, 'utf8'))
+      pj.formaProtocolVersion = VERSION
+      fs.writeFileSync(dashPkg, JSON.stringify(pj, null, 2) + '\n', 'utf8')
+    } catch { /* keep custom plugin manifest */ }
+    appendDshMcpRow(path.join(dashDst, 'cordis.patch.yml'), dashDst, root)
+  }
+  // Every shipped package file is registered as owned, so the foreign-file cleaner never moves it out.
+  claimBundle(dashSrc, dashDst)
+  const extras = bundleExtras(dashSrc, dashDst)
+  const out = ['DeepSeek Harness: .dsh/rules, .dsh/scripts, .dsh/tests, .dsh/agents, .dsh/plugins/forma-dashboard (host plugin package) - installed']
+  if (dashNote) out.push(`  plugins/forma-dashboard kept (${dashNote})`)
+  if (extras.length) out.push(`  ! .dsh/plugins/forma-dashboard has ${extras.length} local file(s) the release does not ship - kept as they are (node_modules and local edits stay); first: ${extras.slice(0, 3).join(', ')}`)
   out.push(rebuildDshRoles(root))
   out.push('  checks: node .forma/dashboard/lib/engines.cjs check dsh; node .dsh/tests/test-dsh-adapter.cjs; node .dsh/verify-profile.cjs --check')
-  out.push('  plugin: install the host bundle into the DSH profile - plugin_manager install_bundle ' + path.join(root, '.dsh', 'forma-engine'))
+  out.push('  plugin: install the host plugin package into the DSH profile - plugin_manager install_bundle ' + dashDst)
   return out
 }
 
@@ -1144,7 +1231,28 @@ function geminiExpect() {
 // mirror against that reference (a regeneration is the only check that sees the mirror lag behind it).
 function zcodeExpect() {
   return {
-    files: ['.zcode/forma-adapter.cjs', '.zcode/config.json', '.zcode/rules/zcode-8.md', '.zcode/hooks/guard-destructive.cjs', '.zcode/hooks/unlock-delete.cjs', '.zcode/scripts/gen-roles.cjs', '.zcode/scripts/go-cost.cjs', '.zcode/scripts/hooks-trust.cjs', '.zcode/tests/test-go-cost.cjs', '.zcode/tests/test-zcode-adapter.cjs', '.zcode/verify-profile.cjs', '.zcode/plugins/marketplace.json', '.zcode/plugins/forma-hooks/.zcode-plugin/plugin.json', '.zcode/plugins/forma-hooks/hooks/hooks.json', '.zcode/plugins/forma-hooks/hooks/names-context.cjs'],
+    files: [
+      '.zcode/forma-adapter.cjs',
+      '.zcode/config.json',
+      '.zcode/rules/zcode-8.md',
+      '.zcode/hooks/guard-destructive.cjs',
+      '.zcode/hooks/unlock-delete.cjs',
+      '.zcode/scripts/gen-roles.cjs',
+      '.zcode/scripts/go-cost.cjs',
+      '.zcode/scripts/hooks-trust.cjs',
+      '.zcode/tests/test-go-cost.cjs',
+      '.zcode/tests/test-zcode-adapter.cjs',
+      '.zcode/verify-profile.cjs',
+      '.zcode/plugins/marketplace.json',
+      '.zcode/plugins/forma-hooks/.zcode-plugin/plugin.json',
+      '.zcode/plugins/forma-hooks/hooks/hooks.json',
+      '.zcode/plugins/forma-hooks/hooks/names-context.cjs',
+      '.zcode/plugins/forma-dashboard/.zcode-plugin/plugin.json',
+      '.zcode/plugins/forma-dashboard/server.mjs',
+      '.zcode/plugins/forma-dashboard/app.html',
+      '.zcode/plugins/forma-dashboard/hooks/hooks.json',
+      '.zcode/plugins/forma-dashboard/sync-hook.mjs',
+    ],
     mirrorFrom: '.claude/agents',
   }
 }
@@ -1177,9 +1285,9 @@ function qoderExpect() {
     ],
   }
 }
-// DSH: the installed adapter files, the standalone role catalog and the host bundle laid down in the
-// zone. The catalog ships with the release and syncs with the zone adapter autonomously; .claude/agents
-// is an optional refresh reference, not a requirement. The bundle is checked by its entry points only —
+// DSH: the installed adapter files, the standalone role catalog and the host plugin package laid down in
+// the zone. The catalog ships with the release and syncs with the zone adapter autonomously; .claude/agents
+// is an optional refresh reference, not a requirement. The package is checked by its entry points only —
 // its lib/ is the plugin's own business.
 function dshExpect() {
   return {
@@ -1195,10 +1303,11 @@ function dshExpect() {
       '.dsh/agents/on-demand/intent-session-start.md',
       '.dsh/skills/.gitkeep',
       '.dsh/skills/human-register/SKILL.md',
-      '.dsh/forma-engine/package.json',
-      '.dsh/forma-engine/index.js',
-      '.dsh/forma-engine/cordis.patch.yml',
-      '.dsh/forma-engine/lib/start.mjs',
+      '.dsh/plugins/forma-dashboard/package.json',
+      '.dsh/plugins/forma-dashboard/index.js',
+      '.dsh/plugins/forma-dashboard/client.js',
+      '.dsh/plugins/forma-dashboard/server.mjs',
+      '.dsh/plugins/forma-dashboard/cordis.patch.yml',
     ],
   }
 }

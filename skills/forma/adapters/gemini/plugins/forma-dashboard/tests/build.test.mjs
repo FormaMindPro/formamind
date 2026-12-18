@@ -149,6 +149,7 @@ function makeWorkspace() {
   fs.writeFileSync(path.join(ws, ".forma", "living", "archivist-queue.json"), JSON.stringify({
     version: 1,
     updatedAt: "2026-12-12T12:00:00.000Z",
+    queue: [{ code: "card-1" }, { code: "card-2" }],
     pendingAcceptCount: 2,
     pendingCloseCount: 1,
     draftsCount: 1,
@@ -277,7 +278,10 @@ test("MCP stdio handshake, open_kanban and sync_workspace on a temp workspace", 
     assert.equal(payload.broker?.index?.freeCount, 2);
     assert.equal(payload.broker?.index?.tiers?.fast_cheap?.tier3_local, "ollama/qwen3");
     assert.equal(payload.broker?.index?.presetHealth?.verdict, "complete");
-    assert.equal(payload.archivist?.pendingAcceptCount, 2);
+    assert.equal(payload.archivist?.pendingAcceptCount, 2, "pendingAcceptCount is the queue length (recounted)");
+    assert.equal(payload.archivist?.declaredAcceptCount, 2, "file counter kept as declaredAcceptCount");
+    assert.equal(payload.archivist?.queueLength, 2);
+    assert.equal(payload.archivist?.sectionsPendingCards, 2);
     assert.equal(payload.archivist?.sections?.length, 2);
 
     const tplData = await client.request(13, "tools/call", { name: "read_text", arguments: { workspace: wsNorm, kind: "template" } });
@@ -326,7 +330,7 @@ test("every <script> block in app.html parses cleanly with vm.Script", () => {
 });
 
 test("repository mirror in project/antigravity-app matches the synced source set", () => {
-  const mirror = process.env.FORMA_MIRROR_DIR || DEFAULT_MIRROR; if (!mirror) return; if (!mirror) return;
+  const mirror = process.env.FORMA_MIRROR_DIR || DEFAULT_MIRROR; if (!mirror) return;
   if (path.resolve(mirror).toLowerCase() === path.resolve(PLUGIN_DIR).toLowerCase()) return;
   assert.ok(fs.existsSync(mirror), `mirror missing at ${mirror} - run: node build.mjs --sync-repo`);
   const expected = listSyncedFiles(PLUGIN_DIR);

@@ -96,8 +96,8 @@ it('.zcode/config.json keeps the backlog template as the second SessionStart gro
   assert.deepEqual((entry.args || []).slice(1), ['backlog', '--json'], 'the backlog --json invocation is not in the hook args');
 });
 
-// 1d. The supported delivery: a local plugin with a UserPromptSubmit names hook
-it('.zcode/plugins ships a valid local marketplace and the forma-hooks manifest', () => {
+// 1d. The supported delivery: a local plugin marketplace with forma-hooks and forma-dashboard
+it('.zcode/plugins ships a valid local marketplace and the forma-hooks and forma-dashboard manifests', () => {
   const market = JSON.parse(fs.readFileSync(path.join(root, '.zcode', 'plugins', 'marketplace.json'), 'utf8'));
   assert.equal(market.name, 'forma-local');
   const entry = (market.plugins || []).find((p) => p.name === 'forma-hooks');
@@ -105,6 +105,15 @@ it('.zcode/plugins ships a valid local marketplace and the forma-hooks manifest'
   assert.equal(entry.source, './forma-hooks');
   const manifest = JSON.parse(fs.readFileSync(path.join(root, '.zcode', 'plugins', 'forma-hooks', '.zcode-plugin', 'plugin.json'), 'utf8'));
   assert.equal(manifest.name, 'forma-hooks');
+  const dashEntry = (market.plugins || []).find((p) => p.name === 'forma-dashboard');
+  assert.ok(dashEntry, 'the marketplace does not list forma-dashboard');
+  assert.equal(dashEntry.source, './forma-dashboard');
+  const dashManifest = JSON.parse(fs.readFileSync(path.join(root, '.zcode', 'plugins', 'forma-dashboard', '.zcode-plugin', 'plugin.json'), 'utf8'));
+  assert.equal(dashManifest.name, 'forma-dashboard');
+  assert.ok(fs.existsSync(path.join(root, '.zcode', 'plugins', 'forma-dashboard', 'server.mjs')), 'forma-dashboard server.mjs missing');
+  assert.ok(fs.existsSync(path.join(root, '.zcode', 'plugins', 'forma-dashboard', 'app.html')), 'forma-dashboard app.html missing');
+  const zcfg = JSON.parse(fs.readFileSync(path.join(root, '.zcode', 'config.json'), 'utf8'));
+  assert.equal(zcfg.plugins && zcfg.plugins.enabledPlugins && zcfg.plugins.enabledPlugins['forma-dashboard@forma-local'], true, 'forma-dashboard@forma-local must be enabled in .zcode/config.json');
 });
 
 it('forma-hooks registers names-context.cjs on UserPromptSubmit', () => {

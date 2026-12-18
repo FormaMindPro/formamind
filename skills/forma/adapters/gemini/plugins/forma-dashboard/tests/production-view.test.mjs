@@ -127,7 +127,7 @@ test("locale parity: en/ru same keys, no empty values, no Cyrillic in en", () =>
 
 test("UMD export shape in CJS and browser-global modes", () => {
   for (const api of [View, loadView(false)]) {
-    assert.deepEqual(Object.keys(api).sort(), ["STYLES", "bindProductionView", "buildLinkGraphSvg", "buildPassportHtml", "renderProductionView"]);
+    assert.deepEqual(Object.keys(api).sort(), ["STYLES", "bindProductionView", "buildLifePathHtml", "buildLinkGraphSvg", "buildPassportHtml", "renderProductionView"]);
     assert.equal(typeof api.renderProductionView, "function");
     assert.equal(typeof api.STYLES, "string");
     assert.ok(api.STYLES.includes(".prod-"), "STYLES has prodv classes (prod-*)");
@@ -321,6 +321,96 @@ test("escaping: malicious fixture title is escaped in passport and stream", () =
     state: { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "card-9" }
   }));
   assert.ok(!html2.includes("<script>alert(1)</script>"), "stream render escapes too");
+});
+
+test("life path: window renders route, Plumb role, contours and approvals from the card", () => {
+  const lifeCard = {
+    ...card1,
+    lifePath: {
+      role: "run-builder",
+      model: "opencode-go/deepseek-v4.1-flash",
+      created: "2026-12-10T00:00:00.000Z",
+      completedAt: null,
+      approvals: [{ node: "Intent", date: "1999-12-10", time: "09:59", when: "1999-12-10 09:59", kind: "approval", stage: "approve", summary: "human approved the five fields" }],
+      archivist: { inQueue: true, lastRunAt: "2026-12-10T12:00:00.000Z", lastModel: "opencode-go/subq-savant-1.4-free", lastMode: "consolidate", sections: ["03-protocol"], filesCount: 0, needsDraft: true, needsConsolidate: true },
+      assets: { total: 4, described: 3, undescribed: 1, models: ["opencode-go/muse-ember-1.1-free"], firstDescribed: "2026-12-09", lastDescribed: "2026-12-10", sample: [] }
+    },
+    routeTrace: [
+      ...card1.routeTrace,
+      { index: 4, node: "Broker", date: "1999-12-10", time: "10:04", kind: "contour", stage: "broker", contour: "broker", summary: "Broker checked prices", isReturn: false, returnTarget: "", plumb: null, roleDelta: null },
+      { index: 5, node: "Intent", date: "1999-12-10", time: "09:59", kind: "approval", stage: "approve", contour: null, summary: "human approved the five fields", isReturn: false, returnTarget: "", plumb: null, roleDelta: null }
+    ]
+  };
+  const html = View.buildLifePathHtml(lifeCard, ctx());
+  assert.ok(html.includes("data-prod-life-overlay"), "life overlay present");
+  assert.ok(html.includes("data-prod-life-close"), "close button present");
+  assert.ok(html.includes("run-builder"), "role from lifePath shown");
+  assert.ok(html.includes("confidence: 90"), "Plumb confidence shown");
+  assert.ok(html.includes(en["production.plumbPass"]), "Plumb verdict shown");
+  assert.ok(html.includes(en["production.lifeArchivist"]), "Archivist line shown");
+  assert.ok(html.includes(en["production.lifeArchivistPending"]), "Archivist pending state honest");
+  assert.ok(html.includes(en["production.lifeDescriber"]), "Describer line shown");
+  assert.ok(html.includes("3/4"), "described counter shown");
+  assert.ok(html.includes(en["production.lifeDescriberPending"]), "undescribed honest state");
+  assert.ok(html.includes(en["production.lifeBroker"]), "Broker contour shown");
+  assert.ok(html.includes("Broker checked prices"), "Broker step summary shown");
+  assert.ok(html.includes("1999-12-10 09:59"), "approval date shown");
+  assert.ok(html.includes("human approved the five fields"), "approval summary shown");
+  assert.ok(html.includes('data-prod-life-open="card-1"'), "open full card button");
+  // Stream render: lifeCode opens the window; without it, no overlay.
+  const withLife = View.renderProductionView(ctx({ state: { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "card-1", lifeCode: "card-1" } }));
+  assert.ok(withLife.includes("data-prod-life-overlay"), "stream render opens life window for lifeCode");
+  const withoutLife = View.renderProductionView(ctx({ state: { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "card-1", lifeCode: "" } }));
+  assert.ok(!withoutLife.includes("data-prod-life-overlay"), "no overlay without lifeCode");
+});
+
+test("life path: missing contour evidence renders honest not-recorded lines, never invented events", () => {
+  const bare = { ...card3, lifePath: { role: null, model: null, created: card3.created, completedAt: card3.created, approvals: [], archivist: null, assets: null } };
+  const html = View.buildLifePathHtml(bare, ctx());
+  assert.ok(html.includes(en["production.lifePlumbNone"]), "missing Plumb is honest");
+  assert.ok(html.includes(en["production.lifeRoleNone"]), "missing role is honest");
+  assert.ok(html.includes(en["production.lifeArchivistNone"]), "missing Archivist is honest");
+  assert.ok(html.includes(en["production.lifeDescriberNone"]), "missing assets is honest");
+  assert.ok(html.includes(en["production.lifeBrokerNone"]), "missing Broker is honest");
+  assert.ok(html.includes(en["production.lifeNoApprovals"]), "missing approvals is honest");
+  const evil = { ...bare, title: "<script>alert(2)</script>", lifePath: { ...bare.lifePath, role: "<img src=x onerror=alert(1)>" } };
+  const htmlEvil = View.buildLifePathHtml(evil, ctx());
+  assert.ok(!htmlEvil.includes("<script>alert(2)</script>"), "life window escapes title");
+  assert.ok(!htmlEvil.includes("<img src=x"), "life window escapes role");
+});
+
+test("life path binding: select opens window state, close and Escape clear it, open-full delegates", () => {
+  const listeners = {};
+  const emitted = [];
+  const opened = [];
+  const container = {
+    __prodState: { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "", lifeCode: "" },
+    addEventListener(type, fn) { listeners[type] = fn; }
+  };
+  const mkEl = (dataset) => ({
+    dataset,
+    getAttribute() { return null; },
+    closest(sel) {
+      if (sel.includes("data-prod-life-close") && "prodLifeClose" in dataset) return this;
+      if (sel.includes("data-prod-life-open") && dataset.prodLifeOpen != null) return this;
+      if (sel.includes("data-prod-select") && dataset.prodSelect != null) return this;
+      return null;
+    }
+  });
+  View.bindProductionView(container, {
+    onStateChange: (s) => emitted.push({ ...s }),
+    openCard: (code) => opened.push(code)
+  });
+  listeners.click({ target: mkEl({ prodSelect: "card-2" }) });
+  assert.equal(emitted.at(-1).selectedCode, "card-2");
+  assert.equal(emitted.at(-1).lifeCode, "card-2", "select also opens the life window");
+  listeners.click({ target: mkEl({ prodLifeClose: "" }) });
+  assert.equal(emitted.at(-1).lifeCode, "", "close button clears life window");
+  listeners.keydown({ key: "Escape", target: mkEl({}) });
+  assert.equal(emitted.at(-1).lifeCode, "", "Escape clears life window");
+  listeners.click({ target: mkEl({ prodLifeOpen: "card-2" }) });
+  assert.deepEqual(opened, ["card-2"], "open-full delegates to openCard host");
+  assert.equal(emitted.at(-1).lifeCode, "", "open-full clears life window in host state before delegating");
 });
 
 test("derived chains from parentCode links when production.chains is absent", () => {

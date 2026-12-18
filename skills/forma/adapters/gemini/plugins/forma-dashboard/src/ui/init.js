@@ -1,9 +1,19 @@
-    let prodState = { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "" };
+    let prodState = { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "", lifeCode: "" };
     // ---- main render ----
     function render(data) {
       if (data?.unchanged) return;
       if (data?.locales) { applyLocales(data); buildTabs(); }
       const wsChanged = data?.workspace && boundWorkspace && data.workspace !== boundWorkspace;
+      const sigChanged = !wsChanged && data?.signature && lastSignature && data.signature !== lastSignature;
+      if (sigChanged) {
+        textCache.production = null;
+        textRequested.production = false;
+        textRequested.productionCards.clear();
+        textCache.forma = null;
+        textRequested.forma = false;
+        textRequested.formaEngines.clear();
+        textRequested.formaLaw = false;
+      }
       if (wsChanged) {
         details.clear();
         textCache.interview = null;
@@ -27,11 +37,14 @@
         textRequested.docPages.clear();
         textRequested.docSearch.clear();
         textRequested.forma = false;
+        textRequested.formaEngines.clear();
+        textRequested.formaLaw = false;
         textRequested.graphs = false;
         textRequested.graphData.clear();
         textRequested.goals = false;
         textRequested.goalPages.clear();
         textRequested.production = false;
+        textRequested.productionCards.clear();
         textRequested.template = false;
         interviewState = { category: "all", status: "all", q: "", activePage: null };
         goalsState = { filter: "all", q: "", expanded: {}, modalGoal: null, modalTab: "passport" };
@@ -49,7 +62,7 @@
         formaEngineSel = "";
         selectedGraph = "";
         selectedGoal = "";
-        prodState = { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "" };
+        prodState = { mode: "stream", filter: "all", goal: "", q: "", selectedCode: "", lifeCode: "" };
         ecoState = { breakdown: "epics", modelFilter: "used" };
       }
       lastData = data;
@@ -138,6 +151,7 @@
         textCache.forma = sc.forma || null;
         textRequested.forma = false;
         renderForma();
+        renderDashboard(lastData);
         return;
       }
       if (sc.kind === "graphs") {
@@ -145,6 +159,7 @@
         textCache.graphify = sc.graphify || null;
         textRequested.graphs = false;
         renderGraphs();
+        renderDashboard(lastData);
         return;
       }
       if (sc.kind === "graph_data") {
@@ -171,9 +186,43 @@
         renderGoals(lastData);
         return;
       }
+      if (sc.kind === "forma_engine") {
+        const eng = sc.engine || (sc.detail && sc.detail.engine) || "";
+        if (eng) textRequested.formaEngines.delete(eng);
+        if (sc.detail && textCache.forma && Array.isArray(textCache.forma.engines)) {
+          const idx = textCache.forma.engines.findIndex((e) => e && (e.engine === sc.detail.engine || e.dir === sc.detail.dir));
+          if (idx >= 0) textCache.forma.engines[idx] = { ...textCache.forma.engines[idx], ...sc.detail, detailLoaded: true };
+          else textCache.forma.engines.push({ ...sc.detail, detailLoaded: true });
+        }
+        renderForma();
+        return;
+      }
+      if (sc.kind === "forma_law") {
+        textRequested.formaLaw = false;
+        if (textCache.forma) {
+          if (!textCache.forma.extra) textCache.forma.extra = {};
+          textCache.forma.extra.law = sc.law || null;
+        }
+        renderForma();
+        return;
+      }
       if (sc.kind === "production") {
         textCache.production = sc.production || null;
         textRequested.production = false;
+        renderProduction(lastData);
+        renderDashboard(lastData);
+        return;
+      }
+      if (sc.kind === "production_card") {
+        const code = sc.code || (sc.card && sc.card.code) || "";
+        if (code) textRequested.productionCards.delete(code);
+        if (sc.card && textCache.production && Array.isArray(textCache.production.stream)) {
+          const idx = textCache.production.stream.findIndex((c) => c && c.code === sc.card.code);
+          if (idx >= 0) textCache.production.stream[idx] = { ...textCache.production.stream[idx], ...sc.card, detailLoaded: true };
+          if (textCache.production.cardsByCode) {
+            textCache.production.cardsByCode[sc.card.code] = idx >= 0 ? textCache.production.stream[idx] : sc.card;
+          }
+        }
         renderProduction(lastData);
         return;
       }
@@ -192,17 +241,53 @@
     }
 
     // ---- events ----
+    let initReqId = 0;
+    let firstPayloadSeen = false;
+    let handshakeWatchdog = null;
+    function clearHandshakeWatchdog() {
+      if (handshakeWatchdog) {
+        clearTimeout(handshakeWatchdog);
+        handshakeWatchdog = null;
+      }
+    }
+
     window.addEventListener("message", (event) => {
       const msg = event.data;
       if (!msg || msg.jsonrpc !== "2.0") return;
-      if (msg.id === 1 && msg.result) {
+      // Echo host-initiated ui/initialize request if host sends one
+      if (msg.method === "ui/initialize" && msg.id !== undefined) {
+        window.parent.postMessage({
+          jsonrpc: "2.0",
+          id: msg.id,
+          result: {
+            appInfo: { name: "FormaMind", version: "@@PLUGIN_VERSION@@" },
+            appCapabilities: {},
+            protocolVersion: ["2026", "01", "26"].join("-")
+          }
+        }, "*");
+        return;
+      }
+      // Track poll_sync in-flight and drop stale poll responses
+      if (msg.id !== undefined && pollReqIds.has(msg.id)) {
+        pollReqIds.delete(msg.id);
+        if (msg.id === lastPollReqId) pollInFlight = false;
+        if (msg.id < lastAppliedPollId) return;
+        lastAppliedPollId = msg.id;
+      }
+      if ((msg.id === initReqId || msg.id === 1) && msg.result) {
         openedAt = Date.now();
         postNotification("ui/notifications/initialized", {});
         postRpc("tools/call", { name: "open_kanban", arguments: {} });
         startPolling();
       }
       const sc = msg.method === "ui/notifications/tool-result" ? msg.params?.structuredContent : msg.result?.structuredContent;
-      if (sc) handlePayload(sc);
+      if (sc) {
+        if (sc.workspace && !sc.needsMessage) {
+          firstPayloadSeen = true;
+          clearHandshakeWatchdog();
+        }
+        handlePayload(sc);
+      }
     });
 
     document.getElementById("langSelect").addEventListener("change", (e) => setLang(e.target.value));
@@ -253,6 +338,23 @@
       if (activeTab === "kanban") boardScrollLeft = document.getElementById("board").scrollLeft;
     });
 
+    { const kb = document.getElementById("kbar"); if (kb) kb.addEventListener("click", (e) => {
+      const kbBtn = e.target.closest("[data-kb]");
+      if (kbBtn) {
+        K.kbView = kbBtn.dataset.kb;
+        saveK();
+        if (K.kbView === "goals") { setTab("goals"); } else { renderBoard(lastData?.cards || []); }
+        return;
+      }
+      const gp = e.target.closest("[data-kgpill]");
+      if (gp) { K.goal = gp.dataset.kgpill || ""; saveK(); renderBoard(lastData?.cards || []); return; }
+      const grp = e.target.closest("[data-kgroup]");
+      if (grp) { K.group = grp.dataset.kgroup; saveK(); renderBoard(lastData?.cards || []); return; }
+      const st = e.target.closest("[data-kstate]");
+      if (st) { K.state = st.dataset.kstate; saveK(); renderBoard(lastData?.cards || []); return; }
+      const chip = e.target.closest("[data-kchip]");
+      if (chip) { K[chip.dataset.kchip] = chip.dataset.v || ""; saveK(); renderBoard(lastData?.cards || []); return; }
+    }); }
     document.getElementById("board").addEventListener("click", (e) => {
       const more = e.target.closest(".more");
       if (more) {
@@ -261,12 +363,60 @@
         return;
       }
       const card = e.target.closest(".card");
-      if (card && card.dataset.code) openCard(card.dataset.code);
+      if (!card || !card.dataset.code) return;
+      const code = card.dataset.code;
+      if (e.target.closest(".dep")) { openCardView(code, { kind: "deps", code }); return; }
+      if (e.target.closest(".kitp")) { openCardView(code, { kind: "kit", code }); return; }
+      if (e.target.closest(".spendp")) { openCardView(code, { kind: "spend", code }); return; }
+      if (e.target.closest(".routet")) { openCardView(code, { kind: "route", code }); return; }
+      if (e.target.closest(".goalt")) {
+        const cur = (lastData?.cards || []).find((x) => x.code === code);
+        openCardView(code, { kind: "goal", goal: cur?.goal || "" });
+        return;
+      }
+      if (e.target.closest(".epict")) {
+        const cur = (lastData?.cards || []).find((x) => x.code === code);
+        openCardView(code, { kind: "epic", epic: cur?.epic || "" });
+        return;
+      }
+      openCard(code);
     });
 
+    { const mb = document.getElementById("modalBody"); if (mb) mb.addEventListener("click", (e) => {
+      const op = e.target.closest("[data-open], .gnode");
+      if (op) {
+        e.preventDefault();
+        const code = op.dataset.open || op.dataset.code;
+        if (code) openCard(code);
+        return;
+      }
+      const dep = e.target.closest(".dep");
+      if (dep) { e.preventDefault(); openCardView(openCode, { kind: "deps", code: openCode }); return; }
+      const kitp = e.target.closest(".kitp");
+      if (kitp) { e.preventDefault(); openCardView(openCode, { kind: "kit", code: openCode }); return; }
+      const spendp = e.target.closest(".spendp");
+      if (spendp) { e.preventDefault(); openCardView(openCode, { kind: "spend", code: openCode }); return; }
+      const rt = e.target.closest("[data-route-link]");
+      if (rt) { e.preventDefault(); openCardView(openCode, { kind: "route", code: openCode }); return; }
+      const gl = e.target.closest("[data-goal-link]");
+      if (gl) { e.preventDefault(); openCardView(openCode, { kind: "goal", goal: gl.dataset.goalLink || "" }); return; }
+      const ep = e.target.closest("[data-epic-link]");
+      if (ep) { e.preventDefault(); openCardView(openCode, { kind: "epic", epic: ep.dataset.epicLink || "" }); return; }
+    }); }
+    { const kqEl = document.getElementById("kq"); if (kqEl && K.q && !kqEl.value) kqEl.value = K.q; }
     document.getElementById("kq").addEventListener("input", (e) => {
       K.q = e.target.value;
+      saveK();
       renderBoard(lastData?.cards || []);
+    });
+    document.getElementById("kq").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      const v = e.target.value.trim().toLowerCase();
+      const n = v.match(/^(?:card-)?(\d{1,3})$/);
+      const cards = lastData?.cards || [];
+      const hit = n ? cards.find((c) => c.code === "card-" + n[1].padStart(3, "0"))
+        : cards.find((c) => (c.code + " " + c.title).toLowerCase().includes(v));
+      if (hit) openCard(hit.code);
     });
     document.getElementById("kEpic").addEventListener("change", (e) => {
       K.epic = e.target.value;
@@ -281,7 +431,8 @@
       renderBoard(lastData?.cards || []);
     });
     document.getElementById("kReset").addEventListener("click", () => {
-      K.q = ""; K.epic = ""; K.assignee = ""; K.priority = ""; K.doneExpanded = false;
+      K.q = ""; K.epic = ""; K.assignee = ""; K.priority = ""; K.goal = ""; K.route = ""; K.rdy = ""; K.group = "status"; K.state = "all"; K.doneExpanded = false;
+      saveK();
       document.getElementById("kq").value = "";
       document.getElementById("kEpic").value = "";
       document.getElementById("kAssignee").value = "";
@@ -641,6 +792,11 @@
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (openCode || openRoleKey || openPresetKey) { closeModal(); return; }
+      if (prodState.lifeCode) {
+        prodState.lifeCode = "";
+        renderProduction(lastData);
+        return;
+      }
       if (goalsState.modalGoal) {
         goalsState.modalGoal = null;
         renderGoals(lastData);
@@ -653,8 +809,14 @@
     applyStaticTexts();
     setTab("dashboard");
     render({ cards: [], needsMessage: true });
-    postRpc("ui/initialize", {
-      appInfo: { name: "FormaMind", version: "0.1.0" },
+    initReqId = postRpc("ui/initialize", {
+      appInfo: { name: "FormaMind", version: "@@PLUGIN_VERSION@@" },
       appCapabilities: {},
       protocolVersion: ["2026", "01", "26"].join("-")
     });
+    handshakeWatchdog = setTimeout(() => {
+      if (!firstPayloadSeen) {
+        postRpc("tools/call", { name: "open_kanban", arguments: {} });
+        startPolling();
+      }
+    }, 4000);

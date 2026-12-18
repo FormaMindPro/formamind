@@ -569,6 +569,46 @@ function computeOwnAgg(label, aggMap, cyclesCount) {
   };
 }
 
+/** Board extras (mirrors .forma/dashboard/data/board.cjs): project skills, goal titles, goal end-images. */
+export function loadBoardExtras(workspaceDir) {
+  const skills = {};
+  const skillsDir = path.join(workspaceDir || "", ".forma", "skills");
+  try {
+    if (workspaceDir && fs.existsSync(skillsDir)) {
+      for (const d of fs.readdirSync(skillsDir)) {
+        const f = path.join(skillsDir, d, "SKILL.md");
+        if (!fs.existsSync(f)) continue;
+        try {
+          const text = fs.readFileSync(f, "utf8");
+          skills[d] = ((text.match(/^description:\s*(.+)$/m) || [, ""])[1]).replace(/^["']|["']$/g, "");
+        } catch {}
+      }
+    }
+  } catch {}
+  const goals = {};
+  const goalInfo = {};
+  const goalsDir = path.join(workspaceDir || "", "project", "goals");
+  try {
+    if (workspaceDir && fs.existsSync(goalsDir)) {
+      for (const d of fs.readdirSync(goalsDir)) {
+        const f = path.join(goalsDir, d, "GOAL.md");
+        if (!fs.existsSync(f)) continue;
+        try {
+          const t = fs.readFileSync(f, "utf8");
+          goals[d] = (t.match(/^# (.+)$/m) || [, d])[1].trim();
+          const bold = (re) => ((t.match(re) || [, ""])[1] || "").trim();
+          goalInfo[d] = {
+            image: bold(/\*\*(?:\u041e\u0431\u0440\u0430\u0437|\u041e\u0431\u0440\u0430\u0437 \u0432 \u044d\u0442\u043e\u043c \u043f\u0440\u043e\u0435\u043a\u0442\u0435|End-image|Image)\*\*:\s*(.+)/i).slice(0, 600),
+            draft: /^\s*draft:\s*true\s*$/im.test(t),
+            closer: bold(/\*\*(?:\u041a\u0442\u043e \u0437\u0430\u043a\u0440\u044b\u0432\u0430\u0435\u0442|Closed by|Closer)\*\*:\s*(.+)/i)
+          };
+        } catch {}
+      }
+    }
+  } catch {}
+  return { skills, goals, goalInfo };
+}
+
 export function loadGoalsTree(workspaceDir, boardStats) {
   const empty = { whole: "", totalMain: 0, totalSub: 0, main: [], orphanSubs: [], deps: [] };
   if (!workspaceDir) return empty;
@@ -882,7 +922,10 @@ export function readGoalPage(workspaceDir, code) {
 }
 
 export function loadJournal(workspaceDir) {
-  const out = { file: "", cycles: [], total: 0 };
+  // Cycle numbers repeat across epics in real journals (each epic numbers its
+  // own cycles), so the UI gets both the per-epic number and a global running
+  // index; `total` stays the count of entries, not the max number.
+  const out = { file: "", cycles: [], total: 0, numberedByEpic: true };
   if (!workspaceDir) return out;
   const file = readFirstExisting(workspaceDir, JOURNAL_FILES);
   if (!file) return out;
@@ -907,7 +950,7 @@ export function loadJournal(workspaceDir) {
     const returnsCount = journalMetricInt(body, /\u0412\u043e\u0437\u0432\u0440\u0430\u0442\u043e\u0432 \u043d\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0435 \u0444\u043e\u0440\u043c\u044b|Form check returns|Returns/i);
     const outcome = parseCycleOutcome(result);
     return {
-      n: hit.n, date, epic: epic ? Number(epic) : null, epicName, title: title || epicName,
+      n: hit.n, seq: i + 1, date, epic: epic ? Number(epic) : null, epicName, title: title || epicName,
       result: result.slice(0, 240), goal: goal.slice(0, 200),
       cardsCount, returnsCount, outcome
     };
@@ -1615,7 +1658,13 @@ export function buildProjectBook(workspaceDir, opts = {}) {
       pages[rel] = { page: rel, title: rel, breadcrumbs: [rel], unlisted: true };
     }
   }
-  return { id, title: toc.title || fallbackTitle, toc, pages, unlisted };
+  return {
+    id, title: toc.title || fallbackTitle, toc, pages, unlisted,
+    tocPages: referenced.size,
+    pagesTotal: Object.keys(pages).length,
+    missingPages: Object.values(pages).filter((p) => p.missing).length,
+    unlistedPages: unlisted.length
+  };
 }
 
 export function buildManualBook(workspaceDir, opts = {}) {
@@ -1672,7 +1721,18 @@ export function buildManualBook(workspaceDir, opts = {}) {
       }
     }
   }
-  return { id, title: toc.title || fallbackTitle, toc, langs, pages, unlisted };
+  // Page counts a dashboard can trust: the first language's book was being
+  // read as "2 pages" before (that was the language count). `tocPages` is the
+  // in-toc count; `pagesTotal` includes unlisted files on disk.
+  const firstLang = langs[0] || "";
+  const firstPages = firstLang ? Object.values(pages[firstLang] || {}) : [];
+  return {
+    id, title: toc.title || fallbackTitle, toc, langs, pages, unlisted,
+    tocPages: referenced.size,
+    pagesTotal: firstPages.length,
+    missingPages: firstPages.filter((p) => p.missing).length,
+    unlistedPages: firstLang ? (unlisted[firstLang] || []).length : 0
+  };
 }
 
 export function buildDraftsBook(workspaceDir, opts = {}) {
@@ -1695,7 +1755,13 @@ export function buildDraftsBook(workspaceDir, opts = {}) {
     }
     pages[item.page] = rec;
   });
-  return { id, title: fallbackTitle, toc, pages, unlisted: [] };
+  return {
+    id, title: fallbackTitle, toc, pages, unlisted: [],
+    tocPages: Object.keys(pages).length,
+    pagesTotal: Object.keys(pages).length,
+    missingPages: Object.values(pages).filter((p) => p.missing).length,
+    unlistedPages: 0
+  };
 }
 
 export function loadDocsBooks(workspaceDir, opts = {}) {

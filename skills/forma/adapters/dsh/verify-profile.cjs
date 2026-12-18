@@ -22,7 +22,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 let runCounter = 0;
-const foreignDirs = ['forma-engine', 'node_modules'];
+const foreignDirs = ['node_modules'];
 
 /** The files this zone installs; the fallback for a manifest that has not recorded its expect yet. */
 const DEFAULT_EXPECT = {
@@ -37,10 +37,12 @@ const DEFAULT_EXPECT = {
     '.dsh/agents/intent.md',
     '.dsh/agents/on-demand/intent-session-start.md',
     '.dsh/skills/.gitkeep',
-    '.dsh/forma-engine/package.json',
-    '.dsh/forma-engine/index.js',
-    '.dsh/forma-engine/cordis.patch.yml',
-    '.dsh/forma-engine/lib/start.mjs',
+    '.dsh/skills/human-register/SKILL.md',
+    '.dsh/plugins/forma-dashboard/package.json',
+    '.dsh/plugins/forma-dashboard/index.js',
+    '.dsh/plugins/forma-dashboard/client.js',
+    '.dsh/plugins/forma-dashboard/server.mjs',
+    '.dsh/plugins/forma-dashboard/cordis.patch.yml',
   ],
 };
 

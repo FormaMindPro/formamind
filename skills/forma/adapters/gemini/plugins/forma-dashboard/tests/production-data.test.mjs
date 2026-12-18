@@ -6,6 +6,7 @@ import os from "node:os";
 
 import {
   buildProductionData,
+  loadProductionCard,
   parseCardHistoryTrace,
   extractCardLinks,
   computeProductionMetrics
@@ -224,6 +225,89 @@ test("parseCardHistoryTrace preserves return loops, plumb, roleDelta, and attemp
   assert.equal(trace[9].attempt.tokens, 1800);
   assert.equal(trace[10].kind, "accept");
   assert.equal(trace[11].kind, "close");
+});
+
+test("parseCardHistoryTrace classifies Archivist, Describer and Broker contours honestly", () => {
+  const history = [
+    "- `Archivist`, 1999-12-10 10:00: archivist collected card data into the queue",
+    "- `Run`, 1999-12-10 10:05: Describer described 12 assets with muse-ember",
+    "- `Broker`, 1999-12-10 10:10: attempt, 900 tokens (100 cache-read), 40 out, 9 s, `call-c` \u2014 broker checked model prices",
+    "- `Kit`, 1999-12-10 10:15: stage exec \u2014 archivist-sync rebuilt the drafts"
+  ];
+  const trace = parseCardHistoryTrace(history, { model: "opencode-go/deepseek-v4.1-flash" });
+  assert.equal(trace[0].kind, "contour");
+  assert.equal(trace[0].node, "Archivist");
+  assert.equal(trace[0].contour, "archivist");
+  assert.equal(trace[1].kind, "contour");
+  assert.equal(trace[1].contour, "describer");
+  assert.equal(trace[2].kind, "contour");
+  assert.equal(trace[2].contour, "broker");
+  assert.equal(trace[2].attempt.tokens, 900);
+  assert.equal(trace[3].kind, "contour");
+  assert.equal(trace[3].contour, "archivist");
+  // A mere mention of a contour in a task text is NOT its work.
+  const mention = parseCardHistoryTrace([
+    "- `Intent`, 1999-12-10 11:00: stage card \u2014 needs describer and archivist later"
+  ], {});
+  assert.notEqual(mention[0].kind, "contour");
+  assert.equal(mention[0].contour, null);
+});
+
+test("loadProductionCard carries lifePath role, approvals, Archivist and assets evidence while light list omits them", () => {
+  const ws = makeTempWorkspace();
+  try {
+    fs.mkdirSync(path.join(ws, ".forma", "living"), { recursive: true });
+    fs.mkdirSync(path.join(ws, "project", "resources"), { recursive: true });
+    fs.writeFileSync(path.join(ws, ".forma", "living", "archivist-queue.json"), JSON.stringify({
+      lastRunAt: "2026-12-10T12:00:00.000Z", lastModel: "opencode-go/subq-savant-1.4-free", lastMode: "consolidate",
+      queue: [{ code: "card-30", sections: ["03-protocol"], files: [], needsDraft: true, needsConsolidate: true }]
+    }), "utf8");
+    fs.writeFileSync(path.join(ws, "project", "resources", "_assets.json"), JSON.stringify({
+      version: 1,
+      entries: {
+        a: { path: "project/cards/card-30/assets/a.png", card: "card-30", described: "2026-12-09", model: "opencode-go/muse-ember-1.1-free" },
+        b: { path: "project/cards/card-30/assets/b.png", card: "card-30", described: null, model: null }
+      }
+    }), "utf8");
+    writeCard(ws, "card-30-life.md", makeCardMd({
+      id: "card-30-life", num: 30, title: "Life path fixture", status: "done",
+      created: "2026-12-01T00:00:00.000Z", completedAt: "2026-12-10T00:00:00.000Z",
+      labels: ["goal-g1", "route-7"],
+      kit: "- Role: run-life-worker\n- Model: opencode-go/deepseek-v4.1-flash\n- Tool: node",
+      history: [
+        "- `Intent`, 1999-12-01: stage card \u2014 created",
+        "- `Intent`, 1999-12-01: stage approve \u2014 human approved the five fields",
+        "- `Spec`, 1999-12-02: stage slice \u2014 sliced",
+        "- `Plumb`, 1999-12-02: jev (typesafe/jev-1.14) \u2014 \u0440\u043e\u043b\u044c run-life-worker, \u0443\u0432\u0435\u0440\u0435\u043d\u043d\u043e\u0441\u0442\u044c 91, \u0437\u0430\u0437\u043e\u0440 60, \u043f\u043e\u0440\u043e\u0433\u0438 \u043f\u0440\u043e\u0439\u0434\u0435\u043d\u044b",
+        "- `Run`, 1999-12-03: attempt, 1 000 tokens (200 cache-read), 50 out, 10 s \u2014 opencode-go/deepseek-v4.1-flash `x1`",
+        "- `Intent`, 1999-12-09: stage accept \u2014 human accepted",
+        "- `Core`, 1999-12-10: stage close \u2014 closed by Core"
+      ].join("\n")
+    }), true);
+    const detail = loadProductionCard(ws, "card-30");
+    assert.ok(detail, "detail exists");
+    assert.equal(detail.lifePath.role, "run-life-worker");
+    assert.equal(detail.lifePath.model, "opencode-go/deepseek-v4.1-flash");
+    assert.equal(detail.lifePath.created, "2026-12-01T00:00:00.000Z");
+    assert.equal(detail.lifePath.completedAt, "2026-12-10T00:00:00.000Z");
+    assert.ok(detail.lifePath.approvals.length >= 2, "approve and accept recorded");
+    assert.ok(detail.lifePath.approvals.some((a) => a.when === "1999-12-01"), "approve date kept");
+    assert.equal(detail.lifePath.archivist.inQueue, true);
+    assert.deepEqual(detail.lifePath.archivist.sections, ["03-protocol"]);
+    assert.equal(detail.lifePath.archivist.needsConsolidate, true);
+    assert.equal(detail.lifePath.assets.total, 2);
+    assert.equal(detail.lifePath.assets.described, 1);
+    assert.equal(detail.lifePath.assets.undescribed, 1);
+    assert.deepEqual(detail.lifePath.assets.models, ["opencode-go/muse-ember-1.1-free"]);
+    // List payload stays trace-free and lifePath-free (host size limit).
+    const list = buildProductionData(ws, { light: true });
+    const listed = list.stream.find((c) => c.code === "card-30");
+    assert.ok(listed, "card-30 present in stream");
+    assert.equal(listed.routeTrace, undefined);
+    assert.equal(listed.lifePath, undefined);
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
 });
 
 test("extractCardLinks and buildChains link after-card, Similar, wave/seg, and mentions", () => {

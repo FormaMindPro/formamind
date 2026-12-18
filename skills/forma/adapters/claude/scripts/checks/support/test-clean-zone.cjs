@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { scanCleanFile, isReservedExample } = require('./clean-zone.cjs');
+const { scanCleanFile, isReservedExample, inCleanZone } = require('./clean-zone.cjs');
 
 // Assembled from parts: the test file itself lives in a clean zone.
 const FOREIGN = 'desk' + String.fromCharCode(64) + 'real-project.ru';
@@ -45,4 +45,12 @@ test('other traces of the same line are still caught', () => {
   const problems = scanCleanFile('AGENTS.md', 'kit@example.com see ' + CARD);
   assert.strictEqual(problems.length, 1);
   assert.ok(problems[0].includes(CARD), problems[0]);
+});
+
+test('app plugin package trees are exempt from the trace scan', () => {
+  const own = new Set();
+  for (const rel of ['.dsh/plugins/forma-dashboard/tests/x.mjs', '.zcode/plugins/forma-dashboard/src/server/y.mjs', '.forma/protocol/skills/forma/adapters/dsh/plugins/forma-dashboard/tests/x.mjs']) {
+    assert.strictEqual(inCleanZone(rel, own), false, rel);
+  }
+  assert.strictEqual(inCleanZone('.dsh/scripts/z.mjs', own), true);
 });

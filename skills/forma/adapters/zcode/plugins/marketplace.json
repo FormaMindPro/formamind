@@ -8,6 +8,15 @@
       "description": "Forma hooks: human names for protocol codes in the human prompt",
       "category": "forma",
       "tags": ["forma", "hooks", "names"]
+    },
+    {
+      "name": "forma-dashboard",
+      "source": "./forma-dashboard",
+      "version": "0.2.7-dev",
+      "description": "FormaMind Kanban & Protocol Dashboard for ZCode",
+      "displayName": "FormaMind",
+      "category": "developer-tools",
+      "tags": ["forma", "kanban", "dashboard", "ui"]
     }
   ]
 }

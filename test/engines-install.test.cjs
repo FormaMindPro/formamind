@@ -72,9 +72,129 @@ test('init --engines gemini auto-installs global UI plugin into HOME/.gemini/con
     const gDash = path.join(fakeHome, '.gemini', 'config', 'plugins', 'forma-dashboard');
     assert.ok(fs.existsSync(path.join(gDash, 'server.mjs')), 'global server.mjs auto-installed during init');
     assert.ok(!fs.existsSync(path.join(projDir, '.agents', 'plugins', 'forma-dashboard')), 'project dir stays clean of duplicate UI plugin');
+    assert.ok(!fs.existsSync(path.join(projDir, '.zcode', 'plugins', 'forma-dashboard')), 'gemini-only must not install zcode plugin');
   } finally {
     fs.rmSync(fakeHome, { recursive: true, force: true });
     fs.rmSync(projDir, { recursive: true, force: true });
+  }
+});
+
+test('per-engine plugin matrix: zcode-only, gemini+zcode, and zcode update preserves runtime config.json', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-home-matrix-'));
+  const zOnlyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-zonly-'));
+  const bothDir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-both-'));
+  try {
+    // 1) --engines zcode installs ZCode plugin cleanly, must NOT install global Gemini/Antigravity plugin when absent
+    const rz = spawnSync(process.execPath, [FORMA, 'init', '--dir', zOnlyDir, '--engines', 'zcode', '--board', 'skip', '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, FORMA_GLOBAL_PLUGIN: '1' },
+    });
+    assert.equal(rz.status, 0, rz.stdout + rz.stderr);
+    const zDash = path.join(zOnlyDir, '.zcode', 'plugins', 'forma-dashboard');
+    const gDash = path.join(fakeHome, '.gemini', 'config', 'plugins', 'forma-dashboard');
+    assert.ok(fs.existsSync(path.join(zDash, 'server.mjs')), 'zcode plugin installed on --engines zcode');
+    assert.ok(fs.existsSync(path.join(zDash, 'app.html')), 'zcode app.html installed on --engines zcode');
+    assert.ok(!fs.existsSync(gDash), 'antigravity plugin must NOT be installed on zcode-only install');
+
+    // Runtime config.json inside .zcode/plugins/forma-dashboard must survive an update (not archived by clean-engine-files)
+    const runtimeCfg = path.join(zDash, 'config.json');
+    fs.writeFileSync(runtimeCfg, JSON.stringify({ workspace: zOnlyDir.replace(/\\/g, '/') }));
+    const rz2 = spawnSync(process.execPath, [FORMA, 'init', '--dir', zOnlyDir, '--engines', 'zcode', '--board', 'skip', '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, FORMA_GLOBAL_PLUGIN: '1' },
+    });
+    assert.equal(rz2.status, 0, rz2.stdout + rz2.stderr);
+    assert.ok(fs.existsSync(runtimeCfg), 'runtime zcode plugin config.json survived update');
+    assert.equal(JSON.parse(fs.readFileSync(runtimeCfg, 'utf8')).workspace, zOnlyDir.replace(/\\/g, '/'));
+
+    // 2) --engines gemini,zcode installs BOTH plugins when both engines are selected
+    const rb = spawnSync(process.execPath, [FORMA, 'init', '--dir', bothDir, '--engines', 'gemini,zcode', '--board', 'skip', '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, FORMA_GLOBAL_PLUGIN: '1' },
+    });
+    assert.equal(rb.status, 0, rb.stdout + rb.stderr);
+    assert.ok(fs.existsSync(path.join(bothDir, '.zcode', 'plugins', 'forma-dashboard', 'server.mjs')), 'zcode plugin installed on gemini,zcode');
+    assert.ok(fs.existsSync(path.join(gDash, 'server.mjs')), 'antigravity plugin installed on gemini,zcode');
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(zOnlyDir, { recursive: true, force: true });
+    fs.rmSync(bothDir, { recursive: true, force: true });
+  }
+});
+
+test('plugin downgrade guard: protects newer version, newer formaProtocolVersion, and devLock on both Antigravity and ZCode plugins', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-dg-home-'));
+  const zDir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-dg-zcode-'));
+  const gDash = path.join(fakeHome, '.gemini', 'config', 'plugins', 'forma-dashboard');
+  try {
+    // Antigravity: newer plugin version (9.9.0) must not be downgraded
+    fs.mkdirSync(gDash, { recursive: true });
+    fs.writeFileSync(path.join(gDash, 'plugin.json'), JSON.stringify({ name: 'forma-dashboard', version: '9.9.0', formaProtocolVersion: '0.0.1' }));
+    fs.writeFileSync(path.join(gDash, 'server.mjs'), '// newer antigravity server\n');
+    const agyKeepVer = spawnSync(process.execPath, [FORMA, 'antigravity-plugin', '--dir', gDash], { encoding: 'utf8' });
+    assert.equal(agyKeepVer.status, 0, agyKeepVer.stdout + agyKeepVer.stderr);
+    assert.match(agyKeepVer.stdout, /kept/);
+    assert.equal(fs.readFileSync(path.join(gDash, 'server.mjs'), 'utf8'), '// newer antigravity server\n');
+
+    // Antigravity: newer formaProtocolVersion (9.9.9) or devLock=true must not be downgraded
+    fs.writeFileSync(path.join(gDash, 'plugin.json'), JSON.stringify({ name: 'forma-dashboard', version: '0.0.1', formaProtocolVersion: '9.9.9' }));
+    const agyKeepProto = spawnSync(process.execPath, [FORMA, 'antigravity-plugin', '--dir', gDash], { encoding: 'utf8' });
+    assert.equal(agyKeepProto.status, 0, agyKeepProto.stdout + agyKeepProto.stderr);
+    assert.match(agyKeepProto.stdout, /kept/);
+    assert.equal(fs.readFileSync(path.join(gDash, 'server.mjs'), 'utf8'), '// newer antigravity server\n');
+
+    fs.writeFileSync(path.join(gDash, 'plugin.json'), JSON.stringify({ name: 'forma-dashboard', version: '0.0.1', devLock: true }));
+    const agyKeepLock = spawnSync(process.execPath, [FORMA, 'antigravity-plugin', '--dir', gDash], { encoding: 'utf8' });
+    assert.equal(agyKeepLock.status, 0);
+    assert.match(agyKeepLock.stdout, /devLock=true/);
+    assert.equal(fs.readFileSync(path.join(gDash, 'server.mjs'), 'utf8'), '// newer antigravity server\n');
+
+    // Antigravity: FORMA_ALLOW_PLUGIN_DOWNGRADE=1 allows intentional overwrite
+    const agyForce = spawnSync(process.execPath, [FORMA, 'antigravity-plugin', '--dir', gDash], {
+      encoding: 'utf8',
+      env: { ...process.env, FORMA_ALLOW_PLUGIN_DOWNGRADE: '1' },
+    });
+    assert.equal(agyForce.status, 0);
+    assert.notEqual(fs.readFileSync(path.join(gDash, 'server.mjs'), 'utf8'), '// newer antigravity server\n');
+
+    // ZCode: install initial, then bump version / devLock and confirm update does not downgrade .zcode/plugins/forma-dashboard
+    const rzInit = spawnSync(process.execPath, [FORMA, 'init', '--dir', zDir, '--engines', 'zcode', '--board', 'skip', '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, FORMA_NO_GLOBAL_PLUGIN: '1' },
+    });
+    assert.equal(rzInit.status, 0, rzInit.stdout + rzInit.stderr);
+    const zDash = path.join(zDir, '.zcode', 'plugins', 'forma-dashboard');
+    const zPkg = path.join(zDash, '.zcode-plugin', 'plugin.json');
+    const zSrv = path.join(zDash, 'server.mjs');
+    fs.writeFileSync(zSrv, '// newer zcode server\n');
+    fs.writeFileSync(zPkg, JSON.stringify({ name: 'forma-dashboard', version: '9.9.0', formaProtocolVersion: '0.0.1' }));
+    const rzKeepVer = spawnSync(process.execPath, [FORMA, 'init', '--dir', zDir, '--engines', 'zcode', '--board', 'skip', '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, FORMA_NO_GLOBAL_PLUGIN: '1' },
+    });
+    assert.equal(rzKeepVer.status, 0, rzKeepVer.stdout + rzKeepVer.stderr);
+    assert.match(rzKeepVer.stdout, /forma-dashboard kept/);
+    assert.equal(fs.readFileSync(zSrv, 'utf8'), '// newer zcode server\n');
+
+    // ZCode: devLock=true also protects against overwrite; FORMA_ALLOW_PLUGIN_DOWNGRADE=1 forces refresh
+    fs.writeFileSync(zPkg, JSON.stringify({ name: 'forma-dashboard', version: '0.0.1', devLock: true }));
+    const rzKeepLock = spawnSync(process.execPath, [FORMA, 'init', '--dir', zDir, '--engines', 'zcode', '--board', 'skip', '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, FORMA_NO_GLOBAL_PLUGIN: '1' },
+    });
+    assert.equal(rzKeepLock.status, 0, rzKeepLock.stdout + rzKeepLock.stderr);
+    assert.match(rzKeepLock.stdout, /devLock=true/);
+    assert.equal(fs.readFileSync(zSrv, 'utf8'), '// newer zcode server\n');
+
+    const rzForce = spawnSync(process.execPath, [FORMA, 'init', '--dir', zDir, '--engines', 'zcode', '--board', 'skip', '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, FORMA_NO_GLOBAL_PLUGIN: '1', FORMA_ALLOW_PLUGIN_DOWNGRADE: '1' },
+    });
+    assert.equal(rzForce.status, 0, rzForce.stdout + rzForce.stderr);
+    assert.notEqual(fs.readFileSync(zSrv, 'utf8'), '// newer zcode server\n');
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(zDir, { recursive: true, force: true });
   }
 });
 
@@ -102,6 +222,8 @@ test('init --engines claude skips global UI plugin when absent, but refreshes it
     assert.ok(fs.existsSync(path.join(gDash, 'server.mjs')), 'existing global UI plugin refreshed even on --engines claude');
     assert.equal(JSON.parse(fs.readFileSync(path.join(gDash, 'config.json'), 'utf8')).workspace, 'keep-me');
     assert.ok(!fs.existsSync(path.join(projDir2, '.agents')), 'project dir does not get .agents when gemini was not requested');
+    assert.ok(!fs.existsSync(path.join(projDir1, '.zcode')), 'project dir does not get .zcode/plugins when zcode was not requested');
+    assert.ok(!fs.existsSync(path.join(projDir2, '.zcode')), 'project dir does not get .zcode/plugins on claude-only install');
   } finally {
     fs.rmSync(fakeHome, { recursive: true, force: true });
     fs.rmSync(projDir1, { recursive: true, force: true });
@@ -153,6 +275,10 @@ test('claude,zcode: the ZCode adapter installed, .state not shipped, the core ca
   for (const f of [
     '.zcode/rules/zcode-8.md', '.zcode/forma-adapter.cjs', '.zcode/scripts/gen-roles.cjs',
     '.zcode/tests/test-zcode-adapter.cjs', '.zcode/agents/intent.md',
+    '.zcode/plugins/marketplace.json',
+    '.zcode/plugins/forma-dashboard/.zcode-plugin/plugin.json',
+    '.zcode/plugins/forma-dashboard/server.mjs',
+    '.zcode/plugins/forma-dashboard/app.html',
   ]) assert.ok(fs.existsSync(path.join(dir, f)), f);
   // The probe of the zone's capabilities is written at install; any other machine state would be someone else's.
   assert.deepEqual(fs.existsSync(path.join(dir, '.zcode', '.state')) ? fs.readdirSync(path.join(dir, '.zcode', '.state')) : [],
@@ -184,6 +310,7 @@ test('--engines zcode: claude is installed by the core automatically, the skills
     const r = spawnSync(process.execPath, [FORMA, 'init', '--dir', d4, '--engines', 'zcode', '--board', 'skip', '--yes'], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.ok(fs.existsSync(path.join(d4, '.zcode', 'forma-adapter.cjs')), '.zcode/ was not installed');
+    assert.ok(fs.existsSync(path.join(d4, '.zcode', 'plugins', 'forma-dashboard', 'server.mjs')), '.zcode/plugins/forma-dashboard was not installed');
     assert.ok(fs.existsSync(path.join(d4, '.claude', 'rules')), 'claude was not installed by the core');
     assert.ok(fs.existsSync(path.join(d4, '.forma', 'skills')), 'the core canon was not installed');
     assert.ok(!fs.existsSync(path.join(d4, '.agents', 'skills')), 'the mirror is Codex\'s consumer path - zcode reads the core canon');
@@ -292,7 +419,7 @@ test('zcode profile: a role new to the reference is named with its address and t
 
 // The DeepSeek Harness zone: the adapter and its scripts/tests/rules, the standalone role catalog
 // shipped by the release (refreshed from .claude/agents while that reference is installed), the host
-// bundle copied into .dsh/forma-engine, and the one manual step named in the report - the bundle is
+// bundle copied into .dsh/plugins/forma-dashboard, and the one manual step named in the report - the bundle is
 // installed into the DSH profile by the human, the installer never touches it.
 test('claude,dsh: the DeepSeek Harness adapter installed, the host bundle shipped, the plugin step printed', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-engines-dsh-'));
@@ -301,8 +428,9 @@ test('claude,dsh: the DeepSeek Harness adapter installed, the host bundle shippe
     assert.equal(r.status, 0, r.stdout + r.stderr);
     for (const rel of ['.dsh/forma-adapter.cjs', '.dsh/rules/dsh-8.md', '.dsh/scripts/gen-roles.cjs',
       '.dsh/scripts/spend.cjs', '.dsh/tests/test-dsh-adapter.cjs', '.dsh/verify-profile.cjs',
-      '.dsh/skills/.gitkeep', '.dsh/skills/human-register/SKILL.md', '.dsh/forma-engine/package.json', '.dsh/forma-engine/index.js',
-      '.dsh/forma-engine/lib/start.mjs', '.dsh/agents/intent.md']) {
+      '.dsh/skills/.gitkeep', '.dsh/skills/human-register/SKILL.md', '.dsh/plugins/forma-dashboard/package.json', '.dsh/plugins/forma-dashboard/index.js',
+      '.dsh/plugins/forma-dashboard/client.js', '.dsh/plugins/forma-dashboard/server.mjs', '.dsh/plugins/forma-dashboard/cordis.patch.yml',
+      '.dsh/agents/intent.md']) {
       assert.ok(fs.existsSync(path.join(d, ...rel.split('/'))), rel + ' installed');
     }
     assert.match(r.stdout, /DeepSeek Harness: .*installed/);

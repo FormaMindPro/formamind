@@ -10,7 +10,8 @@ module.exports = [
       '**/skill-creator/**',        // vendor code, from anthropics/skills
       'skills/forma/adapters/codex/**', // the Codex zone
       'skills/forma/adapters/gemini/**', // the Gemini zone
-      'skills/forma/adapters/dsh/bundle/**', // the DSH host bundle: shipped ESM plugin code, not protocol engine code
+      'skills/forma/adapters/zcode/plugins/forma-dashboard/**', // the ZCode UI plugin bundle: shipped ESM + browser UI code
+      'skills/forma/adapters/dsh/plugins/forma-dashboard/**', // the DSH host bundle: shipped ESM plugin code, not protocol engine code
     ],
   },
   {

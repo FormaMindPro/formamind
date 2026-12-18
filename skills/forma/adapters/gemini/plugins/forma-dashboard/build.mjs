@@ -32,19 +32,29 @@ function stripOneTrailingNewline(text) {
   return text.endsWith("\n") ? text.slice(0, -1) : text;
 }
 
+function readPluginVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
+    return pkg && pkg.version ? String(pkg.version) : "0.1.0";
+  } catch {
+    return "0.1.0";
+  }
+}
+
 function buildAppHtml() {
   const shell = readNormalized(path.join(UI_DIR, "shell.html"));
   for (const marker of ["@@STYLES@@", "@@SCRIPTS@@"]) {
     if (!shell.includes(marker)) throw new Error(`shell.html is missing the ${marker} placeholder`);
   }
   const styles = stripOneTrailingNewline(readNormalized(path.join(UI_DIR, "styles.css")));
+  const pluginVersion = readPluginVersion();
   let scripts = "";
   for (const name of UI_SCRIPTS) {
     let part = readNormalized(path.join(UI_DIR, name));
     if (!part.endsWith("\n")) part += "\n";
     scripts += part;
   }
-  scripts = stripOneTrailingNewline(scripts);
+  scripts = stripOneTrailingNewline(scripts).replace(/@@PLUGIN_VERSION@@/g, pluginVersion);
   const built = shell.replace("@@STYLES@@", () => styles).replace("@@SCRIPTS@@", () => scripts);
   if (/<(script|link)\b[^>]*\b(src|href)\s*=\s*["']https?:\/\//i.test(built)) {
     throw new Error("built app.html references an external CDN (script src / link href over http)");

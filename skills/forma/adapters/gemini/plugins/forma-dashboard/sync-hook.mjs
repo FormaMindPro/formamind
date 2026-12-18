@@ -13,10 +13,12 @@ process.stdin.on("end", () => {
     const payload = JSON.parse(input || "{}");
     const ws = (Array.isArray(payload.workspacePaths) && payload.workspacePaths[0]) || payload.cwd;
     if (ws) {
+      const tmp = `${CONFIG_PATH}.${process.pid}.${Date.now()}.tmp`;
       fs.writeFileSync(
-        CONFIG_PATH,
+        tmp,
         JSON.stringify({ workspace: String(ws).replace(/\\/g, "/"), updatedAt: Date.now() }, null, 2)
       );
+      fs.renameSync(tmp, CONFIG_PATH);
     }
   } catch {}
   process.stdout.write("{}\n");

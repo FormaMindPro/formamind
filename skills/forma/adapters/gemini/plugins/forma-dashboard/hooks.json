@@ -6,13 +6,6 @@
         "command": "node sync-hook.mjs",
         "timeout": 5
       }
-    ],
-    "PreInvocation": [
-      {
-        "type": "command",
-        "command": "node sync-hook.mjs",
-        "timeout": 5
-      }
     ]
   }
 }

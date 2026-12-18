@@ -6,7 +6,7 @@
  *
  * It holds the registry `.forma/rules/protected-paths.json`, the registry-less fallback of the
  * core rulebook `.forma/rules/guard-delete.cjs` and the fallback of the DSH engine
- * `.dsh/forma-mind/lib/engine/lib/protect.mjs` to one another, and checks the live refusal of
+ * `.dsh/plugins/forma-dashboard/lib/engine/lib/protect.mjs` to one another, and checks the live refusal of
  * the core on the zones the card adds: `.qoder`, `dsh-8.md`, `qoder-8.md`.
  *
  * The test is in-process: run(root) -> { checks, failures }, no spawn, no writes. A one-time
@@ -24,7 +24,7 @@ const { pathToFileURL } = require('node:url');
 
 const REGISTRY_REL = '.forma/rules/protected-paths.json';
 const CORE_REL = '.forma/rules/guard-delete.cjs';
-const DSH_PROTECT_REL = '.dsh/forma-mind/lib/engine/lib/protect.mjs';
+const DSH_PROTECT_REL = '.dsh/plugins/forma-dashboard/lib/engine/lib/protect.mjs';
 
 const REQUIRED_ROOTS = ['.claude', '.agents', '.codex', '.zcode', '.dsh', '.qoder', '.devtool', '.forma', 'manual', 'living', 'VARS'];
 const REQUIRED_FILES = ['AGENTS.md', 'CLAUDE.md', 'PROJECT.md', 'GOAL.md', 'gemini-8.md', 'CODEX-8.md', 'claude-8.md', 'zcode-8.md', 'dsh-8.md', 'qoder-8.md'];
@@ -127,8 +127,8 @@ async function run(root) {
       const res = core.checkCommand(pair[0], scratch);
       check('live core refuses "' + pair[0] + '" (' + pair[1] + ')', Boolean(res && res.blocked), JSON.stringify(res));
     }
-    check('live core lets a normal build command pass', Boolean(core.checkCommand('node .dsh/forma-mind/lib/engine/selftest.mjs', scratch))
-      && core.checkCommand('node .dsh/forma-mind/lib/engine/selftest.mjs', scratch).blocked === false);
+    check('live core lets a normal build command pass', Boolean(core.checkCommand('node .dsh/plugins/forma-dashboard/lib/engine/selftest.mjs', scratch))
+      && core.checkCommand('node .dsh/plugins/forma-dashboard/lib/engine/selftest.mjs', scratch).blocked === false);
     check('core fallback names the .qoder zone', fbRoots.includes('.qoder'));
     check('core fallback names the section files', fbFiles.includes('dsh-8.md') && fbFiles.includes('qoder-8.md'));
   }

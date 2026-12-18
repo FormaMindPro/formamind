@@ -3,7 +3,7 @@ name: verifier
 description: Verifier -- read-only Test and Gate Executor helper for Core and Intent; runs full suites, board checks, check-ready, sync-engines, and cargo test; returns strict JSON
 model: flash
 effort: low
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, Bash(node .forma/board/check-board.cjs *)
 omitClaudeMd: true
 skills: caveman
 ---

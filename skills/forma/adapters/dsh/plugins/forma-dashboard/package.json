@@ -1,0 +1,58 @@
+{
+  "name": "@formamindpro/dsh-forma-mind",
+  "version": "0.2.0",
+  "description": "FormaMind: DeepSeek Harness right-pane tab and board for the project, graphs, economy and the Forma protocol engine",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./server": "./server.mjs",
+    "./engine": "./lib/engine/index.js",
+    "./engine/*": "./lib/engine/*",
+    "./locales/*": "./locales/*",
+    "./src/*": "./src/*",
+    "./lib/*": "./lib/*",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "server.mjs",
+    "build.mjs",
+    "app.html",
+    "production-data.mjs",
+    "production-view.js",
+    "cordis.patch.yml",
+    "src/**",
+    "lib/**",
+    "locales/**",
+    "assets/**",
+    "rules/**"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node --check server.mjs && node build.mjs --check",
+    "test": "node --test tests"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  }
+}

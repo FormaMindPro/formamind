@@ -83,13 +83,8 @@ mask ^\.forma/dashboard/lib/engines\.cjs ^\s*const OPTIONAL_FIELDS =
 # поставляет самодостаточный движок HEAD, поэтому суб-дерево, профиль проверки и тесты плагина
 # переносом не покрываются. Исключения временные — до отдельной карточки миграции плагина;
 # молча расширять их нельзя.
-skip ^\.dsh/forma-engine(/|$)
 skip ^\.dsh/verify-profile\.cjs$
 skip ^\.dsh/tests(/|$)
-
-# guard-matrix: полный статус движка в живом проекте (forwards evidence), в шаблоне - HEAD-бандл:
-# четыре строки evidence указывают на .dsh/forma-engine; обе стороны маскируются как де-идентификация
-mask ^\.forma/rules/guard-matrix\.json forma-(mind|engine)
 
 # engine-map-snapshot - runtime-артефакт живого дашборда (перегенерируется после сборки графа):
 # шаблон строит свою карту сам, перенос импортировал бы состояние живых зон

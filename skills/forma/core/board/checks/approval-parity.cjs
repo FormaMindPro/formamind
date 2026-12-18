@@ -25,7 +25,7 @@
  * Exit codes: 0 - all lines green or skipped by an exception; 1 - there is a RED without an exception;
  * 2 - a runtime error (no card, no database).
  * Module: require('./approval-parity.cjs').runApprovalParity({ root, card, file }) → { ready, lines }.
- * Also checks Antigravity transcripts (via .agents/forma-adapter.cjs::transcriptsDir or GEMINI_BRAIN_DIR)
+ * Also checks Antigravity transcripts (via installed engine adapters exposing transcriptsDir() or GEMINI_BRAIN_DIR)
  * when the ZCode database is absent or has no matching record for the card.
  * Self-check - `--selftest` (a negative probe in temp: a fake approval line without a record = RED).
  * Part of the core: carries no project traces (prohibition 16); the database path comes from outside (an argument/environment).
@@ -36,6 +36,7 @@ const os = require('os');
 const path = require('path');
 const i18n = require('../../i18n/index.cjs');
 const { cardFiles, zone } = require('../../dashboard/lib/card.cjs');
+const { loadAdapters } = require('../../dashboard/lib/engines.cjs');
 
 const APPROVED_RE = /^- `Intent`, \d{4}-\d{2}-\d{2}: human approved\b/m;
 const ANSWER_MARK = 'User has answered your questions';
@@ -123,25 +124,22 @@ function cleanUserAnswer(raw) {
     .slice(0, 200);
 }
 
-/** Resolve the Antigravity transcripts directory via GEMINI_BRAIN_DIR, .agents/forma-adapter.cjs, or default host paths. */
+/** Resolve the Antigravity transcripts directory via GEMINI_BRAIN_DIR, installed adapters, or default host paths. */
 function antigravityTranscriptDir(root, brainDir) {
   if (brainDir) return fs.existsSync(brainDir) ? brainDir : null;
   if (process.env.GEMINI_BRAIN_DIR) {
     return fs.existsSync(process.env.GEMINI_BRAIN_DIR) ? process.env.GEMINI_BRAIN_DIR : null;
   }
   if (root) {
-    const adapterPath = path.join(root, '.agents', 'forma-adapter.cjs');
-    if (fs.existsSync(adapterPath)) {
-      try {
-        const adapter = require(adapterPath);
+    try {
+      for (const entry of loadAdapters(root)) {
+        const adapter = entry && entry.adapter;
         if (adapter && typeof adapter.transcriptsDir === 'function') {
           const d = adapter.transcriptsDir(root);
           if (d && fs.existsSync(d)) return d;
         }
-      } catch { /* fall back to standard Antigravity locations */ }
-    }
-    const localDir = path.join(root, '.agents', 'transcripts');
-    if (fs.existsSync(localDir)) return localDir;
+      }
+    } catch { /* fall back to standard Antigravity locations */ }
   }
   const base = process.env.GEMINI_ANTIGRAVITY_DIR || path.join(os.homedir(), '.gemini', 'antigravity');
   for (const sub of ['brain', 'conversations']) {

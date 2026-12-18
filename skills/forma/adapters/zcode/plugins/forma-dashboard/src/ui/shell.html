@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FormaMind</title>
+  <style>
+@@STYLES@@
+  </style>
+</head>
+<body>
+  <header>
+    <div class="tabs" id="tabs"></div>
+    <div class="meta">
+      <span id="projectBadge" class="proj-badge"></span>
+      <span id="summary">Загрузка...</span>
+      <select id="langSelect" data-lang-select title="Language / Язык"></select>
+      <button id="refreshBtn">Обновить</button>
+      <button id="resetCacheBtn" title="Сбросить кэш данных, вкладок и адаптеров">Сбросить кэш</button>
+    </div>
+  </header>
+  <div class="banner" id="banner">Введите сообщение в чате сессии, чтобы отобразить доску текущего проекта</div>
+
+  <section class="view" id="view-dashboard">
+    <div id="dashTop"></div>
+  </section>
+
+  <section class="view" id="view-kanban">
+    <div class="kbar" id="kbar">
+      <div class="krow">
+        <input type="search" id="kq" placeholder="Поиск: номер (107), код, заголовок…" />
+        <select id="kEpic" title="Фильтр по эпику"></select>
+        <select id="kAssignee" title="Фильтр по узлу"></select>
+        <select id="kPriority" title="Фильтр по приоритету"></select>
+        <button id="kReset">Сброс</button>
+        <span class="kfound" id="kFound"></span>
+      </div>
+      <div class="krow" id="kFilters"></div>
+      <div class="krow" id="kGoals"></div>
+      <div class="krow" id="kSummary"></div>
+    </div>
+    <main class="board-wrap" id="boardWrap">
+      <div class="board" id="board"></div>
+    </main>
+  </section>
+
+  <section class="view" id="view-economy"></section>
+  <section class="view" id="view-interview"></section>
+  <section class="view" id="view-graphs"></section>
+  <section class="view" id="view-goals"></section>
+  <section class="view" id="view-forma"></section>
+  <section class="view" id="view-docs"></section>
+  <section class="view" id="view-production">
+    <div id="prodFlowHost"></div>
+    <div id="prodExtrasHost"></div>
+  </section>
+  <section class="view" id="view-template"></section>
+
+  <div class="modal-overlay" id="modalOverlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <span class="code" id="modalCode"></span>
+        <button id="modalClose">✕ Закрыть</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <script>
+@@SCRIPTS@@
+  </script>
+</body>
+</html>

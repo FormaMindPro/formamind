@@ -13,6 +13,7 @@ export const FALLBACK_PROTECTED_ROOTS = Object.freeze([
   '.agents',
   '.codex',
   '.zcode',
+  '.qoder',
   '.devtool',
   'manual',
   'living',
@@ -24,11 +25,14 @@ export const FALLBACK_PROTECTED_FILES = Object.freeze([
   'CLAUDE.md',
   'PROJECT.md',
   'GOAL.md',
+  'dsh-8.md',
+  'qoder-8.md',
 ])
 
-// The files whose write is guarded: the root law only (prohibition 8). `PROJECT.md` is a summary and
-// configuration document of the project (node defaults, routes) and is maintained by the normal route,
-// the way it is in every other engine zone, which carries no write guard at all.
+// The files whose write is guarded when the project registry names none: the root law only
+// (prohibition 8). The registry key `writeProtectedFiles` overrides this list. `PROJECT.md` is a
+// summary and configuration document of the project (node defaults, routes) and is maintained by
+// the normal route, the way it is in every other engine zone, which carries no write guard at all.
 export const WRITE_PROTECTED_FILES = Object.freeze([
   'agents.md',
   'claude.md',
@@ -74,6 +78,7 @@ export function loadProtectedConfig(root, cache) {
   const file = path.join(root, '.forma', 'rules', 'protected-paths.json')
   const raw = readJsonCached(cache, file)
   const patterns = []
+  let writeFiles = null
   if (raw && typeof raw === 'object') {
     if (Array.isArray(raw.protectedRoots)) {
       for (const item of raw.protectedRoots) {
@@ -87,12 +92,20 @@ export function loadProtectedConfig(root, cache) {
         if (typeof item === 'string' && item.trim()) files.add(item.trim().toLowerCase())
       }
     }
+    // The write guard's list comes from the registry; the fallback above holds only the root law.
+    if (Array.isArray(raw.writeProtectedFiles)) {
+      const fromRegistry = raw.writeProtectedFiles
+        .filter((item) => typeof item === 'string' && item.trim())
+        .map((item) => item.trim().toLowerCase())
+      if (fromRegistry.length) writeFiles = fromRegistry
+    }
     patterns.push(...compilePatterns(raw.protectedPatterns))
   }
   return {
     roots: [...roots],
     files: [...files],
     patterns,
+    writeFiles: writeFiles || [...WRITE_PROTECTED_FILES],
   }
 }
 
@@ -200,13 +213,15 @@ export function checkDangerousCommand(command, root, protectedConfig) {
 /**
  * Returns the protected file path a write/edit tool call targets, or ''.
  *
- * Only the root law is protected for writing (`AGENTS.md`, `CLAUDE.md`, `GOAL.md`, prohibition 8);
- * `PROJECT.md` and the engine §8 file (`<engine>-8.md`) are NOT: the project keeps its node defaults
- * and routes in `PROJECT.md` and the engine zone maintains its own §8 with ordinary file tools.
- * Deletion of anything inside a protected root or a protected file stays guarded below - a protected
- * file is still a protected path to delete.
+ * The list of guarded names comes from the project registry `.forma/rules/protected-paths.json`
+ * (`writeProtectedFiles`), which `loadProtectedConfig` puts into `protectedConfig.writeFiles`; a
+ * configuration without the list falls back to the root law (`AGENTS.md`, `CLAUDE.md`, `GOAL.md`,
+ * prohibition 8). `PROJECT.md` and the engine §8 file (`<engine>-8.md`) are NOT write-guarded: the
+ * project keeps its node defaults and routes in `PROJECT.md` and the engine zone maintains its own
+ * §8 with ordinary file tools. Deletion of anything inside a protected root or a protected file
+ * stays guarded above - a protected file is still a protected path to delete.
  */
-export function checkProtectedWrite(root, toolName, args) {
+export function checkProtectedWrite(root, toolName, args, protectedConfig) {
   if (!WRITE_TOOLS.has(String(toolName || ''))) return ''
   const input = args && typeof args === 'object' ? args : {}
   const raw = input.file_path || input.path || input.filePath
@@ -216,7 +231,10 @@ export function checkProtectedWrite(root, toolName, args) {
   const segments = relative.split('/').filter((segment) => segment && segment !== '.')
   if (segments.length === 0 || segments[0] === '..') return ''
   const last = segments[segments.length - 1].toLowerCase()
-  const protectedFile = WRITE_PROTECTED_FILES.includes(last)
+  const writeFiles = protectedConfig && Array.isArray(protectedConfig.writeFiles) && protectedConfig.writeFiles.length
+    ? protectedConfig.writeFiles
+    : WRITE_PROTECTED_FILES
+  const protectedFile = writeFiles.includes(last)
   return protectedFile ? relative : ''
 }
 

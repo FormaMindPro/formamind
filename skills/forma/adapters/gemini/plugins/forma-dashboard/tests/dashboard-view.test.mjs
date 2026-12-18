@@ -6,6 +6,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { loadJournal } from "../src/server/project-data.mjs";
+import { loadBoard, roleUsageOf } from "../src/server/card-parser.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_DIR = path.resolve(HERE, "..");
@@ -22,6 +23,16 @@ function testTmpBase() {
     return process.env.FORMA_TEST_TMP;
   }
   return os.tmpdir();
+}
+
+function makeTempWorkspace() {
+  const dir = fs.mkdtempSync(path.join(testTmpBase(), "forma-dash-fix-"));
+  fs.mkdirSync(path.join(dir, ".devtool", "features", "done"), { recursive: true });
+  return dir;
+}
+
+function writeCard(wsDir, filename, content) {
+  fs.writeFileSync(path.join(wsDir, ".devtool", "features", filename), content, "utf8");
 }
 
 function makeFakeElement(tag, id = "") {
@@ -416,6 +427,85 @@ test("dashboard click transitions: [data-dash-epic], [data-dash-node], and [data
   assert.equal(byId.get("view-economy").classList.contains("active"), true, "switched to Economy tab");
 });
 
+test("returns: loose return forms count toward eco.returnsByNode and prose mentions do not", () => {
+  const dir = makeTempWorkspace();
+  try {
+    const mk = (num, history) => [
+      "---",
+      'id: "card-' + String(num).padStart(3, "0") + '-t"',
+      'status: "in-progress"',
+      'priority: "medium"',
+      'assignee: "Run"',
+      'epic: "1. Core"',
+      'labels: ["goal-core", "route-7"]',
+      "---",
+      "# card-" + String(num).padStart(3, "0") + " \u00b7 T" + num,
+      "",
+      "## Task",
+      num + " \u00b7 work | Deliver | check: x | 3 | Next",
+      "",
+      "## Kit",
+      "- Role: `run-core`",
+      "",
+      "## History",
+      ...history,
+      "",
+      "## Result",
+      ""
+    ].join("\n");
+    writeCard(dir, "card-001-a.md", mk(1, ["- `Intent`, 2026-01-01: task check \u2014 criterion not passed, return to Kit"]));
+    writeCard(dir, "card-002-b.md", mk(2, ["- `Kit`, 2026-01-02: \u0432\u043e\u0437\u0432\u0440\u0430\u0442 \u0432 Kit \u2014 missing form field"]));
+    writeCard(dir, "card-003-c.md", mk(3, ["- `Run`, 2026-01-03: exec \u2014 returned to Spec for re-slicing"]));
+    writeCard(dir, "card-004-d.md", mk(4, ["- `Run`, 2026-01-04: exec \u2014 notes mention a return in a comment"]));
+
+    const { stats } = loadBoard(dir);
+    assert.equal(stats.eco.returns, 3, "eco.returns counts loose forms and excludes prose mention, got " + stats.eco.returns);
+    assert.ok((stats.eco.returnsByNode.Intent || 0) >= 1, "Intent-attributed return present");
+    assert.ok((stats.eco.returnsByNode.Kit || 0) >= 1, "Kit-attributed return present");
+    assert.ok((stats.eco.returnsByNode.Run || 0) >= 1, "Run-attributed return present");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("roleUsageOf separates catalog addresses from prose roles", () => {
+  const dir = makeTempWorkspace();
+  try {
+    const mk = (num, role) => [
+      "---",
+      'id: "card-' + String(num).padStart(3, "0") + '-t"',
+      'status: "backlog"',
+      'priority: "medium"',
+      'assignee: "Intent"',
+      'epic: "1. Core"',
+      'labels: ["goal-core", "route-4"]',
+      "---",
+      "# card-" + String(num).padStart(3, "0") + " \u00b7 T" + num,
+      "",
+      "## Task",
+      num + " \u00b7 work | Deliver | check: x | 3 | Next",
+      "",
+      "## Kit",
+      "- Role: " + role,
+      "",
+      "## History",
+      "- `Intent`, 2026-01-01: stage card",
+      ""
+    ].join("\n");
+    writeCard(dir, "card-001-a.md", mk(1, "`run-core`"));
+    writeCard(dir, "card-002-b.md", mk(2, "`run-core`"));
+    writeCard(dir, "card-003-c.md", mk(3, "\u043f\u0440\u043e\u0437\u0432 \u0438\u0441\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u044c"));
+    const u = roleUsageOf(dir);
+    assert.equal(u.byRole["run-core"], 2);
+    assert.equal(u.prose["\u043f\u0440\u043e\u0437\u0432"], 1);
+    assert.equal(Object.keys(u.prose).length, 1, "one prose bucket");
+    assert.equal(u.cardsWithKit, 3);
+    assert.equal(u.distinct, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("loadJournal parses cardsCount, returnsCount, and outcome while preserving existing fields", () => {
   const ws = fs.mkdtempSync(path.join(testTmpBase(), "forma-journal-test-"));
   try {
@@ -452,9 +542,11 @@ test("loadJournal parses cardsCount, returnsCount, and outcome while preserving 
 
     const j = loadJournal(ws);
     assert.equal(j.total, 3);
+    assert.equal(j.numberedByEpic, true);
     assert.equal(j.cycles.length, 3);
     const [c22, c21, c20] = j.cycles;
     assert.equal(c22.n, 22);
+    assert.equal(c22.seq, 1);
     assert.equal(c22.date, "2026-12-13");
     assert.equal(c22.epic, 3);
     assert.equal(c22.cardsCount, 24);

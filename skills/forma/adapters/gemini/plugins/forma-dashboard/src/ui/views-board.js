@@ -1,17 +1,295 @@
-    // ---- kanban ----
-    function filterKanban(cards) {
+    // ---- kanban (ported from the web board, .forma/dashboard/web/js/board.js) ----
+    const boardByCode = () => Object.fromEntries((lastData?.cards || []).map((c) => [c.code, c]));
+    const boardDependents = (cards) => {
+      const deps = {};
+      for (const c of cards || []) for (const d of (c.ready?.deps || [])) (deps[d] ||= []).push(c.code);
+      return deps;
+    };
+    const boardExtras = () => lastData?.boardExtras || { skills: {}, goals: {}, goalInfo: {} };
+    const boardThresholds = () => lastData?.stats?.thresholds || lastData?.project?.thresholds || {};
+    const bdCl = (code) => String(code || "").replace(/^card-(\d+)$/, (_, n) => t("board.card", { n }));
+    const bdGl = (g) => (g ? ((boardExtras().goals[g] || g).split("\u00b7").pop().trim()) : t("board.noGoal"));
+    const bdGoalName = (g) => (g ? (boardExtras().goals[g] ? `${g} \u00b7 ${boardExtras().goals[g].split("\u00b7").pop().trim()}` : g) : t("board.noGoal"));
+    const bdLbl = (l) => {
+      if (!l) return "\u2014";
+      const m = String(l).match(/^(route|over|seg|wave)-(\d+)$/);
+      if (m) {
+        const rn = t("board.rn." + m[1] + m[2]);
+        return t("board." + m[1], { n: m[2] }) + (rn !== "board.rn." + m[1] + m[2] ? " \u00b7 " + rn : "");
+      }
+      if (l === "trial") return t("board.trial");
+      if (l === "demo") return t("board.demo");
+      return l;
+    };
+    const bdStageLine = (c) => {
+      let k = null;
+      for (const l of (c.history || [])) { const m = String(l).match(/:\s*stage\s+(\w+)/); if (m) k = m[1]; }
+      return k;
+    };
+    const bdWhyCodes = (c) => (c.history || []).map((l) => String(l).match(/:\s*route (route-\d[^\u2014(]*)\(why:\s*(\w+)\)/)).filter(Boolean).map((m) => [m[1].trim(), m[2]]);
+    const bdAccepted = (epic) => (lastData?.cards || []).filter((c) => c.epic === epic && c.status === "done" && c.assignee === "Core").length;
+    function boardRoutes() {
+      const actor = (a) => (a === "@human" ? t("board.actor.human") : a === "@copy" ? t("board.actor.copy") : a);
+      return Object.fromEntries(Object.entries(BOARD_ROUTE_DEF).map(([k, [d, steps]]) => [k, [t("board.rt." + d), steps.map(([st, a, x]) => [st, actor(a), t("board.step." + x)])]]));
+    }
+    function bdStageNow(c) {
+      const w = bdStageLine(c);
+      if (w && t("board.stage." + w) !== "board.stage." + w) return w === "close" && c.assignee == null ? "closed" : w;
+      const st = (boardRoutes()[c.route] || [])[1] || [];
+      const has = (k) => st.some((s) => s[0] === k);
+      const r = c.ready || {};
+      if (c.status === "backlog") return r.approval === false ? "approve" : r.task ? (has("approve") ? (has("kit") ? "kit" : "exec") : has("kit") ? "kit" : "exec") : "card";
+      if (c.status === "todo") return has("kit") ? "kit" : "exec";
+      if (c.status === "in-progress") return "exec";
+      if (c.status === "review") return "check";
+      return c.assignee === "Core" ? "close" : "closed";
+    }
+    function bdWaiting(c) {
+      const r = c.ready || {};
+      const depsOpen = r.depsOpen || [];
+      if (c.status === "done") {
+        if (c.assignee !== "Core") return null;
+        const vol = boardThresholds().volume;
+        return ["flow", t("board.w.core", { acc: bdAccepted(c.epic), of: vol ? t("board.w.of", { v: vol }) : "" })];
+      }
+      if (c.humanFlag) return ["human", t("board.w.human")];
+      if (!r.task) return ["blocked", t("board.w.task")];
+      if (!r.goal) return ["human", t("board.w.goal")];
+      if (!r.route) return ["blocked", t("board.w.route")];
+      if (r.approval === false) return ["human", t("board.w.approve")];
+      if (depsOpen.length) return ["blocked", t("board.w.deps", { list: depsOpen.join(", ") })];
+      if (budgetOut(c)) return ["blocked", t("board.w.budget")];
+      if (c.status === "review") return ["human", t("board.w.review")];
+      if (r.access === false || r.access === "unknown") return ["blocked", t("board.w.access")];
+      if (!r.kit && c.status !== "in-progress") return ["flow", t("board.w.kit", { k: (r.kitUnits || []).length })];
+      if (c.status === "in-progress") return ["flow", t("board.w.inWork", { who: c.assignee || "\u2014" })];
+      return ["flow", t(c.status === "todo" ? "board.w.readyKit" : "board.w.readyTake")];
+    }
+    const bdWaitHtml = (c) => { const w = bdWaiting(c); return w ? `<div class="wait ${w[0]}">\u23f3 ${esc(w[1])}</div>` : ""; };
+    function bdBase(cards) {
       const q = K.q.trim().toLowerCase();
-      const num = q.match(/^(?:card-)?(\d{1,4})$/);
-      return cards.filter((c) => {
-        if (K.epic && (c.epic || "\u0411\u0435\u0437 \u044d\u043f\u0438\u043a\u0430") !== K.epic) return false;
-        if (K.assignee && String(c.assignee ?? "null") !== K.assignee) return false;
-        if (K.priority && c.priority !== K.priority) return false;
-        if (q) {
-          if (num) return c.code === "card-" + num[1].padStart(3, "0");
-          return (c.code + " " + c.title + " " + (c.epic || "") + " " + (c.goal || "") + " " + (c.route || "") + " " + (c.assignee || "")).toLowerCase().includes(q);
-        }
-        return true;
+      const num = q.match(/^(?:card-)?(\d{1,3})$/);
+      return cards.filter((c) =>
+        (q || K.state === "all" || (K.state === "active" ? BOARD_ACTIVE.has(c.status) : K.state === "open" ? c.status !== "done" : c.status === K.state)) &&
+        (!q || (num ? c.code === "card-" + num[1].padStart(3, "0") : (c.code + " " + c.title + " " + (c.criterion || "") + " " + (c.delivers || "")).toLowerCase().includes(q))));
+    }
+    function bdApply(list, skip) {
+      if (K.q.trim()) return list;
+      return list.filter((c) =>
+        (skip === "goal" || !K.goal || (c.goal || "\u2014") === K.goal) &&
+        (skip === "epic" || !K.epic || c.epic === K.epic) &&
+        (skip === "assignee" || !K.assignee || String(c.assignee) === K.assignee) &&
+        (skip === "route" || !K.route || (c.route || "\u2014") === K.route) &&
+        (skip === "rdy" || !K.rdy || (isReady(c) ? "ready" : "notReady") === K.rdy) &&
+        (skip === "priority" || !K.priority || c.priority === K.priority));
+    }
+    function bdChips(el, o) {
+      const { label, key, getter, fmt: fmtFn = (x) => x } = o;
+      const cards = lastData?.cards || [];
+      const counts = {};
+      bdApply(bdBase(cards), key).forEach((c) => { const v = getter(c); counts[v] = (counts[v] || 0) + 1; });
+      const keys = Object.keys(counts).sort();
+      el.innerHTML = `<span class="fchip-lbl">${esc(label)}</span>` + [`<span class="fchip ${!K[key] ? "on" : ""}" data-kchip="${key}" data-v="">${esc(t("board.all"))}</span>`, ...keys.map((k) =>
+        `<span class="fchip ${K[key] === k ? "on" : ""}" data-kchip="${key}" data-v="${esc(k)}">${esc(fmtFn(k))}<span class="n">${counts[k]}</span></span>`)].join("");
+    }
+    function bdGoalPill(id, name, list) {
+      const n = STATUSES.map((s) => list.filter((c) => c.status === s.key).length);
+      const tot = list.length;
+      return `<span class="gpill ${(id ? K.goal === id : !K.goal) ? "on" : ""} ${tot ? "" : "zero"}" data-kgpill="${esc(id)}" title="${esc(STATUSES.map((s, i) => s.label + ": " + n[i]).join(" \u00b7 "))}">` +
+        `<span class="top"><span>${esc(name)}</span><b>${tot}</b></span>` +
+        `<span class="gbar">${n.map((v, i) => v ? `<span style="width:${v / (tot || 1) * 100}%;background:${STATUSES[i].color}"></span>` : "").join("")}</span>` +
+        `<span class="gnums">${n.map((v) => `<i class="${v ? "" : "z"}">${v}</i>`).join("")}</span></span>`;
+    }
+    function bdKbToggle() {
+      return `<span class="kb-toggle" role="group" aria-label="${esc(t("board.kbAria"))}">` +
+        `<button type="button" class="kb-opt ${K.kbView === ".forma/board" ? "on" : ""}" data-kb=".forma/board">${esc(t("board.kb"))}</button>` +
+        `<button type="button" class="kb-opt ${K.kbView === "goals" ? "on" : ""}" data-kb="goals">${esc(t("board.goals"))}</button></span>`;
+    }
+    function renderKanbanFilters() {
+      const fEl = document.getElementById("kFilters");
+      const gEl = document.getElementById("kGoals");
+      const sEl = document.getElementById("kSummary");
+      if (!fEl) return;
+      const grp = ["status", "goal", "epic", "assignee"].map((k) =>
+        `<span class="fchip ${K.group === k ? "on" : ""}" data-kgroup="${k}">${esc(t("board.g." + k))}</span>`).join(" ");
+      const st = `<span class="fchip-lbl">${esc(t("board.show"))}</span>` + ["all", "active", "open", "backlog", "done"].map((k) =>
+        `<span class="fchip ${K.state === k ? "on" : ""}" data-kstate="${k}">${esc(t("board.s." + k))}</span>`).join("");
+      fEl.innerHTML = grp + " " + st;
+      const addRow = (o) => {
+        const rowEl = document.createElement("div");
+        rowEl.className = "krow";
+        bdChips(rowEl, o);
+        fEl.appendChild(rowEl);
+      };
+      addRow({ label: t("board.f.epic"), key: "epic", getter: (c) => c.epic || "\u2014" });
+      addRow({ label: t("board.f.node"), key: "assignee", getter: (c) => String(c.assignee), fmt: (x) => x === "null" ? t("board.closed") : x });
+      addRow({ label: t("board.f.route"), key: "route", getter: (c) => c.route || "\u2014", fmt: bdLbl });
+      addRow({ label: t("board.f.rdy"), key: "rdy", getter: (c) => isReady(c) ? "ready" : "notReady", fmt: (x) => t("board.rdy." + x) });
+      const q = K.q.toLowerCase();
+      const pool = bdApply((lastData?.cards || []).filter((c) => !q || (c.code + " " + c.title + " " + (c.criterion || "") + " " + (c.delivers || "")).toLowerCase().includes(q)), "goal");
+      const ids = [...new Set([...Object.keys(boardExtras().goals), ...pool.map((c) => c.goal || "\u2014")])].sort();
+      if (gEl) {
+        gEl.innerHTML = bdKbToggle() + bdGoalPill("", t("board.allCap"), pool) + ids.map((id) =>
+          bdGoalPill(id, id === "\u2014" ? t("board.noGoal") : (boardExtras().goals[id] || id).split("\u00b7").pop().trim(), pool.filter((c) => (c.goal || "\u2014") === id))).join("");
+      }
+      if (sEl) {
+        const grpName = t("board.g." + K.group);
+        const stName = K.state === "active" ? t("board.s.activeShort") : t("board.s." + K.state);
+        const sum = [[t("board.slice"), grpName], [t("board.show"), stName], [t("board.f.epic"), K.epic || t("board.all")], [t("board.f.node"), K.assignee ? (K.assignee === "null" ? t("board.closed") : K.assignee) : t("board.all")],
+          [t("board.f.route"), K.route ? bdLbl(K.route) : t("board.all")], [t("board.f.rdy"), K.rdy ? t("board.rdy." + K.rdy) : t("board.all")]];
+        sEl.innerHTML = sum.map(([k, v]) => `<span class="sel-k">${esc(k)}</span><span class="fchip on">${esc(v)}</span>`).join("");
+        sEl.title = sum.map(([k, v]) => k + ": " + v).join(" \u00b7 ");
+      }
+    }
+    function bdPips(c, dependents) {
+      const r = c.ready || {};
+      const kUnits = r.kitUnits || [];
+      const p = (ok, txt, title) => `<span class="pip ${ok}" title="${esc(title)}">${esc(txt)}</span>`;
+      let out = `<div class="pips">${p(r.goal ? "ok" : "no", t("board.pip.goal"), t("board.pip.goalTip"))}${p(r.task ? "ok" : "no", t("board.pip.task"), t("board.pip.taskTip"))}` +
+        `${p((kUnits.length === 6 ? "ok" : kUnits.length ? "half" : "no") + " click kitp", t("board.pip.kit", { k: kUnits.length }), t("board.pip.kitTip", { units: kUnits.map((u) => t("board.unit." + u)).join(", ") || t("board.none") }))}${p(r.route ? "ok" : "no", t("board.pip.route"), t("board.pip.routeTip"))}`;
+      if (r.approval != null) out += p(r.approval ? "ok" : "no", t("board.pip.approval"), t("board.pip.approvalTip"));
+      if (r.access != null) {
+        out += p(r.access === true ? "ok" : r.access === "unknown" ? "half" : "no", r.access === "unknown" ? t("board.pip.accessUnk") : t("board.pip.access"),
+          r.access === "unknown" ? t("board.pip.accessUnkTip") : t("board.pip.accessTip"));
+      }
+      if (r.budgetLeft != null) {
+        out += p(budgetOut(c) ? "no" : "ok", r.budgetLeft < 0 ? t("board.pip.attemptsOver", { n: -r.budgetLeft }) : t("board.pip.attempts", { n: r.budgetLeft }),
+          r.budgetLeft < 0 ? t("board.pip.overTip", { n: -r.budgetLeft }) : t("board.pip.leftTip"));
+      }
+      const deps = r.deps || [];
+      const depsOpen = r.depsOpen || [];
+      if (deps.length) {
+        out += p((depsOpen.length ? "no" : "ok") + " click dep", t("board.pip.deps", { a: deps.length - depsOpen.length, b: deps.length }),
+          (depsOpen.length ? t("board.pip.depsWait", { list: depsOpen.join(", ") }) : t("board.pip.depsOk")) + " \u2014 " + t("board.pip.schemeHint"));
+      } else if (dependents && dependents[c.code]) {
+        out += p("half click dep", t("board.pip.waiters", { n: dependents[c.code].length }), t("board.pip.waitersTip", { list: dependents[c.code].join(", ") }) + " \u2014 " + t("board.pip.schemeHint"));
+      }
+      if (c.spend && c.spend.lines) {
+        const engines = Object.entries(c.spend.byEngine || {});
+        const v = engines.length
+          ? engines.map(([k, E]) => fmtC(E.tokens) + (engines.length > 1 ? " " + esc(k) : "")).join(" \u00b7 ")
+          : fmtC(c.spend.tokens || 0);
+        out += p("cost click spendp", t("board.pip.spend", { v }), t("board.pip.spendTip", { n: c.spend.lines }));
+      }
+      if (r.gate) out += p("ok", "check:", "\u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0439 \u043d\u0435\u0441\u0451\u0442 \u043c\u0430\u0448\u0438\u043d\u043d\u044b\u0439 check:");
+      return out + "</div>";
+    }
+    function cardHtml(c, dependents) {
+      const prioClass = `prio-${PRIO_META.some((p) => p.key === c.priority) ? c.priority : "medium"}`;
+      const tags = [
+        `<span class="tag goal click goalt" title="${esc(c.goal || "")}">${esc(bdGl(c.goal))}</span>`,
+        c.epic ? `<span class="tag click epict" title="${esc(c.epic)}">${esc(c.epic)}</span>` : "",
+        c.route ? `<span class="tag route click routet" title="${esc(c.route)}">${esc(bdLbl(c.route))}</span>` : "",
+        ...(c.labels || []).filter((l) => /^(over|seg|wave)-\d+$/.test(l) || l === "trial" || l === "demo").map((l) => `<span class="tag" title="${esc(l)}">${esc(bdLbl(l))}</span>`)
+      ].filter(Boolean);
+      return `
+        <div class="card-top">
+          <span class="code" title="${esc(c.code || c.id)}">${esc(bdCl(c.code || c.id))} \u00b7 ${esc(c.kind || "")} \u00b7 ${esc(c.assignee ?? "\u2014")}</span>
+          <span class="prio ${prioClass}">${esc(c.priority)}</span>
+        </div>
+        <div class="card-title">${esc(c.title)}</div>
+        <div class="tags">${tags.join("")}</div>
+        ${c.done ? `<div class="pips"><span class="pip ok" title="${esc(t("board.rdy.ready"))}">${esc(t("board.rdy.ready"))}</span></div>` : bdPips(c, dependents)}
+        ${bdWaitHtml(c)}
+        <div class="card-foot">
+          <span>${esc(assigneeLabel(c.assignee))}</span>
+          <span>${esc(dayOf(c.modified) || "")}</span>
+        </div>
+      `;
+    }
+    function renderBoard(cards) {
+      const board = document.getElementById("board");
+      if (!board) return;
+      const wrap = document.getElementById("boardWrap");
+      const keepScrolls = {};
+      board.querySelectorAll("[data-sk]").forEach((el) => { keepScrolls[el.dataset.sk] = el.scrollTop; });
+      const keepWrapTop = wrap ? wrap.scrollTop : 0;
+      const keepWrapLeft = wrap ? wrap.scrollLeft : 0;
+      const keepBoardLeft = activeTab === "kanban" ? board.scrollLeft : boardScrollLeft;
+      if (activeTab === "kanban") {
+        board.querySelectorAll(".col[data-col]").forEach((el) => {
+          const listEl = el.querySelector(".cards");
+          if (listEl) kanbanScrolls[el.dataset.col] = listEl.scrollTop;
+        });
+        boardScrollLeft = board.scrollLeft;
+      }
+      const epicSel = document.getElementById("kEpic");
+      const assigneeSel = document.getElementById("kAssignee");
+      const prioSel = document.getElementById("kPriority");
+      const epics = [...new Set(cards.map((c) => c.epic || "\u0411\u0435\u0437 \u044d\u043f\u0438\u043a\u0430"))].sort((a, b) => a.localeCompare(b, "ru"));
+      if (K.epic && !epics.includes(K.epic)) epics.push(K.epic);
+      const assignees = [...new Set(cards.map((c) => String(c.assignee ?? "null")))].sort();
+      const prios = PRIO_META.map((p) => p.key).filter((p) => cards.some((c) => c.priority === p));
+      if (epicSel) {
+        fillSelect(epicSel, epics, "\u042d\u043f\u0438\u043a: \u0432\u0441\u0435");
+        if (K.epic && epics.includes(K.epic)) epicSel.value = K.epic;
+        K.epic = epicSel.value;
+      }
+      if (assigneeSel) {
+        fillSelect(assigneeSel, assignees, "\u0423\u0437\u0435\u043b: \u0432\u0441\u0435", (v) => (v === "null" ? "\u0437\u0430\u043a\u0440\u044b\u0442\u0430" : v));
+        if (K.assignee && assignees.includes(K.assignee)) assigneeSel.value = K.assignee;
+        K.assignee = assigneeSel.value;
+      }
+      if (prioSel) {
+        fillSelect(prioSel, prios, "\u041f\u0440\u0438\u043e\u0440\u0438\u0442\u0435\u0442: \u0432\u0441\u0435");
+        if (K.priority && prios.includes(K.priority)) prioSel.value = K.priority;
+        K.priority = prioSel.value;
+      }
+      saveK();
+
+      const filtered = bdApply(bdBase(cards));
+      const filterActive = K.q.trim() || K.epic || K.assignee || K.priority || K.goal || K.route || K.rdy;
+      const kFoundEl = document.getElementById("kFound");
+      if (kFoundEl) kFoundEl.textContent = K.q.trim() ? t("board.found", { n: filtered.length }) : (filterActive ? `\u041d\u0430\u0439\u0434\u0435\u043d\u043e: ${filtered.length} \u0438\u0437 ${cards.length}` : "");
+      renderKanbanFilters();
+
+      const dependents = boardDependents(cards);
+      const visibleStatuses = STATUSES.filter((s) => K.q.trim() ? true : K.state === "all" || K.state === "open" ? (K.state === "all" || s.key !== "done") : K.state === "active" ? BOARD_ACTIVE.has(s.key) : s.key === K.state);
+      const colsHtml = (list, laneKey) =>
+        `<div class="lane-cols" style="grid-template-columns:repeat(${visibleStatuses.length},minmax(200px,1fr))">` + visibleStatuses.map((st) => {
+          let items = list.filter((c) => c.status === st.key);
+          if (st.key === "done") {
+            items = items.slice().sort((a, b) => String(b.completedAt || "").localeCompare(String(a.completedAt || "")) || (b.num || 0) - (a.num || 0));
+          } else {
+            items = items.slice().sort((a, b) => (a.num || 0) - (b.num || 0));
+          }
+          const total = items.length;
+          const dk = laneKey + ":" + st.key;
+          let hidden = 0;
+          if (st.key === "done" && !K.doneExpanded && total > DONE_LIMIT) {
+            hidden = total - DONE_LIMIT;
+            items = items.slice(0, DONE_LIMIT);
+          }
+          return `<section class="col" data-col="${esc(st.key)}" data-sk="${esc(dk)}" style="--c:${st.color}">
+            <div class="col-header"><span>${esc(st.label)}</span><span class="count">${total}</span></div>
+            <div class="cards col-list" data-sk="${esc(dk)}">${items.map((c) => `<article class="card" data-code="${esc(c.code)}" style="--sc:${st.color}">${cardHtml(c, dependents)}</article>`).join("") || `<div class="empty">${esc(t("board.empty"))}</div>`}${hidden > 0 ? `<button type="button" class="more" data-dk="${esc(dk)}">${esc(t("board.more", { n: hidden }))}</button>` : ""}</div>
+          </section>`;
+        }).join("") + "</div>";
+
+      if (K.group === "status") {
+        board.innerHTML = `<div class="lane">${colsHtml(filtered, "all")}</div>`;
+        board.style.gridTemplateColumns = "1fr";
+      } else {
+        const keyFn = { goal: (c) => c.goal || "\u2014", epic: (c) => c.epic || "\u2014", assignee: (c) => String(c.assignee) }[K.group];
+        const lanes = {};
+        filtered.forEach((c) => { (lanes[keyFn(c)] ||= []).push(c); });
+        const names = Object.keys(lanes).sort();
+        board.innerHTML = names.length
+          ? names.map((n) => `<section class="lane"><h2>${esc(K.group === "goal" ? bdGoalName(n === "\u2014" ? "" : n) : n === "null" ? t("board.closed") : n)}<small>${lanes[n].length}</small></h2>${colsHtml(lanes[n], n)}</section>`).join("")
+          : `<div class="empty">${esc(t("board.nothing"))}</div>`;
+        board.style.gridTemplateColumns = "1fr";
+      }
+      board.querySelectorAll(".cards").forEach((cardsEl) => {
+        cardsEl.addEventListener("scroll", () => {
+          if (activeTab === "kanban") kanbanScrolls[cardsEl.closest(".col")?.dataset.col || ""] = cardsEl.scrollTop;
+        });
       });
+      if (activeTab === "kanban") {
+        applyKanbanScrolls();
+        if (wrap) { wrap.scrollTop = keepWrapTop; wrap.scrollLeft = keepWrapLeft; }
+        board.querySelectorAll("[data-sk]").forEach((el) => { if (keepScrolls[el.dataset.sk]) el.scrollTop = keepScrolls[el.dataset.sk]; });
+        board.scrollLeft = keepBoardLeft;
+      }
     }
 
     function fillSelect(el, values, allLabel, labelFn) {
@@ -23,129 +301,6 @@
           values.map((v) => `<option value="${esc(v)}">${esc(labelFn ? labelFn(v) : v)}</option>`).join("");
         el.value = values.includes(cur) ? cur : "";
       }
-    }
-
-    function cardHtml(c) {
-      const st = STATUS_BY_KEY[c.status] || STATUSES[0];
-      const r = c.ready || {};
-      const ready = isReady(c);
-      const prioClass = `prio-${PRIO_META.some((p) => p.key === c.priority) ? c.priority : "medium"}`;
-      const tags = [];
-      if (c.kind) tags.push(`<span class="tag">${esc(c.kind)}</span>`);
-      if (c.epic) tags.push(`<span class="tag" title="${esc(c.epic)}">${esc(c.epic)}</span>`);
-      if (c.goal) tags.push(`<span class="tag goal">${esc(c.goal)}</span>`);
-      if (c.route) tags.push(`<span class="tag route" title="${esc(c.route)}">${esc(routeLabel(c.route))}</span>`);
-      for (const l of c.labels || []) {
-        if (/^(over|seg|wave)-\d+$/.test(l) || l === "trial" || l === "demo") {
-          tags.push(`<span class="tag" title="${esc(l)}">${esc(routeLabel(l) || l)}</span>`);
-        }
-      }
-      const pips = [];
-      if (c.done) {
-        pips.push(`<span class="pip ok" title="\u041a\u0430\u0440\u0442\u043e\u0447\u043a\u0430 \u043f\u0440\u0438\u043d\u044f\u0442\u0430 \u0438 \u043b\u0435\u0436\u0438\u0442 \u0432 done/">\u043f\u0440\u0438\u043d\u044f\u0442\u043e</span>`);
-      } else {
-        pips.push(`<span class="pip ${ready ? "ok" : "no"}" title="\u0413\u043e\u0442\u043e\u0432\u043d\u043e\u0441\u0442\u044c \u043a \u0437\u0430\u043f\u0443\u0441\u043a\u0443: \u0446\u0435\u043b\u044c, \u043f\u044f\u0442\u044c \u043f\u043e\u043b\u0435\u0439, \u0441\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0435 6/6, \u043c\u0430\u0440\u0448\u0440\u0443\u0442, \u043e\u0434\u043e\u0431\u0440\u0435\u043d\u0438\u0435, \u0434\u043e\u0441\u0442\u0443\u043f, \u0431\u044e\u0434\u0436\u0435\u0442, \u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438">${ready ? "\u0413\u043e\u0442\u043e\u0432" : "\u041d\u0435 \u0433\u043e\u0442\u043e\u0432"}</span>`);
-        if (r.budgetLeft != null) {
-          const over = r.budgetLeft < 0;
-          pips.push(`<span class="pip ${budgetOut(c) ? "no" : "ok"}" title="\u0411\u044e\u0434\u0436\u0435\u0442 \u043f\u043e\u043f\u044b\u0442\u043e\u043a: ${esc(c.budget ?? "—")}, \u0437\u0430\u0445\u043e\u0434\u043e\u0432: ${c.attempts}">${over ? "\u041f\u043e\u043f\u044b\u0442\u043a\u0438 +" + (-r.budgetLeft) : "\u041f\u043e\u043f\u044b\u0442\u043a\u0438 " + r.budgetLeft}</span>`);
-        }
-        if (r.gate) pips.push(`<span class="pip ok" title="\u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0439 \u043d\u0435\u0441\u0451\u0442 \u043c\u0430\u0448\u0438\u043d\u043d\u044b\u0439 check:">check</span>`);
-      }
-      if (c.spend && c.spend.tokens) pips.push(`<span class="pip spend" title="\u0417\u0430\u043f\u0438\u0441\u0430\u043d\u043d\u044b\u0439 \u0440\u0430\u0441\u0445\u043e\u0434: ${fmt(c.spend.tokens)} \u0442\u043e\u043a\u0435\u043d\u043e\u0432, ${c.spend.lines} \u0441\u0442\u0440\u043e\u043a">⚡ ${fmtC(c.spend.tokens)}</span>`);
-      if (c.humanFlag) pips.push(`<span class="pip human" title="\u041a\u0430\u0440\u0442\u043e\u0447\u043a\u0430 \u0436\u0434\u0451\u0442 \u0440\u0435\u0448\u0435\u043d\u0438\u044f \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u0430">\u0436\u0434\u0451\u0442 \u0440\u0435\u0448\u0435\u043d\u0438\u044f</span>`);
-      return `
-        <div class="card-top">
-          <span class="code">${esc(c.code || c.id)}</span>
-          <span class="prio ${prioClass}">${esc(c.priority)}</span>
-        </div>
-        <div class="card-title">${esc(c.title)}</div>
-        ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
-        <div class="pips">${pips.join("")}</div>
-        <div class="card-foot">
-          <span>${esc(assigneeLabel(c.assignee))}</span>
-          <span>${esc(dayOf(c.modified) || "")}</span>
-        </div>
-      `;
-    }
-
-    function renderBoard(cards) {
-      const board = document.getElementById("board");
-      board.querySelectorAll(".col[data-col]").forEach((el) => {
-        const listEl = el.querySelector(".cards");
-        if (listEl && activeTab === "kanban") kanbanScrolls[el.dataset.col] = listEl.scrollTop;
-      });
-      if (activeTab === "kanban") boardScrollLeft = board.scrollLeft;
-
-      const epicSel = document.getElementById("kEpic");
-      const assigneeSel = document.getElementById("kAssignee");
-      const prioSel = document.getElementById("kPriority");
-      const epics = [...new Set(cards.map((c) => c.epic || "\u0411\u0435\u0437 \u044d\u043f\u0438\u043a\u0430"))].sort((a, b) => a.localeCompare(b, "ru"));
-      if (K.epic && !epics.includes(K.epic)) epics.push(K.epic);
-      const assignees = [...new Set(cards.map((c) => String(c.assignee ?? "null")))].sort();
-      const prios = PRIO_META.map((p) => p.key).filter((p) => cards.some((c) => c.priority === p));
-      fillSelect(epicSel, epics, "\u042d\u043f\u0438\u043a: \u0432\u0441\u0435");
-      if (K.epic && epics.includes(K.epic)) epicSel.value = K.epic;
-      fillSelect(assigneeSel, assignees, "\u0423\u0437\u0435\u043b: \u0432\u0441\u0435", (v) => (v === "null" ? "\u0437\u0430\u043a\u0440\u044b\u0442\u0430" : v));
-      if (K.assignee && assignees.includes(K.assignee)) assigneeSel.value = K.assignee;
-      fillSelect(prioSel, prios, "\u041f\u0440\u0438\u043e\u0440\u0438\u0442\u0435\u0442: \u0432\u0441\u0435");
-      if (K.priority && prios.includes(K.priority)) prioSel.value = K.priority;
-      K.epic = epicSel.value;
-      K.assignee = assigneeSel.value;
-      K.priority = prioSel.value;
-
-      const filtered = filterKanban(cards);
-      const filterActive = K.q.trim() || K.epic || K.assignee || K.priority;
-      document.getElementById("kFound").textContent = filterActive ? `\u041d\u0430\u0439\u0434\u0435\u043d\u043e: ${filtered.length} \u0438\u0437 ${cards.length}` : "";
-
-      board.innerHTML = "";
-      for (const st of STATUSES) {
-        let list = filtered.filter((c) => c.status === st.key);
-        if (st.key === "done") {
-          list = list.slice().sort((a, b) => String(b.completedAt || "").localeCompare(String(a.completedAt || "")) || (b.num || 0) - (a.num || 0));
-        } else {
-          list = list.slice().sort((a, b) => (a.num || 0) - (b.num || 0));
-        }
-        const totalInCol = list.length;
-        let hidden = 0;
-        if (st.key === "done" && !K.doneExpanded && list.length > DONE_LIMIT) {
-          hidden = list.length - DONE_LIMIT;
-          list = list.slice(0, DONE_LIMIT);
-        }
-        const colEl = document.createElement("section");
-        colEl.className = "col";
-        colEl.dataset.col = st.key;
-        colEl.style.setProperty("--c", st.color);
-        colEl.innerHTML = `
-          <div class="col-header">
-            <span>${st.label}</span>
-            <span class="count">${totalInCol}</span>
-          </div>
-          <div class="cards"></div>
-        `;
-        const cardsEl = colEl.querySelector(".cards");
-        for (const c of list) {
-          const cardEl = document.createElement("article");
-          cardEl.className = "card";
-          cardEl.dataset.code = c.code;
-          cardEl.style.setProperty("--sc", st.color);
-          cardEl.innerHTML = cardHtml(c);
-          cardsEl.appendChild(cardEl);
-        }
-        if (!list.length) {
-          cardsEl.innerHTML = `<div class="empty">\u041f\u0443\u0441\u0442\u043e</div>`;
-        }
-        if (hidden > 0) {
-          const more = document.createElement("button");
-          more.className = "more";
-          more.textContent = `\u041f\u043e\u043a\u0430\u0437\u0430\u0442\u044c \u0435\u0449\u0451 ${hidden}`;
-          cardsEl.appendChild(more);
-        }
-        cardsEl.addEventListener("scroll", () => {
-          if (activeTab === "kanban") kanbanScrolls[st.key] = cardsEl.scrollTop;
-        });
-        board.appendChild(colEl);
-      }
-      if (activeTab === "kanban") applyKanbanScrolls();
     }
 
     // ---- dashboard ----
@@ -1060,17 +1215,280 @@
     }
 
     function dashWave2Html(data, stats, cards) {
-      return `${dashLayer3ProjectMapHtml(data, stats, cards)}${dashLayer4RhythmHtml(data, stats)}`;
+      return `${dashLayer3ProjectMapHtml(data, stats, cards)}${dashLayer4RhythmHtml(data, stats)}${dashLayer5PrototypeHtml(data, stats, cards)}`;
+    }
+
+    // ---- Layer 5: prototype widgets (summary rings and histograms) ----
+    // Every number below comes from data the poll/read_text payloads already
+    // carry; the only lazily loaded pieces are graph summaries and the
+    // production summary, fetched once the dashboard tab is actually shown.
+    const DASH_PALETTE = ["#6366f1", "#4cc27e", "#f59e0b", "#38bdf8", "#a084e6", "#e5675a", "#7c879c", "#6e93f0"];
+    function dashHBar(label, value, max, valText, color) {
+      const w = max > 0 && value > 0 ? Math.max(2, Math.round((value / max) * 100)) : 0;
+      return `<div class="hrow" title="${esc(label)}">
+        <span class="hlbl">${esc(label)}</span>
+        <span class="track"><span class="fill" style="width:${w}%;background:${color || "var(--accent)"}"></span></span>
+        <span class="val">${esc(valText)}</span>
+      </div>`;
+    }
+    function dashPanel(layer, title, hint, body) {
+      return `<section class="panel dash-l5-panel" data-dash-layer="${esc(layer)}">
+        <div class="dash-panel-head"><h3>${esc(title)}</h3>${hint ? `<span class="dash-panel-hint">${esc(hint)}</span>` : ""}</div>
+        ${body}
+      </section>`;
+    }
+    function dashEmpty(msg) { return `<div class="empty">${esc(msg)}</div>`; }
+
+    function dashTokenTotalsNoteHtml(data, stats) {
+      const prod = (typeof textCache !== "undefined" && textCache.production && textCache.production.summary) || null;
+      const prodTok = prod && prod.totalTokens;
+      const ecoTok = (stats && stats.eco && stats.eco.tokens) || 0;
+      if (!prodTok || !ecoTok || prodTok === ecoTok) return "";
+      return `<div class="sub">${esc(dt("eco.kpi.tokensTotalNote", "Production counts {prod} (trace dedup); economy counts spend lines", { prod: fmt(prodTok) }))}</div>`;
+    }
+
+    function dashUnknownDonutHtml(data, stats) {
+      const eco = stats?.eco || {};
+      const byEngine = eco.byEngine || {};
+      const engList = Object.entries(byEngine)
+        .filter(([, E]) => E && (E.tokens || 0) > 0)
+        .sort((a, b) => ((b[1].tokens || 0) - (a[1].tokens || 0)));
+      if (!engList.length) return dashEmpty(dt("dash.widget.noSpend", "No token spend recorded"));
+      const totalEng = engList.reduce((s, [, E]) => s + (E.tokens || 0), 0);
+      const unkAttempts = eco.unknown || 0;
+      const unkShare = eco.attempts ? unkAttempts / eco.attempts : 0;
+      const measuredPct = eco.attempts ? Math.round(((eco.attempts - unkAttempts) / eco.attempts) * 100) : null;
+      const r = 44, circ = 2 * Math.PI * r;
+      let acc = 0;
+      const slices = engList.map(([name, E], i) => {
+        const seg = ((E.tokens || 0) / totalEng) * circ * (1 - unkShare);
+        const off = -acc;
+        acc += seg;
+        return `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${DASH_PALETTE[i % DASH_PALETTE.length]}" stroke-width="14" stroke-dasharray="${seg.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" transform="rotate(-90 60 60)" data-engine="${esc(name)}"></circle>`;
+      }).join("");
+      const unkSeg = unkShare > 0
+        ? `<circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--border)" stroke-width="14" stroke-dasharray="${(unkShare * circ).toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 60 60)" data-engine="unknown" opacity="0.55"></circle>`
+        : "";
+      const legend = engList.map(([name, E], i) => {
+        const pct = totalEng ? Math.round(((E.tokens || 0) / totalEng) * 100) : 0;
+        return `<div class="eco-leg-row"><span class="eco-leg-name"><span class="dot" style="background:${DASH_PALETTE[i % DASH_PALETTE.length]}"></span>${esc(name)}</span><span class="eco-leg-val">${esc(fmtC(E.tokens || 0))} <span class="dim">${pct}%</span></span></div>`;
+      }).join("");
+      const unkLine = unkShare > 0
+        ? `<div class="sub">${esc(dt("eco.l2.unknownSeg", "unknown (no number)"))}: ${fmt(unkAttempts)} · ${esc(dt("eco.l2.measuredShare", "{pct}% measured", { pct: measuredPct }))}</div>`
+        : "";
+      return `<div class="eco-donut-wrap">
+        <svg viewBox="0 0 120 120" class="eco-donut-svg" role="img" aria-label="${esc(dt("dash.widget.engines", "Spend by engine"))}">
+          <circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--card)" stroke-width="14"></circle>
+          ${slices}${unkSeg}
+          <text x="60" y="56" text-anchor="middle" class="eco-donut-total">${esc(fmtC(eco.tokens || totalEng))}</text>
+          <text x="60" y="72" text-anchor="middle" class="eco-donut-cache">${esc(measuredPct != null && measuredPct < 100 ? dt("eco.l2.measuredShare", "{pct}% measured", { pct: measuredPct }) : dt("dash.rhythm.noCache", "no cache"))}</text>
+        </svg>
+        <div>${legend}${unkLine}</div>
+      </div>`;
+    }
+
+    function dashModelsHtml(data) {
+      const rows = (data?.broker?.rows || data?.stats?.brokerRows || [])
+        .filter((r) => (r.cards || 0) > 0 || (r.attempts || 0) > 0)
+        .slice()
+        .sort((a, b) => ((b.cards || 0) - (a.cards || 0)) || ((b.attempts || 0) - (a.attempts || 0)))
+        .slice(0, 7);
+      if (!rows.length) return dashEmpty(dt("dash.widget.noModels", "No models used in cards yet"));
+      const max = Math.max(1, ...rows.map((r) => r.cards || 0));
+      return rows.map((r, i) => dashHBar(r.model, r.cards || 0, max, `${fmt(r.cards || 0)} · ${fmt(r.attempts || 0)}`, DASH_PALETTE[i % DASH_PALETTE.length])).join("");
+    }
+
+    function dashInterviewHtml(data) {
+      const cat = data?.interviewCatalog || null;
+      if (!cat || !cat.coverage) return dashEmpty(dt("dash.widget.noInterview", "No interview data"));
+      const filled = cat.coverage.filled || 0, total = cat.coverage.total || 0;
+      const pct = total ? Math.round((filled / total) * 100) : 0;
+      const r = 40, circ = 2 * Math.PI * r;
+      const seg = (pct / 100) * circ;
+      const missing = (cat.categories || []).filter((c) => c.system && !c.filled).map((c) => dt("interview.cat." + c.id) === "interview.cat." + c.id ? c.id : dt("interview.cat." + c.id));
+      return `<div class="eco-donut-wrap">
+        <svg viewBox="0 0 104 104" class="eco-donut-svg" role="img" aria-label="${esc(dt("dash.widget.interview", "Interview coverage"))}">
+          <circle cx="52" cy="52" r="${r}" fill="none" stroke="var(--card)" stroke-width="13"></circle>
+          <circle cx="52" cy="52" r="${r}" fill="none" stroke="var(--st-done)" stroke-width="13" stroke-dasharray="${seg.toFixed(2)} ${circ.toFixed(2)}" transform="rotate(-90 52 52)"></circle>
+          <text x="52" y="50" text-anchor="middle" class="eco-donut-total">${filled}/${total}</text>
+          <text x="52" y="68" text-anchor="middle" class="eco-donut-cache">${pct}%</text>
+        </svg>
+        <div>
+          <div class="sub">${fmt((cat.items || []).length)} ${esc(dt("dash.widget.interviewFiles", "files"))} · ${cat.hasCustom ? esc(dt("dash.widget.hasCustom", "includes custom user files")) : esc(dt("dash.widget.noCustom", "no custom files"))}</div>
+          ${missing.length ? `<div class="sub" style="color:var(--bad)">${esc(dt("dash.widget.missing", "Missing"))}: ${esc(missing.join(", "))}</div>` : ""}
+        </div>
+      </div>`;
+    }
+
+    function dashGraphsWidgetHtml(data) {
+      const list = (typeof textCache !== "undefined" && Array.isArray(textCache.graphs)) ? textCache.graphs : null;
+      if (activeTab === "dashboard" && !list && typeof ensureText === "function") ensureText("graphs");
+      if (!list || !list.length) return dashEmpty(dt("common.loading", "Loading\u2026"));
+      const rows = list.slice().sort((a, b) => (b.nodes || 0) - (a.nodes || 0));
+      const max = Math.max(1, ...rows.map((g) => g.nodes || 0));
+      return rows.map((g, i) => dashHBar(g.name, g.nodes || 0, max, `${fmt(g.nodes || 0)} · ${fmt(g.edges || 0)}`, DASH_PALETTE[i % DASH_PALETTE.length])).join("");
+    }
+
+    function dashGoalsWidgetHtml(data, stats) {
+      const goals = Array.isArray(data?.project?.goals) ? data.project.goals : (Array.isArray(stats?.goals) ? stats.goals : []);
+      if (!goals.length) return dashEmpty(dt("dash.widget.noGoals", "No goals data"));
+      const rows = goals.slice().filter((g) => (g.cards || 0) > 0).sort((a, b) => (b.pct || 0) - (a.pct || 0));
+      if (!rows.length) return dashEmpty(dt("dash.widget.noGoalCards", "Goals have no cards yet"));
+      return rows.map((g) => {
+        const pct = g.pct != null ? g.pct : (g.cards ? Math.round((g.done / g.cards) * 100) : 0);
+        const st = STATUS_BY_KEY && STATUS_BY_KEY[g.status] ? STATUS_BY_KEY[g.status].label : (g.status || "open");
+        return dashHBar(g.code || g.label, pct, 100, `${fmt(g.done || 0)}/${fmt(g.cards || 0)} · ${pct}% · ${esc(st)}`, pct >= 80 ? "var(--st-done)" : (pct >= 35 ? "#38bdf8" : "var(--st-progress)"));
+      }).join("");
+    }
+
+    function dashRolesWidgetHtml(data) {
+      const forma = (typeof textCache !== "undefined" && textCache.forma) || null;
+      if (!forma && activeTab === "dashboard" && typeof ensureText === "function") ensureText("forma");
+      const engines = forma && Array.isArray(forma.engines) ? forma.engines : [];
+      const catRows = engines.map((e) => ({ id: e.engine || e.dir, n: e.runRoleCount || 0 })).filter((x) => x.id);
+      const usage = data?.roleUsage || null;
+      if (!catRows.length && !usage) return dashEmpty(dt("common.loading", "Loading\u2026"));
+      const catMax = Math.max(1, ...catRows.map((x) => x.n));
+      const catHtml = catRows.length
+        ? catRows.map((x, i) => dashHBar(x.id, x.n, catMax, String(x.n), DASH_PALETTE[i % DASH_PALETTE.length])).join("")
+        : "";
+      let useHtml = "";
+      if (usage && usage.byRole) {
+        const top = Object.entries(usage.byRole).sort((a, b) => b[1] - a[1]).slice(0, 6);
+        const umax = Math.max(1, ...top.map(([, n]) => n));
+        useHtml = top.map(([role, n], i) => dashHBar(role, n, umax, String(n), DASH_PALETTE[i % DASH_PALETTE.length])).join("");
+        if (usage.prose && Object.keys(usage.prose).length) {
+          const proseN = Object.values(usage.prose).reduce((s, n) => s + n, 0);
+          useHtml += `<div class="sub">${esc(dt("dash.widget.rolesProse", "prose rows (not catalog addresses)"))}: ${fmt(proseN)}</div>`;
+        }
+      }
+      return `<div class="grid2">
+        <div><div class="sub">${esc(dt("dash.widget.rolesCatalog", "In catalog (run roles)"))}</div>${catHtml || dashEmpty(dt("dash.widget.noRoles", "No roles in catalog"))}</div>
+        <div><div class="sub">${esc(dt("dash.widget.rolesUsed", "Used in cards (## Kit)"))}</div>${useHtml || dashEmpty(dt("dash.widget.noUsage", "No usage recorded"))}</div>
+      </div>`;
+    }
+
+    function dashAttemptsWidgetHtml(cards) {
+      const list = Array.isArray(cards) ? cards : [];
+      if (!list.length) return dashEmpty(dt("dash.widget.noCards", "No cards"));
+      const hist = {};
+      for (const c of list) {
+        const a = c.attempts || 0;
+        const bucket = a >= 4 ? "4+" : String(a);
+        hist[bucket] = (hist[bucket] || 0) + 1;
+      }
+      const order = ["0", "1", "2", "3", "4+"];
+      const max = Math.max(1, ...order.map((k) => hist[k] || 0));
+      return order.map((k, i) => dashHBar(dt("dash.widget.attemptsBucket", "{n} attempts", { n: k }), hist[k] || 0, max, String(hist[k] || 0), k === "4+" ? "var(--bad)" : DASH_PALETTE[i % DASH_PALETTE.length])).join("");
+    }
+
+    function dashProductionWidgetHtml(data, stats) {
+      const prod = (typeof textCache !== "undefined" && textCache.production) || null;
+      if (!prod && activeTab === "dashboard" && typeof ensureText === "function") ensureText("production");
+      const s = prod && prod.summary ? prod.summary : null;
+      if (!s) return dashEmpty(dt("common.loading", "Loading\u2026"));
+      const byRoute = s.byRoute || {};
+      const routes = Object.entries(byRoute).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      const rmax = Math.max(1, ...routes.map(([, n]) => n));
+      const routeHtml = routes.map(([k, n], i) => dashHBar(k, n, rmax, String(n), DASH_PALETTE[i % DASH_PALETTE.length])).join("");
+      const byNode = s.byNode || {};
+      const nodeOrder = ["Intent", "Spec", "Kit", "Plumb", "Run", "Core", "Broker"];
+      const nodes = nodeOrder.filter((n) => byNode[n] != null);
+      const nmax = Math.max(1, ...nodes.map((n) => byNode[n] || 0));
+      const nodeColor = { Intent: "var(--n-intent,#6e93f0)", Spec: "#38bdf8", Kit: "#f28e2b", Plumb: "var(--n-plumb,#e3a24e)", Run: "#4cc27e", Core: "#a084e6", Broker: "#e5675a" };
+      const nodeHtml = nodes.map((n) => dashHBar(n, byNode[n] || 0, nmax, String(byNode[n] || 0), nodeColor[n] || "var(--accent)")).join("");
+      const plumbPass = s.plumbPassed || 0, plumbTot = s.plumbReadings || 0;
+      const plumbPct = plumbTot ? Math.round((plumbPass / plumbTot) * 100) : 0;
+      return `<div class="grid2">
+        <div>
+          <div class="sub">${esc(dt("dash.widget.routes", "Cards by route"))}</div>${routeHtml}
+          <div class="sub" style="margin-top:8px">${esc(dt("dash.widget.returns", "Returns"))}: ${fmt(s.totalReturns || 0)} · ${esc(dt("dash.widget.chains", "Chains"))}: ${fmt(s.chainCount || 0)}</div>
+        </div>
+        <div>
+          <div class="sub">${esc(dt("dash.widget.stepsByNode", "History steps by node"))}</div>${nodeHtml}
+          <div class="sub" style="margin-top:8px">${esc(dt("dash.widget.plumb", "Plumb fit"))}: ${fmt(plumbPass)}/${fmt(plumbTot)} · ${plumbPct}%</div>
+        </div>
+      </div>`;
+    }
+
+    function dashDocsWidgetHtml(data) {
+      const books = Array.isArray(data?.docs?.books) ? data.docs.books : [];
+      const arch = data?.archivist || null;
+      if (!books.length && !arch) return dashEmpty(dt("dash.widget.noDocs", "No documentation data"));
+      const bookRows = books.map((b) => {
+        const total = b.pagesTotal != null ? b.pagesTotal : (b.pages ? Object.keys(b.pages).length : 0);
+        const toc = b.tocPages != null ? b.tocPages : total;
+        const miss = b.missingPages != null ? b.missingPages : 0;
+        const unl = b.unlistedPages != null ? b.unlistedPages : (Array.isArray(b.unlisted) ? b.unlisted.length : 0);
+        return `<div class="mat-row-x"><span>${esc(b.id)}</span><span class="sub">${fmt(toc)} ${esc(dt("dash.maturity.pages", "pages"))}${unl ? ` · ${fmt(unl)} ${esc(dt("dash.widget.unlisted", "unlisted"))}` : ""}${miss ? ` · ${fmt(miss)} ${esc(dt("dash.widget.missing", "Missing"))}` : ""}</span></div>`;
+      }).join("");
+      const archHtml = arch
+        ? `<div class="sub" style="margin-top:8px">${esc(dt("dash.maturity.archivist", "Archivist"))}: ${esc(dt("dash.widget.queue", "queue"))} ${fmt(arch.queueLength != null ? arch.queueLength : (arch.pendingAcceptCount || 0))}${arch.declaredAcceptCount != null && arch.declaredAcceptCount !== arch.queueLength ? ` (${esc(dt("dash.widget.declared", "declared"))} ${fmt(arch.declaredAcceptCount)})` : ""} · ${esc(dt("dash.widget.drafts", "drafts"))} ${fmt(arch.draftsCount || 0)}</div>`
+        : "";
+      return bookRows + archHtml;
+    }
+
+    function dashProjectWidgetHtml(data, stats) {
+      const thr = stats?.thresholds || data?.project?.thresholds || {};
+      const journal = data?.journal || {};
+      const cyclesTotal = journal.total || (journal.cycles || []).length;
+      const idx = data?.broker?.index || null;
+      const cliN = idx && Array.isArray(idx.cli) ? idx.cli.length : 0;
+      const envKeys = idx && idx.env && idx.env.keys ? Object.values(idx.env.keys).filter(Boolean).length : 0;
+      const envTotal = idx && idx.env && idx.env.keys ? Object.keys(idx.env.keys).length : 0;
+      const srcTotal = idx && idx.sources
+        ? Object.values(idx.sources).reduce((s, v) => s + ((v && v.count) || 0), 0)
+        : 0;
+      const worked = (data?.broker?.rows || data?.stats?.brokerRows || []).filter((r) => (r.cards || 0) > 0).length;
+      const row = (lbl, val) => `<div class="mat-row-x"><span>${esc(lbl)}</span><b>${esc(val)}</b></div>`;
+      return [
+        row(dt("dash.widget.thrAttempts", "Attempt threshold"), thr.attempts != null ? String(thr.attempts) : "\u2014"),
+        row(dt("dash.widget.thrVolume", "Volume threshold"), thr.volume != null ? String(thr.volume) : "\u2014"),
+        row(dt("dash.widget.cycles", "Cycles in journal"), `${fmt(cyclesTotal)}${journal.numberedByEpic ? ` · ${esc(dt("dash.journal.numberedByEpic", "cycle numbers repeat per epic"))}` : ""}`),
+        row(dt("dash.widget.modelsAvailable", "Model addresses available"), srcTotal ? fmt(srcTotal) : "\u2014"),
+        row(dt("dash.widget.modelsWorked", "Models with real work"), worked ? fmt(worked) : "\u2014"),
+        row(dt("dash.widget.keys", "Env keys present"), envTotal ? `${envKeys}/${envTotal}` : "\u2014"),
+        row(dt("dash.widget.cli", "CLI tools seen"), cliN ? String(cliN) : "\u2014")
+      ].join("");
+    }
+
+    function dashLayer5PrototypeHtml(data, stats, cards) {
+      const notes = dashTokenTotalsNoteHtml(data, stats);
+      return `<div class="dash-l5-wrap">
+        <div class="grid2">
+          ${dashPanel("engines-unknown", dt("dash.widgetEngines.title", "Engines & unknown"), dt("eco.kpi.tokens", "Total tokens"), dashUnknownDonutHtml(data, stats))}
+          ${dashPanel("models", dt("dash.widgetModels.title", "Models in real work"), dt("dash.widget.modelsHint", "Cards by model (Broker)"), dashModelsHtml(data))}
+        </div>
+        <div class="grid2">
+          ${dashPanel("interview", dt("dash.widgetInterview.title", "Interview coverage"), "", dashInterviewHtml(data))}
+          ${dashPanel("graphs", dt("dash.widgetGraphs.title", "Graphs"), "", dashGraphsWidgetHtml(data))}
+        </div>
+        <div class="grid2">
+          ${dashPanel("goals", dt("dash.widgetGoals.title", "Goals"), dt("dash.maturity.goalsDone", "done"), dashGoalsWidgetHtml(data, stats))}
+          ${dashPanel("roles", dt("dash.widgetRoles.title", "Roles: catalog vs used"), "", dashRolesWidgetHtml(data))}
+        </div>
+        <div class="grid2">
+          ${dashPanel("attempts", dt("dash.widgetAttempts.title", "Attempt depth"), "", dashAttemptsWidgetHtml(cards))}
+          ${dashPanel("production", dt("dash.widgetProduction.title", "Production flow"), "", dashProductionWidgetHtml(data, stats))}
+        </div>
+        <div class="grid2">
+          ${dashPanel("docs", dt("dash.widgetDocs.title", "Documentation"), "", dashDocsWidgetHtml(data))}
+          ${dashPanel("project", dt("dash.widgetProject.title", "Project & models"), "", dashProjectWidgetHtml(data, stats))}
+        </div>
+        ${notes ? `<div class="dash-l5-note">${notes}</div>` : ""}
+      </div>`;
     }
 
     function renderDashboard(data) {
       const el = document.getElementById("view-dashboard");
+      const topEl = document.getElementById("dashTop");
+      if (!el || !topEl) return;
       const cards = data?.cards || [];
       const stats = statsFor(data, cards);
       lastStats = stats;
       const savedScroll = el.scrollTop;
 
-      document.getElementById("dashTop").innerHTML = `
+      topEl.innerHTML = `
         ${dashLayer1KpiHtml(data, stats, cards)}
         ${dashSegbarWithLegendHtml(stats)}
         ${dashLayer2PipelineHtml(cards)}
@@ -1085,32 +1503,206 @@
       const r = c.ready || {};
       const p = (ok, txt, title) => `<span class="pip ${ok}" title="${esc(title)}">${esc(txt)}</span>`;
       const out = [
-        p(r.goal ? "ok" : "no", "\u0426\u0435\u043b\u044c", "\u0420\u043e\u0432\u043d\u043e \u043e\u0434\u043d\u0430 \u043c\u0435\u0442\u043a\u0430 goal-*"),
-        p(r.task ? "ok" : "no", "\u0417\u0430\u0434\u0430\u0447\u0430", "\u041f\u044f\u0442\u044c \u043f\u043e\u043b\u0435\u0439 \u0437\u0430\u043f\u043e\u043b\u043d\u0435\u043d\u044b"),
-        p((r.kit ? "ok" : (r.kitUnits || []).length ? "half" : "no"), `\u0421\u043d\u0430\u0440\u044f\u0436. ${(r.kitUnits || []).length}/6`, "\u0415\u0434\u0438\u043d\u0438\u0446 \u0441\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u044f \u0438\u0437 \u0448\u0435\u0441\u0442\u0438"),
-        p(r.route ? "ok" : "no", "\u041c\u0430\u0440\u0448\u0440\u0443\u0442", "\u041c\u0435\u0442\u043a\u0430 route-N")
+        p(r.goal ? "ok" : "no", t("board.pip.goal"), t("board.pip.goalTip")),
+        p(r.task ? "ok" : "no", t("board.pip.task"), t("board.pip.taskTip")),
+        p((r.kit ? "ok" : (r.kitUnits || []).length ? "half" : "no") + " click kitp", t("board.pip.kit", { k: (r.kitUnits || []).length }), t("board.pip.kitTip", { units: (r.kitUnits || []).map((u) => t("board.unit." + u)).join(", ") || t("board.none") })),
+        p(r.route ? "ok" : "no", t("board.pip.route"), t("board.pip.routeTip"))
       ];
-      if (r.approval != null) out.push(p(r.approval ? "ok" : "no", "\u041e\u0434\u043e\u0431\u0440.", "route-0…5 \u043e\u0442\u043a\u0440\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043e\u0434\u043e\u0431\u0440\u0435\u043d\u0438\u0435\u043c \u043f\u044f\u0442\u0438 \u043f\u043e\u043b\u0435\u0439 \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u043e\u043c"));
-      if (r.access != null) out.push(p(r.access === true ? "ok" : r.access === "unknown" ? "half" : "no", r.access === "unknown" ? "\u0414\u043e\u0441\u0442\u0443\u043f ?" : "\u0414\u043e\u0441\u0442\u0443\u043f", "\u0421\u0442\u0440\u043e\u043a\u0430 «\u0414\u043e\u0441\u0442\u0443\u043f» \u0432 \u0441\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0438"));
-      if (r.budgetLeft != null) out.push(p(budgetOut(c) ? "no" : "ok", r.budgetLeft < 0 ? "\u041f\u043e\u043f\u044b\u0442\u043a\u0438 +" + (-r.budgetLeft) : "\u041f\u043e\u043f\u044b\u0442\u043a\u0438 " + r.budgetLeft, `\u0411\u044e\u0434\u0436\u0435\u0442 ${c.budget}, \u0437\u0430\u0445\u043e\u0434\u043e\u0432 ${c.attempts}`));
-      if ((r.deps || []).length) out.push(p((r.depsOpen || []).length ? "no" : "ok", `\u0417\u0430\u0432. ${r.deps.length - (r.depsOpen || []).length}/${r.deps.length}`, (r.depsOpen || []).length ? "\u0416\u0434\u0451\u0442 \u043f\u0440\u0438\u0451\u043c\u043a\u0438: " + r.depsOpen.join(", ") : "\u0412\u0441\u0435 \u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438 \u043f\u0440\u0438\u043d\u044f\u0442\u044b"));
+      if (r.approval != null) out.push(p(r.approval ? "ok" : "no", t("board.pip.approval"), t("board.pip.approvalTip")));
+      if (r.access != null) out.push(p(r.access === true ? "ok" : r.access === "unknown" ? "half" : "no", r.access === "unknown" ? t("board.pip.accessUnk") : t("board.pip.access"), r.access === "unknown" ? t("board.pip.accessUnkTip") : t("board.pip.accessTip")));
+      if (r.budgetLeft != null) out.push(p(budgetOut(c) ? "no" : "ok", r.budgetLeft < 0 ? t("board.pip.attemptsOver", { n: -r.budgetLeft }) : t("board.pip.attempts", { n: r.budgetLeft }), r.budgetLeft < 0 ? t("board.pip.overTip", { n: -r.budgetLeft }) : t("board.pip.leftTip")));
+      const deps = r.deps || [];
+      const depsOpen = r.depsOpen || [];
+      const dependents = boardDependents(lastData?.cards || []);
+      if (deps.length) out.push(p((depsOpen.length ? "no" : "ok") + " click dep", t("board.pip.deps", { a: deps.length - depsOpen.length, b: deps.length }), (depsOpen.length ? t("board.pip.depsWait", { list: depsOpen.join(", ") }) : t("board.pip.depsOk")) + " \u2014 " + t("board.pip.schemeHint")));
+      else if (dependents[c.code]) out.push(p("half click dep", t("board.pip.waiters", { n: dependents[c.code].length }), t("board.pip.waitersTip", { list: dependents[c.code].join(", ") }) + " \u2014 " + t("board.pip.schemeHint")));
       if (r.gate) out.push(p("ok", "check:", "\u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0439 \u043d\u0435\u0441\u0451\u0442 \u043c\u0430\u0448\u0438\u043d\u043d\u044b\u0439 check:"));
       return `<div class="pips">${out.join("")}</div>`;
+    }
+
+    function spendEngineRowsHtml(s) {
+      return Object.entries(s.byEngine || {}).map(([k, E]) => `<tr><th>${esc(t("board.sp.tokens", { e: k }))}</th><td>${fmt(E.tokens)} <small class="dim">${esc(t("board.sp.attempts", { n: E.lines }))}${E.unknown ? esc(t("board.sp.noNumber", { n: E.unknown })) : ""}</small></td></tr>
+        <tr><th>${esc(t("board.sp.cache", { e: k }))}</th><td>${fmt(E.cache)}${E.mixed ? "" : ` (${E.tokens ? Math.round(E.cache / E.tokens * 100) : 0}%)`} \u2014 ${esc(t("board.sp.cacheNote"))}</td></tr>
+        ${E.mixed ? `<tr><th>${esc(t("board.sp.warn", { e: k }))}</th><td class="miss">${esc(t("board.sp.mixed"))}</td></tr>`
+          : `<tr><th>${esc(t("board.sp.work", { e: k }))}</th><td>${fmt(Math.max(0, E.tokens - E.cache))}</td></tr>`}`).join("");
     }
 
     function spendBlockHtml(c) {
       const s = c.spend;
       if (!s || !s.lines) return `<p class="dim">\u0421\u0442\u0440\u043e\u043a \u0440\u0430\u0441\u0445\u043e\u0434\u0430 \u043d\u0435\u0442</p>`;
       const rows = [
-        `<tr><th>\u0417\u0430\u043f\u0438\u0441\u0430\u043d\u043e</th><td>${s.lines} \u0441\u0442\u0440\u043e\u043a${s.unknown ? `, \u0438\u0437 \u043d\u0438\u0445 unknown: ${s.unknown}` : ""}</td></tr>`,
-        `<tr><th>\u0422\u043e\u043a\u0435\u043d\u044b</th><td>${fmt(s.tokens)}${s.cache ? ` (cache-read ${fmt(s.cache)}${s.tokensCached ? ", ~" + Math.round((s.cache / s.tokensCached) * 100) + "%" : ""})` : ""}</td></tr>`,
-        s.out ? `<tr><th>Output</th><td>${fmt(s.out)}</td></tr>` : "",
-        `<tr><th>\u0412\u0440\u0435\u043c\u044f</th><td>${fmtSec(s.sec)}</td></tr>`
+        `<tr><th>${esc(t("board.sp.recorded"))}</th><td>${s.lines}${s.unknown ? esc(t("board.sp.ofUnnumbered", { n: s.unknown })) : ""}</td></tr>`,
+        spendEngineRowsHtml(s),
+        Object.keys(s.byEngine || {}).length > 1 ? `<tr><th>${esc(t("board.sp.engines"))}</th><td class="dim">${esc(t("board.sp.enginesNote"))}</td></tr>` : "",
+        s.unknown ? `<tr><th>${esc(t("board.sp.unnumbered"))}</th><td class="miss">${esc(t("board.sp.unnumberedNote", { n: s.unknown }))}</td></tr>` : "",
+        `<tr><th>${esc(t("board.sp.time"))}</th><td>${fmtSec(s.sec)}</td></tr>`
       ];
-      for (const [k, E] of Object.entries(s.byEngine || {})) {
-        rows.push(`<tr><th>${esc(k)}</th><td>${fmt(E.tokens)} \u0442\u043e\u043a\u0435\u043d\u043e\u0432 · ${E.lines} \u0441\u0442\u0440\u043e\u043a${E.unknown ? ` · unknown ${E.unknown}` : ""}${E.cache ? ` · cache ${fmt(E.cache)}` : ""}${E.mixed ? ` <span class="miss">(\u043a\u044d\u0448 \u0431\u043e\u043b\u044c\u0448\u0435 \u0441\u0443\u043c\u043c\u044b — \u0441\u0442\u0440\u043e\u043a\u0430 \u043f\u0438\u0441\u0430\u043d\u0430 \u0431\u0435\u0437 \u043a\u044d\u0448\u0430 \u0432 \u0438\u0442\u043e\u0433\u0435)</span>` : ""}</td></tr>`);
-      }
       return `<table class="kitt">${rows.join("")}</table>`;
+    }
+
+    function bdRouteHtml(c) {
+      const R = boardRoutes()[c.route];
+      if (!R) return `<p class="miss">${esc(t("board.routeNone"))}</p>`;
+      const now = bdStageNow(c);
+      const exact = !!bdStageLine(c);
+      const idx = R[1].findIndex((s) => s[0] === now);
+      const all = now === "closed";
+      const dateOf = (k) => (c.routeDates && c.routeDates[k]) || "";
+      const steps = R[1].map((s, i) => `${i ? '<span class="route-arrow">\u2192</span>' : ""}<div class="route-step ${all || i < idx ? "done" : i === idx ? "now" : ""}">${(all || i < idx) ? "\u2713 " : ""}${i === idx && !all ? `<span class="here">${esc(t("board.here"))}</span>` : ""}${esc(s[1])}<small>${esc(s[2])}${dateOf(s[0]) ? " \u00b7 " + esc(dateOf(s[0])) : ""}</small></div>`).join("");
+      return `<div class="route-steps">${steps}</div>
+        <p class="dim" style="font-size:12px">${esc(bdLbl(c.route))} <small>(${esc(c.route)})</small> \u2014 ${esc(R[0])}. ${esc(t("board.now"))} <b>${esc(t("board.stage." + now))}</b> ${exact ? `<small>${esc(t("board.nowRecorded"))}</small>` : `<small class="miss">${esc(t("board.nowGuess", { s: STATUS_BY_KEY[c.status]?.label || c.status }))}</small>`}</p>`;
+    }
+    function bdCardRow(x) {
+      return `<li><a href="#" data-open="${esc(x.code)}" title="${esc(x.code)}">${esc(bdCl(x.code))}</a> ${esc(x.title)} <small>\u00b7 ${esc(STATUS_BY_KEY[x.status]?.label || x.status)} \u00b7 ${esc(x.assignee ?? t("board.closed"))}</small></li>`;
+    }
+    function bdCardLinksHtml(c) {
+      const links = c.links || {};
+      const byCode = boardByCode();
+      const dependents = boardDependents(lastData?.cards || []);
+      return [
+        (links.mentions && links.mentions.length) ? `<dt>${esc(t("board.mentions"))}</dt><dd><ul class="rel card-link-row">${links.mentions.map((m) => byCode[m] ? bdCardRow(byCode[m]) : `<li>${esc(m)}</li>`).join("")}</ul></dd>` : "",
+        dependents[c.code] ? `<dt>${esc(t("board.waiters"))}</dt><dd>${dependents[c.code].map((x) => `<a href="#" data-open="${esc(x)}">${esc(x)}</a>`).join(", ")}</dd>` : "",
+        (links.adrs && links.adrs.length) ? `<dt>ADR</dt><dd>${links.adrs.map(esc).join(", ")}</dd>` : "",
+        (links.commits && links.commits.length) ? `<dt>${esc(t("board.commits", { n: links.commits.length }))}</dt><dd><ul class="rel card-link-row">${links.commits.map(([h, d, s]) => `<li><code>${esc(h)}</code> ${esc(d)} <small>${esc(s)}</small></li>`).join("")}</ul></dd>` : "",
+        (links.materials && links.materials.length) ? `<dt>${esc(t("board.materials", { code: c.code }))}</dt><dd>${links.materials.map(esc).join(", ")}</dd>` : ""
+      ].join("");
+    }
+    function bdDepLevels(code) {
+      const byCode = boardByCode();
+      const dependents = boardDependents(lastData?.cards || []);
+      const level = { [code]: 0 };
+      const edges = [];
+      const walk = (cur, dir, seen) => {
+        const next = dir < 0 ? (byCode[cur]?.ready?.deps || []) : (dependents[cur] || []);
+        next.forEach((n) => {
+          edges.push(dir < 0 ? [n, cur] : [cur, n]);
+          if (seen.has(n)) return;
+          seen.add(n);
+          level[n] = dir < 0 ? Math.min(level[n] ?? 0, level[cur] - 1) : Math.max(level[n] ?? 0, level[cur] + 1);
+          walk(n, dir, seen);
+        });
+      };
+      walk(code, -1, new Set([code]));
+      walk(code, 1, new Set([code]));
+      return { level, uniq: [...new Map(edges.map((e) => [e.join(">"), e])).values()] };
+    }
+    function bdDepLayout(level) {
+      const cols = {};
+      Object.entries(level).forEach(([k, l]) => { (cols[l] ||= []).push(k); });
+      const lv = Object.keys(cols).map(Number).sort((a, b) => a - b);
+      const W = 190, H = 58, GX = 60, GY = 14, pos = {};
+      const maxRows = Math.max(...lv.map((l) => cols[l].length));
+      lv.forEach((l, i) => cols[l].sort().forEach((k, j) => {
+        const off = (maxRows - cols[l].length) * (H + GY) / 2;
+        pos[k] = { x: 10 + i * (W + GX), y: 10 + off + j * (H + GY) };
+      }));
+      return { pos, W, H, w: 20 + lv.length * W + (lv.length - 1) * GX, h: 20 + maxRows * H + (maxRows - 1) * GY };
+    }
+    function bdDepGraphHtml(code) {
+      const byCode = boardByCode();
+      const { level, uniq } = bdDepLevels(code);
+      const g = bdDepLayout(level);
+      const { pos, W, H } = g;
+      const lines = uniq.map(([a, b]) => {
+        const A = pos[a], P = pos[b];
+        if (!A || !P) return "";
+        const x1 = A.x + W, y1 = A.y + H / 2, x2 = P.x, y2 = P.y + H / 2, mx = (x1 + x2) / 2;
+        const done = byCode[a]?.status === "done";
+        return `<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2 - 6},${y2}" fill="none" stroke="${done ? "var(--st-done)" : "var(--muted)"}" stroke-width="1.6" ${done ? "" : 'stroke-dasharray="4 3"'} marker-end="url(#arr)"/>`;
+      }).join("");
+      const nodes = Object.keys(pos).map((k) => {
+        const c = byCode[k], P = pos[k], me = k === code;
+        const title = c ? c.title : t("board.cardNotFound");
+        const short = title.length > 48 ? title.slice(0, 46) + "\u2026" : title;
+        return `<g class="gnode" data-code="${esc(k)}" transform="translate(${P.x},${P.y})">
+          <rect width="${W}" height="${H}" rx="8" fill="var(--surface)" stroke="${me ? "var(--accent)" : "var(--border)"}" stroke-width="${me ? 2 : 1}"/>
+          <rect width="4" height="${H}" rx="2" fill="${c ? (STATUS_BY_KEY[c.status]?.color || "var(--border)") : "var(--bad)"}"/>
+          <text x="12" y="17" font-size="11" font-family="ui-monospace,monospace" fill="var(--muted)">${esc(k)} \u00b7 ${esc(c?.status || "?")}</text>
+          <foreignObject x="10" y="21" width="${W - 16}" height="${H - 24}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:11.5px;line-height:1.25;color:var(--text)">${esc(short)}</div></foreignObject>
+        </g>`;
+      }).join("");
+      return `<svg viewBox="0 0 ${g.w} ${g.h}" width="${g.w}" style="max-width:100%;height:auto;display:block">
+        <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>${lines}${nodes}</svg>`;
+    }
+    function modalViewHtml(c) {
+      const byCode = boardByCode();
+      const dependentsAll = boardDependents(lastData?.cards || []);
+      const v = modalView;
+      if (!v) return modalHtml(c);
+      if (v.kind === "deps") {
+        const code = v.code || c.code;
+        const cur = byCode[code];
+        if (!cur) return modalHtml(c);
+        const deps = (cur.ready?.deps || []);
+        const related = [...new Set([...deps, ...(dependentsAll[code] || [])])];
+        const row = (k) => {
+          const x = byCode[k];
+          if (!x) return `<li>${esc(k)} \u2014 ${esc(t("board.notOnBoard"))}</li>`;
+          const role = t(deps.includes(k) ? "board.waitingForIt" : "board.waitsForUs");
+          return `<li><a href="#" data-open="${esc(k)}">${esc(k)}</a> \u00b7 <b>${esc(x.status)}</b> \u00b7 ${esc(role)} \u2014 ${esc(x.title)}<br><small>${esc((x.delivers || "").slice(0, 180))}</small></li>`;
+        };
+        return `<div class="code">${esc(t("board.dlg.deps"))} \u00b7 ${esc(bdCl(code))}</div><h2>${esc(cur.title)}</h2>
+          <p class="dim" style="font-size:12px">${esc(t("board.depsMeta"))}</p>
+          <div style="overflow-x:auto">${bdDepGraphHtml(code)}</div><ul class="dep-list">${related.map(row).join("")}</ul>`;
+      }
+      if (v.kind === "kit") {
+        const skills = boardExtras().skills || {};
+        const skillText = (c.kitParts?.skill || "");
+        const kitSkills = Object.keys(skills).filter((n) => new RegExp("(^|[^\\w-])" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^\\w-]|$)").test(skillText));
+        const rows = KIT_UNITS.map((u) => {
+          const val = (c.kitParts || {})[u];
+          let extra = "";
+          if (u === "skill" && kitSkills.length) extra = '<ul class="dep-list">' + kitSkills.map((sk) => `<li><b>${esc(sk)}</b> \u2014 <small>${esc(skills[sk] || "")}</small></li>`).join("") + "</ul>";
+          return `<tr><th>${esc(t("board.unit." + u))}<br><small>${esc(t("board.unit." + u + ".hint"))}</small></th><td>${val ? esc(val) : `<span class="miss">${esc(t("board.notSet"))}</span>`}${extra}</td></tr>`;
+        }).join("");
+        return `<div class="code">${esc(t("board.dlg.kit"))} \u00b7 ${esc(bdCl(c.code))}</div><h2>${esc(c.title)}</h2>
+          <p class="dim" style="font-size:12px">${esc(t("board.kitMeta"))}</p>
+          <table class="kitt">${rows}</table>
+          ${c.kit && !(c.kitParts && Object.keys(c.kitParts).length) ? `<div class="md" style="margin-top:6px">${mdToHtml(c.kit)}</div>` : ""}`;
+      }
+      if (v.kind === "spend") {
+        const s = c.spend || {};
+        const lines = (c.historySpend || []).map((l) => `<li><small>${esc(l)}</small></li>`).join("");
+        return `<div class="code">${esc(t("board.dlg.spend"))} \u00b7 ${esc(bdCl(c.code))}</div><h2>${esc(c.title)}</h2>
+          <table class="kitt"><tr><th>${esc(t("board.sp.recorded"))}</th><td>${s.lines || 0}${s.unknown ? esc(t("board.sp.ofUnnumbered", { n: s.unknown })) : ""}</td></tr>
+          ${spendEngineRowsHtml(s)}
+          ${Object.keys(s.byEngine || {}).length > 1 ? `<tr><th>${esc(t("board.sp.engines"))}</th><td class="dim">${esc(t("board.sp.enginesNote"))}</td></tr>` : ""}
+          ${s.unknown ? `<tr><th>${esc(t("board.sp.unnumbered"))}</th><td class="miss">${esc(t("board.sp.unnumberedNote", { n: s.unknown }))}</td></tr>` : ""}
+          <tr><th>${esc(t("board.sp.time"))}</th><td>${fmtSec(s.sec)}</td></tr></table><ul class="dep-list">${lines}</ul>`;
+      }
+      if (v.kind === "route") {
+        const w = bdWaiting(c);
+        const why = c.routeLines || [];
+        const over = (c.labels || []).filter((l) => /^over-\d$/.test(l));
+        const whys = bdWhyCodes(c);
+        return `<div class="code">${esc(t("board.dlg.route"))} \u00b7 ${esc(bdCl(c.code))}</div><h2>${esc(c.title)}</h2>${bdRouteHtml(c)}
+          ${w ? `<div class="wait ${w[0]}">\u23f3 ${esc(w[1])}</div>` : ""}
+          <dl class="kv">${over.length ? `<dt>${esc(t("board.overlays"))}</dt>` : ""}${over.length ? `<dd>${over.map(esc).join(", ")}</dd>` : ""}
+          <dt>${esc(t("board.whyCode"))}</dt><dd>${whys.length ? whys.map(([r, k]) => `${esc(bdLbl(r.split(" ")[0]))}${r.includes("\u2192") ? " \u2192 " + esc(bdLbl(r.split("\u2192")[1].trim())) : ""}: <b>${esc(t("board.why." + k))}</b> <small>(${esc(k)})</small>`).join("<br>") : `<span class="miss">${esc(t("board.noWhy"))}</span>`}</dd>
+          <dt>${esc(t("board.routeLines"))}</dt><dd>${why.length ? '<ul class="dep-list">' + why.map((l) => `<li><small>${esc(l)}</small></li>`).join("") + "</ul>" : `<span class="miss">${esc(t("board.whyMissing"))}</span>`}</dd></dl>`;
+      }
+      if (v.kind === "goal") {
+        const g = v.goal || "";
+        const gi = (boardExtras().goalInfo || {})[g] || {};
+        const list = (lastData?.cards || []).filter((x) => (x.goal || "\u2014") === (g || "\u2014"));
+        const n = STATUSES.map((s) => `${s.label} ${list.filter((x) => x.status === s.key).length}`).join(" \u00b7 ");
+        return `<div class="code">${esc(t("board.dlg.goal"))} \u00b7 ${esc(g || t("board.noGoal"))}</div><h2>${esc(g ? bdGoalName(g) : t("board.noGoalCards"))}</h2>
+          <dl class="kv"><dt>${esc(t("board.image"))}</dt><dd>${gi.image ? esc(gi.image) : "\u2014"}${gi.draft ? ` <span class="miss">${esc(t("board.draft"))}</span>` : ""}</dd>
+          <dt>${esc(t("board.closer"))}</dt><dd>${esc(gi.closer || "\u2014")}</dd><dt>${esc(t("board.cardsN", { n: list.length }))}</dt><dd>${esc(n)}</dd></dl>
+          <ul class="dep-list">${list.filter((x) => x.status !== "done").map(bdCardRow).join("") || `<li>${esc(t("board.noOpen"))}</li>`}</ul>`;
+      }
+      if (v.kind === "epic") {
+        const e = v.epic || "";
+        const list = (lastData?.cards || []).filter((x) => x.epic === e);
+        const vol = boardThresholds().volume;
+        const mix = (() => { const m = {}; list.forEach((x) => { const r = x.route || "\u2014"; m[r] = (m[r] || 0) + 1; }); return Object.keys(m).sort().map((r) => `${esc(r)} \u00d7 ${m[r]}`).join(" \u00b7 ") || "\u2014"; })();
+        return `<div class="code">${esc(t("board.dlg.epic"))}</div><h2>${esc(e)}</h2>
+          <dl class="kv"><dt>${esc(t("board.cycle"))}</dt><dd>${t("board.cycleText", { acc: bdAccepted(e), of: vol ? t("board.cycleOf", { v: vol }) : "", closed: list.filter((x) => x.status === "done" && x.assignee == null).length }).replace(/<\/?b>/g, "")}</dd>
+          <dt>${esc(t("board.epicRoute"))}</dt><dd>${mix}</dd>
+          <dt>${esc(t("board.byStatus"))}</dt><dd>${esc(STATUSES.map((s) => `${s.label} ${list.filter((x) => x.status === s.key).length}`).join(" \u00b7 "))}</dd></dl>
+          <ul class="dep-list">${list.filter((x) => x.status !== "done").map(bdCardRow).join("") || `<li>${esc(t("board.noOpen"))}</li>`}</ul>`;
+      }
+      return modalHtml(c);
     }
 
     function modalHtml(c) {
@@ -1120,22 +1712,22 @@
         `<span class="prio ${prioClass}">${esc(c.priority)}</span>`,
         `<span class="pill" style="background:${st.color}">${st.label}</span>`,
         c.kind ? `<span class="tag">${esc(c.kind)}</span>` : "",
-        c.epic ? `<span class="tag">${esc(c.epic)}</span>` : "",
-        c.goal ? `<span class="tag goal">${esc(c.goal)}</span>` : "",
-        c.route ? `<span class="tag route">${esc(routeLabel(c.route))}</span>` : "",
-        ...(c.labels || []).filter((l) => l !== c.goal && l !== c.route).map((l) => `<span class="tag">${esc(routeLabel(l) || l)}</span>`)
+        c.epic ? `<span class="tag click epict" data-epic-link="${esc(c.epic)}" title="${esc(c.epic)}">${esc(c.epic)}</span>` : "",
+        c.goal ? `<span class="tag goal click goalt" data-goal-link="${esc(c.goal)}" title="${esc(c.goal)}">${esc(c.goal)}</span>` : "",
+        c.route ? `<span class="tag route click routet" data-route-link="${esc(c.code)}" title="${esc(c.route)}">${esc(bdLbl(c.route))}</span>` : "",
+        ...(c.labels || []).filter((l) => l !== c.goal && l !== c.route).map((l) => `<span class="tag">${esc(bdLbl(l))}</span>`)
       ].filter(Boolean);
       const r = c.ready || {};
       const loaded = !!c._detail;
-      const budgetText = c.budget
-        ? `${esc(c.budget)} · \u0437\u0430\u0445\u043e\u0434\u043e\u0432: ${c.attempts}${r.budgetLeft != null ? (r.budgetLeft < 0 ? ` · \u0441\u0432\u0435\u0440\u0445 \u0431\u044e\u0434\u0436\u0435\u0442\u0430: ${-r.budgetLeft}` : ` · \u043e\u0441\u0442\u0430\u043b\u043e\u0441\u044c: ${r.budgetLeft}`) : ""}`
-        : (loaded ? "—" : "…");
+      const vol = boardThresholds().attempts;
+      const budgetText = `${esc(t("board.att.text", { b: esc(c.budget || ""), n: c.attempts }))}${r.budgetLeft == null ? "" : r.budgetLeft < 0 ? t("board.att.over", { n: -r.budgetLeft }) : t("board.att.left", { n: r.budgetLeft })}${vol ? esc(t("board.att.cap", { n: vol })) : ""}`;
+      const w = bdWaiting(c);
       const kitRows = loaded
         ? KIT_UNITS.map((u) => {
             const v = (c.kitParts || {})[u];
-            return `<tr><th>${KIT_LABELS[u]}</th><td>${v ? esc(v) : `<span class="miss">\u043d\u0435 \u0437\u0430\u0434\u0430\u043d\u043e</span>`}</td></tr>`;
+            return `<tr><th>${esc(t("board.unit." + u))}<br><small>${esc(t("board.unit." + u + ".hint"))}</small></th><td>${v ? esc(v) : `<span class="miss">${esc(t("board.notSet"))}</span>`}</td></tr>`;
           }).join("")
-        : `<tr><td colspan="2" class="dim">\u041f\u043e\u043b\u043d\u0430\u044f \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0430 \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u0442\u0441\u044f…</td></tr>`;
+        : `<tr><td colspan="2" class="dim">\u041f\u043e\u043b\u043d\u0430\u044f \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0430 \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u0442\u0441\u044f\u2026</td></tr>`;
       const hist = loaded
         ? (c.history && c.history.length
           ? `<ul class="hist">${c.history.map((l) => {
@@ -1145,47 +1737,52 @@
           : c.lastEvent
             ? `<ul class="hist"><li>${esc(c.lastEvent)}</li></ul>`
             : `<p class="dim">\u0418\u0441\u0442\u043e\u0440\u0438\u044f \u043f\u0443\u0441\u0442\u0430</p>`)
-        : `<p class="loading">\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430 \u0438\u0441\u0442\u043e\u0440\u0438\u0438…</p>`;
+        : `<p class="loading">\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430 \u0438\u0441\u0442\u043e\u0440\u0438\u0438\u2026</p>`;
       const dates = [
         c.created ? `\u0441\u043e\u0437\u0434\u0430\u043d\u0430 ${esc(String(c.created).slice(0, 16).replace("T", " "))}` : "",
         c.modified ? `\u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0430 ${esc(String(c.modified).slice(0, 16).replace("T", " "))}` : "",
         c.completedAt ? `\u0437\u0430\u043a\u0440\u044b\u0442\u0430 ${esc(String(c.completedAt).slice(0, 16).replace("T", " "))}` : ""
-      ].filter(Boolean).join(" · ");
+      ].filter(Boolean).join(" \u00b7 ");
       return `
         <h2>${esc(c.title)}</h2>
         <div class="tags" style="margin-bottom:8px">${badges.join("")}</div>
+        ${w ? `<div class="wait ${w[0]}" style="margin-bottom:8px">\u23f3 ${esc(w[1])}</div>` : ""}
         ${c.done ? "" : readinessPipsHtml(c)}
-        ${c.humanFlag ? `<p class="miss" style="font-size:12px;margin-top:8px">⏳ \u041a\u0430\u0440\u0442\u043e\u0447\u043a\u0430 \u0436\u0434\u0451\u0442 \u0440\u0435\u0448\u0435\u043d\u0438\u044f \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u0430</p>` : ""}
+        <dl><dt>${esc(t("board.dlg.route"))}</dt><dd>${bdRouteHtml(c)}</dd></dl>
         <h4>\u041f\u044f\u0442\u044c \u043f\u043e\u043b\u0435\u0439</h4>
         <dl class="kv">
-          <dt>\u0427\u0442\u043e \u0434\u0435\u043b\u0430\u0435\u043c</dt><dd>${esc(c.delivers) || (loaded ? "—" : "…")}</dd>
-          <dt>\u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0439 \u0433\u043e\u0442\u043e\u0432\u043d\u043e\u0441\u0442\u0438</dt><dd>${esc(c.criterion) || (loaded ? "—" : "…")}</dd>
-          <dt>\u0411\u044e\u0434\u0436\u0435\u0442 \u043f\u043e\u043f\u044b\u0442\u043e\u043a</dt><dd>${budgetText}</dd>
-          <dt>\u041a\u0443\u0434\u0430 \u0434\u0430\u043b\u044c\u0448\u0435</dt><dd>${esc(c.next) || (loaded ? "—" : "…")}</dd>
+          <dt>${esc(t("board.kind"))}</dt><dd>${esc(c.kind || "")}</dd>
+          <dt>${esc(t("board.delivers"))}</dt><dd>${esc(c.delivers) || (loaded ? "\u2014" : "\u2026")}</dd>
+          <dt>${esc(t("board.criterion"))}</dt><dd>${esc(c.criterion) || (loaded ? "\u2014" : "\u2026")}</dd>
+          <dt>${esc(t("board.attempts"))}</dt><dd>${budgetText}</dd>
+          <dt>${esc(t("board.next"))}</dt><dd>${esc(c.next) || (loaded ? "\u2014" : "\u2026")}</dd>
         </dl>
-        <h4>\u0421\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0435</h4>
+        <dl><dt>${esc(t("board.glm"))}</dt><dd><a href="#" data-goal-link="${esc(c.goal || "")}">${esc(bdGoalName(c.goal))}</a> \u00b7 <a href="#" data-epic-link="${esc(c.epic)}">${esc(c.epic)}</a> \u00b7 ${(c.labels || []).map(esc).join(", ")}</dd>
+        ${bdCardLinksHtml(c)}</dl>
+        <h4>${esc(t("board.dlg.kit"))}</h4>
         <table class="kitt">${kitRows}</table>
         ${c.kit && !(c.kitParts && Object.keys(c.kitParts).length) ? `<div class="md" style="margin-top:6px">${mdToHtml(c.kit)}</div>` : ""}
-        <h4>\u0420\u0430\u0441\u0445\u043e\u0434</h4>
+        <h4>${esc(t("board.dlg.spend"))}</h4>
         ${spendBlockHtml(c)}
-        ${c.returns ? `<p style="font-size:12px;margin-top:6px">\u0412\u043e\u0437\u0432\u0440\u0430\u0442\u044b \u043d\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0435: ${c.returns}${c.routeLengthened ? ` · \u0443\u0434\u043b\u0438\u043d\u0435\u043d\u0438\u044f \u043c\u0430\u0440\u0448\u0440\u0443\u0442\u0430: ${c.routeLengthened}` : ""}</p>` : ""}
-        <h4>\u0418\u0441\u0442\u043e\u0440\u0438\u044f${c.history ? ` (${c.history.length})` : ""}</h4>
+        ${c.returns ? `<p style="font-size:12px;margin-top:6px">\u0412\u043e\u0437\u0432\u0440\u0430\u0442\u044b \u043d\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0435: ${c.returns}${c.routeLengthened ? ` \u00b7 \u0443\u0434\u043b\u0438\u043d\u0435\u043d\u0438\u044f \u043c\u0430\u0440\u0448\u0440\u0443\u0442\u0430: ${c.routeLengthened}` : ""}</p>` : ""}
+        <h4>${esc(t("board.history", { n: c.history ? c.history.length : 0 }))}</h4>
         ${hist}
-        ${c.result ? `<h4>\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442</h4><div class="md">${mdToHtml(c.result)}</div>` : ""}        ${dates ? `<p class="dim" style="font-size:11px;margin-top:12px">${dates}${c.done ? " · \u0444\u0430\u0439\u043b \u0432 done/" : ""}</p>` : ""}
+        ${c.result ? `<h4>\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442</h4><div class="md">${mdToHtml(c.result)}</div>` : ""}        ${dates ? `<p class="dim" style="font-size:11px;margin-top:12px">${dates}${c.done ? " \u00b7 \u0444\u0430\u0439\u043b \u0432 done/" : ""}</p>` : ""}
       `;
     }
 
     function renderModal(resetScroll) {
-      if (!openCode) return;
-      const base = (lastData?.cards || []).find((x) => x.code === openCode);
-      const full = details.get(openCode);
+      if (!openCode && !modalView) return;
+      const code = modalView?.code || openCode;
+      const base = (lastData?.cards || []).find((x) => x.code === code);
+      const full = code ? details.get(code) : null;
       const c = base ? (full ? { ...base, ...full, _detail: true } : base) : null;
-      if (!c) { closeModal(); return; }
+      if (!c && !modalView) { closeModal(); return; }
       const body = document.getElementById("modalBody");
       const saved = resetScroll ? 0 : body.scrollTop;
-      const st = STATUS_BY_KEY[c.status] || STATUSES[0];
-      document.getElementById("modalCode").textContent = `${c.code} · ${st.label} · ${assigneeLabel(c.assignee)}`;
-      body.innerHTML = modalHtml(c);
+      const st = STATUS_BY_KEY[c?.status] || STATUSES[0];
+      document.getElementById("modalCode").textContent = `${c?.code || ""} \u00b7 ${st.label} \u00b7 ${assigneeLabel(c?.assignee)}`;
+      body.innerHTML = modalViewHtml(c || {});
       body.scrollTop = saved;
     }
 
@@ -1194,7 +1791,7 @@
       details.set(card.code, card);
       const base = (lastData?.cards || []).find((x) => x.code === card.code);
       if (base) Object.assign(base, card, { _detail: true });
-      if (openCode === card.code) renderModal(false);
+      if (openCode === card.code || modalView?.code === card.code) renderModal(false);
     }
 
     function ensureDetail(code) {
@@ -1202,17 +1799,22 @@
       postRpc("tools/call", { name: "card_detail", arguments: { workspace: boundWorkspace || "", code } });
     }
 
-    function openCard(code) {
-      openCode = code;
+    function openCardView(code, view) {
+      openCode = code || openCode;
+      modalView = view || null;
       renderModal(true);
-      if (openCode) {
+      if (openCode || modalView) {
         document.getElementById("modalOverlay").hidden = false;
-        ensureDetail(code);
+        if (openCode) ensureDetail(openCode);
       }
+    }
+    function openCard(code) {
+      openCardView(code, null);
     }
 
     function closeModal() {
       openCode = null;
+      modalView = null;
       openRoleKey = null;
       openPresetKey = null;
       document.getElementById("modalOverlay").hidden = true;

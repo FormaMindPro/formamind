@@ -183,7 +183,6 @@ const MAP = [
   ['.dsh/tests', 'adapters/dsh/tests'],
   ['.dsh/agents', 'adapters/dsh/agents'],
   ['.dsh/skills/.gitkeep', 'adapters/dsh/skills/.gitkeep'],
-  ['.dsh/forma-engine', 'adapters/dsh/bundle'],   // the native host bundle, installed into the DSH profile
 ].filter(([p]) => !(CODEX_ASLEEP && p === '.codex'));
 // A project file already known to one of the mappings (e.g. dashboard/floor.cjs - the Claude adapter)
 // is not "new" for another mapping of the same directory.
