@@ -489,6 +489,17 @@ it('core-close-cycle.cjs exists and passes --selftest', () => {
   assert.match(r.stdout, /OK core-close-cycle selftest/, 'selftest must report OK summary');
 });
 
+it('post-invocation.cjs extracts canonical card id for Gemini calls.jsonl', () => {
+  const hookPath = path.join(root, '.agents', 'hooks', 'post-invocation.cjs');
+  assert.ok(fs.existsSync(hookPath), 'post-invocation.cjs must exist');
+  const { extractCardId } = require(hookPath);
+  const c = (n) => 'card-' + n;
+  assert.equal(extractCardId('Work on Card: ' + c('101') + ' and mention ' + c('102')), c('101'));
+  assert.equal(extractCardId('Single reference to ' + c('7') + ' in task'), c('007'));
+  assert.equal(extractCardId('Ambiguous ' + c('10') + ' and ' + c('20') + ' with no explicit header'), null);
+  assert.equal(extractCardId('No card reference here'), null);
+});
+
 it('stop-names.cjs strips file:// URLs and fenced code blocks without false bare-code warnings', () => {
   const stopPath = path.join(root, '.agents', 'hooks', 'stop-names.cjs');
   assert.ok(fs.existsSync(stopPath), 'stop-names.cjs must exist');

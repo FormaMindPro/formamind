@@ -230,6 +230,30 @@ test('card-move: --model and --role on --to run (with and without --agent-id) an
   assert.equal(run(f, ['.forma/board/check-board.cjs', '001']).status, 0);
 }));
 
+test('card-move: --engine writes engine tag in stage lines and maintains unique engines list in frontmatter', () => withFx((f) => {
+  assert.equal(move(f, ['001', '--to', 'kit', '--note', DATA.probe, '--engine', 'gemini']).status, 0);
+  let txt = cardText(f);
+  assert.match(txt, /^engines: \["gemini"\]$/m);
+  assert.match(txt, new RegExp('^- `Intent`, \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}: stage kit \u2014 ' + DATA.probe + ' \\(engine: gemini\\)\\.$', 'm'));
+
+  const rRun = move(f, ['001', '--to', 'run', '--note', DATA.kitReady, '--engine', 'zcode', '--model', 'glm-5.3-flash', '--role', 'run-protocol-board']);
+  assert.equal(rRun.status, 0, rRun.stdout + rRun.stderr);
+  txt = cardText(f);
+  assert.match(txt, /^engines: \["gemini", "zcode"\]$/m);
+  assert.match(txt, new RegExp('^- `Kit`, \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}: stage exec \u2014 ' + DATA.kitReady + ' \\(engine: zcode, model: glm-5\\.3-flash, role: run-protocol-board\\)\\.$', 'm'));
+
+  const rStage = move(f, ['001', '--stage', 'exec', '--node', 'Run', '--note', DATA.probe, '--engine', 'gemini']);
+  assert.equal(rStage.status, 0, rStage.stdout + rStage.stderr);
+  txt = cardText(f);
+  assert.match(txt, /^engines: \["gemini", "zcode"\]$/m, 'duplicate engine is not appended');
+  assert.match(txt, new RegExp('^- `Run`, \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}: stage exec \u2014 ' + DATA.probe + ' \\(engine: gemini\\)\\.$', 'm'));
+
+  const badEng = move(f, ['001', '--stage', 'exec', '--node', 'Run', '--note', 'x', '--engine', 'BAD ENGINE']);
+  assert.equal(badEng.status, 2);
+  assert.equal(cardText(f), txt, 'invalid --engine leaves card untouched');
+  assert.equal(run(f, ['.forma/board/check-board.cjs', '001']).status, 0);
+}));
+
 test('card-move: invalid or empty --model/--role values exit 2 leaving card untouched', () => withFx((f) => {
   const before = cardText(f);
   const badArgs = [

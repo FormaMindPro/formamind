@@ -210,6 +210,21 @@ function durationOf(step) {
   return null;
 }
 
+/** Extracts a canonical card-NNN from a subagent prompt (prefers explicit "Card: card-NNN").
+ *  Returns null when zero or multiple ambiguous cards appear. */
+function extractCardId(prompt) {
+  if (typeof prompt !== 'string' || !prompt) return null;
+  const explicit = /\bCard\s*:\s*card-(\d+)\b/i.exec(prompt);
+  if (explicit) return 'card-' + explicit[1].padStart(3, '0');
+  const seen = new Set();
+  const re = /\bcard-(\d+)\b/gi;
+  let m;
+  while ((m = re.exec(prompt)) !== null) {
+    seen.add('card-' + m[1].padStart(3, '0'));
+  }
+  return seen.size === 1 ? [...seen][0] : null;
+}
+
 function recordFromTranscript(transcriptPath, ledgerFile, conversationId, opts) {
   // Fast-path: incremental byte-offset scan via native forma-core index transcript.
   // Skips loading full transcript + ledger when no new invoke_subagent steps arrived.
@@ -278,6 +293,7 @@ function recordFromTranscript(transcriptPath, ledgerFile, conversationId, opts) 
           step_index: step.step_index,
           type: step.type,
           engine: 'gemini',
+          card: extractCardId(subagentCall && subagentCall.args ? subagentCall.args.Prompt : null),
           input_tokens: null,
           cache_read_tokens: null,
           output_tokens: null,
@@ -302,4 +318,4 @@ function recordFromTranscript(transcriptPath, ledgerFile, conversationId, opts) 
   }
 }
 
-module.exports = { recordFromTranscript, findNativeBinary, tryNativeIndexTranscript };
+module.exports = { recordFromTranscript, extractCardId, findNativeBinary, tryNativeIndexTranscript };

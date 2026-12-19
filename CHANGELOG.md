@@ -3,6 +3,11 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.88] - 2026-12-20
+### Added
+- **Unified engine execution trace (`core/board/card-move.cjs`, `test/card-move.test.cjs`):** validated optional `--engine <tag>` on `--to` moves and `--stage` calls (appends `engine: <tag>` into `stage` lines alongside `model:`/`role:` without duplicating `<engine>:` on spend lines) and added `upsertEnginesField()` to auto-maintain a deduplicated `engines: [...]` array in card frontmatter (70 selftest probes green).
+- **Direct `card` extraction in Gemini call hook (`adapters/gemini/hooks/post-invocation.cjs`, `adapters/gemini/tests/test-gemini-adapter.cjs`):** added `extractCardId()` (prefers explicit `Card: <id>`, falls back to a single unambiguous card reference, otherwise `null`) and wrote `card` on new `.agents/.ledger/calls.jsonl` entries (25/25 adapter checks green).
+
 ## [0.0.87] - 2026-12-19
 ### Added
 - **Structured card telemetry (`card-move.cjs`, `test/card-move.test.cjs`):** enforced `YYYY-MM-DD HH:MM` timestamps in `stageLine()` and added validated optional `--model` and `--role` flags (legacy untimed records remain readable; 69 selftest probes and 18/18 tests green).

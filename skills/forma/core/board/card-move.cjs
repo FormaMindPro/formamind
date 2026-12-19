@@ -2,10 +2,10 @@
 // Handing a card to the next node in one call: status + assignee + the stage line + the board check (AGENTS.md §6–7).
 //
 //   node .forma/board/card-move.cjs <card> --to kit|run|intent|accept|close --note "<what is done>" [--node <node>] [--dry] [--allow-no-role]
-//                                 [--model <name>] [--role <name>]
-//                                 [--agent-id <id> [--duration-ms MS] [--tokens N] [--cache-read R] [--turns K] [--engine <engine tag>]]
+//                                 [--engine <tag>] [--model <name>] [--role <name>]
+//                                 [--agent-id <id> [--duration-ms MS] [--tokens N] [--cache-read R] [--turns K]]
 //                                 [--kit "<text>"|-] [--result "<text>"|-] [--session-spend <NNN>]
-//   node .forma/board/card-move.cjs <card> --stage <key> --node <node> --note "<what>" [--model <name>] [--role <name>] [--dry] - the stage line only, no move
+//   node .forma/board/card-move.cjs <card> --stage <key> --node <node> --note "<what>" [--engine <tag>] [--model <name>] [--role <name>] [--dry] - the stage line only, no move
 //
 // <card>  - "NNN", "card-NNN" or the full code "card-NNN-slug"; the sampling is exact: a short number - only with
 //           a single candidate, an ambiguity (several cards under one number) - a refusal with the list
@@ -22,6 +22,8 @@
 //           holds "Kit"; `route-0` and `route-1` - Intent executes, `run` holds "Intent"; the other routes - Run.
 // --note  - the "what" in the stage line; without it - an error: an empty stage line says nothing.
 // --node  - whose line; by default the node making this handover (see the table; for `intent` - the previous executor).
+// --engine - optional engine/harness tag (e.g. claude, gemini, opencode, zcode, dsh); appended as "engine: <tag>"
+//           in the stage line when explicit and always added to the card frontmatter `engines: [...]` index.
 // --model - optional model identifier appended as "model: <name>" to the stage line note (and spend tail if written).
 // --role  - optional role identifier appended as "role: <name>" to the stage line note (and spend tail if written).
 // --stage - the stage line by the same call (§6), the key from a closed list of seven
@@ -238,6 +240,30 @@ const setField = (src, key, val) => {
   if (!re.test(src)) die(msg('board.card-move.no_field', { key }));
   return src.replace(re, `${key}: ${val}`);
 };
+// Auto-maintained frontmatter `engines: [...]` index of harnesses that worked on the card.
+// Strictly edits inside the opening `--- ... ---` block, preserves existing entries and order, never duplicates.
+const ENGINE_TAG_RE = /^[a-z][\w-]*$/;
+function upsertEnginesField(src, rawTag) {
+  const tag = String(rawTag || '').trim().toLowerCase();
+  if (!tag || !ENGINE_TAG_RE.test(tag)) return src;
+  const fmRe = /^---\r?\n([\s\S]*?)\r?\n---/;
+  const m = fmRe.exec(src);
+  if (!m) return src;
+  const block = m[1];
+  const eol = src.includes('\r\n') ? '\r\n' : '\n';
+  const lineRe = /^engines:\s*\[([^\]]*)\]\s*$/m;
+  const lm = lineRe.exec(block);
+  let nextBlock;
+  if (lm) {
+    const items = lm[1].split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+    if (items.includes(tag)) return src;
+    items.push(tag);
+    nextBlock = block.replace(lineRe, `engines: [${items.map((x) => `"${x}"`).join(', ')}]`);
+  } else {
+    nextBlock = block + eol + `engines: ["${tag}"]`;
+  }
+  return `---${eol}${nextBlock}${eol}---` + src.slice(m[0].length);
+}
 
 // The card code: "NNN"|"card-NNN" → the short "card-NNN" (normalize); "card-NNN-slug" → the full code; otherwise null.
 function cardCode(word) {
@@ -524,14 +550,22 @@ function selftest() {
     const mtBoth = metaTag('provider/model-1', 'run-code');
     const mtModel = metaTag('sonnet', null);
     const mtRole = metaTag(null, 'run-code');
+    const mtEng = metaTag('glm-5.3-flash', 'run-code', 'zcode');
     const mtNone = metaTag(null, null);
     const slMeta = stageLine('Kit', day + 'T08:30:00Z', 'exec', appendMeta('ready.', mtBoth));
+    const fmSample = '---\nid: "card-001"\nstatus: "todo"\nlabels: ["goal-x"]\n---\n# card-001\n';
+    const fmEng1 = upsertEnginesField(fmSample, 'gemini');
+    const fmEng2 = upsertEnginesField(fmEng1, 'zcode');
+    const fmEng3 = upsertEnginesField(fmEng2, 'gemini');
     check('(p) stageLine rejects date-only ISO without HH:MM', threwDateOnly);
     check('(p) stageLine rejects empty timestamp', threwEmptyIso);
     check('(p) stageLine rejects out-of-range HH:MM', threwBadTime);
     check('(p) stageLine accepts YYYY-MM-DD HH:MM', slSpace === `- \`Kit\`, ${day} 09:15: stage exec — space stamp.`);
-    check('(p) metaTag formats both, model-only, role-only, and empty',
-      mtBoth === 'model: provider/model-1, role: run-code' && mtModel === 'model: sonnet' && mtRole === 'role: run-code' && mtNone === '');
+    check('(p) metaTag formats both, model-only, role-only, engine+model+role, and empty',
+      mtBoth === 'model: provider/model-1, role: run-code' && mtModel === 'model: sonnet' && mtRole === 'role: run-code'
+      && mtEng === 'engine: zcode, model: glm-5.3-flash, role: run-code' && mtNone === '');
+    check('(p) upsertEnginesField inserts, appends uniquely, and stays inside frontmatter',
+      /^engines: \["gemini"\]$/m.test(fmEng1) && /^engines: \["gemini", "zcode"\]$/m.test(fmEng2) && fmEng3 === fmEng2);
     check('(p) appendMeta places tag before trailing period in stageLine',
       slMeta === `- \`Kit\`, ${day} 08:30: stage exec — ready (model: provider/model-1, role: run-code).`);
     check('(p) appendMeta leaves text unchanged when meta is empty', appendMeta('ready.', '') === 'ready.');
@@ -562,7 +596,7 @@ function zoneText(src, key) {
 const STAGE_ISO_RE = /^(\d{4}-\d{2}-\d{2})[T ]((?:[01]\d|2[0-3]):[0-5]\d)(?::\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const MODEL_RE = /^[A-Za-z0-9._/:@$-]+$/;
 const ROLE_RE = /^[A-Za-z0-9._-]+$/;
-const metaTag = (model, role) => [model ? 'model: ' + model : '', role ? 'role: ' + role : ''].filter(Boolean).join(', ');
+const metaTag = (model, role, engine) => [engine ? 'engine: ' + engine : '', model ? 'model: ' + model : '', role ? 'role: ' + role : ''].filter(Boolean).join(', ');
 function appendMeta(text, meta) {
   if (!meta) return text;
   const trimmed = String(text).replace(/\s+$/, '');
@@ -907,10 +941,12 @@ if (to === 'core-close') {
   process.exit(0);
 }
 
-// Optional --model and --role metadata flags (allowed on --to moves and --stage without --to; rejected on core-close above).
+// Optional --engine, --model, and --role metadata flags (allowed on --to moves and --stage without --to; rejected on core-close above).
+const explicitEngineArg = validateMetaArg('engine', arg('engine'), process.argv.includes('--engine'), ENGINE_TAG_RE);
 const modelArg = validateMetaArg('model', arg('model'), process.argv.includes('--model'), MODEL_RE);
 const roleArg = validateMetaArg('role', arg('role'), process.argv.includes('--role'), ROLE_RE);
 const callMeta = metaTag(modelArg, roleArg);
+const stageCallMeta = metaTag(modelArg, roleArg, explicitEngineArg);
 
 // The stage key: a closed list of seven (§6); with --to the key must match the target's stage - one call
 // writes one stage line; an unknown key or a mismatch - a stop before any write.
@@ -955,10 +991,12 @@ if (stage != null && !to) {
     }
     const nowS = new Date().toISOString();
     textS = setField(textS, 'modified', `"${nowS}"`);
+    const stageEng = explicitEngineArg || activeEngineTag();
+    if (stageEng) textS = upsertEnginesField(textS, stageEng);
     const zoneHist = zoneHeadingIn(textS, 'history');
     const zoneRes = zoneHeadingIn(textS, 'result');
     if (!zoneHist) die(msg('board.card-move.no_history_zone'));
-    const lineS = stageLine(snode, nowS, stage, appendMeta(note, callMeta));
+    const lineS = stageLine(snode, nowS, stage, appendMeta(note, stageCallMeta));
     const histAt = textS.indexOf('\n## ' + zoneHist);
     const resAt = zoneRes ? textS.indexOf('\n## ' + zoneRes, histAt + 1) : -1;
     const histEnd = resAt === -1 ? textS.length : resAt;
@@ -1023,7 +1061,7 @@ function activeEngineTag() {
 // The spend: --agent-id is required; --duration-ms is optional (computed from transcript timestamps or cache/ledger fallback);
 // --tokens - the manual override when the call's transcript/fallback is absent
 const tokens = arg('tokens'), durationMs = arg('duration-ms'), agentId = arg('agent-id');
-const cacheRead = arg('cache-read'), turns = arg('turns'), explicitEngine = arg('engine'), engine = explicitEngine || activeEngineTag();
+const cacheRead = arg('cache-read'), turns = arg('turns'), explicitEngine = explicitEngineArg, engine = explicitEngine || activeEngineTag();
 const spendGiven = [tokens, durationMs, agentId].some((v) => v != null);
 if (spendGiven) {
   if (agentId == null) die(msg('board.card-move.spend_need_duration_agent'));
@@ -1420,6 +1458,7 @@ try {
   text = setField(text, 'assignee', `"${assignee}"`);
   text = setField(text, 'modified', `"${now}"`);
   if (to === 'close') text = setField(text, 'completedAt', `"${now}"`);
+  if (engine) text = upsertEnginesField(text, engine);
 
   // 4b. The body of the "Kit" / "Result" zone - the heading is searched by the anchor or by the dictionary, in any card language
   const setZone = (src, key, body) => {
@@ -1438,14 +1477,15 @@ try {
   const zoneHist = zoneHeadingIn(text, 'history');
   const zoneRes = zoneHeadingIn(text, 'result');
   if (!zoneHist) die(msg('board.card-move.no_history_zone'));
-  const noteWithMeta = appendMeta(note, callMeta);
+  const noteWithMeta = appendMeta(note, stageCallMeta);
+  const spendNoteWithMeta = appendMeta(note, callMeta);
   const line = stageLine(node, now, t.stage, noteWithMeta);
   const histAt = text.indexOf('\n## ' + zoneHist);
   const resAt = zoneRes ? text.indexOf('\n## ' + zoneRes, histAt + 1) : -1;
   const histEnd = resAt === -1 ? text.length : resAt;
   const body = text.slice(histAt, histEnd).replace(/\s*$/, '');
   const n = note.replace(/\.?\s*$/, '.');
-  const spendDesc = noteWithMeta.replace(/\.?\s*$/, '.') + (cacheRead != null || (resolvedTok && resolvedTok.cacheRead != null) || trWhy ? '' : msg('board.card-move.cache_read_unknown')) + trWhy;
+  const spendDesc = spendNoteWithMeta.replace(/\.?\s*$/, '.') + (cacheRead != null || (resolvedTok && resolvedTok.cacheRead != null) || trWhy ? '' : msg('board.card-move.cache_read_unknown')) + trWhy;
   const bypass = budgetBlocked ? `\n- \`${node}\`, ${day}: budget override — ${n}` : '';
   const spend = !spendGiven ? '' : formatSpendLine({
     node, date: day,
