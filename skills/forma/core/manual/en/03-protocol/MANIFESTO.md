@@ -23,6 +23,6 @@ We do not chase the number of features, screens, or integrations. Every improvem
 
 ## Related Documentation
 
-- Short protocol overview: [Protocol README](../../../../README.md)
+- Short protocol overview: [Protocol README](../../../../../../README.md)
 - Blueprint of the five nodes and file ownership: [five-nodes.md](five-nodes.md)
 - Manual index: [manual/en/README.md](../README.md)

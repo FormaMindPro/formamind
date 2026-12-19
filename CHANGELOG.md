@@ -3,6 +3,14 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.86] - 2026-12-19
+### Fixed
+- **OpenCode adapter frontmatter, neutral script paths, parity label, and test hygiene (`core/verify/gen-adapter-roles.cjs`, `adapters/opencode/agents/`, `adapters/claude/scripts/checks/support/role-parity.cjs`, `adapters/opencode/tests/test-opencode-adapter.cjs`):** rendered OpenCode agent `tools:` frontmatter as a YAML object (`name: true`, mapping `AskUserQuestion` -> `question`), applied body path transforms to frontmatter `description`, routed neutral runtime scripts (`build-kit-graphs`, `graph-query`, `resources`) to `.forma/scripts/`, registered `OpenCode Engine` in `role-parity.cjs` (`43/43` synced), and skipped `node_modules/` in the OpenCode ASCII test scan.
+- **Manual `MANIFESTO.md` relative README links (`core/manual/{en,ru}/03-protocol/MANIFESTO.md`):** fixed relative depth (`../../../../../../README[.ru].md`) to pass `check-doc-audiences.cjs`.
+
+### Changed
+- **Guard matrix & DSH §8 contract status docs (`core/rules/guard-matrix.json`, `adapters/dsh/rules/dsh-8.md`):** updated OpenCode guard-matrix cell notes to reflect completed `opencode.json` registration and declared constructive vs discipline status per contract in `dsh-8.md` headings.
+
 ## [0.0.85] - 2026-12-19
 ### Fixed
 - **Full JS + Rust delete-guard parity across all 35 `hooks-guard-update` cases (`core/rules/command-policy.cjs`, `core/rules/guard-delete.cjs`, `native/forma-core/src/guard.rs`, `test/guard-hooks.test.cjs`):** fixed inline `node -e` / `python3 -c` / `perl -e` script extraction on unquoted args, checked move destinations vs sources (`mv notes.txt .forma/board/notes.txt` allowed while protected sources stay blocked), exempted `.forma/board/tmp` scratch, and added cross-platform 35-case JS + Rust parity tests to `test/guard-hooks.test.cjs`.
