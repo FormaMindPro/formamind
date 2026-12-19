@@ -266,7 +266,7 @@
       "cells": {
         "deletion": {
           "state": "ready",
-          "note": "hybrid plugin bridge .opencode/plugins/forma-hooks.mjs delegates tool.execute.before to native forma-core guard PreToolUse with JS fallback; awaiting project opencode.json plugin registration.",
+          "note": "hybrid plugin bridge .opencode/plugins/forma-hooks.mjs delegates tool.execute.before to native forma-core guard PreToolUse with JS fallback; plugin registered in project opencode.json (single local origin, verified by opencode debug config).",
           "evidence": [
             ".opencode/plugins/forma-hooks.mjs",
             ".opencode/rules/opencode-8.md",
@@ -275,7 +275,7 @@
         },
         "write-law": {
           "state": "ready",
-          "note": "delegated to forma-core guard PreToolUse and JS fallback; awaiting project opencode.json plugin registration.",
+          "note": "delegated to forma-core guard PreToolUse and JS fallback; plugin registered in project opencode.json (single local origin, verified by opencode debug config).",
           "evidence": [
             ".opencode/plugins/forma-hooks.mjs",
             ".opencode/rules/opencode-8.md",
@@ -284,7 +284,7 @@
         },
         "write-cards": {
           "state": "ready",
-          "note": "delegated to forma-core guard PreToolUse and JS fallback; awaiting project opencode.json plugin registration.",
+          "note": "delegated to forma-core guard PreToolUse and JS fallback; plugin registered in project opencode.json (single local origin, verified by opencode debug config).",
           "evidence": [
             ".opencode/plugins/forma-hooks.mjs",
             ".opencode/rules/opencode-8.md"
@@ -292,7 +292,7 @@
         },
         "run-boundaries": {
           "state": "ready",
-          "note": "delegated to forma-core guard PreToolUse and JS fallback (blocks direct opencode run); awaiting project opencode.json plugin registration.",
+          "note": "delegated to forma-core guard PreToolUse and JS fallback (blocks direct opencode run); plugin registered in project opencode.json (single local origin, verified by opencode debug config).",
           "evidence": [
             ".opencode/plugins/forma-hooks.mjs",
             ".opencode/rules/opencode-8.md"
@@ -300,7 +300,7 @@
         },
         "kit-scope": {
           "state": "ready",
-          "note": "delegated to forma-core guard PreToolUse and JS fallback; awaiting project opencode.json plugin registration.",
+          "note": "delegated to forma-core guard PreToolUse and JS fallback; plugin registered in project opencode.json (single local origin, verified by opencode debug config).",
           "evidence": [
             ".opencode/plugins/forma-hooks.mjs",
             ".opencode/rules/opencode-8.md"
@@ -308,7 +308,7 @@
         },
         "credentials": {
           "state": "ready",
-          "note": "tool.execute.after runs native forma-core scrub --mode all without printing secret values; awaiting project opencode.json plugin registration.",
+          "note": "tool.execute.after runs native forma-core scrub --mode all without printing secret values; plugin registered in project opencode.json (single local origin, verified by opencode debug config).",
           "evidence": [
             ".opencode/plugins/forma-hooks.mjs",
             ".opencode/rules/opencode-8.md",
