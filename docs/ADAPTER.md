@@ -18,9 +18,9 @@ Two adapter families ship in the box:
 | `AGENTS.md` (§§1–7 of the law) | `.<engine>/rules/<engine>-8.md` (§8 host facts only) |
 | `.forma/engines.json` (zone registry) | `.<engine>/forma-adapter.cjs` (core & dashboard contract) |
 | `.forma/rules/guard-delete.cjs`, `protected-paths.json`, `guard-matrix.json` | `.<engine>/hooks/` (`forma-hook.cjs` multiplexer + thin wrappers) or host bundle |
-| `.forma/bin/forma-core` (optional native Rust binary) | `.<engine>/agents/` (5 nodes, 6 helpers, `on-demand/`, `run/*.md`) |
-| `.forma/scripts/*.cjs` (14 shared runtime scripts) | `.<engine>/scripts/` (`gen-roles.cjs`, spend readers) |
-| `.forma/board/*.cjs`, `.forma/plumb/plumb-run.cjs`, `.forma/i18n/` | `.<engine>/tests/test-<engine>-adapter.cjs` and `.<engine>/verify-profile.cjs` |
+| `.forma/bin/forma-core` (optional native Rust binary) | `.<engine>/agents/` (5 nodes, 5 helpers, `on-demand/`, `run/*.md`) |
+| `.forma/scripts/*.cjs` (24 shared runtime scripts, incl. `executor-run.cjs`) | `.<engine>/scripts/` (`gen-roles.cjs` wrapper, spend readers) |
+| `.forma/board/*.cjs` (incl. `core-precollect.cjs`, `slice-batch.cjs`), `.forma/plumb/plumb-run.cjs`, `.forma/i18n/`, `.forma/verify/gen-adapter-roles.cjs` | `.<engine>/tests/test-<engine>-adapter.cjs` and `.<engine>/verify-profile.cjs` |
 | `.forma/dashboard/` (single economy math & UI) | `.<engine>/.ledger/calls.jsonl`, `.<engine>/.state/` (runtime state) |
 | `.forma/skills/` (shared core skills) | `.<engine>/skills/` (only when the host requires a zone copy) |
 
@@ -66,14 +66,13 @@ Every claim about a new host must be verified by a **live probe** in the install
 │   ├── kit.md
 │   ├── run.md                     # Base template, not a catalog role
 │   ├── core.md
-│   ├── plumb.md                   # 6 helpers (omitClaudeMd / host equivalent)
+│   ├── plumb.md                   # 5 helpers (omitClaudeMd / host equivalent)
 │   ├── broker.md
 │   ├── archivist.md
-│   ├── extractor.md
-│   ├── asset-describer.md         # or asset-describer-<engine>.md
-│   ├── verifier.md                # Read-only-on-workspace test/gate executor
-│   ├── on-demand/                 # On-demand guidance layer (*.md)
-│   └── run/                       # Subject profiles catalog for Run (28 *.md files)
+│   ├── asset-describer.md         # Unified engine-neutral asset describer
+│   ├── executor.md                # Unified Core/Intent helper (suite | dossier | graph)
+│   ├── on-demand/                 # On-demand guidance layer (33 *.md files)
+│   └── run/                       # Pure protocol Run subject profiles (25 *.md files)
 ├── hooks/                         # For hook-driven engines
 │   ├── forma-hook.cjs             # Unified event multiplexer over forma-core + JS fallback
 │   ├── unlock-delete.cjs          # Single-use unlock phrase interceptor
@@ -265,7 +264,7 @@ module.exports = {
 };
 ```
 
-### 1.4. Registration in the 4 protocol touchpoints (protocol task)
+### 1.4. Registration in the 7 protocol touchpoints (protocol task)
 
 1. **`.forma/engines.json`** (and canonical `skills/forma/core/engines.json`):
    ```json
@@ -287,7 +286,7 @@ module.exports = {
      "profile": ".myengine/verify-profile.cjs",
      "expect": {
        "files": [".myengine/forma-adapter.cjs", ".myengine/rules/myengine-8.md", "..."],
-       "mirrorFrom": ".claude/agents",
+       "mirrorFrom": "core/agents-canon",
        "hooks": true
      }
    }
@@ -295,6 +294,11 @@ module.exports = {
 4. **`.forma/protocol/bin/forma.cjs`** — implement `install<Engine>(root)` and wire it into the init switch (`ENGINE_ROWS` reads `skills/forma/core/engines.json` automatically for `producers.installer === true`). In the same protocol pass, also update:
    - transport routing in `.forma/protocol/skills/forma/core/scripts/dispatch-node.cjs` (native payload or CLI args);
    - `CLEAN_ROOTS` and the dot-directory allowlist in `inCleanZone` inside `clean-zone.cjs`.
+5. **`.forma/verify/skill-delivery.json`** — declare `adapters.<id>` delivery mode (native `.forma/skills/` read vs zone copy) so `check-skill-delivery.cjs` stays green.
+6. **`.forma/extensions/extensions.cjs`** — declare exact zone path mapping (`rolesDir`, `runRolesDir`, `skillsDir`, `scriptsDir`) so `project/extensions/<template|custom>/<id>/` syncs to the real zone directories (for example nested plugin layouts like `.agents/plugins/forma/agents/run/`).
+7. **`docs-audiences.json`** — register glob patterns covering every tracked Markdown file in the new adapter (`skills/forma/adapters/<id>/**`, plus `skills/forma/core/agents-canon/**/*.md`) so `check-doc-audiences.cjs` and `check-release.cjs` classify 100% of docs.
+
+**Unified role generation:** register the adapter spec in `skills/forma/core/verify/gen-adapter-roles.cjs` (`ADAPTER_SPECS.<id>`) so all 5 nodes, 5 helpers, 33 `on-demand/*.md`, and 25 pure protocol `run/*.md` files generate deterministically from `skills/forma/core/agents-canon/` (transforming `model`/`effort`, `tools:`, `skills:` vs `uses:`, `omitClaudeMd`, and `# <role> (<Engine>)` headers). Keep `.<engine>/scripts/gen-roles.cjs` as a thin wrapper delegating to `gen-adapter-roles.cjs`.
 
 ---
 
@@ -333,7 +337,7 @@ module.exports = {
 
 ---
 
-## Phase 3 — Roles, Helpers & `Verifier`
+## Phase 3 — Roles, Helpers & `Executor`
 
 ### 3.1. Five protocol nodes
 
@@ -343,38 +347,40 @@ module.exports = {
 | `Spec` | `agents/spec.md` | Slices cycles; runs Plumb; leaves `## Kit` empty when below threshold. |
 | `Kit` | `agents/kit.md` | Kits cards and creates profiles in **this** engine's `rolesDir`/`runRolesDir`; never edits product code (enforced by `forma-core guard`). |
 | `Run` | `agents/run.md` | Base template, **not** a catalog role; never writes cards directly or moves them to `done`. |
-| `Core` | `agents/core.md` | Closes a cycle's cards **together** via atomic `node .forma/board/core-close-cycle.cjs --goal <label> --verdict <reached\|not-reached> --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] [--root <dir>] [--dry] <card-NNN...>` (appends one row to `GOAL.md` `## Cycles`, calls `card-move.cjs --to core-close`, rolls back `GOAL.md` byte-for-byte on failure). Files proposals in the `balance` epic; reads `on-demand/core-balance.md`; delegates live test runs to `verifier`. |
+| `Core` | `agents/core.md` | Closes a cycle's cards **together** via atomic `node .forma/board/core-close-cycle.cjs --goal <label> --verdict <reached\|not-reached> --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] [--root <dir>] [--dry] <card-NNN...>` (appends one row to `GOAL.md` `## Cycles`, calls `card-move.cjs --to core-close`, rolls back `GOAL.md` byte-for-byte on failure). Files proposals in the `balance` epic; reads `on-demand/core-balance.md`; delegates live test runs, dossiers, and graph builds to `executor` (prefer zero-token `.forma/scripts/executor-run.cjs`). |
 
-### 3.2. Six helpers (outside the five nodes)
+### 3.2. Five helpers (outside the five nodes)
 
 Equip every helper with the weakest/cheapest model tier, minimal tools, and the context-stripping flag (`omitClaudeMd: true` or host equivalent from `R6`):
 
 1. **`plumb.md`** — local role-fit scorer (read-only, strict JSON `{choice, score, noul}`); external path: `node .forma/plumb/plumb-run.cjs <card> --engine <id>` with fail-closed scrubbing (`.forma/scripts/plumb-scrub.cjs` / `forma-core scrub`).
 2. **`broker.md`** — resource inventory, availability & latency probes, exact wiring links for missing resources; credential names and status only (prohibition 15).
 3. **`archivist.md`** — experience/log archiving helper (paired with `.forma/scripts/archivist-sync.cjs`).
-4. **`extractor.md`** — graph extraction helper.
-5. **`asset-describer.md`** (or `asset-describer-<engine>.md`) — image/asset description helper returning JSON without project context.
-6. **`verifier.md`** — **read-only-on-workspace** test and gate executor helper for `Core` and `Intent`: runs only requested suites/gates (`check-board.cjs`, `check-ready.cjs`, `check-english-code.cjs`, `sync-engines.cjs --check`, `cargo test`), redirects temp outputs and `CARGO_TARGET_DIR` to RAM disk (`R:\forma-tmp`, `FORMA_TEST_TMP`, or `os.tmpdir()`), and returns strict JSON:
-   ```json
-   { "suite": "<name>", "exit_code": 0, "passed": 0, "failed": 0, "duration_ms": 0, "failing_addresses": [], "stdout_tail": "" }
-   ```
-   Writes by `verifier` outside `project/cards/card-NNN/work/` and `R:/forma-tmp/` are blocked constructively by `forma-core guard PreToolUse`.
+4. **`asset-describer.md`** (or `asset-describer-<engine>.md`) — image/asset description helper returning JSON without project context.
+5. **`executor.md`** — unified helper for `Core` and `Intent` merging the former `verifier` and `extractor` roles into 3 modes (`suite | dossier | graph`, telemetry stream `.forma/living/executor-runs.jsonl`):
+   - `suite`: prefer zero-token `node .forma/scripts/executor-run.cjs` (`check-board`, `check-ready`, `check-english-code`, `docs-privacy`, `node --test`, `cargo test`) on RAM disk (`R:\forma-tmp`, `FORMA_TEST_TMP`, or `os.tmpdir()`); invoke LLM `executor.md` only on `failed > 0` triage. Strict 14-field JSON:
+     ```json
+     { "run_id": null, "ts": "<ISO-8601>", "caller": "Core", "cycle": null, "epic": null, "card": null, "suite": "<name>", "gates": [], "exit_code": 0, "passed": 0, "failed": 0, "duration_ms": 0, "failing_addresses": [], "stdout_tail": "" }
+     ```
+   - `dossier` (alias: `core-dossier`): reads `.forma/living/core-precheck-<epic>.json` first, extracts grounded `facts` and `gaps`.
+   - `graph`: semantic entity/edge extraction (`graph_delta`, chunks written under `graphify-out/`).
+   Writes by `executor` (and legacy aliases `verifier`, `test-executor`, `extractor`) are allowed ONLY in `R:/forma-tmp/**`, `project/cards/card-NNN/work/**`, `.forma/living/core-*.json`, and `graphify-out/**`; all tracked code, `.forma/protocol/**`, `GOAL.md`, and `.devtool/features/**` are blocked constructively by `forma-core guard PreToolUse` and `guard-write-boundaries.cjs`.
 
-### 3.3. The 28 `agents/run/*.md` profiles & `on-demand/` layer
+### 3.3. The 25 pure protocol `agents/run/*.md` profiles & `on-demand/` layer
 
-Keep parity with the canonical 28 `Run` subject profiles under `agents/run/`:
+Keep parity with the canonical 25 pure protocol `Run` subject profiles under `skills/forma/core/agents-canon/run/` (product-specific profiles belong strictly in `project/extensions/<template|custom>/<engine>/agents/run/`, never in the protocol repo):
 
-`run-code-lang-audit.md`, `run-dashboard-schema.md`, `run-image-series.md`, `run-image.md`, `run-mechanical.md`, `run-protocol-adapters.md`, `run-protocol-anglicize.md`, `run-protocol-audit.md`, `run-protocol-board.md`, `run-protocol-core.md`, `run-protocol-dashboard.md`, `run-protocol-docs.md`, `run-protocol-driver.md`, `run-protocol-engine.md`, `run-protocol-law.md`, `run-protocol-rust.md`, `run-protocol-script.md`, `run-protocol-summary.md`, `run-protocol-testfix.md`, `run-python-http-api.md`, `run-python-tkinter.md`, `run-python.md`, `run-resources-registry.md`, `run-schema-markup.md`, `run-script.md`, `run-text.md`, `run-vector.md`, `run-visual-check.md`.
+`run-dashboard-schema.md`, `run-image-series.md`, `run-image.md`, `run-mechanical.md`, `run-protocol-adapters.md`, `run-protocol-anglicize.md`, `run-protocol-audit.md`, `run-protocol-board.md`, `run-protocol-core.md`, `run-protocol-dashboard.md`, `run-protocol-docs.md`, `run-protocol-driver.md`, `run-protocol-engine.md`, `run-protocol-law.md`, `run-protocol-rust.md`, `run-protocol-script.md`, `run-protocol-summary.md`, `run-protocol-testfix.md`, `run-python.md`, `run-resources-registry.md`, `run-schema-markup.md`, `run-script.md`, `run-text.md`, `run-vector.md`, `run-visual-check.md`.
 
-Keep `agents/on-demand/*.md` (e.g. `card-and-board.md`, `core-balance.md`, `core-diagnosis.md`, `degraded-mode.md`, `intent-session-start.md`, `route-choice.md`, `spend-line.md`) in sync via `.<engine>/scripts/gen-roles.cjs --check` (modeled on `.dsh/scripts/gen-roles.cjs`).
+Keep all 33 `agents/on-demand/*.md` files (e.g. `card-and-board.md`, `core-balance.md`, `core-diagnosis.md`, `degraded-mode.md`, `intent-session-start.md`, `kit-return.md`, `kit-route4.md`, `route-choice.md`, `spend-line.md`) and all 25 `agents/run/*.md` profiles in sync via `node .forma/verify/gen-adapter-roles.cjs --check --adapter <id>` (wrapped by `.<engine>/scripts/gen-roles.cjs --check`).
 
 ### 3.4. Script path rule
 
 Always invoke shared runtime scripts via **`.forma/scripts/`** — **never** hardcode `.claude/scripts/` inside new adapter prompts, hooks, or scripts!
 
-- `.forma/scripts/`: `archivist-sync.cjs`, `auto-graphs.cjs`, `broker-preset.cjs`, `broker-sync.cjs`, `card-subagent-spend.cjs`, `cycle-status.cjs`, `dispatch-address.cjs`, `dispatch-node.cjs`, `dispatch-prompt.cjs`, `external-model-bridge.cjs`, `graph-query.cjs`, `plumb-scrub.cjs`, `resource-scanner.cjs`, `subagent-spend.cjs`.
-- `.forma/board/`: `new-card.cjs`, `card-move.cjs`, `check-board.cjs`, `core-close-cycle.cjs`, `checks/check-ready.cjs`, `checks/check-english-code.cjs`, `checks/ledger-parity.cjs`.
-- `.forma/plumb/plumb-run.cjs`, `.forma/i18n/cli.cjs`, `.forma/i18n/names.cjs`, `.forma/verify/verify-install.cjs`.
+- `.forma/scripts/` (24 scripts as of v0.0.78: 23 core utilities plus `executor-run.cjs`): `archivist-sync.cjs`, `auto-graphs.cjs`, `broker-preset.cjs` (`--resolve` / `--check`), `broker-sync.cjs`, `build-engine-graph.cjs`, `build-kit-graphs.cjs`, `card-subagent-spend.cjs`, `cycle-status.cjs`, `dispatch-address.cjs`, `dispatch-node.cjs`, `dispatch-prompt.cjs`, `executor-run.cjs`, `external-model-bridge.cjs`, `graph-query.cjs`, `graph-sanitize.cjs`, `helper-log.cjs`, `lab-home.cjs`, `lease-lock.cjs`, `plumb-scrub.cjs`, `resource-scanner.cjs`, `resources.cjs`, `runner-vitals.cjs`, `subagent-spend.cjs`, `worktree-lane.cjs`.
+- `.forma/board/`: `new-card.cjs`, `card-move.cjs`, `check-board.cjs`, `core-close-cycle.cjs`, `core-precollect.cjs`, `slice-batch.cjs`, `checks/check-ready.cjs`, `checks/check-english-code.cjs`, `checks/ledger-parity.cjs`.
+- `.forma/plumb/plumb-run.cjs`, `.forma/i18n/cli.cjs`, `.forma/i18n/names.cjs`, `.forma/verify/verify-install.cjs`, `.forma/verify/gen-adapter-roles.cjs`, `.forma/verify/skill-delivery.json`, `.forma/extensions/extensions.cjs`.
 
 Only protocol-maintainer cross-engine checks (`sync-engines.cjs`, `checks/guard-matrix.cjs`, `checks/support/clean-zone.cjs`) currently still live under `.claude/scripts/`.
 
@@ -394,13 +400,14 @@ Only protocol-maintainer cross-engine checks (`sync-engines.cjs`, `checks/guard-
 | `forma-core board [--root <dir>] [--card <NNN>] [--json]` | Project root (default `.`). | `{ cards, live, done, core_queue, elapsed_ms, findings: string[] }` | `0` clean<br>`1` findings<br>`2` CLI error |
 | `forma-core index transcript <transcript.jsonl> [--state <offset-state.json>] [--out-ledger <calls.jsonl>]` | JSONL transcript path. | `{ file, prev_offset, new_offset, new_lines, steps_with_usage, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, subagents_found, elapsed_ms }` | `0` ok<br>`1` IO error<br>`2` CLI error |
 | `forma-core index graph <query> [--root <dir>] [--graph <board\|central\|arsenal\|resources>] [--limit <N>]` | Search string (default graph `central`, limit `50`). | `{ graph, query, matches: [{ id, label, type, path }], elapsed_ms }` | `0` ok<br>`1` IO error<br>`2` CLI error |
+| `forma-core health [--json]` | Cross-platform RAM & swap probe (Win32 `GlobalMemoryStatusEx`, `/proc/meminfo`, `sysctl`/`vm_stat`) used by `dispatch-node.cjs`, `runner-vitals.cjs`, `test-parallel.cjs`, and the dashboard. | `{ status: "OK"\|"WARNING"\|"CRITICAL", ram_total_mb, ram_avail_mb, swap_total_mb, swap_used_mb, ... }` | `0` ok/warning/critical<br>`2` CLI error |
 
 **Coverage of the 7 guard-matrix functions:**
 
 1. `deletion` (`guard PreToolUse`): denies destructive shell verbs (`rm`, `rmdir`, `unlink`, `del`, `erase`, `rd`, `ri`, `remove-item`, `mv`, `move`, `mi`, `move-item`, `git clean -fd`, `find ... -delete`, `rm -rf *`) on protected roots (`.claude`, `.agents`, `.codex`, `.zcode`, `.dsh`, `.qoder`, `.devtool`, `.forma`, `manual`, `living`, `vars`) and files (`agents.md`, `claude.md`, `project.md`, `goal.md`, `protected-paths.json`, `*-8.md`). Supports one-time unlock markers (`.forma/.delete-unlock`, `.agents/.state/.delete-unlock`, `.claude/hooks/.delete-unlock`, `.zcode/.state/.delete-unlock`) consumed only when the call is allowed.
 2. `write-law` (`guard PreToolUse`): denies writes to `agents.md`, `claude.md`, `goal.md`, `protected-paths.json` (including unquoted redirections `>`, `>>`, `>|` and nested `bash -c` / `pwsh -Command` / `cmd /c`) without `sanction` or an unlock marker.
 3. `write-cards` (`guard PreToolUse`): denies `Run` writing directly into `.devtool/features` (must use `new-card.cjs` / `card-move.cjs`) and writing card material outside `project/cards/card-NNN/`.
-4. `run-boundaries` (`guard PreToolUse`): denies `Run` moving cards to `done` (`--to done` or `status: done`), denies `Run` reading `.devtool/features/card-NNN*.md` when `project/cards/card-NNN/work/task-clean.md` exists (prohibition 7), fences `verifier` writes to `project/cards/card-NNN/work/` and `R:/forma-tmp/`, and denies direct external agent CLI calls (`opencode run`, `claude -p`, `qwen`, `codex`) while allowing read-only probes (`--version`, `--help`, `models`, `auth`) and `dispatch-node.cjs`.
+4. `run-boundaries` (`guard PreToolUse`): denies `Run` moving cards to `done` (`--to done` or `status: done`), denies `Run` reading `.devtool/features/card-NNN*.md` when `project/cards/card-NNN/work/task-clean.md` exists (prohibition 7), fences `executor` (aliases: `verifier`, `test-executor`, `extractor`) writes to `R:/forma-tmp/**`, `project/cards/card-NNN/work/**`, `.forma/living/core-*.json`, and `graphify-out/**`, and denies direct external agent CLI calls (`opencode run`, `claude -p`, `qwen`, `codex`) while allowing read-only probes (`--version`, `--help`, `models`, `auth`) and `dispatch-node.cjs`.
 5. `kit-scope` (`guard PreToolUse`): denies `Kit` editing product code under `project/` outside bookkeeping dirs (`config`, `cards`, `goals`, `experience`, `extensions`, `docs`, `reference`, `brief`).
 6. `credentials` (`guard PreToolUse` + `scrub --mode secrets`): scans incoming write payloads for `sk-or-v1-`, `sk-`, `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `AKIA`/`ASIA`, and PEM private keys outside `.env`, `.env.example`, `project/VARS/credentials.md` without printing values.
 7. `clean-zone` (`PostToolUse` via `scrub --file <path> --root <dir> --mode all`): reports `card_id`, `email`, `domain`, `non_ascii_cyrillic`, and secrets after file writes.
@@ -447,7 +454,7 @@ Run the full checklist (keep temp dirs and `CARGO_TARGET_DIR` inside `FORMA_TEST
 | --- | --- |
 | `node --check .<engine>/forma-adapter.cjs` (plus all `.cjs` in `hooks/`, `scripts/`, `tests/`) | exit `0`, zero syntax errors |
 | `node .forma/dashboard/lib/engines.cjs check <id>` | `failed 0`, exit `0` (`parseUsage` yields `tokens_out === 7`, valid `writeZones`, 4 boolean `capabilities`, 5 `nodeModels`, all declared `sources` exist) |
-| `node .<engine>/scripts/gen-roles.cjs --check` | exit `0`, 5 nodes, 6 helpers (incl. `verifier`), 28 `run/*.md`, and `on-demand/` in parity |
+| `node .<engine>/scripts/gen-roles.cjs --check` | exit `0`, 5 nodes, 5 helpers (incl. `executor`), 25 pure protocol `run/*.md`, and 33 `on-demand/` files in parity with `core/agents-canon/` |
 | `node .<engine>/verify-profile.cjs --check` | exit `0`, 0 findings |
 | `node .<engine>/tests/test-<engine>-adapter.cjs` | exit `0` (shape, `parseUsage` null-handling, hooks, fail-open, clean-zone) |
 | `node .forma/board/checks/check-english-code.cjs` | exit `0` (all executable code strictly ASCII) |
@@ -475,6 +482,7 @@ Run the full checklist (keep temp dirs and `CARGO_TARGET_DIR` inside `FORMA_TEST
 
 Facts observed directly from `opencode --help` / `opencode <cmd> --help` and `.forma/scripts/dispatch-node.cjs` (all remaining host behavior must be verified live in `R1–R6`):
 
+- **Hybrid plugin architecture:** OpenCode is closer to DSH than Claude Code for lifecycle interception. It combines project configuration (`opencode.json` and `.opencode/agents/*.md`), in-process JS/TS hook plugins under **`.opencode/plugins/`** (`tool.execute.before` -> `forma-core guard PreToolUse`, `tool.execute.after` -> `forma-core scrub --mode all`, `session.*` lifecycle hooks), a CLI execution surface (`opencode run` routed only via `dispatch-node.cjs`), MCP configuration inside `opencode.json`, and a SQLite session store (`opencode db`). Do not copy Claude's file-based `settings.json` hook model blindly — wire guards inside `.opencode/plugins/`.
 - **Existing model routing:** `dispatch-node.cjs` already routes `opencode/*` and `opencode-go/*` over `cli` transport to the `opencode` binary (`run -m <provider/model> --auto <prompt>`); `.dsh/forma-adapter.cjs` uses `<provider>/<model>$<effort>`.
 - **Guard rule:** direct `opencode run` calls are intentionally denied by `forma-core guard` to prevent bypassing `card-move.cjs` and `dispatch-node.cjs`. Read-only probes (`--version`, `--help`, `models`, `auth`) stay allowed.
 - **CLI surface for recon and spend:**
@@ -487,15 +495,15 @@ Facts observed directly from `opencode --help` / `opencode <cmd> --help` and `.f
 
 - [ ] **Phase 0 (`R1–R6`):**
   - `R1`: verify native `AGENTS.md` reading, byte budget, and `@path` expansion.
-  - `R2`: verify OpenCode plugin/hook API (`opencode plugin` / local plugin under `.opencode/`) — events before/after tool use, before/after turn, session start, and deny/inject JSON contract.
-  - `R3`: verify native subagents (`opencode agent list`), continuation by `sessionID`, parallel wave calls, and `git worktree` support.
+  - `R2`: verify OpenCode plugin API (`.opencode/plugins/*.ts|js` / `opencode plugin`) — `tool.execute.before`, `tool.execute.after`, `session.*`, and deny/inject contract.
+  - `R3`: verify native subagents (`.opencode/agents/*.md`, `opencode agent list`), continuation by `sessionID`, parallel wave calls, and `git worktree` support.
   - `R4`: inspect exact SQLite tables/columns via `opencode db` and JSON via `opencode export <id>` for `input_tokens`, `output_tokens`, `cache_read`, `cache_write`, duration, call ID, and disjointness. Missing -> `null`/`unknown`.
-  - `R5`: verify `opencode mcp` config path, schema, and UI plugin surface.
+  - `R5`: verify MCP section inside `opencode.json` (`opencode mcp`) and UI plugin surface.
   - `R6`: verify OpenCode agent YAML frontmatter (model, tools, and `omitClaudeMd` equivalent).
-- [ ] **Phase 1:** author `.opencode/forma-adapter.cjs` (`engine: 'opencode'`, `id: 'opencode'`, `spendTag: 'opencode'`, `nodeModels` on `opencode-go/*`, `writeZones: ['.opencode', '.devtool/features']`, `parseUsage` matching `R4`). Prepare registration patches for `.forma/engines.json`, `.forma/rules/guard-matrix.json`, `.forma/install-manifest.json`, and `.forma/protocol/bin/forma.cjs` (plus `dispatch-node.cjs` if needed).
+- [ ] **Phase 1:** author `.opencode/forma-adapter.cjs` (`engine: 'opencode'`, `id: 'opencode'`, `spendTag: 'opencode'`, `nodeModels` on `opencode-go/*`, `writeZones: ['.opencode', '.devtool/features']`, `parseUsage` matching `R4`). Prepare registration patches for all 7 touchpoints: `.forma/engines.json`, `.forma/rules/guard-matrix.json`, `.forma/install-manifest.json`, `.forma/protocol/bin/forma.cjs`, `.forma/verify/skill-delivery.json`, `.forma/extensions/extensions.cjs`, and `docs-audiences.json` (plus `dispatch-node.cjs` if needed).
 - [ ] **Phase 2:** author `.opencode/rules/opencode-8.md` honestly declaring `constructive` vs `discipline` across Contracts 1–10 (including Contract 3 `cli.cjs gate` and Contract 10 `names-context` + URL-safe `stop-names`).
-- [ ] **Phase 3:** build `.opencode/agents/` (5 nodes with `core-close-cycle.cjs` & `balance` epic, 6 helpers including read-only `verifier.md` and `plumb.md` / `plumb-run.cjs --engine opencode`, 28 `run/*.md` profiles, `on-demand/`), `.opencode/scripts/gen-roles.cjs`, and `spend.cjs` — referencing `.forma/scripts/`, never `.claude/scripts/`.
-- [ ] **Phase 4:** wire `.forma/bin/forma-core` (`guard PreToolUse` + `scrub --mode all` on `PostToolUse`) inside `.opencode/hooks/forma-hook.cjs` (or host plugin bundle per `R2`) with JS fallback and `FORMA_DISABLE_NATIVE=1`.
+- [ ] **Phase 3:** register `opencode` in `skills/forma/core/verify/gen-adapter-roles.cjs` and generate `.opencode/agents/` from `core/agents-canon/` (5 nodes with `core-close-cycle.cjs` & `balance` epic, 5 helpers including unified 14-field `executor.md` and `plumb.md` / `plumb-run.cjs --engine opencode`, 25 pure protocol `run/*.md` profiles, 33 `on-demand/*.md`), plus thin `.opencode/scripts/gen-roles.cjs` and `spend.cjs` — referencing `.forma/scripts/`, never `.claude/scripts/`.
+- [ ] **Phase 4:** wire `.forma/bin/forma-core` (`guard PreToolUse` in `tool.execute.before`, `scrub --mode all` in `tool.execute.after`, `health` via `dispatch-node.cjs`) inside `.opencode/plugins/` (hybrid plugin architecture) with JS fallback and `FORMA_DISABLE_NATIVE=1`.
 - [ ] **Phase 5:** write `.opencode/verify-profile.cjs` and `.opencode/tests/test-opencode-adapter.cjs`; execute every check in Phase 5.
 
 ### A.3. Copy-Paste Session Starter Prompt
@@ -513,10 +521,10 @@ Mandatory rules:
 
 Execution phases:
 - Phase 0 (Recon R1-R6): run live probes for AGENTS.md loading, plugin/hook lifecycle, subagents/continuation/worktrees, SQLite & export spend schema (missing = null/unknown, never 0), MCP config surface, and agent YAML frontmatter (incl. omitClaudeMd equivalent). Present the R1-R6 evidence table before writing adapter code.
-- Phase 1: create .opencode/forma-adapter.cjs (engine/id/spendTag = 'opencode', nodeModels using opencode-go/*, writeZones: ['.opencode', '.devtool/features'], parseUsage verified against R4) and propose (do not edit outside zone without approval) the exact registration diffs for .forma/engines.json, .forma/rules/guard-matrix.json, .forma/install-manifest.json, and .forma/protocol/bin/forma.cjs.
+- Phase 1: create .opencode/forma-adapter.cjs (engine/id/spendTag = 'opencode', nodeModels using opencode-go/*, writeZones: ['.opencode', '.devtool/features'], parseUsage verified against R4) and propose (do not edit outside zone without approval) the exact registration diffs for all 7 touchpoints (.forma/engines.json, .forma/rules/guard-matrix.json, .forma/install-manifest.json, .forma/protocol/bin/forma.cjs, .forma/verify/skill-delivery.json, .forma/extensions/extensions.cjs, docs-audiences.json).
 - Phase 2: create .opencode/rules/opencode-8.md honestly declaring constructive vs discipline for all 10 contracts (incl. Contract 3 start-gate via .forma/i18n/cli.cjs gate and Contract 10 names-context + URL-safe stop-names).
-- Phase 3: build .opencode/agents/ (5 nodes using core-close-cycle.cjs and balance epic, 6 helpers incl. read-only verifier.md and plumb.md + .forma/plumb/plumb-run.cjs --engine opencode, 28 run/*.md profiles, on-demand/), gen-roles.cjs, and spend.cjs. Reference .forma/scripts/ exclusively (never hardcode .claude/scripts/).
-- Phase 4: wire native .forma/bin/forma-core (guard PreToolUse + scrub --mode all on PostToolUse) with JS fallback (FORMA_DISABLE_NATIVE=1) inside .opencode/hooks/forma-hook.cjs (or host plugin bundle per R2).
+- Phase 3: generate .opencode/agents/ from core/agents-canon/ via gen-adapter-roles.cjs (5 nodes using core-close-cycle.cjs and balance epic, 5 helpers incl. unified 14-field executor.md and plumb.md + .forma/plumb/plumb-run.cjs --engine opencode, 25 pure protocol run/*.md profiles, 33 on-demand/), gen-roles.cjs wrapper, and spend.cjs. Reference .forma/scripts/ exclusively (never hardcode .claude/scripts/).
+- Phase 4: wire native .forma/bin/forma-core (guard PreToolUse on tool.execute.before + scrub --mode all on tool.execute.after) with JS fallback (FORMA_DISABLE_NATIVE=1) inside .opencode/plugins/ (hybrid plugin architecture with opencode.json and SQLite opencode db).
 - Phase 5: create .opencode/verify-profile.cjs and .opencode/tests/test-opencode-adapter.cjs. Run node --check, engines.cjs check opencode, gen-roles.cjs --check, verify-profile.cjs --check, test-opencode-adapter.cjs, check-english-code.cjs, clean-zone.cjs, sync-engines.cjs --check --zones-only, and guard-matrix.cjs.
 
 Return exact created/changed paths, the R1-R6 evidence table, the honest Contracts 1-10 status table, and raw outputs from every verification command.

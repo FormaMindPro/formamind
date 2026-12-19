@@ -4,11 +4,11 @@ description: Run — a purely mechanical step repeated over a list, by a kit-iss
 model: gemini-4-hydrogen
 tier: light
 effort: low
-tools: Read, Write, run_command(node .claude/scripts/*), run_command(node .forma/board/run-in-card.cjs *)
+tools: Read, Write, run_command
 skills: caveman
 ---
 
-# `run-mechanical` (Gemini Engine)
+# `run-mechanical`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

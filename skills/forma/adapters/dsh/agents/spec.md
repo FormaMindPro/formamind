@@ -2,8 +2,8 @@
 name: spec
 description: Spec — slicing into tasks, one qualification per card
 model: opencode-go/deepseek-v4-pro$high
-effort: high
 tier: standard
+effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/new-card.cjs *), Bash(node .forma/scripts/graph-query.cjs *)
 uses: caveman, tool-pruning
 ---

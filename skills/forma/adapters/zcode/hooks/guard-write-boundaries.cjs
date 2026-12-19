@@ -59,6 +59,8 @@ const CARDS_DIR_RE = /(^|\/)project\/cards(\/|$)/;
 const CARD_FOLDER_RE = /(^|\/)project\/cards\/card-\d+(\/|$)/;
 const CARD_WORK_RE = /^project\/cards\/card-\d+\/work\/.+$/i;
 const RAM_DISK_TMP_RE = /^r:\/forma-tmp\/.+$/i;
+const CORE_LIVING_JSON_RE = /^\.forma\/living\/core-[^/]+\.json$/i;
+const GRAPHIFY_OUT_RE = /^graphify-out\/.+$/i;
 const CARDS_README_RE = /(^|\/)project\/cards\/README\.md$/i;
 const WRITE_LAW_RE = /(^|\/)(AGENTS|CLAUDE|GOAL)\.md$/i;
 const PROTECTED_PATHS_RE = /(^|\/)protected-paths\.json$/i;
@@ -224,8 +226,10 @@ function isKitAgent(call) {
 function isVerifierAgent(call) {
   const type = String(agentTypeOf(call) || '').toLowerCase().trim();
   if (!type) return false;
-  return type === 'verifier' || /^verifier[._-]/.test(type)
-    || type === 'test-executor' || /^test-executor[._-]/.test(type);
+  return type === 'executor' || /^executor[._-]/.test(type)
+    || type === 'verifier' || /^verifier[._-]/.test(type)
+    || type === 'test-executor' || /^test-executor[._-]/.test(type)
+    || type === 'extractor' || /^extractor[._-]/.test(type);
 }
 
 function relOf(target, root) {
@@ -346,7 +350,8 @@ function isVerifierAllowedWritePath(target, root) {
   if (RAM_DISK_TMP_RE.test(normRaw)) return true;
   const rel = path.posix.normalize(relOf(target, root));
   if (RAM_DISK_TMP_RE.test(rel)) return true;
-  return CARD_WORK_RE.test(rel);
+  if (rel.split('/').includes('..')) return false;
+  return CARD_WORK_RE.test(rel) || CORE_LIVING_JSON_RE.test(rel) || GRAPHIFY_OUT_RE.test(rel);
 }
 
 const DONE_RE = /status:\s*["']?done["']?/i;
@@ -481,7 +486,7 @@ function guardShellFallback(command, call, opts) {
   if (runOrVer && tokenizeShellSegmentsFallback(command).some((seg) => /\bcard-move(?:\.cjs)?\b/.test(seg.stripped) && MOVE_DONE_RE.test(seg.raw))) {
     return {
       decision: 'deny',
-      reason: 'Run/Verifier confirms nothing: moving a card into done/close/accept/core-close is the receiving node\'s decision, never the doer\'s (AGENTS.md section 5, prohibition 1).',
+      reason: 'Run/Executor confirms nothing: moving a card into done/close/accept/core-close is the receiving node\'s decision, never the doer\'s (AGENTS.md section 5, prohibition 1).',
     };
   }
   const lawHit = writeLawTarget(call, opts);
@@ -530,7 +535,7 @@ function guardWriteBoundaries(call, opts = {}) {
   if (verifier && !isVerifierAllowedWritePath(target, root)) {
     return {
       decision: 'deny',
-      reason: 'Verifier (' + agentTypeOf(call) + ') writes only inside project/cards/card-NNN/work/ or R:/forma-tmp/: '
+      reason: 'Executor (' + agentTypeOf(call) + ') writes only inside project/cards/card-NNN/work/, R:/forma-tmp/, .forma/living/core-*.json, or graphify-out/: '
         + (rel || '(no path)') + ' is denied (AGENTS.md section 5, prohibition 1; section 6).',
     };
   }
@@ -635,7 +640,11 @@ function selftest() {
     ['deny run direct card write', { agent_type: 'run', tool_name: 'Write', tool_input: { file_path: '.devtool/features/card-1-x.md', content: 'x' } }, 'deny'],
     ['deny kit product edit', { agent_type: 'kit', tool_name: 'Edit', tool_input: { file_path: 'project/app/main.js', new_string: 'x' } }, 'deny'],
     ['deny verifier outside work', { agent_type: 'verifier', tool_name: 'Write', tool_input: { file_path: 'src/out.js', content: 'x' } }, 'deny'],
+    ['deny executor protocol write', { agent_type: 'executor', tool_name: 'Write', tool_input: { file_path: '.forma/protocol/x.md', content: 'x' } }, 'deny'],
+    ['deny executor card write', { agent_type: 'executor', tool_name: 'Write', tool_input: { file_path: '.devtool/features/card-1-x.md', content: 'x' } }, 'deny'],
     ['allow verifier RAM tmp', { agent_type: 'verifier', tool_name: 'Write', tool_input: { file_path: 'R:/forma-tmp/out.log', content: 'x' } }, 'allow'],
+    ['allow executor core living json', { agent_type: 'executor', tool_name: 'Write', tool_input: { file_path: '.forma/living/core-precheck-protocol.json', content: '{}' } }, 'allow'],
+    ['allow extractor graphify-out', { agent_type: 'extractor', tool_name: 'Write', tool_input: { file_path: 'graphify-out/.graphify_chunk_01.json', content: '{}' } }, 'allow'],
     ['deny PreToolUse credential', { tool_name: 'Write', tool_input: { file_path: 'src/cfg.js', content: 'TOKEN=' + fakeSecret } }, 'deny'],
     ['allow credential in .env', { tool_name: 'Write', tool_input: { file_path: '.env', content: 'TOKEN=' + fakeSecret } }, 'allow'],
     ['allow arrow => with write-law name', { agent_type: 'run', tool_name: 'Bash', tool_input: { command: 'echo x => AGENTS.md' } }, 'allow'],

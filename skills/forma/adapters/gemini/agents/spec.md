@@ -4,7 +4,7 @@ description: Spec — slicing into tasks, one qualification per card
 model: gemini-4-hydrogen
 tier: standard
 effort: high
-tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/board/new-card.cjs *)
+tools: Read, Grep, Glob, Write, Edit, run_command
 skills: caveman, tool-pruning
 ---
 
@@ -63,7 +63,7 @@ Cut against `GOAL.md` and the **available arsenal** (`PROJECT.md`). A task with 
 
 ### Role routing — the Plumb
 
-Every card passes Plumb before `Kit` (`AGENTS.md` §2; caller runs read-only via `dispatch-node.cjs` / §8 `claude-8.md`, you decide):
+Every card passes Plumb before `Kit` (`AGENTS.md` §2; caller runs read-only via `dispatch-node.cjs` / §8 `gemini-8.md`, you decide):
 1. **Scrubbing (prohibition 17):** local executor uses `node .forma/scripts/plumb-scrub.cjs <card>` on the 5 `## Task` fields (refusal -> in-family lightweight fallback; secret-like residue -> human). Project-named executor (`plumb` in `PROJECT.md`) runs `node .forma/plumb/plumb-run.cjs <card> --write` over `agents/run/`, returning `choice`, `score`, `noul` (fallback marker -> caller runs local fallback and records it as fallback, never as the project-named executor).
 2. **Decide by thresholds in `PROJECT.md`:**
    - Leader >= threshold, gap to second >= threshold, `noul` high -> write role + `Model` unit into `## Kit`, `route-6` ("by the pattern"), `why: plumb`, straight to `Run` (skip `Kit`). Resolve `Model` model-free via `node .forma/scripts/broker-preset.cjs --resolve --engine <id> --node Run --profile <role> --json` (ranks fitness then `subscription > free > metered > external`, `AGENTS.md` §3; respect `project/config/STRUCTURE.md`, `project/cards/card-NNN/work/` for scratch). Any replacement carries a 1-line reason in `Model`. For equal-fitness candidate dilemmas, Plumb chooses from the card's list (none fits -> missing role -> `Kit`).

@@ -1,6 +1,6 @@
 {
   "name": "formamind",
-  "version": "0.0.78",
+  "version": "0.0.79",
   "line": 2,
   "description": "Install the Forma protocol: npx formamind@latest init",
   "license": "MIT",
@@ -38,9 +38,12 @@
     "bin/",
     "native/",
     "scripts/initialize-project-git.cjs",
+    "scripts/create-adapter.cjs",
     "scripts/setup-ramdisk.ps1",
     "scripts/uninstall.cjs",
     "scripts/layout/",
+    "scripts/installer/",
+    "scripts/lib/",
     "skills/",
     "templates/"
   ],

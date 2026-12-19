@@ -26,7 +26,43 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { walk, readJson } = require('../../dashboard/lib/fs.cjs');
+
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_SCRUB_TIMEOUT_MS = 5000;
+const NATIVE_SINGLE_FILE_LIMIT = 16;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function tryNativeCleanZoneCyrillic(abs, root) {
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['scrub', '--mode', 'clean-zone', '--file', abs, '--root', root], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: NATIVE_SCRUB_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || (r.status !== 0 && r.status !== 1) || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Array.isArray(parsed.findings)) {
+      return null;
+    }
+    return parsed.findings.filter((f) => f && f.kind === 'non_ascii_cyrillic');
+  } catch {
+    return null;
+  }
+}
 
 const ZONES_FILE = 'check-english-code.zones.json';
 const ROOTS = ['skills', 'scripts', 'bin', 'test',
@@ -125,9 +161,25 @@ function scan(root, o = {}) {
     }
   }
   const findings = [];
+  const useNative = o.native === true || (o.native !== false && files.length <= NATIVE_SINGLE_FILE_LIMIT && Boolean(findNativeBinary(root)));
   for (const rel of files) {
+    const abs = path.join(root, rel);
+    if (useNative) {
+      const nativeHits = tryNativeCleanZoneCyrillic(abs, root);
+      if (nativeHits !== null) {
+        if (nativeHits.length === 0) continue;
+        let text;
+        try { text = fs.readFileSync(abs, 'utf8'); } catch { continue; }
+        const lines = text.split(/\r\n|\r|\n/);
+        for (const h of nativeHits) {
+          const lineIdx = Math.max(0, (h.line || 1) - 1);
+          findings.push({ rel, line: h.line || 1, text: (lines[lineIdx] || h.preview || '').trim() });
+        }
+        continue;
+      }
+    }
     let text;
-    try { text = fs.readFileSync(path.join(root, rel), 'utf8'); } catch { continue; } // vanished mid-walk
+    try { text = fs.readFileSync(abs, 'utf8'); } catch { continue; } // vanished mid-walk
     const lines = text.split(/\r\n|\r|\n/);
     for (let i = 0; i < lines.length; i++) {
       if (CYRILLIC.test(lines[i])) findings.push({ rel, line: i + 1, text: lines[i].trim() });
@@ -141,7 +193,7 @@ function run(ctx) {
   return scan(ctx.root, {}).findings.map((f) => `${f.rel}:${f.line}: ${f.text}`);
 }
 
-module.exports = { id: 'check-english-code', since: null, run };
+module.exports = { id: 'check-english-code', since: null, run, findNativeBinary, tryNativeCleanZoneCyrillic };
 
 function printFindings(res) {
   for (const f of res.findings) console.log(`${f.rel}:${f.line}: ${f.text}`);

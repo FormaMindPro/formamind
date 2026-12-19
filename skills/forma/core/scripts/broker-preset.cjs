@@ -29,7 +29,7 @@
  * node failure and returns a live replacement - it never writes the registry.
  *
  * Usage:
- *   node .forma/scripts/broker-preset.cjs --check [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]
+ *   node .forma/scripts/broker-preset.cjs --check [--json] [--engine <id>] [--preset <name>] [--live-probe] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]
  *   node .forma/scripts/broker-preset.cjs --repair [--apply] [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>]
  *   node .forma/scripts/broker-preset.cjs --resolve --engine <id> --node <Intent|Spec|Kit|Run|Core> [--profile <id>] [--kind <text|code|image>] [--tier <light|standard|heavy>] [--json] [--root <dir>] [--registry <file>]
  *   node .forma/scripts/broker-preset.cjs --probe [--json] [--root <dir>] [--timeout-ms <n>]
@@ -52,7 +52,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const NL = String.fromCharCode(10);
 const NODES = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
@@ -79,9 +79,10 @@ const ENGINE_ALIASES = {
   antigravity: ['antigravity', 'agents', 'gemini'],
 };
 const DEFAULT_TIMEOUT_MS = 15000;
+const DEFAULT_BROKER_INDEX_TTL_HOURS = 12;
 const USAGE = [
   'Usage:',
-  '  node .forma/scripts/broker-preset.cjs --check [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]',
+  '  node .forma/scripts/broker-preset.cjs --check [--json] [--engine <id>] [--preset <name>] [--live-probe] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]',
   '  node .forma/scripts/broker-preset.cjs --repair [--apply] [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]',
   '  node .forma/scripts/broker-preset.cjs --resolve --engine <id> --node <Intent|Spec|Kit|Run|Core> [--profile <id>] [--kind <text|code|image>] [--tier <light|standard|heavy>] [--json] [--root <dir>] [--registry <file>]',
   '  node .forma/scripts/broker-preset.cjs --probe [--json] [--root <dir>] [--timeout-ms <n>]',
@@ -192,6 +193,15 @@ function expandEnvPath(pattern) {
   return String(pattern || '').replace(/%([A-Za-z0-9_]+)%/g, (_, name) => process.env[name] || '');
 }
 
+function findPresenceForSpec(engines, spec) {
+  const ids = new Set([spec.id].concat(spec.aliases || []).map((s) => String(s).toLowerCase()));
+  for (const eng of engines || []) {
+    if (!eng || !eng.id || !isPlainObject(eng.presence)) continue;
+    if (ids.has(String(eng.id).toLowerCase())) return eng.presence;
+  }
+  return null;
+}
+
 function resolvePresenceBin(presence) {
   if (!isPlainObject(presence) || !Array.isArray(presence.binaries)) return null;
   for (const b of presence.binaries) {
@@ -206,6 +216,86 @@ function resolvePresenceBin(presence) {
     return raw;
   }
   return null;
+}
+
+function isExistingAbsoluteBin(binPath) {
+  if (typeof binPath !== 'string' || !binPath) return false;
+  if (!path.isAbsolute(binPath)) return false;
+  try { return fs.existsSync(binPath); } catch { return false; }
+}
+
+/**
+ * Read cached probe summary from `.forma/living/broker-index.json` when younger than TTL.
+ * Returns normalized probes object (`cached: true`), or `null` if missing, invalid, or stale.
+ */
+function probesFromBrokerIndex(root, registry, ttlHoursOverride) {
+  const file = path.join(root, '.forma', 'living', 'broker-index.json');
+  const read = readJsonFile(file);
+  if (!read.ok || !isPlainObject(read.data)) return null;
+  const data = read.data;
+  const updatedMs = typeof data.updatedAt === 'string' ? Date.parse(data.updatedAt) : NaN;
+  if (!Number.isFinite(updatedMs)) return null;
+  const ttlHours = (typeof ttlHoursOverride === 'number' && ttlHoursOverride > 0)
+    ? ttlHoursOverride
+    : (typeof data.ttlHours === 'number' && data.ttlHours > 0 ? data.ttlHours : DEFAULT_BROKER_INDEX_TTL_HOURS);
+  const ageMs = Date.now() - updatedMs;
+  if (ageMs < 0 || ageMs > ttlHours * 3600 * 1000) return null;
+
+  const sources = isPlainObject(data.sources) ? data.sources : {};
+  const cli = [];
+  for (const raw of Array.isArray(data.cli) ? data.cli : []) {
+    if (!raw || !raw.id) continue;
+    const id = String(raw.id);
+    const src = isPlainObject(sources[id]) ? sources[id] : null;
+    const hasDaemon = raw.daemonRunning !== undefined || (src && src.daemonRunning !== undefined);
+    const daemonRunning = hasDaemon
+      ? Boolean(raw.daemonRunning !== undefined ? raw.daemonRunning : src.daemonRunning)
+      : undefined;
+    const binaryPresent = raw.binaryPresent !== undefined
+      ? Boolean(raw.binaryPresent)
+      : Boolean(raw.version && String(raw.version).toLowerCase() !== 'absent');
+    const ok = id === 'ollama'
+      ? Boolean(binaryPresent && daemonRunning)
+      : (src && typeof src.ok === 'boolean' ? src.ok : binaryPresent);
+    const models = Array.isArray(raw.models) ? raw.models.map(String) : [];
+    const modelCount = models.length || (src && typeof src.count === 'number' ? src.count : 0);
+    const entry = {
+      id,
+      bin: raw.bin ? String(raw.bin) : id,
+      ok,
+      binaryPresent,
+      latency_ms: src && typeof src.ms === 'number' ? src.ms : null,
+      version: raw.version ? String(raw.version) : null,
+      layer: raw.layer ? String(raw.layer) : null,
+      models,
+      modelCount,
+      error: src && src.error ? scrubErrorText(src.error) : null,
+    };
+    if (hasDaemon) entry.daemonRunning = daemonRunning;
+    cli.push(entry);
+  }
+
+  // Merge live `.env` key presence (names + booleans only, prohibition 15) over cached keys.
+  const cachedKeys = isPlainObject(data.env) && isPlainObject(data.env.keys) ? data.env.keys : {};
+  const liveKeys = envKeyPresence(root, registry ? providerEnvKeys(registry) : []);
+  const envKeys = {};
+  for (const [k, v] of Object.entries(cachedKeys)) {
+    envKeys[k] = { present: Boolean(v) };
+  }
+  for (const [k, v] of Object.entries(liveKeys)) {
+    envKeys[k] = { present: Boolean(v && v.present) };
+  }
+
+  return {
+    root,
+    cli,
+    envKeys,
+    cached: true,
+    source: 'broker-index',
+    updatedAt: data.updatedAt,
+    ttlHours,
+    ageMs,
+  };
 }
 
 /** `.env` key presence by name only (prohibition 15): the value is read to test emptiness, never kept. */
@@ -286,6 +376,63 @@ function runCliOnce(bin, args, timeoutMs, runner) {
   };
 }
 
+function spawnAsync(file, argv, timeoutMs) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    let timer = null;
+    let child;
+    const finish = (status, error) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve({
+        status: typeof status === 'number' ? status : null,
+        stdout,
+        stderr,
+        error: error ? String((error && error.code) || (error && error.message) || error) : null,
+        latency_ms: Date.now() - started,
+      });
+    };
+    try {
+      child = spawn(file, argv, {
+        windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      finish(null, error);
+      return;
+    }
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        try { child.kill(); } catch { /* ignore */ }
+        finish(null, 'ETIMEDOUT');
+      }, timeoutMs);
+      if (typeof timer.unref === 'function') timer.unref();
+    }
+    if (child.stdout) child.stdout.on('data', (chunk) => { stdout += chunk.toString('utf8'); });
+    if (child.stderr) child.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+    child.on('error', (error) => finish(null, error));
+    child.on('close', (code) => finish(code, null));
+  });
+}
+
+async function runCliOnceAsync(bin, args, timeoutMs, runner) {
+  if (typeof runner === 'function') return runCliOnce(bin, args, timeoutMs, runner);
+  const started = Date.now();
+  let res = await spawnAsync(bin, args, timeoutMs);
+  if (process.platform === 'win32' && (res.error === 'EINVAL' || res.error === 'ENOENT')) {
+    const comspec = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'cmd.exe');
+    if (fs.existsSync(comspec)) {
+      const retry = await spawnAsync(comspec, ['/d', '/c', bin].concat(args), timeoutMs);
+      if (retry.error !== 'ENOENT') res = retry;
+    }
+  }
+  res.latency_ms = Date.now() - started;
+  return res;
+}
+
 function parseModelList(stdout) {
   const models = [];
   for (const raw of String(stdout || '').split(/\r?\n/)) {
@@ -327,27 +474,34 @@ function probeResources(opts) {
   const cli = [];
   const probedIds = new Set();
 
+  const engines = registry && Array.isArray(registry.engines) ? registry.engines : [];
+
   for (const spec of CLI_BINS) {
     const aliases = [spec.id].concat(spec.aliases || []);
     if (wanted && !aliases.some((a) => wanted.indexOf(a) >= 0)) continue;
-    const res = runCliOnce(spec.bin, spec.args, timeoutMs, runner);
-    const models = res.status === 0 && !res.error ? parseModelList(res.stdout) : [];
+    const presence = findPresenceForSpec(engines, spec);
+    const resolvedBin = runner ? spec.bin : (resolvePresenceBin(presence) || spec.bin);
+    const presenceFound = !runner && isExistingAbsoluteBin(resolvedBin);
+    const res = runCliOnce(resolvedBin, spec.args, timeoutMs, runner);
     const ok = res.status === 0 && !res.error;
+    const binaryPresent = Boolean(ok || presenceFound);
+    const models = ok ? parseModelList(res.stdout) : [];
     cli.push({
       id: spec.id,
-      bin: spec.bin,
+      bin: resolvedBin,
       ok,
-      binaryPresent: ok,
+      binaryPresent,
       latency_ms: res.latency_ms,
       models,
       modelCount: models.length,
       error: res.error || (res.status === 0 ? null : 'exit ' + res.status + ': ' + scrubErrorText(firstLine(res.stderr || res.stdout))),
     });
-    for (const a of aliases) probedIds.add(a);
+    if (ok || presenceFound) {
+      for (const a of aliases) probedIds.add(a);
+    }
   }
 
-  // Extended CLI probing from models.json engines[].presence (excluding already probed CLIs)
-  const engines = registry && Array.isArray(registry.engines) ? registry.engines : [];
+  // Extended CLI probing from models.json engines[].presence (excluding already resolved CLIs)
   for (const eng of engines) {
     if (!eng || !eng.id || !isPlainObject(eng.presence)) continue;
     const id = String(eng.id).toLowerCase();
@@ -355,6 +509,7 @@ function probeResources(opts) {
     if (wanted && wanted.indexOf(id) < 0) continue;
     const bin = runner ? String((eng.presence.binaries && eng.presence.binaries[0]) || id) : resolvePresenceBin(eng.presence);
     if (!bin) continue;
+    const presenceFound = !runner && isExistingAbsoluteBin(bin);
     const args = Array.isArray(eng.presence.version_args) && eng.presence.version_args.length ? eng.presence.version_args : ['--version'];
     const res = runCliOnce(bin, args, Math.min(timeoutMs, 5000), runner);
     const ok = res.status === 0 && !res.error;
@@ -362,7 +517,7 @@ function probeResources(opts) {
       id,
       bin,
       ok,
-      binaryPresent: ok,
+      binaryPresent: Boolean(ok || presenceFound),
       latency_ms: res.latency_ms,
       version: ok ? scrubErrorText(firstLine(res.stdout || res.stderr)) : null,
       models: [],
@@ -406,24 +561,146 @@ function probeResources(opts) {
   return { root, cli, envKeys };
 }
 
+/**
+ * Parallel async variant of `probeResources` used by `--live-probe` and `--probe`.
+ * Runs independent CLI probes concurrently via `Promise.all` instead of sequential `spawnSync`.
+ */
+async function probeResourcesAsync(opts) {
+  const o = opts || {};
+  const root = resolveRoot(o);
+  const timeoutMs = typeof o.timeoutMs === 'number' && o.timeoutMs > 0 ? o.timeoutMs : DEFAULT_TIMEOUT_MS;
+  const wanted = Array.isArray(o.providers) && o.providers.length
+    ? o.providers.map((p) => String(p).toLowerCase())
+    : null;
+  const registryRead = readJsonFile(registryFileFor(root, o.registryPath));
+  const registry = registryRead.ok && isPlainObject(registryRead.data) ? registryRead.data : null;
+  const envKeys = envKeyPresence(root, registry ? providerEnvKeys(registry) : []);
+  const runner = o._runCli || o.runner || null;
+  const engines = registry && Array.isArray(registry.engines) ? registry.engines : [];
+
+  const cliTasks = [];
+  const plannedIds = new Set();
+
+  for (const spec of CLI_BINS) {
+    const aliases = [spec.id].concat(spec.aliases || []);
+    if (wanted && !aliases.some((a) => wanted.indexOf(a) >= 0)) continue;
+    const presence = findPresenceForSpec(engines, spec);
+    const resolvedBin = runner ? spec.bin : (resolvePresenceBin(presence) || spec.bin);
+    const presenceFound = !runner && isExistingAbsoluteBin(resolvedBin);
+    for (const a of aliases) plannedIds.add(a);
+    cliTasks.push((async () => {
+      const res = await runCliOnceAsync(resolvedBin, spec.args, timeoutMs, runner);
+      const ok = res.status === 0 && !res.error;
+      const binaryPresent = Boolean(ok || presenceFound);
+      const models = ok ? parseModelList(res.stdout) : [];
+      return {
+        id: spec.id,
+        bin: resolvedBin,
+        ok,
+        binaryPresent,
+        latency_ms: res.latency_ms,
+        models,
+        modelCount: models.length,
+        error: res.error || (res.status === 0 ? null : 'exit ' + res.status + ': ' + scrubErrorText(firstLine(res.stderr || res.stdout))),
+      };
+    })());
+  }
+
+  for (const eng of engines) {
+    if (!eng || !eng.id || !isPlainObject(eng.presence)) continue;
+    const id = String(eng.id).toLowerCase();
+    if (plannedIds.has(id)) continue;
+    if (wanted && wanted.indexOf(id) < 0) continue;
+    const bin = runner ? String((eng.presence.binaries && eng.presence.binaries[0]) || id) : resolvePresenceBin(eng.presence);
+    if (!bin) continue;
+    const presenceFound = !runner && isExistingAbsoluteBin(bin);
+    const args = Array.isArray(eng.presence.version_args) && eng.presence.version_args.length ? eng.presence.version_args : ['--version'];
+    plannedIds.add(id);
+    cliTasks.push((async () => {
+      const res = await runCliOnceAsync(bin, args, Math.min(timeoutMs, 5000), runner);
+      const ok = res.status === 0 && !res.error;
+      return {
+        id,
+        bin,
+        ok,
+        binaryPresent: Boolean(ok || presenceFound),
+        latency_ms: res.latency_ms,
+        version: ok ? scrubErrorText(firstLine(res.stdout || res.stderr)) : null,
+        models: [],
+        modelCount: 0,
+        error: res.error || (ok ? null : 'exit ' + res.status + ': ' + scrubErrorText(firstLine(res.stderr || res.stdout))),
+      };
+    })());
+  }
+
+  if (!plannedIds.has('ollama') && (!wanted || wanted.indexOf('ollama') >= 0)) {
+    cliTasks.push((async () => {
+      const ver = await runCliOnceAsync('ollama', ['--version'], Math.min(timeoutMs, 4000), runner);
+      const verText = firstLine(ver.stdout || ver.stderr);
+      const binaryPresent = Boolean(ver.status === 0 || /ollama version/i.test(String(ver.stdout || '') + ' ' + String(ver.stderr || '')));
+      let daemonRunning = false;
+      let models = [];
+      let daemonError = ver.error || null;
+      if (binaryPresent) {
+        const list = await runCliOnceAsync('ollama', ['list'], Math.min(timeoutMs, 4000), runner);
+        if (list.status === 0 && !list.error && !/could not connect/i.test(String(list.stderr || ''))) {
+          daemonRunning = true;
+          models = parseOllamaList(list.stdout);
+        } else {
+          daemonError = list.error || scrubErrorText(firstLine(list.stderr || list.stdout)) || 'daemon not running';
+        }
+      }
+      return {
+        id: 'ollama',
+        bin: 'ollama',
+        ok: binaryPresent && daemonRunning,
+        binaryPresent,
+        daemonRunning,
+        latency_ms: ver.latency_ms,
+        version: /ollama version/i.test(verText) ? verText : (binaryPresent ? 'present' : null),
+        models,
+        modelCount: models.length,
+        error: daemonRunning ? null : daemonError,
+      };
+    })());
+  }
+
+  const cli = await Promise.all(cliTasks);
+  return { root, cli, envKeys };
+}
+
 function normalizeProbes(probes) {
   if (!isPlainObject(probes)) return { cli: [], envKeys: {} };
-  const cli = Array.isArray(probes.cli) ? probes.cli.map((entry) => ({
-    id: entry && entry.id ? String(entry.id) : 'unknown',
-    bin: entry && entry.bin ? String(entry.bin) : null,
-    ok: Boolean(entry && entry.ok),
-    latency_ms: entry && typeof entry.latency_ms === 'number' ? entry.latency_ms : null,
-    models: entry && Array.isArray(entry.models) ? entry.models.map(String) : [],
-    modelCount: entry && Array.isArray(entry.models) ? entry.models.length : 0,
-    error: entry && entry.error ? scrubErrorText(entry.error) : null,
-  })) : [];
+  const cli = Array.isArray(probes.cli) ? probes.cli.map((entry) => {
+    const models = entry && Array.isArray(entry.models) ? entry.models.map(String) : [];
+    const out = {
+      id: entry && entry.id ? String(entry.id) : 'unknown',
+      bin: entry && entry.bin ? String(entry.bin) : null,
+      ok: Boolean(entry && entry.ok),
+      binaryPresent: entry && entry.binaryPresent !== undefined ? Boolean(entry.binaryPresent) : Boolean(entry && entry.ok),
+      latency_ms: entry && typeof entry.latency_ms === 'number' ? entry.latency_ms : null,
+      models,
+      modelCount: entry && typeof entry.modelCount === 'number' ? entry.modelCount : models.length,
+      error: entry && entry.error ? scrubErrorText(entry.error) : null,
+    };
+    if (entry && entry.daemonRunning !== undefined) out.daemonRunning = Boolean(entry.daemonRunning);
+    if (entry && entry.version !== undefined) out.version = entry.version ? String(entry.version) : null;
+    if (entry && entry.layer !== undefined) out.layer = entry.layer ? String(entry.layer) : null;
+    return out;
+  }) : [];
   const envKeys = {};
   if (isPlainObject(probes.envKeys)) {
     for (const [name, value] of Object.entries(probes.envKeys)) {
       envKeys[name] = { present: value === true || (isPlainObject(value) && value.present === true) };
     }
   }
-  return { cli, envKeys };
+  const normalized = { cli, envKeys };
+  if (probes.cached) normalized.cached = true;
+  if (probes.source) normalized.source = String(probes.source);
+  if (probes.updatedAt) normalized.updatedAt = String(probes.updatedAt);
+  if (typeof probes.ageMs === 'number') normalized.ageMs = probes.ageMs;
+  if (typeof probes.ttlHours === 'number') normalized.ttlHours = probes.ttlHours;
+  return normalized;
 }
 
 function resolveProbes(opts, root) {
@@ -438,6 +715,12 @@ function resolveProbes(opts, root) {
   }
   const injected = isPlainObject(o.probe) ? o.probe : (isPlainObject(o.probes) ? o.probes : null);
   if (injected) return normalizeProbes(injected);
+  if (o.preferCache === true && !o.liveProbe) {
+    const registryRead = readJsonFile(registryFileFor(root, o.registryPath));
+    const registry = registryRead.ok && isPlainObject(registryRead.data) ? registryRead.data : null;
+    const cached = probesFromBrokerIndex(root, registry, o.ttlHours);
+    if (cached) return normalizeProbes(cached);
+  }
   return normalizeProbes(probeResources({ root, providers: o.providers, timeoutMs: o.timeoutMs, _runCli: o._runCli }));
 }
 
@@ -475,7 +758,7 @@ function isCustomRef(text) {
   return /\.(?:cjs|js|mjs|yml|yaml|json|md)$/i.test(text) || text.indexOf('##') >= 0 || /\badapter\b/i.test(text);
 }
 
-function collectGoCostKeys(root) {
+function collectGoCostKeys(root, enginesRows) {
   const seenDirs = new Set();
   const tryRead = (dirAbs) => {
     const read = readJsonFile(path.join(dirAbs, '.state', 'go-cost-models.json'));
@@ -484,14 +767,13 @@ function collectGoCostKeys(root) {
     }
     return null;
   };
-  const enginesLib = loadEnginesLib(root);
-  if (enginesLib && typeof enginesLib.loadAdapters === 'function') {
-    for (const adapter of enginesLib.loadAdapters(root)) {
-      if (!adapter || !adapter.dir) continue;
-      seenDirs.add(adapter.dir);
-      const keys = tryRead(path.join(root, adapter.dir));
-      if (keys) return keys;
-    }
+  const rows = Array.isArray(enginesRows) ? enginesRows : loadEnginesRows(root);
+  for (const row of rows) {
+    const dir = row && typeof row.zone === 'string' && row.zone ? row.zone : null;
+    if (!dir || seenDirs.has(dir)) continue;
+    seenDirs.add(dir);
+    const keys = tryRead(path.join(root, dir));
+    if (keys) return keys;
   }
   let entries = [];
   try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { entries = []; }
@@ -632,7 +914,11 @@ function cliForModel(address, modelEngine, probes, registry) {
     if (engRow) cliId = String(engRow.id).toLowerCase();
   }
   if (!cliId) return { cli_id: null, cli_present: null };
-  const hit = probes.cli.find((c) => c && (c.id === cliId || (cliId === 'antigravity' && c.id === 'agy')));
+  const hit = probes.cli.find((c) => c && (
+    c.id === cliId
+    || (cliId === 'agy' && c.id === 'antigravity')
+    || (cliId === 'antigravity' && c.id === 'agy')
+  ));
   if (!hit) return { cli_id: cliId, cli_present: null };
   return { cli_id: cliId, cli_present: Boolean(hit.ok || hit.binaryPresent) };
 }
@@ -1796,7 +2082,7 @@ function usageError(message) {
 
 function parseArgs(argv) {
   const opts = {
-    mode: null, json: false, apply: false, dryRun: false, noProbe: false,
+    mode: null, json: false, apply: false, dryRun: false, noProbe: false, liveProbe: false,
     engine: null, preset: null, node: null, profile: null, kind: null, tier: null,
     root: null, registry: null, timeoutMs: null, selfTest: false, help: false,
   };
@@ -1816,6 +2102,7 @@ function parseArgs(argv) {
     else if (arg === '--apply') opts.apply = true;
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--no-probe') opts.noProbe = true;
+    else if (arg === '--live-probe') opts.liveProbe = true;
     else if (arg === '--engine') opts.engine = value();
     else if (arg === '--preset') opts.preset = value();
     else if (arg === '--node') opts.node = value();
@@ -1867,8 +2154,9 @@ function printAuditHuman(report) {
     console.log('  recommend ' + rec.node + ': ' + (top ? top.model + ' (' + top.reason + ')' : 'no evidenced candidate'));
   }
   if (report.probes) {
-    const probeBits = (report.probes.cli || []).map((c) => c.id + '=' + (c.ok ? 'ok' : 'absent') + (c.latency_ms !== null && c.latency_ms !== undefined ? ' ' + c.latency_ms + 'ms' : '') + (c.ok ? ' ' + c.modelCount + ' models' : ''));
-    console.log('  probes: ' + (probeBits.join('; ') || 'none'));
+    const probeBits = (report.probes.cli || []).map((c) => c.id + '=' + (c.ok ? 'ok' : (c.binaryPresent ? 'present' : 'absent')) + (c.latency_ms !== null && c.latency_ms !== undefined ? ' ' + c.latency_ms + 'ms' : '') + (c.ok ? ' ' + c.modelCount + ' models' : ''));
+    const cacheTag = report.probes.cached ? ' [cached: broker-index]' : '';
+    console.log('  probes' + cacheTag + ': ' + (probeBits.join('; ') || 'none'));
     const envBits = Object.entries(report.probes.envKeys || {}).map(([name, v]) => name + '=' + (v.present ? 'present' : 'absent'));
     if (envBits.length) console.log('  env keys (names only): ' + envBits.join(', '));
   } else {
@@ -1876,7 +2164,7 @@ function printAuditHuman(report) {
   }
 }
 
-function main(argv) {
+async function main(argv) {
   let opts;
   try {
     opts = parseArgs(argv);
@@ -1918,6 +2206,21 @@ function main(argv) {
   }
 
   if (opts.mode === 'check') {
+    if (!opts.noProbe) {
+      const checkRoot = resolveRoot(baseOpts);
+      const regRead = readJsonFile(registryFileFor(checkRoot, baseOpts.registryPath));
+      const reg = regRead.ok && isPlainObject(regRead.data) ? regRead.data : null;
+      if (opts.liveProbe) {
+        baseOpts.probe = await probeResourcesAsync(baseOpts);
+      } else {
+        const cached = probesFromBrokerIndex(checkRoot, reg);
+        if (cached) {
+          baseOpts.probe = cached;
+        } else {
+          baseOpts.probe = await probeResourcesAsync(baseOpts);
+        }
+      }
+    }
     const report = auditPreset(baseOpts);
     if (opts.json) console.log(JSON.stringify(report, null, 2));
     else printAuditHuman(report);
@@ -1941,12 +2244,12 @@ function main(argv) {
     return result.ok ? 0 : 2;
   }
   if (opts.mode === 'probe') {
-    const probes = probeResources(baseOpts);
+    const probes = await probeResourcesAsync(baseOpts);
     if (opts.json) {
       console.log(JSON.stringify(probes, null, 2));
     } else {
       for (const entry of probes.cli) {
-        console.log(entry.id + ': ' + (entry.ok ? 'ok ' + entry.latency_ms + 'ms ' + entry.modelCount + ' models' : 'absent (' + (entry.error || 'unknown') + ')'));
+        console.log(entry.id + ': ' + (entry.ok ? 'ok ' + entry.latency_ms + 'ms ' + entry.modelCount + ' models' : (entry.binaryPresent ? 'present ' + entry.latency_ms + 'ms' : 'absent') + ' (' + (entry.error || 'unknown') + ')'));
       }
       console.log('env keys (names only): ' + Object.entries(probes.envKeys).map(([name, v]) => name + '=' + (v.present ? 'present' : 'absent')).join(', '));
     }
@@ -1959,6 +2262,9 @@ function main(argv) {
 module.exports = {
   auditPreset,
   probeResources,
+  probeResourcesAsync,
+  probesFromBrokerIndex,
+  resolvePresenceBin,
   repairPreset,
   repairOnNodeError,
   resolveOptimalModel,
@@ -1968,4 +2274,6 @@ module.exports = {
   DEFAULT_ENV_KEYS,
 };
 
-if (require.main === module) process.exit(main(process.argv.slice(2)));
+if (require.main === module) {
+  main(process.argv.slice(2)).then((code) => process.exit(code));
+}

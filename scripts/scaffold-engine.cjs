@@ -75,8 +75,13 @@ module.exports = {
 fs.writeFileSync(path.join(targetDir, 'forma-adapter.cjs'), adapterCode, 'utf8');
 
 // 2. rules/<engine>-8.md
-const tplPath = path.join(root, '.forma', 'templates', 'ENGINE-8-TEMPLATE.md');
-let tplText = fs.existsSync(tplPath) ? fs.readFileSync(tplPath, 'utf8') : '@AGENTS.md\n\n# 8. Engine architecture\n';
+const tplCandidates = [
+  path.join(__dirname, '..', 'docs', 'ENGINE-8-TEMPLATE.md'),
+  path.join(root, '.forma', 'protocol', 'docs', 'ENGINE-8-TEMPLATE.md'),
+  path.join(root, '.forma', 'docs', 'ENGINE-8-TEMPLATE.md'),
+];
+const tplPath = tplCandidates.find((p) => fs.existsSync(p));
+let tplText = tplPath ? fs.readFileSync(tplPath, 'utf8') : '@AGENTS.md\n\n# 8. Engine architecture\n';
 tplText = tplText
   .replace(/\{\{ENGINE_NAME\}\}/g, name)
   .replace(/\{\{DIR\}\}/g, dirName)

@@ -4,9 +4,9 @@ effort: high
 ---
 # `Kit` — growing the run-role catalog
 
-Read this file on every `Kit` call before closing it — every assembly leaves the catalog something — and on a startup pass over a goal's freshly sliced batch. Shared rules — `agents/kit.md`.
+Read this file on every `Kit` call before closing it — every assembly leaves the catalog something — and on a startup pass over a goal's freshly sliced batch. Shared rules — `.claude/agents/kit.md`.
 
-`Kit` is called rarely on purpose; every one of those calls, including a return, an infrastructure card on the short route, and a batch of routine matrix cards, is also a chance to grow `agents/run/` so the next card like it needs no `Kit` call at all. Before closing any call, name the task's shape (subject + example) and check it against the catalog, and leave the delta: the `## History` line `role created: <role>` or `role extended: <role>` and the profile's extension line `template|custom` (`AGENTS.md` §2, `kit-role-delta.cjs`). A return and a `route-4` tooling card are the only calls that may close without a delta.
+`Kit` is called rarely on purpose; every one of those calls, including a return, an infrastructure card on the short route, and a batch of routine matrix cards, is also a chance to grow `.claude/agents/run/` so the next card like it needs no `Kit` call at all. Before closing any call, name the task's shape (subject + example) and check it against the catalog, and leave the delta: the `## History` line `role created: <role>` or `role extended: <role>` and the profile's extension line `template|custom` (`AGENTS.md` §2, `kit-role-delta.cjs`). A return and a `route-4` tooling card are the only calls that may close without a delta.
 
 ## Dup-check — four steps
 

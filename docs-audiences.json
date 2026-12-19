@@ -37,6 +37,10 @@
         "engine8": "skills/forma/adapters/gemini/rules/gemini-8.md",
         "rolesDir": "skills/forma/adapters/gemini/agents"
       },
+      "opencode": {
+        "engine8": "skills/forma/adapters/opencode/rules/opencode-8.md",
+        "rolesDir": "skills/forma/adapters/opencode/agents"
+      },
       "qoder": {
         "engine8": "skills/forma/adapters/qoder/rules/qoder-8.md",
         "rolesDir": "skills/forma/adapters/qoder/agents"
@@ -56,18 +60,22 @@
         "skills/forma-templating/SKILL.md",
         "skills/forma/core/AGENTS.md",
         "skills/forma/core/agents/**/*.md",
+        "skills/forma/core/agents-canon/**/*.md",
         "skills/forma/core/skills/**/SKILL.md",
         "skills/forma/core/skills/**/visual-brief.md",
+        "skills/forma/core/skills/**/references/*.md",
         "skills/forma/adapters/*/agents/**/*.md",
         "skills/forma/adapters/*/rules/*.md",
         "skills/forma/adapters/*/skills/**/SKILL.md",
         "skills/forma/adapters/*/skills/**/visual-brief.md",
+        "skills/forma/adapters/*/skills/**/references/*.md",
         "skills/forma/adapters/*/plugins/forma-dashboard/rules/AGENTS.md",
         "skills/forma/adapters/codex/.codex/CODEX-8.md",
         "skills/forma/adapters/codex/.codex/CLAUDE-COMPAT.md",
         "skills/forma/adapters/codex/.codex/roles/**/*.md",
         "skills/forma/adapters/codex/.agents/skills/**/SKILL.md",
-        "skills/forma/adapters/codex/.agents/skills/**/visual-brief.md"
+        "skills/forma/adapters/codex/.agents/skills/**/visual-brief.md",
+        "skills/forma/adapters/codex/.agents/skills/**/references/*.md"
       ],
       "exclude": []
     },
@@ -78,6 +86,7 @@
         "SETUP.md",
         "docs/ADAPTER.md",
         "docs/ADAPTER.ru.md",
+        "docs/ENGINE-8-TEMPLATE.md",
         "skills/forma/core/manual/README.md",
         "skills/forma/core/manual/en/**/*.md",
         "skills/forma/core/manual/ru/**/*.md",

@@ -2,13 +2,13 @@
 name: run-image
 description: Run — generates or edits a single image or visual asset from an issued prompt
 model: gemini-4-hydrogen
-tier: standard
+tier: light
 effort: low
-tools: Read, Write, imagegen, run_command(node .claude/scripts/resources.cjs register *), run_command(node .claude/scripts/graph-query.cjs *)
+tools: Read, Write, imagegen, run_command
 skills: caveman
 ---
 
-# `run-image` (Gemini Engine)
+# `run-image`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

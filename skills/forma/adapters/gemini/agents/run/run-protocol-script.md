@@ -4,7 +4,7 @@ description: Run — writes/extends protocol Node.js (.cjs) scripts and JSON reg
 model: gemini-4-hydrogen
 tier: standard
 effort: low
-tools: Read, Edit, Write, Grep, Glob, run_command(node .forma/protocol/*), run_command(node --test .forma/protocol/test/*), run_command(node .claude/scripts/*), run_command(node .forma/board/*), run_command(git diff *), run_command(git status *)
+tools: Read, Edit, Write, Grep, Glob, run_command
 skills: caveman
 ---
 

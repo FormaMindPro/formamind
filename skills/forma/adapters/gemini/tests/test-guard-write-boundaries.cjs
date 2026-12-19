@@ -178,9 +178,9 @@ it('hooks.json registers all three parity hooks and every wired script exists', 
   assert.ok(pre.every((c) => c.endsWith('guard-write-boundaries.cjs') || c.includes('forma-hook.cjs PreToolUse')));
   const post = commandsOf('forma-check-write-safety', 'PostToolUse');
   assert.ok(post.length >= 2, 'PostToolUse groups for the write tools');
-  assert.ok(post.every((c) => c.endsWith('check-write-safety.cjs')));
+  assert.ok(post.every((c) => c.endsWith('check-write-safety.cjs') || c.includes('forma-hook.cjs PostToolUse')));
   const stop = commandsOf('forma-stop-names', 'PostInvocation');
-  assert.ok(stop.some((c) => c.endsWith('stop-names.cjs')));
+  assert.ok(stop.some((c) => c.endsWith('stop-names.cjs') || c.includes('forma-hook.cjs PostInvocation')));
 
   for (const f of ['guard-write-boundaries.cjs', 'check-write-safety.cjs', 'stop-names.cjs']) {
     assert.ok(fs.existsSync(path.join(dir, 'hooks', f)), f + ' must exist beside hooks.json');

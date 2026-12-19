@@ -191,9 +191,10 @@
           ]
         },
         "clean-zone": {
-          "state": "absent",
-          "note": "no clean-zone guard on ZCode; the zone conformance test .zcode/tests/test-zcode-adapter.cjs covers the adapter shape, not traces.",
+          "state": "platform",
           "evidence": [
+            ".zcode/config.json",
+            ".forma/bin/forma-core.exe",
             ".zcode/tests/test-zcode-adapter.cjs"
           ]
         }
@@ -256,6 +257,70 @@
           "evidence": [
             ".dsh/tests/test-dsh-adapter.cjs",
             ".dsh/rules/dsh-8.md"
+          ]
+        }
+      }
+    },
+    "opencode": {
+      "state": "active",
+      "cells": {
+        "deletion": {
+          "state": "ready",
+          "note": "hybrid plugin bridge .opencode/plugins/forma-hooks.mjs delegates tool.execute.before to native forma-core guard PreToolUse with JS fallback; awaiting project opencode.json plugin registration.",
+          "evidence": [
+            ".forma/protocol/skills/forma/adapters/opencode/plugins/forma-hooks.mjs",
+            ".forma/protocol/skills/forma/adapters/opencode/rules/opencode-8.md",
+            ".forma/rules/guard-delete.cjs"
+          ]
+        },
+        "write-law": {
+          "state": "ready",
+          "note": "delegated to forma-core guard PreToolUse and JS fallback; awaiting project opencode.json plugin registration.",
+          "evidence": [
+            ".forma/protocol/skills/forma/adapters/opencode/plugins/forma-hooks.mjs",
+            ".forma/protocol/skills/forma/adapters/opencode/rules/opencode-8.md",
+            ".forma/rules/protected-paths.json"
+          ]
+        },
+        "write-cards": {
+          "state": "ready",
+          "note": "delegated to forma-core guard PreToolUse and JS fallback; awaiting project opencode.json plugin registration.",
+          "evidence": [
+            ".forma/protocol/skills/forma/adapters/opencode/plugins/forma-hooks.mjs",
+            ".forma/protocol/skills/forma/adapters/opencode/rules/opencode-8.md"
+          ]
+        },
+        "run-boundaries": {
+          "state": "ready",
+          "note": "delegated to forma-core guard PreToolUse and JS fallback (blocks direct opencode run); awaiting project opencode.json plugin registration.",
+          "evidence": [
+            ".forma/protocol/skills/forma/adapters/opencode/plugins/forma-hooks.mjs",
+            ".forma/protocol/skills/forma/adapters/opencode/rules/opencode-8.md"
+          ]
+        },
+        "kit-scope": {
+          "state": "ready",
+          "note": "delegated to forma-core guard PreToolUse and JS fallback; awaiting project opencode.json plugin registration.",
+          "evidence": [
+            ".forma/protocol/skills/forma/adapters/opencode/plugins/forma-hooks.mjs",
+            ".forma/protocol/skills/forma/adapters/opencode/rules/opencode-8.md"
+          ]
+        },
+        "credentials": {
+          "state": "ready",
+          "note": "tool.execute.after runs native forma-core scrub --mode all without printing secret values; awaiting project opencode.json plugin registration.",
+          "evidence": [
+            ".forma/protocol/skills/forma/adapters/opencode/plugins/forma-hooks.mjs",
+            ".forma/protocol/skills/forma/adapters/opencode/rules/opencode-8.md",
+            ".forma/board/checks/credentials-zone.cjs"
+          ]
+        },
+        "clean-zone": {
+          "state": "ready",
+          "note": "tool.execute.after runs forma-core scrub --mode all and test-opencode-adapter.cjs enforces ASCII + clean-zone checks.",
+          "evidence": [
+            ".forma/protocol/skills/forma/adapters/opencode/tests/test-opencode-adapter.cjs",
+            ".forma/protocol/skills/forma/adapters/opencode/rules/opencode-8.md"
           ]
         }
       }

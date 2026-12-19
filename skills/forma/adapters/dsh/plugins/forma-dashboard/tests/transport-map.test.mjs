@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const UI_DIR = path.resolve(HERE, "..", "src", "ui");
+const UI_DIR = path.resolve(HERE, "..", "..", "..", "..", "..", "core", "dashboard-app", "src", "ui");
 
 function loadTransport() {
   const sandbox = {
@@ -17,7 +17,7 @@ function loadTransport() {
     clearInterval() {}
   };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(UI_DIR, "core.js"), "utf8"), sandbox, { filename: "core.js" });
+  vm.runInContext(fs.readFileSync(path.join(UI_DIR, "transport-dsh.js"), "utf8"), sandbox, { filename: "transport-dsh.js" });
   return vm.runInContext("FormaMindTransport", sandbox);
 }
 

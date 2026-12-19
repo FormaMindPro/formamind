@@ -92,6 +92,22 @@
       ]
     },
     {
+      "id": "opencode",
+      "zone": ".opencode",
+      "adapter": "opencode",
+      "dormant": false,
+      "label": "OpenCode Harness",
+      "producers": {
+        "installer": true,
+        "switch": true,
+        "dispatch": true,
+        "presence": true
+      },
+      "dispatch": [
+        "opencode"
+      ]
+    },
+    {
       "id": "kimi",
       "zone": null,
       "adapter": null,

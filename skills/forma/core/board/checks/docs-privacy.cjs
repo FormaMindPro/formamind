@@ -10,7 +10,65 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { walk } = require('../../dashboard/lib/fs.cjs');
+
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_SCRUB_TIMEOUT_MS = 5000;
+const MAX_BATCH_BYTES = 12 * 1024 * 1024;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function tryNativeScrubStdin(text, root) {
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['scrub', '--mode', 'secrets', '--stdin', '--root', root], {
+      input: String(text),
+      cwd: root,
+      encoding: 'utf8',
+      timeout: NATIVE_SCRUB_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || (r.status !== 0 && r.status !== 1) || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.clean !== 'boolean') {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function tryNativeScrubFile(fileAbs, root) {
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['scrub', '--mode', 'secrets', '--file', fileAbs, '--root', root], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: NATIVE_SCRUB_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || (r.status !== 0 && r.status !== 1) || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.clean !== 'boolean') {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 function loadScrubber(root) {
   const candidates = [
@@ -43,6 +101,8 @@ function run({ root }) {
     { rel: '.forma/manual', abs: path.join(root, '.forma', 'manual') },
   ];
 
+  const entries = [];
+  let totalBytes = 0;
   for (const d of dirs) {
     if (!fs.existsSync(d.abs)) continue;
     const files = walk(d.abs, { ext: '.md', symlinks: true });
@@ -55,16 +115,41 @@ function run({ root }) {
       } catch {
         continue;
       }
-      if (scrubber && secrets.length) {
-        const leaked = scrubber.residue(text, secrets);
-        if (leaked.length) {
-          problems.push(`${rel}: secret residue detected (${leaked.length} item(s); values redacted)`);
+      totalBytes += Buffer.byteLength(text, 'utf8') + 2;
+      entries.push({ full, rel, text });
+    }
+  }
+
+  // Fast-path: single native batch scan over all doc texts; pinpoint per-file only if not clean.
+  let batchClean = false;
+  if (entries.length > 0 && totalBytes < MAX_BATCH_BYTES && findNativeBinary(root)) {
+    const combined = entries.map((e) => e.text).join('\n\n');
+    const res = tryNativeScrubStdin(combined, root);
+    if (res && res.clean === true) {
+      batchClean = true;
+    }
+  }
+
+  for (const { full, rel, text } of entries) {
+    if (scrubber && secrets.length) {
+      const leaked = scrubber.residue(text, secrets);
+      if (leaked.length) {
+        problems.push(`${rel}: secret residue detected (${leaked.length} item(s); values redacted)`);
+      }
+    }
+    if (batchClean) continue;
+    const nativeFile = findNativeBinary(root) ? tryNativeScrubFile(full, root) : null;
+    if (nativeFile) {
+      if (!nativeFile.clean && Array.isArray(nativeFile.findings)) {
+        for (const f of nativeFile.findings) {
+          problems.push(`${rel}: matched sensitive pattern "${f.kind || 'secret'}"`);
         }
       }
-      for (const pat of KEY_PATTERNS) {
-        if (pat.re.test(text)) {
-          problems.push(`${rel}: matched sensitive pattern "${pat.name}"`);
-        }
+      continue;
+    }
+    for (const pat of KEY_PATTERNS) {
+      if (pat.re.test(text)) {
+        problems.push(`${rel}: matched sensitive pattern "${pat.name}"`);
       }
     }
   }
@@ -84,4 +169,4 @@ if (require.main === module) {
   console.log('docs-privacy: 0 findings (project/docs & .forma/manual clean)');
 }
 
-module.exports = { id: 'docs-privacy', since: null, run };
+module.exports = { id: 'docs-privacy', since: null, run, findNativeBinary, tryNativeScrubStdin, tryNativeScrubFile };

@@ -25,10 +25,20 @@ const { cardLines, bulletList } = require('./support/lines.cjs');
 const { toEnglish, SPEND_SOURCE, outTokens, toInt } = require('../../dashboard/spend-line.cjs');
 const { loadAdapters } = require('../../dashboard/lib/engines.cjs');
 
+const MAX_PREVIEW = 10;
+const MAX_SHOWN = 6;
 const LINE_DATE_RE = /(\d{4}-\d{2}-\d{2}):\s*attempt,/;
 const LINE_ID_RE = /,\s*`([^`\s]+)`\s*—/;
 const LINE_TAG_RE = /—\s*([a-z][a-z0-9-]*):/;
 const SPEND_ROW_RE = new RegExp(SPEND_SOURCE); // SPEND_SOURCE - the segment template of a spend line
+
+/** Format at most MAX_SHOWN pre-rendered items while reporting the exact total overflow count. */
+function formatPreviewList(preview, total) {
+  if (total <= preview.length) return bulletList(preview);
+  const shown = preview.slice(0, MAX_SHOWN);
+  return shown.join('\n      ')
+    + (total > shown.length ? '\n      ' + i18n.message('board.lines.more', { n: total - shown.length }, 'ru') : '');
+}
 
 /** Calls of an adapter's journal; `null` - no file, `[]` - the file exists but is empty. */
 function readLedger(root, adapter) {
@@ -96,23 +106,29 @@ function run({ root, since, info, extraRows }) {
   }
 
   // journal → card
-  const orphanCalls = [];
+  const orphanPreview = [];
+  let orphanCount = 0;
   for (const { calls } of ledgers) {
     for (const call of calls) {
       const callDate = (call.timestamp || '').slice(0, 10);
       if (since && callDate < since) continue;
       if (!cardCallIds.has(call.conversationId)) {
-        orphanCalls.push(i18n.message('board.ledger-parity.orphan_call', { id: call.conversationId, date: callDate }, 'ru'));
+        orphanCount += 1;
+        if (orphanPreview.length < MAX_PREVIEW) {
+          orphanPreview.push(i18n.message('board.ledger-parity.orphan_call', { id: call.conversationId, date: callDate }, 'ru'));
+        }
       }
     }
   }
-  if (orphanCalls.length > 0) {
-    problems.push(i18n.message('board.ledger-parity.orphan_header', { n: orphanCalls.length }, 'ru') + bulletList(orphanCalls));
+  if (orphanCount > 0) {
+    problems.push(i18n.message('board.ledger-parity.orphan_header', { n: orphanCount }, 'ru') + formatPreviewList(orphanPreview, orphanCount));
   }
 
   // card → journal
-  const uncovered = []; // "the journal does not cover" - a note
-  const mismatch = [];  // a numeric mismatch - a violation
+  const uncoveredPreview = []; // "the journal does not cover" - a note (capped preview)
+  let uncoveredCount = 0;
+  const mismatchPreview = [];  // a numeric mismatch - a violation (capped preview)
+  let mismatchCount = 0;
   for (const { adapter, calls } of ledgers) {
     const tag = adapter.spendTag || adapter.tag || adapter.engine;
     const first = calls.map((c) => (c.timestamp || '').slice(0, 10)).filter(Boolean).sort()[0];
@@ -137,7 +153,10 @@ function run({ root, since, info, extraRows }) {
     for (const r of inWindow) {
       if (first && r.date <= first) continue;
       if (!totals.has(r.id)) {
-        uncovered.push(i18n.message('board.ledger-parity.uncovered_row', { file: r.file, date: r.date, id: r.id, dir: adapter.dir }, 'ru'));
+        uncoveredCount += 1;
+        if (uncoveredPreview.length < MAX_PREVIEW && notes) {
+          uncoveredPreview.push(i18n.message('board.ledger-parity.uncovered_row', { file: r.file, date: r.date, id: r.id, dir: adapter.dir }, 'ru'));
+        }
         continue;
       }
       if (r.tokens == null) continue; // "unknown tokens" - nothing to reconcile, this is not zero
@@ -150,17 +169,29 @@ function run({ root, since, info, extraRows }) {
     }
     for (const [id, s] of sums) {
       const t = totals.get(id);
-      const parts = [];
-      if (t.tokens != null && t.tokens !== s.tokens) parts.push(i18n.message('board.ledger-parity.diff_tokens', { s: s.tokens, t: t.tokens }, 'ru'));
-      if (t.cache != null && s.cacheKnown && t.cache !== s.cache) parts.push(i18n.message('board.ledger-parity.diff_cache', { s: s.cache, t: t.cache }, 'ru'));
-      if (t.out != null && s.outKnown && t.out !== s.out) parts.push(i18n.message('board.ledger-parity.diff_out', { s: s.out, t: t.out }, 'ru'));
-      if (parts.length) mismatch.push({ id, parts, files: [...s.files] });
+      const diffTokens = t.tokens != null && t.tokens !== s.tokens;
+      const diffCache = t.cache != null && s.cacheKnown && t.cache !== s.cache;
+      const diffOut = t.out != null && s.outKnown && t.out !== s.out;
+      if (!diffTokens && !diffCache && !diffOut) continue;
+      mismatchCount += 1;
+      if (mismatchPreview.length < MAX_PREVIEW) {
+        const parts = [];
+        if (diffTokens) parts.push(i18n.message('board.ledger-parity.diff_tokens', { s: s.tokens, t: t.tokens }, 'ru'));
+        if (diffCache) parts.push(i18n.message('board.ledger-parity.diff_cache', { s: s.cache, t: t.cache }, 'ru'));
+        if (diffOut) parts.push(i18n.message('board.ledger-parity.diff_out', { s: s.out, t: t.out }, 'ru'));
+        mismatchPreview.push({ id, parts, files: [...s.files] });
+      }
     }
   }
-  if (uncovered.length && notes) notes.push(i18n.message(uncovered.length === 1 ? 'board.ledger-parity.uncovered_note_one' : 'board.ledger-parity.uncovered_note_many', { n: uncovered.length }, 'ru') + bulletList(uncovered));
-  if (mismatch.length > 0) {
-    problems.push(i18n.message('board.ledger-parity.mismatch_header', { n: mismatch.length }, 'ru')
-      + bulletList(mismatch.map(({ id, parts, files }) => i18n.message('board.ledger-parity.mismatch_row', { id, parts: parts.join('; '), files: files.join(', ') }, 'ru'))));
+  if (uncoveredCount && notes) {
+    notes.push(i18n.message(uncoveredCount === 1 ? 'board.ledger-parity.uncovered_note_one' : 'board.ledger-parity.uncovered_note_many', { n: uncoveredCount }, 'ru') + formatPreviewList(uncoveredPreview, uncoveredCount));
+  }
+  if (mismatchCount > 0) {
+    problems.push(i18n.message('board.ledger-parity.mismatch_header', { n: mismatchCount }, 'ru')
+      + formatPreviewList(
+        mismatchPreview.map(({ id, parts, files }) => i18n.message('board.ledger-parity.mismatch_row', { id, parts: parts.join('; '), files: files.join(', ') }, 'ru')),
+        mismatchCount
+      ));
   }
 
   return problems;

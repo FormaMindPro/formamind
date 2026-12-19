@@ -9,7 +9,41 @@
 // Printed labels come from the core dictionary: English key in code, ru value as data.
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
+
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_BOARD_TIMEOUT_MS = 5000;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function tryNativeBoard(root) {
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['board', '--root', root, '--json'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: NATIVE_BOARD_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || (r.status !== 0 && r.status !== 1) || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.core_queue !== 'number') {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 const ROOT = path.resolve(__dirname, '..', '..');
 function resolveLib(subpath) {
@@ -48,13 +82,17 @@ function getCycleStatus(root = ROOT) {
   const release = rm ? +rm : 10;
 
   const perEpic = new Map();
-  for (const file of cardFiles(root)) {
-    const fm = frontmatterBlock(fs.readFileSync(file, 'utf8')) || '';
-    const epic = (fm.match(/^epic:\s*"(.+?)"/m) || [])[1];
-    if (!epic) continue;
-    const status = (fm.match(/^status:\s*"(.+?)"/m) || [])[1];
-    const assignee = (fm.match(/^assignee:\s*"?(.+?)"?\s*$/m) || [])[1];
-    if (status === 'done' && assignee === 'Core') perEpic.set(epic, (perEpic.get(epic) || 0) + 1);
+  // Fast-path: use native board scan to skip reading all cards when core_queue is 0.
+  const nativeBoard = tryNativeBoard(root);
+  if (!nativeBoard || nativeBoard.core_queue > 0) {
+    for (const file of cardFiles(root)) {
+      const fm = frontmatterBlock(fs.readFileSync(file, 'utf8')) || '';
+      const epic = (fm.match(/^epic:\s*"(.+?)"/m) || [])[1];
+      if (!epic) continue;
+      const status = (fm.match(/^status:\s*"(.+?)"/m) || [])[1];
+      const assignee = (fm.match(/^assignee:\s*"?(.+?)"?\s*$/m) || [])[1];
+      if (status === 'done' && assignee === 'Core') perEpic.set(epic, (perEpic.get(epic) || 0) + 1);
+    }
   }
 
   let ahead = null;
@@ -81,4 +119,4 @@ if (require.main === module) {
   process.exit(0);
 }
 
-module.exports = { parseVolume, getCycleStatus };
+module.exports = { parseVolume, getCycleStatus, findNativeBinary, tryNativeBoard };

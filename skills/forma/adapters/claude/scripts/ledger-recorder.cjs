@@ -32,6 +32,49 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
+
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_INDEX_TIMEOUT_MS = 5000;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function tryNativeIndexTranscript(file, root, stateFile) {
+  const baseRoot = root || DEFAULT_ROOT;
+  const binPath = findNativeBinary(baseRoot);
+  if (!binPath) return null;
+  try {
+    const args = ['index', 'transcript', file];
+    if (stateFile) args.push('--state', stateFile);
+    const r = spawnSync(binPath, args, {
+      cwd: baseRoot,
+      encoding: 'utf8',
+      timeout: NATIVE_INDEX_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || r.status !== 0 || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      typeof parsed.steps_with_usage !== 'number'
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 const { formatSpendLine, ATTEMPT_FORMAT_RE, outTokens, toInt } = require('../../.forma/dashboard/spend-line.cjs');
 const economy = require('../../.forma/dashboard/economy.cjs');
@@ -68,7 +111,11 @@ function logError(root, message) {
 }
 
 /** The call transcript: steps by requestId, the time by the first and last record, the first user message. */
-function readCall(file) {
+function readCall(file, opts) {
+  // Fast-path: quick native pre-scan avoids parsing usage-free transcripts in JS.
+  const nativeSum = tryNativeIndexTranscript(file, opts && opts.root);
+  if (nativeSum && nativeSum.steps_with_usage === 0) return null;
+
   const seen = new Set();
   const t = economy.emptyUsage();
   let first = null, last = null, prompt = null, lastStep = null;
@@ -187,7 +234,7 @@ function record(payload, opts = {}) {
 
   let file = payload.agent_transcript_path && fs.existsSync(payload.agent_transcript_path) ? payload.agent_transcript_path : null;
   if (!file) { const f = findTranscript(agentId, root, ENGINE_TAG); file = f ? f.file : null; }
-  const call = file ? readCall(file) : null;
+  const call = file ? readCall(file, { root }) : null;
 
   const ledgerFile = path.join(ledgerDir(root), 'calls.jsonl');
   const prior = readLedger(ledgerFile).filter((r) => r.conversationId === agentId);
@@ -267,7 +314,7 @@ function record(payload, opts = {}) {
   return result;
 }
 
-module.exports = { record, readCall, firstResponse, nodeOf, cardsIn, accountedInCard, insertIntoHistory };
+module.exports = { record, readCall, firstResponse, nodeOf, cardsIn, accountedInCard, insertIntoHistory, findNativeBinary, tryNativeIndexTranscript };
 
 if (require.main === module) {
   const root = process.env.CLAUDE_LEDGER_ROOT || DEFAULT_ROOT;

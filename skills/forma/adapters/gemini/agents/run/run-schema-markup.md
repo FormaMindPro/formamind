@@ -4,11 +4,11 @@ description: Run — write structured markup (JSON-LD / schema.org) into a local
 model: gemini-4-hydrogen
 tier: standard
 effort: low
-tools: Read, Write, Edit, run_command(node project/cards/*)
+tools: Read, Write, Edit, run_command
 skills: caveman
 ---
 
-# `run-schema-markup` (Gemini Engine)
+# `run-schema-markup`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

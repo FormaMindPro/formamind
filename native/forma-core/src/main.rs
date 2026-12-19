@@ -1,4 +1,5 @@
 pub mod board;
+pub mod digest;
 pub mod guard;
 pub mod health;
 pub mod index;
@@ -14,8 +15,9 @@ fn print_usage() {
          Usage:\n\
          \x20 forma-core --version\n\
          \x20 forma-core guard <PreToolUse|PostToolUse|PreInvocation|PostInvocation>\n\
-         \x20 forma-core scrub [--file <path> | --stdin] [--root <dir>] [--mode <secrets|clean-zone|all>]\n\
-         \x20 forma-core board [--root <dir>] [--card <NNN>] [--json]\n\
+         \x20 forma-core scrub [--file <path> | --stdin] [--root <dir>] [--site <host[,host]>] [--mode <secrets|clean-zone|scrub|all>] [--format <default|plumb>]\n\
+         \x20 forma-core board [--root <dir>] [--card <NNN>] [--tally] [--json]\n\
+         \x20 forma-core digest <dir> [--json] [--skip-dir <name>] [--exclude <rel>] [--no-default-exclude]\n\
          \x20 forma-core index <transcript|graph> [args...]\n\
          \x20 forma-core health [--json]"
     );
@@ -39,6 +41,7 @@ fn main() {
         "guard" => guard::run(&args[1..]),
         "scrub" => scrub::run(&args[1..]),
         "board" => board::run(&args[1..]),
+        "digest" => digest::run(&args[1..]),
         "index" => index::run(&args[1..]),
         "health" => health::run(&args[1..]),
         other => {

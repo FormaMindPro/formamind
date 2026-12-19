@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-// Parallel test runner with longest-hint-first scheduling, per-file FORMA_TEST_TMP isolation,
-// host health concurrency capping, and JSON timings output.
+// Parallel test runner with persistent LPT timings cache, per-file FORMA_TEST_TMP isolation,
+// host health concurrency capping, --all-suites discovery (JS protocol + UI plugins + cargo test),
+// and JSON timings output.
 // Pure Node.js, strict ASCII (prohibition 19), zero project traces (prohibition 16).
 
 const fs = require('node:fs');
@@ -12,35 +13,48 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const PROTOCOL_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_TEST_DIR = path.join(PROTOCOL_ROOT, 'test');
+const DEFAULT_TIMINGS_NAME = 'forma-test-timings.json';
 const DEFAULT_JOBS = 4;
 const HEALTH_TIMEOUT_MS = 500;
 const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const DEFAULT_CARGO_HINT_MS = 45000;
+const DEFAULT_RAM_CARGO_TARGET = 'R:\\forma-tmp\\cargo-target';
 
 const HEAVY_SUITE_HINTS_MS = {
   'card-move.test.cjs': 90000,
   'engines-install.test.cjs': 80000,
   'checks-output.test.cjs': 70000,
   'dashboard-web.test.cjs': 60000,
+  'cargo:native/forma-core': DEFAULT_CARGO_HINT_MS,
 };
 
 const HELP = [
-  'Usage: node test-parallel.cjs [--jobs <N>] [--dir <testDir>] [--timings <jsonPath>] [--self-test] [--help]',
+  'Usage: node test-parallel.cjs [--jobs <N>] [--dir <testDir>] [--all-suites] [--timings <jsonPath>] [--self-test] [--help]',
   '',
   'Options:',
   '  --jobs <N>         Maximum parallel test workers (default: 4; capped by forma-core health)',
   '  --dir <testDir>    Directory to scan recursively for *.test.cjs (default: .forma/protocol/test)',
-  '  --timings <path>   JSON timings file to read hints from and write results to',
+  '  --all-suites       Include JS protocol tests, UI plugin tests, and cargo test for native/forma-core',
+  '  --timings <path>   JSON timings cache path (default: $FORMA_TEST_TMP/forma-test-timings.json)',
   '  --self-test        Run isolated synthetic self-tests and exit',
   '  --help             Show this help message and exit',
   '',
 ].join('\n');
 
 function parseArgs(argv) {
-  const opts = { jobs: DEFAULT_JOBS, dir: DEFAULT_TEST_DIR, timings: null, selfTest: false, help: false };
+  const opts = {
+    jobs: DEFAULT_JOBS,
+    dir: DEFAULT_TEST_DIR,
+    timings: null,
+    allSuites: false,
+    selfTest: false,
+    help: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') opts.help = true;
     else if (arg === '--self-test') opts.selfTest = true;
+    else if (arg === '--all-suites') opts.allSuites = true;
     else if (arg === '--jobs' && argv[i + 1]) opts.jobs = Number(argv[++i]);
     else if (arg.startsWith('--jobs=')) opts.jobs = Number(arg.slice(7));
     else if (arg === '--dir' && argv[i + 1]) opts.dir = path.resolve(argv[++i]);
@@ -70,6 +84,20 @@ function resolveBaseTmp(overrideTmp) {
   const fallback = path.join(os.tmpdir(), 'forma-parallel-tmp');
   fs.mkdirSync(fallback, { recursive: true });
   return fallback;
+}
+
+function resolveTimingsPath(overrideTimings, baseTmp) {
+  if (overrideTimings) return path.resolve(overrideTimings);
+  return path.join(baseTmp, DEFAULT_TIMINGS_NAME);
+}
+
+function resolveCargoTargetDir(baseTmp, env) {
+  const activeEnv = env || process.env;
+  if (activeEnv.CARGO_TARGET_DIR) return activeEnv.CARGO_TARGET_DIR;
+  if (process.platform === 'win32' && fs.existsSync('R:\\forma-tmp')) {
+    return DEFAULT_RAM_CARGO_TARGET;
+  }
+  return path.join(baseTmp, 'cargo-target');
 }
 
 function findFormaCoreBin(customBin) {
@@ -109,52 +137,138 @@ function applyHealthCap(requestedJobs, healthStatus) {
   return requestedJobs;
 }
 
-function findTestFiles(dir) {
+function findTestFiles(dir, suffix = '.test.cjs') {
   const out = [];
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (entry.name !== 'node_modules' && entry.name !== 'fixture' && entry.name !== 'helpers') {
-        out.push(...findTestFiles(full));
+        out.push(...findTestFiles(full, suffix));
       }
-    } else if (entry.isFile() && entry.name.endsWith('.test.cjs')) {
+    } else if (entry.isFile() && entry.name.endsWith(suffix)) {
       out.push(full);
     }
   }
   return out;
 }
 
-function loadTimingHints(timingsPath) {
-  const map = new Map();
-  if (!timingsPath || !fs.existsSync(timingsPath)) return map;
+function discoverUiPluginTests(protocolRoot) {
+  const root = path.resolve(protocolRoot || PROTOCOL_ROOT);
+  const dirs = [];
+  const coreDashboardTests = path.join(root, 'skills', 'forma', 'core', 'dashboard-app', 'tests');
+  if (fs.existsSync(coreDashboardTests)) dirs.push(coreDashboardTests);
+  const adaptersRoot = path.join(root, 'skills', 'forma', 'adapters');
+  if (fs.existsSync(adaptersRoot)) {
+    for (const entry of fs.readdirSync(adaptersRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const candidate = path.join(adaptersRoot, entry.name, 'plugins', 'forma-dashboard', 'tests');
+      if (fs.existsSync(candidate)) dirs.push(candidate);
+    }
+  }
+  const files = [];
+  for (const d of dirs) {
+    files.push(...findTestFiles(d, '.test.mjs'));
+    files.push(...findTestFiles(d, '.test.cjs'));
+  }
+  return files;
+}
+
+function discoverAllSuites(protocolRoot, opts = {}) {
+  const root = path.resolve(protocolRoot || PROTOCOL_ROOT);
+  const testDir = path.resolve(opts.dir || path.join(root, 'test'));
+  const items = [];
+
+  for (const absPath of findTestFiles(testDir, '.test.cjs')) {
+    const rel = path.relative(testDir, absPath).replace(/\\/g, '/');
+    items.push({ absPath, rel, kind: 'node', suite: 'protocol' });
+  }
+
+  for (const absPath of discoverUiPluginTests(root)) {
+    const rel = path.relative(root, absPath).replace(/\\/g, '/');
+    items.push({ absPath, rel, kind: 'node', suite: 'ui-plugin' });
+  }
+
+  if (!opts.skipCargo) {
+    const manifestPath = path.join(root, 'native', 'forma-core', 'Cargo.toml');
+    if (fs.existsSync(manifestPath)) {
+      items.push({
+        absPath: manifestPath,
+        rel: 'cargo:native/forma-core',
+        kind: 'cargo',
+        suite: 'rust',
+      });
+    }
+  }
+
+  return items;
+}
+
+function loadTimingEntries(timingsPath) {
+  const entries = new Map();
+  if (!timingsPath || !fs.existsSync(timingsPath)) return entries;
   try {
     const data = JSON.parse(fs.readFileSync(timingsPath, 'utf8'));
     const list = Array.isArray(data && data.files) ? data.files : [];
     for (const row of list) {
       if (row && typeof row.file === 'string' && Number.isFinite(row.ms)) {
         const norm = row.file.replace(/\\/g, '/');
-        map.set(norm, row.ms);
-        map.set(path.basename(norm), row.ms);
+        entries.set(norm, {
+          file: norm,
+          ms: row.ms,
+          ok: typeof row.ok === 'boolean' ? row.ok : true,
+          exitCode: Number.isInteger(row.exitCode) ? row.exitCode : 0,
+        });
       }
     }
   } catch {
     // Ignore malformed historical timings and fall back to heuristic hints.
   }
+  return entries;
+}
+
+function loadTimingHints(timingsPath) {
+  const map = new Map();
+  for (const [norm, row] of loadTimingEntries(timingsPath).entries()) {
+    map.set(norm, row.ms);
+    map.set(path.basename(norm), row.ms);
+  }
   return map;
 }
 
-function sortFilesByHint(files, testDir, hintsMap) {
-  return files
-    .map((absPath) => {
-      const rel = path.relative(testDir, absPath).replace(/\\/g, '/');
-      const base = path.basename(absPath);
+function mergeTimingEntries(existingEntries, newResults) {
+  const merged = new Map();
+  if (existingEntries instanceof Map) {
+    for (const [k, v] of existingEntries.entries()) merged.set(k, v);
+  }
+  for (const r of newResults) {
+    const norm = String(r.file).replace(/\\/g, '/');
+    merged.set(norm, { file: norm, ms: r.ms, ok: r.ok, exitCode: r.exitCode });
+  }
+  return [...merged.values()].sort((a, b) => a.file.localeCompare(b.file));
+}
+
+function sortItemsByHint(items, hintsMap) {
+  return items
+    .map((item) => {
+      const rel = String(item.rel).replace(/\\/g, '/');
+      const base = path.basename(item.absPath || rel);
       const hintMs = hintsMap.has(rel)
         ? hintsMap.get(rel)
-        : (hintsMap.has(base) ? hintsMap.get(base) : (HEAVY_SUITE_HINTS_MS[base] || 0));
-      return { absPath, rel, hintMs };
+        : (hintsMap.has(base) ? hintsMap.get(base) : (HEAVY_SUITE_HINTS_MS[rel] || HEAVY_SUITE_HINTS_MS[base] || 0));
+      return { ...item, rel, hintMs };
     })
     .sort((a, b) => (b.hintMs !== a.hintMs ? b.hintMs - a.hintMs : a.rel.localeCompare(b.rel)));
+}
+
+function sortFilesByHint(files, testDir, hintsMap) {
+  const items = files.map((absPath) => ({
+    absPath,
+    rel: path.relative(testDir, absPath).replace(/\\/g, '/'),
+    kind: 'node',
+    suite: 'protocol',
+  }));
+  return sortItemsByHint(items, hintsMap);
 }
 
 function parseCountsFromOutput(text) {
@@ -171,27 +285,81 @@ function parseCountsFromOutput(text) {
   return counts;
 }
 
-function runSingleTestFile(item, index, ctx) {
+function parseCargoCountsFromOutput(text) {
+  const counts = { passed: 0, failed: 0, skipped: 0, sawSummary: false };
+  const re = /test result:\s+(?:ok|FAILED)\.\s+(\d+)\s+passed;\s+(\d+)\s+failed;\s+(\d+)\s+ignored\b/gi;
+  let m;
+  while ((m = re.exec(String(text || ''))) !== null) {
+    counts.passed += Number(m[1]);
+    counts.failed += Number(m[2]);
+    counts.skipped += Number(m[3]);
+    counts.sawSummary = true;
+  }
+  return counts;
+}
+
+function buildSpawnSpec(item, workerTmp, ctx) {
+  const baseEnv = { ...process.env, FORMA_TEST_TMP: workerTmp, TMPDIR: workerTmp, TEMP: workerTmp, TMP: workerTmp };
+  if (item.kind === 'cargo') {
+    const targetDir = resolveCargoTargetDir(ctx.baseTmp, baseEnv);
+    return {
+      cmd: 'cargo',
+      args: ['test', '--manifest-path', item.absPath],
+      cwd: ctx.protocolRoot,
+      env: { ...baseEnv, CARGO_TARGET_DIR: targetDir },
+    };
+  }
+  return {
+    cmd: process.execPath,
+    args: ['--test', item.absPath],
+    cwd: ctx.cwd,
+    env: baseEnv,
+  };
+}
+
+function runSingleTestItem(item, index, ctx) {
   const slug = item.rel.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 48);
   const workerTmp = path.join(ctx.runTmpRoot, `w-${index}-${slug}`);
   fs.mkdirSync(workerTmp, { recursive: true });
-  const env = { ...process.env, FORMA_TEST_TMP: workerTmp, TMPDIR: workerTmp, TEMP: workerTmp, TMP: workerTmp };
+  const spec = buildSpawnSpec(item, workerTmp, ctx);
+  const spawnFn = ctx.spawnFn || spawn;
   const startedAt = Date.now();
 
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
-    const child = spawn(process.execPath, ['--test', item.absPath], {
-      cwd: ctx.cwd,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-    child.stdout.on('data', (chunk) => { stdout += chunk.toString('utf8'); });
-    child.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+    let child;
+    try {
+      child = spawnFn(spec.cmd, spec.args, {
+        cwd: spec.cwd,
+        env: spec.env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+    } catch (err) {
+      resolve({
+        file: item.rel,
+        suite: item.suite || 'protocol',
+        kind: item.kind || 'node',
+        hintMs: item.hintMs,
+        workerTmp,
+        ms: Date.now() - startedAt,
+        ok: false,
+        exitCode: 1,
+        passed: 0,
+        failed: 1,
+        skipped: 0,
+        output: String(err && err.message ? err.message : err),
+      });
+      return;
+    }
+    if (child.stdout) child.stdout.on('data', (chunk) => { stdout += chunk.toString('utf8'); });
+    if (child.stderr) child.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
     child.on('error', (err) => {
       resolve({
         file: item.rel,
+        suite: item.suite || 'protocol',
+        kind: item.kind || 'node',
         hintMs: item.hintMs,
         workerTmp,
         ms: Date.now() - startedAt,
@@ -206,7 +374,10 @@ function runSingleTestFile(item, index, ctx) {
     child.on('close', (code) => {
       const exitCode = typeof code === 'number' ? code : 1;
       const ok = exitCode === 0;
-      const counts = parseCountsFromOutput(stdout + '\n' + stderr);
+      const combined = stdout + '\n' + stderr;
+      const counts = item.kind === 'cargo'
+        ? parseCargoCountsFromOutput(combined)
+        : parseCountsFromOutput(combined);
       if (!counts.sawSummary) {
         if (ok) counts.passed = 1;
         else counts.failed = 1;
@@ -216,6 +387,8 @@ function runSingleTestFile(item, index, ctx) {
       }
       resolve({
         file: item.rel,
+        suite: item.suite || 'protocol',
+        kind: item.kind || 'node',
         hintMs: item.hintMs,
         workerTmp,
         ms: Date.now() - startedAt,
@@ -224,7 +397,7 @@ function runSingleTestFile(item, index, ctx) {
         passed: counts.passed,
         failed: counts.failed,
         skipped: counts.skipped,
-        output: ok ? '' : (stdout + '\n' + stderr).trim(),
+        output: ok ? '' : combined.trim(),
       });
     });
   });
@@ -241,7 +414,7 @@ async function runPool(items, jobs, ctx) {
       cursor += 1;
       if (idx >= items.length) break;
       startOrder.push(items[idx].rel);
-      results[idx] = await runSingleTestFile(items[idx], idx, ctx);
+      results[idx] = await runSingleTestItem(items[idx], idx, ctx);
     }
   }
 
@@ -250,7 +423,7 @@ async function runPool(items, jobs, ctx) {
   return { results, startOrder };
 }
 
-function summarizeResults(results, jobs, totalMs) {
+function summarizeResults(results, jobs, totalMs, existingEntries) {
   let passed = 0;
   let failed = 0;
   let skipped = 0;
@@ -261,7 +434,7 @@ function summarizeResults(results, jobs, totalMs) {
     skipped += r.skipped;
     if (!r.ok) ok = false;
   }
-  const files = results.map((r) => ({ file: r.file, ms: r.ms, ok: r.ok, exitCode: r.exitCode }));
+  const files = mergeTimingEntries(existingEntries, results);
   const artifact = { generatedAt: new Date().toISOString(), jobs, totalMs, files };
   return { ok, passed, failed, skipped, artifact };
 }
@@ -279,34 +452,53 @@ function printSummary(summary, results, timingsPath, healthStatus) {
     if (!r.ok && r.output) console.error(r.output);
   }
   console.log(
-    `test-parallel: ${results.length} file(s), pass=${summary.passed}, fail=${summary.failed}, skipped=${summary.skipped}, jobs=${summary.artifact.jobs} (health=${healthStatus}), total=${summary.artifact.totalMs} ms`
+    `test-parallel: ${results.length} suite(s), pass=${summary.passed}, fail=${summary.failed}, skipped=${summary.skipped}, jobs=${summary.artifact.jobs} (health=${healthStatus}), total=${summary.artifact.totalMs} ms`
   );
   console.log(`timings: ${timingsPath}`);
 }
 
 async function runParallelTests(opts = {}) {
-  const testDir = path.resolve(opts.dir || DEFAULT_TEST_DIR);
+  const protocolRoot = path.resolve(opts.protocolRoot || PROTOCOL_ROOT);
+  const testDir = path.resolve(opts.dir || path.join(protocolRoot, 'test'));
   const baseTmp = resolveBaseTmp(opts.baseTmp);
-  const timingsPath = opts.timings ? path.resolve(opts.timings) : path.join(baseTmp, 'test-parallel-timings.json');
+  const timingsPath = resolveTimingsPath(opts.timings, baseTmp);
   const requestedJobs = Number.isInteger(opts.jobs) && opts.jobs > 0 ? opts.jobs : DEFAULT_JOBS;
   const healthStatus = probeHealthStatus(opts);
   const jobs = applyHealthCap(requestedJobs, healthStatus);
-  const discovered = findTestFiles(testDir);
+
+  const existingEntries = loadTimingEntries(timingsPath);
   const hints = loadTimingHints(timingsPath);
-  const ordered = sortFilesByHint(discovered, testDir, hints);
+
+  const discovered = opts.allSuites
+    ? discoverAllSuites(protocolRoot, { dir: testDir, skipCargo: Boolean(opts.skipCargo) })
+    : findTestFiles(testDir, '.test.cjs').map((absPath) => ({
+      absPath,
+      rel: path.relative(testDir, absPath).replace(/\\/g, '/'),
+      kind: 'node',
+      suite: 'protocol',
+    }));
+
+  const ordered = sortItemsByHint(discovered, hints);
 
   const runTmpRoot = path.join(baseTmp, `tp-${process.pid}-${Date.now()}`);
   fs.mkdirSync(runTmpRoot, { recursive: true });
 
   const startedAt = Date.now();
-  const ctx = { cwd: opts.cwd || PROTOCOL_ROOT, runTmpRoot, keepTmp: Boolean(opts.keepTmp) };
+  const ctx = {
+    cwd: opts.cwd || protocolRoot,
+    protocolRoot,
+    baseTmp,
+    runTmpRoot,
+    keepTmp: Boolean(opts.keepTmp),
+    spawnFn: opts._spawn || null,
+  };
   const { results, startOrder } = ordered.length ? await runPool(ordered, jobs, ctx) : { results: [], startOrder: [] };
   const totalMs = Date.now() - startedAt;
   if (!opts.keepTmp) {
     try { fs.rmSync(runTmpRoot, { recursive: true, force: true }); } catch { /* ignore cleanup errors */ }
   }
 
-  const summary = summarizeResults(results, jobs, totalMs);
+  const summary = summarizeResults(results, jobs, totalMs, existingEntries);
   writeTimingsFile(timingsPath, summary.artifact);
   if (!opts.silent) printSummary(summary, results, timingsPath, healthStatus);
   return { ...summary, results, startOrder, timingsPath, healthStatus };
@@ -320,7 +512,6 @@ function writeSyntheticSuite(dir, specs) {
       "const test = require('node:test');",
       "const assert = require('node:assert/strict');",
       "const fs = require('node:fs');",
-      "const path = require('node:path');",
       `test('${spec.name}', () => {`,
       "  const tmp = process.env.FORMA_TEST_TMP;",
       "  assert.ok(tmp && fs.existsSync(tmp), 'isolated FORMA_TEST_TMP exists');",
@@ -339,7 +530,7 @@ async function runSelfTest() {
   const root = fs.mkdtempSync(path.join(baseTmp, 'tp-selftest-'));
   try {
     const suiteDir = path.join(root, 'suite');
-    const timingsPath = path.join(root, 'timings.json');
+    const timingsPath = path.join(root, DEFAULT_TIMINGS_NAME);
     const logFile = path.join(root, 'exec.log');
     const specs = [
       { name: 'alpha.test.cjs', hintMs: 100, fail: false, logFile },
@@ -418,10 +609,21 @@ if (require.main === module) {
 }
 
 module.exports = {
+  DEFAULT_TIMINGS_NAME,
   parseArgs,
+  resolveBaseTmp,
+  resolveTimingsPath,
+  resolveCargoTargetDir,
   findTestFiles,
+  discoverUiPluginTests,
+  discoverAllSuites,
+  loadTimingEntries,
   loadTimingHints,
+  mergeTimingEntries,
+  sortItemsByHint,
   sortFilesByHint,
+  parseCountsFromOutput,
+  parseCargoCountsFromOutput,
   applyHealthCap,
   probeHealthStatus,
   runParallelTests,

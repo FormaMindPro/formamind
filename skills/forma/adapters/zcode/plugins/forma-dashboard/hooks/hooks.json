@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/sync-hook.mjs\"",
+            "command": "node \"${ZCODE_PLUGIN_ROOT}/sync-hook.mjs\"",
             "timeout": 5
           }
         ]

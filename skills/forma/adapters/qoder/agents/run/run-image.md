@@ -4,7 +4,7 @@ description: Run — generates or edits a single image or visual asset from an i
 model: qwen-3.8-flash
 tier: light
 effort: max
-tools: Read, Write, imagegen, Bash(node .claude/scripts/resources.cjs register *), Bash(node .claude/scripts/graph-query.cjs *)
+tools: Read, Write, imagegen, Bash(node .claude/scripts/resources.cjs register *), Bash(node .forma/scripts/graph-query.cjs *)
 uses: caveman
 ---
 

@@ -317,13 +317,19 @@ ${history ? history + '\n' : ''}
 if (flag('dry')) { console.log(file + '\n' + text); process.exit(0); }
 console.log(path.relative(ROOT, file).replace(/\\/g, '/'));
 
-// Auto-create card materials folder for quick mode (or --materials flag)
-if (quick || flag('materials')) {
+// Auto-create card materials folder for quick mode, --materials flag, or self-reference to project/cards/card-NNN/
+const selfRefRe = new RegExp(`project/cards/card-${num}/`, 'i');
+const refsOwnDir = selfRefRe.test(text);
+if (quick || flag('materials') || refsOwnDir) {
   const cardDir = path.join(ROOT, 'project', 'cards', `card-${num}`);
-  if (!fs.existsSync(cardDir)) {
-    fs.mkdirSync(cardDir, { recursive: true });
-    const draftFile = path.join(cardDir, 'draft.md');
-    fs.writeFileSync(draftFile, `# card-${num} · ${title}\n\n## Input materials\n- Recorded: ${day}\n`);
+  if (quick || flag('materials')) {
+    if (!fs.existsSync(cardDir)) {
+      fs.mkdirSync(cardDir, { recursive: true });
+      const draftFile = path.join(cardDir, 'draft.md');
+      fs.writeFileSync(draftFile, `# card-${num} \u00b7 ${title}\n\n## Input materials\n- Recorded: ${day}\n`);
+    }
+  } else if (refsOwnDir) {
+    fs.mkdirSync(path.join(cardDir, 'work'), { recursive: true });
   }
 }
 

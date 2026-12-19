@@ -11,6 +11,46 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
+
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_INDEX_TIMEOUT_MS = 5000;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function tryNativeTranscriptSummary(filePath, root) {
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['index', 'transcript', filePath], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: NATIVE_INDEX_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || r.status !== 0 || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      typeof parsed.steps_with_usage !== 'number'
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 function resolveModule(candidates) {
   for (const c of candidates) {
@@ -195,7 +235,7 @@ function numOrNull(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-function readTranscriptAggregates(conversationId, root, adapter, cache) {
+function readTranscriptAggregates(conversationId, root, adapter, cache, opts) {
   if (!conversationId || !adapter) return null;
   if (cache.has(conversationId)) return cache.get(conversationId);
 
@@ -203,6 +243,22 @@ function readTranscriptAggregates(conversationId, root, adapter, cache) {
   if (!found || !found.file || !fs.existsSync(found.file)) {
     cache.set(conversationId, null);
     return null;
+  }
+
+  // Fast-path: use native forma-core index transcript when duration_s is already known or not required.
+  if (opts && opts.hasDuration) {
+    const nativeSum = tryNativeTranscriptSummary(found.file, root);
+    if (nativeSum && nativeSum.steps_with_usage > 0) {
+      const agg = {
+        input_tokens: nativeSum.input_tokens,
+        output_tokens: nativeSum.output_tokens,
+        cache_read_tokens: nativeSum.cache_read_tokens,
+        cache_write_tokens: nativeSum.cache_write_tokens,
+        duration_s: null,
+      };
+      cache.set(conversationId, agg);
+      return agg;
+    }
   }
 
   let input = null;
@@ -255,7 +311,9 @@ function hydrateCallFromTranscript(call, root, adapter, cache) {
   if (billOf(call) !== null || !call.conversationId) {
     return call;
   }
-  const agg = readTranscriptAggregates(call.conversationId, root, adapter, cache);
+  const agg = readTranscriptAggregates(call.conversationId, root, adapter, cache, {
+    hasDuration: numOrNull(call.duration_s) !== null,
+  });
   if (!agg) return call;
 
   return Object.assign({}, call, {
@@ -384,4 +442,6 @@ module.exports = {
   checkLedgerParity,
   dumpUsageCache,
   resolveProjectRoot,
+  findNativeBinary,
+  tryNativeTranscriptSummary,
 };

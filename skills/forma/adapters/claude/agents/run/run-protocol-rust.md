@@ -1,7 +1,7 @@
 ---
 name: run-protocol-rust
 description: Run -- builds and tests native Rust core binaries (native/forma-core/) for protocol guards (guard.rs), scrubbers, board validators, and transcript/graph indexers, including joint Rust guard.rs + shared Node .forma/protocol/skills/forma/core/rules/command-policy.cjs recursive zero-eval command lexer and cd-guard replacing duplicated JS shell parsers in adapter hooks (claude, gemini, zcode, dsh), and FORMA_LAB_GATE=1 isolation barrier in guard.rs paired with .forma/protocol/scripts/test-parallel.cjs and .forma/protocol/bin/forma.cjs lab create/teardown (.forma-lab-home); CARGO_TARGET_DIR on RAM disk, cargo test + cargo clippy + release .exe + --self-test verification
-model: claude-sonnet-5-5
+model: claude-haiku-5-5
 tier: standard
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash(cargo *), Bash(rustc *), Bash(node .forma/board/checks/check-english-code.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *)

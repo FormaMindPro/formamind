@@ -8,7 +8,7 @@ tools: Read, Grep, Glob, Write
 skills: caveman
 ---
 
-# `run-protocol-summary` (Gemini Engine)
+# `run-protocol-summary`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

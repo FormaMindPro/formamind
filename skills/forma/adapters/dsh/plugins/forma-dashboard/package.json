@@ -11,8 +11,6 @@
     "./server": "./server.mjs",
     "./engine": "./lib/engine/index.js",
     "./engine/*": "./lib/engine/*",
-    "./locales/*": "./locales/*",
-    "./src/*": "./src/*",
     "./lib/*": "./lib/*",
     "./cordis.patch.yml": "./cordis.patch.yml"
   },
@@ -22,13 +20,8 @@
     "server.mjs",
     "build.mjs",
     "app.html",
-    "production-data.mjs",
-    "production-view.js",
     "cordis.patch.yml",
-    "src/**",
     "lib/**",
-    "locales/**",
-    "assets/**",
     "rules/**"
   ],
   "scripts": {

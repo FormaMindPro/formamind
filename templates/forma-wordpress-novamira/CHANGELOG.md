@@ -1,6 +1,11 @@
 # Changelog
 
-Newest first. The version is `.claude-plugin/plugin.json`; no dates (clean zone).
+Newest first. The version is `template.json` (`forma-template@1`); no dates (clean zone).
+
+## 0.1.0
+
+- Migrated template to `forma-template@1` manifest (`template.json` with `treeDigest`, `requiredConsents: ["mcp", "scripts"]`, root `ROUTE.md`, `config/SITE.md`, `mcp.json`, and `extensions/` layout for multi-engine sync).
+- `po_shift_check.py`, `tokenator_translator.py`: removed hardcoded endpoint fallback so `TOKENATOR_ENDP` is read strictly from `.env`.
 
 ## 0.0.4
 

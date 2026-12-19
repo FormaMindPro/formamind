@@ -15,14 +15,13 @@ const { readJson } = require('./fs.cjs');
 const { parseFrontmatter } = require('./card.cjs');
 
 const NODE_ORDER = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
-const HELPER_ORDER = ['Archivist', 'Describer', 'Plumb', 'Broker', 'Extractor', 'Verifier'];
+const HELPER_ORDER = ['Archivist', 'Describer', 'Plumb', 'Broker', 'Executor'];
 const HELPER_OWNERS = {
   Archivist: 'Intent',
   Describer: 'Kit',
   Plumb: 'Spec',
   Broker: 'Kit',
-  Extractor: 'Core',
-  Verifier: 'Core',
+  Executor: 'Core',
 };
 const HELPER_SPECS = HELPER_ORDER.map((id) => ({ id, owner_node: HELPER_OWNERS[id] }));
 

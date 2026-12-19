@@ -20,7 +20,12 @@
  * Zero external dependencies. Strictly ASCII (prohibition 19). Zero project traces (prohibition 16).
  */
 
+const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_GUARD_TIMEOUT_MS = 5000;
 
 const MAX_LEX_DEPTH = 6;
 const MAX_TRACKED_VARS = 64;
@@ -1380,12 +1385,12 @@ function analyzeSegment(seg, segIdx, segments, state) {
     }
   }
 
-  const runOrVerifier = isRole(opts.role, 'run') || isRole(opts.role, 'verifier') || isRole(opts.role, 'test-executor');
+  const runOrVerifier = isRole(opts.role, 'run') || isRole(opts.role, 'executor') || isRole(opts.role, 'verifier') || isRole(opts.role, 'test-executor') || isRole(opts.role, 'extractor');
   if (opts.checkBoundaries !== false && runOrVerifier && isCardMoveCloseSegment({ raw: decodedRaw, stripped: expandedStripped }, { dialect })) {
     return {
       allow: false,
       kind: 'card-move',
-      reason: 'Run/Verifier confirms nothing: moving a card into done/close/accept/core-close is the receiving node\'s decision, never the doer\'s.',
+      reason: 'Run/Executor confirms nothing: moving a card into done/close/accept/core-close is the receiving node\'s decision, never the doer\'s.',
     };
   }
 
@@ -1448,7 +1453,79 @@ function analyzeCommandInternal(command, opts = {}) {
   return { allow: true };
 }
 
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1') return null;
+  const bases = [
+    root ? path.resolve(root) : null,
+    path.resolve(__dirname, '..'),
+    path.resolve(__dirname, '..', '..', '.forma'),
+    process.cwd(),
+  ].filter(Boolean);
+  for (const base of bases) {
+    const direct = path.join(base, 'bin', NATIVE_BIN_NAME);
+    try {
+      if (fs.statSync(direct).isFile()) return direct;
+    } catch { /* ignore */ }
+    const nested = path.join(base, '.forma', 'bin', NATIVE_BIN_NAME);
+    try {
+      if (fs.statSync(nested).isFile()) return nested;
+    } catch { /* ignore */ }
+  }
+  return null;
+}
+
+function tryNativeAnalyzeCommand(command, opts = {}) {
+  const root = (opts && (opts.cwd || opts.root)) || process.cwd();
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  const toolName = String((opts && opts.toolName) || (inferDialect(undefined, opts) === 'powershell' ? 'powershell' : 'Bash'));
+  const payload = JSON.stringify({
+    tool_name: toolName,
+    tool_input: { command: String(command || '') },
+    cwd: root,
+  });
+  try {
+    const r = spawnSync(binPath, ['guard', 'PreToolUse'], {
+      input: payload,
+      encoding: 'utf8',
+      cwd: root,
+      timeout: NATIVE_GUARD_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || r.status !== 0 || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.decision === 'allow') return { allow: true, native: true };
+    if (parsed.decision === 'deny') {
+      return {
+        allow: false,
+        kind: 'native-guard',
+        target: '',
+        reason: typeof parsed.reason === 'string' ? parsed.reason : 'Denied by forma-core guard',
+        native: true,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function analyzeCommandNative(command, opts = {}) {
+  const nativeRes = tryNativeAnalyzeCommand(command, opts);
+  if (nativeRes) return nativeRes;
+  return analyzeCommandInternal(command, opts);
+}
+
 function analyzeCommand(command, opts = {}) {
+  const preferNative = Boolean(
+    (opts && (opts.preferNative === true || opts.native === true)) ||
+    process.env.FORMA_COMMAND_POLICY_NATIVE === '1'
+  );
+  if (preferNative && process.env.FORMA_DISABLE_NATIVE !== '1') {
+    const nativeRes = tryNativeAnalyzeCommand(command, opts);
+    if (nativeRes) return nativeRes;
+  }
   return analyzeCommandInternal(command, opts);
 }
 
@@ -1581,4 +1658,6 @@ module.exports = {
   isProductPath,
   checkCdPolicy,
   analyzeCommand,
+  analyzeCommandNative,
+  findNativeBinary,
 };

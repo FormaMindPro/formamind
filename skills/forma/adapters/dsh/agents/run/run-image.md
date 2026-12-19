@@ -2,8 +2,8 @@
 name: run-image
 description: Run — generates or edits a single image or visual asset from an issued prompt
 model: opencode-go/deepseek-v4.1-flash$high
-effort: high
 tier: light
+effort: high
 tools: Read, Write, imagegen, Bash(node .claude/scripts/resources.cjs register *), Bash(node .claude/scripts/graph-query.cjs *)
 uses: caveman
 ---

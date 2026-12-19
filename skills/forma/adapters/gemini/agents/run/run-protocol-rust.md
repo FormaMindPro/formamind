@@ -3,8 +3,8 @@ name: run-protocol-rust
 description: Run -- builds and tests native Rust core binaries (native/forma-core/) for protocol guards (guard.rs), scrubbers, board validators, and transcript/graph indexers, including joint Rust guard.rs + shared Node .forma/protocol/skills/forma/core/rules/command-policy.cjs recursive zero-eval command lexer and cd-guard replacing duplicated JS shell parsers in adapter hooks (claude, gemini, zcode, dsh), and FORMA_LAB_GATE=1 isolation barrier in guard.rs paired with .forma/protocol/scripts/test-parallel.cjs and .forma/protocol/bin/forma.cjs lab create/teardown (.forma-lab-home); CARGO_TARGET_DIR on RAM disk, cargo test + cargo clippy + release .exe + --self-test verification
 model: gemini-4-hydrogen
 tier: standard
-effort: medium
-tools: Read, Edit, Write, Grep, Glob, run_command(cargo *), run_command(rustc *), run_command(node .forma/protocol/*), run_command(node --test .forma/protocol/test/*), run_command(node .forma/board/checks/check-english-code.cjs*), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(git diff *), run_command(git status *)
+effort: low
+tools: Read, Edit, Write, Grep, Glob, run_command
 skills: caveman
 ---
 

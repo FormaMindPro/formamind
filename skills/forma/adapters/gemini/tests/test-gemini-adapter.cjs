@@ -114,7 +114,7 @@ it('.agents/hooks.json registers forma-names-context on PreInvocation, and the h
   assert.ok(spec, 'forma-names-context must be registered');
   assert.equal(spec.enabled, true, 'the hook must be enabled');
   const commands = (spec.PreInvocation || []).flatMap((g) => (Array.isArray(g.hooks) ? g.hooks : (g.command ? [g] : []))).map((h) => h.command);
-  assert.ok(commands.some((c) => c && c.endsWith('names-context.cjs')), 'PreInvocation must run names-context.cjs');
+  assert.ok(commands.some((c) => c && (c.endsWith('names-context.cjs') || c.includes('forma-hook.cjs PreInvocation'))), 'PreInvocation must run names-context.cjs or forma-hook.cjs PreInvocation');
   assert.ok(fs.existsSync(path.join(root, '.agents', 'hooks', 'names-context.cjs')), 'the hook file must be installed');
 });
 

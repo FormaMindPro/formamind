@@ -75,7 +75,7 @@ You are the main session (`AGENTS.md` §1). Session-start checks, the start gate
 - Name any discrepancy with address and expected value (prohibition 13); never propose a fix or choose between continuing `Run` and reassembling (`Kit` decides, `kit.md`, "Return"). Discrepancy -> `Kit`; criterion met without advancing the image -> `Spec`.
 - Run each check without memory between tasks.
 - **Live login:** when `## Result` leaves a login-gated item unconfirmed, log in as a test user and verify by fact (`on-demand/intent-visual-check.md`, "Live login").
-- **Suite & gate confirmation:** dispatch read-only `verifier` (`verifier.md`, temp output on `$FORMA_TEST_TMP`, strict JSON) for `check-ready.cjs`, `check-board.cjs`, `check-english-code.cjs`, `docs-privacy.cjs`, `node --test`, or `cargo test` instead of heavy runs in the main session.
+- **Suite & gate confirmation:** prefer zero-token `node .forma/scripts/executor-run.cjs` or dispatch read-only `executor` (`executor.md`, `mode: "suite"`, temp output on `$FORMA_TEST_TMP`, strict 14-field JSON) for `check-ready.cjs`, `check-board.cjs`, `check-english-code.cjs`, `docs-privacy.cjs`, `node --test`, or `cargo test` instead of heavy runs in the main session.
 
 ### Handing a card to the human, and then to `Core`
 

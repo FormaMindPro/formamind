@@ -4,7 +4,7 @@ effort: high
 ---
 # `Spec` — Unattainable value
 
-Read this file when `Kit` has escalated that a value recorded in `VARS/` is unattainable in the environment. Shared rules — `agents/spec.md`.
+Read this file when `Kit` has escalated that a value recorded in `VARS/` is unattainable in the environment. Shared rules — `.claude/agents/spec.md`.
 
 ## Unattainable value
 

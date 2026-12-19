@@ -28,9 +28,11 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 load_dotenv(os.path.join(ROOT, ".env"))
 
 API_KEY = os.getenv("TOKENATOR_API_KEY")
-BASE_URL = os.getenv("TOKENATOR_ENDP", "https://api.tokenator.top/v1")
+BASE_URL = os.getenv("TOKENATOR_ENDP")
 if not API_KEY:
     raise SystemExit("No TOKENATOR_API_KEY in .env")
+if not BASE_URL:
+    raise SystemExit("No TOKENATOR_ENDP in .env")
 
 # Not translated: product and brand names (extended as met).
 KEEP = ["BetterDocs", "WordPress", "Fluent", "FluentCRM", "Novamira", "WooCommerce", "Elementor", "Gutenberg"]

@@ -8,10 +8,47 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 // Installed layout first (.claude/scripts/checks/support -> .forma/i18n); the protocol source keeps it in core/i18n
 // (tests load this file in place).
 const i18n = require([path.resolve(__dirname, '../../../../.forma/i18n/index.cjs'), path.resolve(__dirname, '../../../../../core/i18n/index.cjs')].find((p) => fs.existsSync(p)));
 const msg = (code, params) => i18n.message(code, params, 'ru');
+
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_SCRUB_TIMEOUT_MS = 5000;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function tryNativeCleanZone(abs, rel, root) {
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['scrub', '--mode', 'clean-zone', '--file', abs, '--root', root], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: NATIVE_SCRUB_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || (r.status !== 0 && r.status !== 1) || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Array.isArray(parsed.findings)) {
+      return null;
+    }
+    return parsed.findings
+      .filter((f) => f && f.kind !== 'non_ascii_cyrillic')
+      .map((f) => msg('clean-zone.project_trace', { rel, line: f.line || 0, found: f.preview || f.kind || 'trace' }));
+  } catch {
+    return null;
+  }
+}
 
 const CLEAN_ROOTS = ['AGENTS.md', '.claude/agents', '.claude/rules', '.claude/scripts', '.claude/hooks',
   '.claude/skills', '.forma/manual', '.forma/dashboard', '.forma/living/dictionary',
@@ -118,8 +155,16 @@ function cli(argv) {
     if (fs.statSync(abs).isDirectory()) collectFiles(abs, rel, files);
     else files.push(rel);
   }
-  const problems = files.filter((r) => inCleanZone(r, own))
-    .flatMap((r) => scanCleanFile(r, fs.readFileSync(path.join(root, r), 'utf8')));
+  const scoped = files.filter((r) => inCleanZone(r, own));
+  const useNativeSingle = scoped.length === 1 && Boolean(findNativeBinary(root));
+  const problems = scoped.flatMap((r) => {
+    const abs = path.join(root, r);
+    if (useNativeSingle) {
+      const nativeFindings = tryNativeCleanZone(abs, r, root);
+      if (nativeFindings !== null) return nativeFindings;
+    }
+    return scanCleanFile(r, fs.readFileSync(abs, 'utf8'));
+  });
   for (const p of problems) console.log(p);
   console.log('clean-zone: ' + problems.length + ' finding(s)');
   process.exit(missing || problems.length ? 1 : 0);
@@ -127,4 +172,4 @@ function cli(argv) {
 
 if (require.main === module) cli(process.argv.slice(2));
 
-module.exports = { CLEAN_ROOTS, CLEAN_SKIP, cleanOwn, isOwn, inCleanZone, scanCleanFile, isReservedExample };
+module.exports = { CLEAN_ROOTS, CLEAN_SKIP, cleanOwn, isOwn, inCleanZone, scanCleanFile, isReservedExample, findNativeBinary, tryNativeCleanZone };

@@ -1,47 +1,118 @@
 #!/usr/bin/env node
 'use strict';
 
-// run-catalog.cjs - the catalog of the Run profiles: one line per profile file found in the two zones.
+// run-catalog.cjs - the catalog of the Run profiles across the engine zone and project extensions.
 //
 // Behavior contract:
 //   Zones scanned for run profiles (*.md):
 //     zone1: .claude/agents/run/*.md
-//     zone2: project/extensions/*/agents/run/*.md (the star is any first-level subdirectory of project/extensions/)
-//   The zone2 glob may be absent or empty in other projects: a single `warning:` line goes to stderr
+//     zone2: project/extensions/**/agents/run/*.md (1-level legacy and template/custom layers)
+//   The zone2 tree may be absent or empty in other projects: a single `warning:` line goes to stderr
 //   and the run stays exit 0. A missing zone1 is an error (exit 1) - the engine's own profiles zone
 //   must exist.
-//   For each profile one stdout line: `<name> — <subject>` where <name> is the frontmatter `name:`
-//   field and <subject> is the first sentence of the frontmatter `description:` (up to the first
-//   `. `, the trailing dot stripped). Files without a frontmatter `name:` are skipped.
-//   The last stdout line is always the pointer, even when zone2 holds nothing:
-//     product-only profiles live in project/extensions/*/agents/run/ and are listed in PROJECT.md (Run profiles section)
-//   A summary line goes to stderr: `run-catalog: N profiles (zone1: X, zone2: Y)`.
-//   Exit codes: 0 - success; 1 - a zone that must exist or a profile file could not be read (an
-//   `error:` line on stderr before the exit).
+//   Default mode (no flags):
+//     For each profile one stdout line: `<name> -- <subject>` (em dash separator) where <name> is
+//     the frontmatter `name:` field and <subject> is the first sentence of `description:`.
+//     The last stdout line is always the pointer line.
+//     Summary line on stderr: `run-catalog: N profiles (zone1: X, zone2: Y)`.
+//   --json:
+//     Emits deterministic JSON to stdout with `counts`, `zones`, and `profiles` split into
+//     `base`, `template`, and `custom` arrays.
+//   --write-mirror:
+//     Deterministically regenerates `project/config/RUN-PROFILES.md` (separating base protocol
+//     profiles from `template` and `custom` project layers) and updates the `<!-- k:run_profiles -->`
+//     section table in `project/config/PROJECT.md` without modifying any other section.
+//   Exit codes: 0 - success; 1 - a required zone/file could not be read or written.
 //
-// Usage: node .claude/scripts/run-catalog.cjs
+// Usage:
+//   node .claude/scripts/run-catalog.cjs
+//   node .claude/scripts/run-catalog.cjs --json
+//   node .claude/scripts/run-catalog.cjs --write-mirror
 //
 // Dependency-free: requires only 'fs' and 'path'. Resolves the project root from its own location,
-// so it runs from any working directory. The template copy in the protocol clone is byte-identical
-// and is not run in place. Carries no project traces (clean-zone rule).
+// so it runs from any working directory. Carries no project traces (clean-zone rule).
 
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
 const ZONE1 = path.join(ROOT, '.claude', 'agents', 'run');
+const PROTO_BASE = path.join(ROOT, '.forma', 'protocol', 'skills', 'forma', 'adapters', 'claude', 'agents', 'run');
 const EXTENSIONS = path.join(ROOT, 'project', 'extensions');
+const PROJECT_MD = path.join(ROOT, 'project', 'config', 'PROJECT.md');
+const RUN_PROFILES_MD = path.join(ROOT, 'project', 'config', 'RUN-PROFILES.md');
 const POINTER_LINE =
   'product-only profiles live in project/extensions/*/agents/run/ and are listed in PROJECT.md (Run profiles section)';
-const DASH = '\u2014'; // the profile line separator: <name> — <subject>
+const DASH = '\u2014';
 
-/** One `error:` line on stderr and exit 1 - the only failure path. */
+// Localized mirror headings (pure ASCII source with \u escapes per prohibition 19).
+const LABELS = {
+  en: {
+    title: '# Run Profiles Reference',
+    intro: (total, base, tpl, cust) =>
+      `Generated catalog of Run profiles (${total} total: base protocol \u2014 ${base}, \`template\` layer \u2014 ${tpl}, \`custom\` layer \u2014 ${cust}). Compact summary table with anchor \`<!-- k:run_profiles -->\` lives in \`project/config/PROJECT.md\`.`,
+    sourceNote:
+      '> **Machine source of truth:** role frontmatter (\`name\`, \`description\`, \`model\`, \`effort\`) in \`.claude/agents/run/*.md\`, \`.forma/protocol/skills/forma/adapters/claude/agents/run/*.md\`, and \`project/extensions/{template,custom}/**/agents/run/*.md\`.',
+    regenNote: '> - Regenerate this file and \`PROJECT.md\` (\`k:run_profiles\`): \`node .claude/scripts/run-catalog.cjs --write-mirror\`.',
+    liveNote: '> - Live catalog: \`node .claude/scripts/run-catalog.cjs\` (or \`--json\`).',
+    syncNote: '> - Sync extension layers into engine zones: \`node .forma/extensions/extensions.cjs sync\`.',
+    secBase: (n) => `## Base protocol profiles (${n})`,
+    secTemplate: (n) => `## Project profiles \u2014 \`template\` layer (${n})`,
+    secCustom: (n) => `## Project profiles \u2014 \`custom\` layer (${n})`,
+    emptyLayer: '_No profiles in this layer._',
+    thProfile: 'Profile',
+    thModel: 'Model / effort',
+    thScope: 'Scope (from frontmatter)',
+    thSource: 'Sources / overrides',
+    thShort: 'Short purpose',
+    thLayer: 'Layer',
+    layerBase: 'base',
+    layerTemplate: 'template',
+    layerCustom: 'custom',
+    overridePrefix: 'overrides: ',
+    projectHeading: (total, base, tpl, cust) =>
+      `**Run profiles** <!-- k:run_profiles --> *(auto-generated by \`node .claude/scripts/run-catalog.cjs --write-mirror\`; total: ${total} \u2014 base: ${base}, \`template\`: ${tpl}, \`custom\`: ${cust}; full descriptions in \`project/config/RUN-PROFILES.md\`; machine source: role frontmatter in \`project/extensions/{template,custom}/**/agents/run/*.md\` and engine zones, synced via \`node .forma/extensions/extensions.cjs sync\`)*:`,
+  },
+  ru: {
+    title: '# \u0421\u043f\u0440\u0430\u0432\u043e\u0447\u043d\u0438\u043a \u043f\u0440\u043e\u0444\u0438\u043b\u0435\u0439 `Run`',
+    intro: (total, base, tpl, cust) =>
+      `\u0410\u0432\u0442\u043e\u0433\u0435\u043d\u0435\u0440\u0438\u0440\u0443\u0435\u043c\u044b\u0439 \u0441\u043f\u0440\u0430\u0432\u043e\u0447\u043d\u0438\u043a \u043f\u0440\u043e\u0444\u0438\u043b\u0435\u0439 \`Run\` (${total}: \u0431\u0430\u0437\u043e\u0432\u044b\u0435 \u043f\u0440\u043e\u0442\u043e\u043a\u043e\u043b\u0430 \u2014 ${base}, \u0441\u043b\u043e\u0439 \`template\` \u2014 ${tpl}, \u0441\u043b\u043e\u0439 \`custom\` \u2014 ${cust}). \u0421\u0432\u043e\u0434\u043d\u0430\u044f \u0442\u0430\u0431\u043b\u0438\u0446\u0430 \u0441 \u044f\u043a\u043e\u0440\u0435\u043c \`<!-- k:run_profiles -->\` \u0445\u0440\u0430\u043d\u0438\u0442\u0441\u044f \u0432 \`project/config/PROJECT.md\`.`,
+    sourceNote:
+      '> **\u041c\u0430\u0448\u0438\u043d\u043d\u044b\u0439 \u0438\u0441\u0442\u043e\u0447\u043d\u0438\u043a \u0438\u0441\u0442\u0438\u043d\u044b:** frontmatter \u0440\u043e\u043b\u0435\u0439 (\`name\`, \`description\`, \`model\`, \`effort\`) \u0432 \`.claude/agents/run/*.md\`, \`.forma/protocol/skills/forma/adapters/claude/agents/run/*.md\` \u0438 \`project/extensions/{template,custom}/**/agents/run/*.md\`.',
+    regenNote:
+      '> - \u0420\u0435\u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u044f \u044d\u0442\u043e\u0433\u043e \u0444\u0430\u0439\u043b\u0430 \u0438 \u0442\u0430\u0431\u043b\u0438\u0446\u044b \`k:run_profiles\` \u0432 \`PROJECT.md\`: \`node .claude/scripts/run-catalog.cjs --write-mirror\`.',
+    liveNote:
+      '> - \u0416\u0438\u0432\u043e\u0439 \u043a\u0430\u0442\u0430\u043b\u043e\u0433 \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u043a\u043e\u043c\u0430\u043d\u0434\u043e\u0439 \`node .claude/scripts/run-catalog.cjs\` (\u0438\u043b\u0438 \`--json\`).',
+    syncNote:
+      '> - \u0421\u0438\u043d\u0445\u0440\u043e\u043d\u0438\u0437\u0430\u0446\u0438\u044f \u0441\u043b\u043e\u0451\u0432 \u0440\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u0438\u0439 \u0432 \u0437\u043e\u043d\u044b \u0434\u0432\u0438\u0436\u043a\u043e\u0432: \`node .forma/extensions/extensions.cjs sync\`.',
+    secBase: (n) => `## \u0411\u0430\u0437\u043e\u0432\u044b\u0435 \u043f\u0440\u043e\u0444\u0438\u043b\u0438 \u043f\u0440\u043e\u0442\u043e\u043a\u043e\u043b\u0430 (${n})`,
+    secTemplate: (n) => `## \u041f\u0440\u043e\u0435\u043a\u0442\u043d\u044b\u0435 \u043f\u0440\u043e\u0444\u0438\u043b\u0438 \u2014 \u0441\u043b\u043e\u0439 \`template\` (${n})`,
+    secCustom: (n) => `## \u041f\u0440\u043e\u0435\u043a\u0442\u043d\u044b\u0435 \u043f\u0440\u043e\u0444\u0438\u043b\u0438 \u2014 \u0441\u043b\u043e\u0439 \`custom\` (${n})`,
+    emptyLayer: '_\u0412 \u044d\u0442\u043e\u043c \u0441\u043b\u043e\u0435 \u043f\u0440\u043e\u0444\u0438\u043b\u0435\u0439 \u043f\u043e\u043a\u0430 \u043d\u0435\u0442._',
+    thProfile: '\u041f\u0440\u043e\u0444\u0438\u043b\u044c',
+    thModel: '\u041c\u043e\u0434\u0435\u043b\u044c / effort',
+    thScope: '\u041e\u0431\u043b\u0430\u0441\u0442\u044c \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u0438 (\u0438\u0437 frontmatter)',
+    thSource: '\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438 / \u043f\u0435\u0440\u0435\u043a\u0440\u044b\u0442\u0438\u044f',
+    thShort: '\u041a\u0440\u0430\u0442\u043a\u043e\u0435 \u043d\u0430\u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0435',
+    thLayer: '\u0421\u043b\u043e\u0439',
+    layerBase: 'base',
+    layerTemplate: 'template',
+    layerCustom: 'custom',
+    overridePrefix: '\u043f\u0435\u0440\u0435\u043a\u0440\u044b\u0442\u0438\u044f: ',
+    projectHeading: (total, base, tpl, cust) =>
+      `**\u041f\u0440\u043e\u0444\u0438\u043b\u0438 Run** <!-- k:run_profiles --> *(\u0430\u0432\u0442\u043e\u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u044f \`node .claude/scripts/run-catalog.cjs --write-mirror\`; \u0432\u0441\u0435\u0433\u043e ${total}: \u0431\u0430\u0437\u043e\u0432\u044b\u0435 \u2014 ${base}, \`template\` \u2014 ${tpl}, \`custom\` \u2014 ${cust}; \u043f\u043e\u043b\u043d\u044b\u0435 \u043e\u043f\u0438\u0441\u0430\u043d\u0438\u044f \u2014 \u0432 \`project/config/RUN-PROFILES.md\`; \u043c\u0430\u0448\u0438\u043d\u043d\u044b\u0439 \u0438\u0441\u0442\u043e\u0447\u043d\u0438\u043a \u2014 frontmatter \u0440\u043e\u043b\u0435\u0439 \u0432 \`project/extensions/{template,custom}/**/agents/run/*.md\` \u0438 \u0437\u043e\u043d\u0430\u0445 \u0434\u0432\u0438\u0436\u043a\u043e\u0432, \u043a\u043e\u043f\u0438\u0438 \u0441\u0438\u043d\u0445\u0440\u043e\u043d\u0438\u0437\u0438\u0440\u0443\u0435\u0442 \`node .forma/extensions/extensions.cjs sync\`)*:`,
+  },
+};
+
 function fail(message) {
   console.error('error: ' + message);
   process.exit(1);
 }
 
-/** Sorted *.md names of one directory; null when the directory is absent (not an error by itself). */
+function rel(p) {
+  return path.relative(ROOT, p).replace(/\\/g, '/') || '.';
+}
+
 function listMd(dir) {
   let entries;
   try {
@@ -53,14 +124,6 @@ function listMd(dir) {
   return entries.filter((d) => d.isFile() && d.name.endsWith('.md')).map((d) => d.name).sort();
 }
 
-function rel(p) {
-  return path.relative(ROOT, p) || '.';
-}
-
-/**
- * The frontmatter `name:` and `description:` of one profile file; null when the file has no
- * frontmatter or its frontmatter carries no `name:` (such files are skipped by the contract).
- */
 function readProfile(file) {
   let text;
   try {
@@ -73,71 +136,402 @@ function readProfile(file) {
   const end = lines.indexOf('---', 1);
   if (end === -1) return null;
   const meta = {};
-  for (const line of lines.slice(1, end)) {
-    const m = line.match(/^(name|description):\s*(.*)$/);
-    if (m) meta[m[1]] = m[2].trim();
+  const fm = lines.slice(1, end);
+  for (let i = 0; i < fm.length; i++) {
+    const m = fm[i].match(/^(name|description|model|effort):\s*(.*)$/);
+    if (!m) continue;
+    const key = m[1];
+    let val = m[2].trim();
+    if ((val === '>' || val === '|') && i + 1 < fm.length) {
+      const chunks = [];
+      while (i + 1 < fm.length && /^\s+/.test(fm[i + 1])) {
+        i++;
+        chunks.push(fm[i].trim());
+      }
+      val = chunks.join(' ').trim();
+    } else if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1).trim();
+    }
+    meta[key] = val;
   }
-  return meta.name ? meta : null;
+  if (!meta.name) return null;
+  return {
+    name: meta.name,
+    description: meta.description || '',
+    model: meta.model || '',
+    effort: meta.effort || '',
+    file: rel(file),
+    basename: path.basename(file),
+  };
 }
 
-/** The first sentence of a description: up to the first `. `, the trailing dot stripped. */
 function firstSentence(text) {
-  const cut = text.indexOf('. ');
-  const head = cut === -1 ? text : text.slice(0, cut);
+  const clean = (text || '').replace(/\s+/g, ' ').trim();
+  const cut = clean.indexOf('. ');
+  const head = cut === -1 ? clean : clean.slice(0, cut);
   return head.replace(/\.\s*$/, '').trim();
 }
 
-/** One catalog line per profile of a directory; unreadable files fail the run. */
-function collectProfiles(dir, names) {
-  const out = [];
-  for (const name of names) {
-    const meta = readProfile(path.join(dir, name));
-    if (!meta) continue;
-    const subject = firstSentence(meta.description || '');
-    out.push(subject ? meta.name + ' ' + DASH + ' ' + subject : meta.name);
-  }
-  return out;
+function stripRunPrefix(text) {
+  return text.replace(/^Run\s*\u2014\s*/i, '').replace(/^Run\s*-\s*/i, '').trim();
 }
 
-/**
- * zone2: for every first-level subdirectory of project/extensions, the agents/run/*.md it holds.
- * Returns null when the extensions directory itself is absent; an array (possibly empty) otherwise.
- */
-function extensionsZones() {
-  let entries;
+function escapeCell(text) {
+  return (text || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
+}
+
+function findExtensionRunDirs(baseDir) {
+  if (!fs.existsSync(baseDir)) return null;
+  const found = [];
+  function walk(dir, depth) {
+    if (depth > 4) return;
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (e) {
+      fail('cannot list ' + rel(dir) + ': ' + e.message);
+    }
+    const subdirs = entries.filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    if (path.basename(dir) === 'run' && path.basename(path.dirname(dir)) === 'agents') {
+      const names = entries.filter((d) => d.isFile() && d.name.endsWith('.md')).map((d) => d.name).sort();
+      if (names.length) {
+        const relDir = path.relative(baseDir, dir).replace(/\\/g, '/');
+        const parts = relDir.split('/');
+        const layer = parts[0] === 'template' ? 'template' : parts[0] === 'custom' ? 'custom' : 'custom';
+        const scope = parts.slice(0, Math.max(1, parts.length - 2)).join('/');
+        found.push({ dir, names, layer, scope });
+      }
+      return;
+    }
+    for (const sub of subdirs) {
+      walk(path.join(dir, sub), depth + 1);
+    }
+  }
+  walk(baseDir, 0);
+  return found;
+}
+
+function detectLang() {
   try {
-    entries = fs.readdirSync(EXTENSIONS, { withFileTypes: true });
+    const text = fs.readFileSync(PROJECT_MD, 'utf8');
+    const line = text.split(/\r?\n/).find((l) => l.includes('k:language'));
+    if (line && /\u0440\u0443\u0441\u0441\u043a|\bru\b/i.test(line)) return 'ru';
+  } catch (_) {
+    // Default to English when PROJECT.md is absent.
+  }
+  return 'en';
+}
+
+function collectCatalog() {
+  const zone1Names = listMd(ZONE1);
+  if (!zone1Names) fail('run profiles zone not found: ' + rel(ZONE1));
+
+  const zone1Profiles = [];
+  for (const name of zone1Names) {
+    const meta = readProfile(path.join(ZONE1, name));
+    if (meta) zone1Profiles.push(meta);
+  }
+
+  const protoNames = listMd(PROTO_BASE);
+  const protoSet = protoNames ? new Set(protoNames) : null;
+
+  const extDirs = findExtensionRunDirs(EXTENSIONS);
+  const extRawProfiles = [];
+  const extByName = new Map();
+  for (const ed of extDirs || []) {
+    for (const fname of ed.names) {
+      const meta = readProfile(path.join(ed.dir, fname));
+      if (!meta) continue;
+      extRawProfiles.push(meta);
+      const existing = extByName.get(meta.name) || [];
+      existing.push({ layer: ed.layer, scope: ed.scope, meta });
+      extByName.set(meta.name, existing);
+    }
+  }
+
+  const baseMap = new Map();
+  const templateMap = new Map();
+  const customMap = new Map();
+  const zone1ByName = new Map(zone1Profiles.map((p) => [p.name, p]));
+
+  const isBaseProfile = (p) => {
+    if (protoSet) return protoSet.has(p.basename);
+    return zone1ByName.has(p.name) && !extByName.has(p.name);
+  };
+
+  // Seed base profiles from zone1 (installed mirror) or proto base directory.
+  if (protoSet) {
+    for (const fname of protoNames) {
+      const inZone1 = path.join(ZONE1, fname);
+      const srcPath = fs.existsSync(inZone1) ? inZone1 : path.join(PROTO_BASE, fname);
+      const meta = readProfile(srcPath);
+      if (!meta) continue;
+      const exts = extByName.get(meta.name) || [];
+      baseMap.set(meta.name, {
+        name: meta.name,
+        layer: 'base',
+        model: meta.model,
+        effort: meta.effort,
+        description: meta.description,
+        subject: firstSentence(meta.description),
+        source: rel(srcPath),
+        overrides: exts.map((e) => e.scope).sort(),
+      });
+    }
+  } else {
+    for (const p of zone1Profiles) {
+      if (!isBaseProfile(p)) continue;
+      baseMap.set(p.name, {
+        name: p.name,
+        layer: 'base',
+        model: p.model,
+        effort: p.effort,
+        description: p.description,
+        subject: firstSentence(p.description),
+        source: p.file,
+        overrides: [],
+      });
+    }
+  }
+
+  // Classify extension profiles not already in base.
+  for (const [name, entries] of [...extByName.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (baseMap.has(name)) continue;
+    const hasTemplate = entries.some((e) => e.layer === 'template');
+    const preferred =
+      entries.find((e) => e.scope === 'custom/claude') ||
+      entries.find((e) => e.scope === 'template/claude') ||
+      entries.find((e) => e.scope === 'custom/zcode') ||
+      entries[0];
+    const installed = zone1ByName.get(name);
+    const chosen = installed || preferred.meta;
+    const scopes = [...new Set(entries.map((e) => e.scope))].sort();
+    const record = {
+      name,
+      layer: hasTemplate ? 'template' : 'custom',
+      model: chosen.model || preferred.meta.model,
+      effort: chosen.effort || preferred.meta.effort,
+      description: chosen.description || preferred.meta.description,
+      subject: firstSentence(chosen.description || preferred.meta.description),
+      source: installed ? installed.file : preferred.meta.file,
+      scopes,
+      overrides: hasTemplate ? entries.filter((e) => e.layer === 'custom').map((e) => e.scope).sort() : [],
+    };
+    if (hasTemplate) templateMap.set(name, record);
+    else customMap.set(name, record);
+  }
+
+  // Include any remaining zone1 profiles that were neither in PROTO_BASE nor in extensions.
+  for (const p of zone1Profiles) {
+    if (baseMap.has(p.name) || templateMap.has(p.name) || customMap.has(p.name)) continue;
+    customMap.set(p.name, {
+      name: p.name,
+      layer: 'custom',
+      model: p.model,
+      effort: p.effort,
+      description: p.description,
+      subject: firstSentence(p.description),
+      source: p.file,
+      scopes: ['.claude'],
+      overrides: [],
+    });
+  }
+
+  const sortByName = (arr) => arr.sort((a, b) => a.name.localeCompare(b.name));
+  const base = sortByName([...baseMap.values()]);
+  const template = sortByName([...templateMap.values()]);
+  const custom = sortByName([...customMap.values()]);
+  const overridesCount = base.filter((p) => p.overrides.length > 0).length;
+
+  return {
+    zone1Profiles,
+    extDirs,
+    extRawProfiles,
+    catalog: {
+      counts: {
+        total: base.length + template.length + custom.length,
+        base: base.length,
+        template: template.length,
+        custom: custom.length,
+        overrides: overridesCount,
+        zone1: zone1Profiles.length,
+        zone2: extRawProfiles.length,
+      },
+      zones: {
+        zone1: rel(ZONE1),
+        protoBase: protoSet ? rel(PROTO_BASE) : null,
+        extensions: extDirs ? rel(EXTENSIONS) : null,
+      },
+      profiles: { base, template, custom },
+    },
+  };
+}
+
+function formatModel(p) {
+  const m = p.model || '\u2014';
+  const e = p.effort ? ` (${p.effort})` : '';
+  return p.model ? `\`${m}\`${e}` : '\u2014';
+}
+
+function formatSourceCell(p, t) {
+  const parts = [];
+  if (p.scopes && p.scopes.length) parts.push(p.scopes.map((s) => `\`${s}\``).join(', '));
+  else parts.push(`\`${p.source}\``);
+  if (p.overrides && p.overrides.length) {
+    parts.push(`${t.overridePrefix}${p.overrides.map((s) => `\`${s}\``).join(', ')}`);
+  }
+  return parts.join('; ');
+}
+
+function renderRunProfilesMd(catalog, lang) {
+  const t = LABELS[lang];
+  const { total, base: bN, template: tN, custom: cN } = catalog.counts;
+  const lines = [
+    t.title,
+    '',
+    t.intro(total, bN, tN, cN),
+    '',
+    t.sourceNote,
+    '>',
+    t.regenNote,
+    t.liveNote,
+    t.syncNote,
+    '',
+    '---',
+    '',
+  ];
+
+  const pushTable = (heading, rows) => {
+    lines.push(heading, '');
+    if (!rows.length) {
+      lines.push(t.emptyLayer, '');
+      return;
+    }
+    lines.push(`| ${t.thProfile} | ${t.thModel} | ${t.thScope} | ${t.thSource} |`);
+    lines.push('| --- | --- | --- | --- |');
+    for (const p of rows) {
+      const desc = escapeCell(stripRunPrefix(p.description || p.subject));
+      lines.push(`| \`${p.name}\` | ${formatModel(p)} | ${desc} | ${formatSourceCell(p, t)} |`);
+    }
+    lines.push('');
+  };
+
+  pushTable(t.secBase(bN), catalog.profiles.base);
+  pushTable(t.secTemplate(tN), catalog.profiles.template);
+  pushTable(t.secCustom(cN), catalog.profiles.custom);
+
+  return lines.join('\n').trimEnd() + '\n';
+}
+
+function renderProjectSection(catalog, lang) {
+  const t = LABELS[lang];
+  const { total, base: bN, template: tN, custom: cN } = catalog.counts;
+  const lines = [
+    t.projectHeading(total, bN, tN, cN),
+    '',
+    `| ${t.thProfile} | ${t.thLayer} | ${t.thShort} |`,
+    '| --- | --- | --- |',
+  ];
+  const ordered = [
+    ...catalog.profiles.base.map((p) => ({ p, label: t.layerBase })),
+    ...catalog.profiles.template.map((p) => ({ p, label: t.layerTemplate })),
+    ...catalog.profiles.custom.map((p) => ({ p, label: t.layerCustom })),
+  ];
+  for (const { p, label } of ordered) {
+    const shortText = escapeCell(stripRunPrefix(p.subject || p.description));
+    lines.push(`| \`${p.name}\` | \`${label}\` | ${shortText} |`);
+  }
+  return lines.join('\n');
+}
+
+function updateProjectMd(catalog, lang) {
+  let text;
+  try {
+    text = fs.readFileSync(PROJECT_MD, 'utf8');
   } catch (e) {
-    if (e.code === 'ENOENT') return null;
-    fail('cannot list ' + rel(EXTENSIONS) + ': ' + e.message);
+    fail('cannot read ' + rel(PROJECT_MD) + ': ' + e.message);
   }
-  const zones = [];
-  const dirs = entries.filter((d) => d.isDirectory()).map((d) => d.name).sort();
-  for (const name of dirs) {
-    const dir = path.join(EXTENSIONS, name, 'agents', 'run');
-    const names = listMd(dir);
-    if (names) zones.push({ dir, names });
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((l) => l.includes('<!-- k:run_profiles -->'));
+  if (start === -1) fail('anchor <!-- k:run_profiles --> not found in ' + rel(PROJECT_MD));
+
+  let end = start + 1;
+  while (end < lines.length) {
+    const l = lines[end];
+    if (l.trim() === '' || l.trim().startsWith('|')) {
+      end++;
+      continue;
+    }
+    break;
   }
-  return zones;
+  // Keep one blank line before the next section heading.
+  while (end > start + 1 && lines[end - 1].trim() === '') end--;
+
+  const replacement = renderProjectSection(catalog, lang).split('\n');
+  const nextLines = [...lines.slice(0, start), ...replacement, ...lines.slice(end)];
+  fs.writeFileSync(PROJECT_MD, nextLines.join(eol), 'utf8');
 }
 
 // --- main ---
 
-const zone1Names = listMd(ZONE1);
-if (!zone1Names) fail('run profiles zone not found: ' + rel(ZONE1));
-const zone1 = collectProfiles(ZONE1, zone1Names);
+const args = new Set(process.argv.slice(2));
+const modeJson = args.has('--json');
+const modeWrite = args.has('--write-mirror');
 
-const extZones = extensionsZones(); // null = absent, [] = nothing under the glob
-const zone2 = [];
-for (const zone of extZones || []) zone2.push(...collectProfiles(zone.dir, zone.names));
+const { zone1Profiles, extDirs, extRawProfiles, catalog } = collectCatalog();
 
-for (const line of [...zone1, ...zone2]) console.log(line);
-console.log(POINTER_LINE);
-
-if (!extZones) {
-  console.error('warning: no run profiles found under project/extensions/*/agents/run/ (the extensions directory is absent)');
-} else if (!zone2.length) {
-  console.error('warning: no run profiles found under project/extensions/*/agents/run/ (no profile files under the glob)');
+if (modeWrite) {
+  const lang = detectLang();
+  const mirrorContent = renderRunProfilesMd(catalog, lang);
+  fs.mkdirSync(path.dirname(RUN_PROFILES_MD), { recursive: true });
+  fs.writeFileSync(RUN_PROFILES_MD, mirrorContent, 'utf8');
+  updateProjectMd(catalog, lang);
+  console.error(
+    'run-catalog: wrote ' +
+      rel(RUN_PROFILES_MD) +
+      ' and updated k:run_profiles in ' +
+      rel(PROJECT_MD) +
+      ' (base: ' +
+      catalog.counts.base +
+      ', template: ' +
+      catalog.counts.template +
+      ', custom: ' +
+      catalog.counts.custom +
+      ', total: ' +
+      catalog.counts.total +
+      ')'
+  );
+  process.exit(0);
 }
 
-console.error('run-catalog: ' + (zone1.length + zone2.length) + ' profiles (zone1: ' + zone1.length + ', zone2: ' + zone2.length + ')');
+if (modeJson) {
+  console.log(JSON.stringify(catalog, null, 2));
+  process.exit(0);
+}
+
+// Default mode: preserve original stdout/stderr contract.
+const seen = new Set();
+const lines = [];
+for (const p of zone1Profiles) {
+  seen.add(p.name);
+  const subj = firstSentence(p.description);
+  lines.push(subj ? p.name + ' ' + DASH + ' ' + subj : p.name);
+}
+for (const p of extRawProfiles) {
+  if (seen.has(p.name)) continue;
+  seen.add(p.name);
+  const subj = firstSentence(p.description);
+  lines.push(subj ? p.name + ' ' + DASH + ' ' + subj : p.name);
+}
+
+for (const line of lines) console.log(line);
+console.log(POINTER_LINE);
+
+if (!extDirs) {
+  console.error('warning: no run profiles found under project/extensions/**/agents/run/ (the extensions directory is absent)');
+} else if (!extRawProfiles.length) {
+  console.error('warning: no run profiles found under project/extensions/**/agents/run/ (no profile files under the glob)');
+}
+
+console.error('run-catalog: ' + lines.length + ' profiles (zone1: ' + zone1Profiles.length + ', zone2: ' + extRawProfiles.length + ')');

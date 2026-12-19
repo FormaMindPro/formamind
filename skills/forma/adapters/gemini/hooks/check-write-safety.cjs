@@ -31,6 +31,79 @@ const { spawnSync } = require('node:child_process');
 
 const FILE_TOOLS = new Set(['write_file', 'edit_file', 'replace_file_content', 'multi_replace_file_content', 'write_to_file']);
 const PATH_KEYS = ['targetfile', 'absolutepath', 'filepath', 'file_path', 'targetpath', 'path', 'filename', 'file', 'fileuri', 'uri'];
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_SCRUB_TIMEOUT_MS = 5000;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadCleanZoneHelper(root) {
+  const modPath = firstExisting([
+    path.join(root, '.forma', 'scripts', 'checks', 'support', 'clean-zone.cjs'),
+    path.join(root, '.claude', 'scripts', 'checks', 'support', 'clean-zone.cjs'),
+    path.resolve(__dirname, '../../claude/scripts/checks/support/clean-zone.cjs'),
+    path.resolve(__dirname, '../../../claude/scripts/checks/support/clean-zone.cjs'),
+  ]);
+  if (!modPath) return null;
+  try {
+    const mod = require(modPath);
+    if (mod && typeof mod.inCleanZone === 'function' && typeof mod.cleanOwn === 'function') {
+      return mod;
+    }
+  } catch {
+    /* fail-open */
+  }
+  return null;
+}
+
+function tryNativeScrubAll(fileAbs, root) {
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['scrub', '--mode', 'all', '--file', fileAbs, '--root', root], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: NATIVE_SCRUB_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || (r.status !== 0 && r.status !== 1) || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      typeof parsed.clean !== 'boolean' ||
+      !Array.isArray(parsed.secrets) ||
+      !Array.isArray(parsed.clean_zone)
+    ) {
+      return null;
+    }
+    const out = { credentialFindings: 0, cleanZoneProblems: [], exitCode: 0 };
+    if (!parsed.skipped_allowed_place && parsed.secrets.length > 0) {
+      out.credentialFindings = parsed.secrets.length;
+      out.exitCode = 2;
+    }
+    if (parsed.clean_zone.length > 0) {
+      const rel = relSlash(fileAbs, root);
+      const cz = loadCleanZoneHelper(root);
+      if (cz && cz.inCleanZone(rel, cz.cleanOwn(root))) {
+        out.cleanZoneProblems = parsed.clean_zone
+          .map((f) => rel + ':' + (f.line || 0) + ': [' + (f.kind || 'trace') + '] ' + (f.preview || ''))
+          .slice(0, 20);
+      }
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
 
 function normalizeCall(call) {
   const c = call && typeof call === 'object' ? call : {};
@@ -97,7 +170,13 @@ function countFindings(stdout) {
  * A missing scanner or a scanner runtime error contributes nothing (fail-open).
  */
 function runChecks(fileAbs, root, opts = {}) {
-  const runner = typeof opts.runner === 'function' ? opts.runner : (script, args) =>
+  const hasCustomRunner = typeof opts.runner === 'function';
+  if (!hasCustomRunner) {
+    const nativeResult = tryNativeScrubAll(fileAbs, root);
+    if (nativeResult) return nativeResult;
+  }
+
+  const runner = hasCustomRunner ? opts.runner : (script, args) =>
     spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8', timeout: 20000, windowsHide: true });
   const out = { credentialFindings: 0, cleanZoneProblems: [], exitCode: 0 };
 
@@ -170,6 +249,6 @@ function main() {
   });
 }
 
-module.exports = { extractTargetPath, runChecks, countFindings, FILE_TOOLS };
+module.exports = { extractTargetPath, runChecks, countFindings, findNativeBinary, tryNativeScrubAll, FILE_TOOLS };
 
 if (require.main === module) main();

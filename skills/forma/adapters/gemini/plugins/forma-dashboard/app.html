@@ -2319,8 +2319,19 @@
     let LOCALES = { en: { ...FALLBACK_EN }, ru: { ...FALLBACK_RU } };
     let localeList = ["en", "ru"];
     let defaultLocale = "en";
+    // Manual language: host widget state (zcode/widgetState, session-scoped)
+    // is the primary store; localStorage is a fallback for older hosts.
+    // The widget value arrives with ui/initialize (see init.js) and overrides
+    // these initial values when present.
     let hasManualLang = (() => { try { return !!localStorage.getItem("formamind-lang-manual"); } catch { return false; } })();
     let currentLang = (() => { try { return localStorage.getItem("formamind-lang-manual") || "en"; } catch { return "en"; } })();
+    function persistLang(lang) {
+      try { localStorage.setItem("formamind-lang-manual", lang); } catch {}
+      
+    }
+    function setRootLang(lang) {
+      document.documentElement.lang = lang;
+    }
     if (!LOCALES[currentLang]) currentLang = "en";
 
     function t(key, params) {
@@ -2368,7 +2379,7 @@
         .sort((a, b) => (a === defaultLocale ? -1 : b === defaultLocale ? 1 : a.localeCompare(b)));
       if (!hasManualLang && LOCALES[defaultLocale]) currentLang = defaultLocale;
       else if (!LOCALES[currentLang]) currentLang = defaultLocale;
-      document.documentElement.lang = currentLang;
+      setRootLang(currentLang);
       syncLangSelects();
       applyStaticTexts();
     }
@@ -2376,8 +2387,8 @@
       if (!LOCALES[lang]) return;
       hasManualLang = true;
       currentLang = lang;
-      try { localStorage.setItem("formamind-lang-manual", lang); } catch {}
-      document.documentElement.lang = lang;
+      persistLang(lang);
+      setRootLang(lang);
       syncLangSelects();
       applyStaticTexts();
       buildTabs();
@@ -2390,16 +2401,12 @@
     let lastSignature = "";
     let openedAt = Date.now();
     let pollTimer = null;
-    let pollInFlight = false;
-    let lastPollReqId = 0;
-    let lastAppliedPollId = 0;
-    const pollReqIds = new Set();
     let activeTab = "dashboard";
     let lastData = null;
     let lastStats = null;
     const details = new Map();
-    const textCache = { interview: null, interviewPages: new Map(), interviewCovers: new Map(), docs: null, docPages: new Map(), docSearch: new Map(), forma: null, graphs: null, graphify: null, graphData: new Map(), goals: null, goalPages: new Map(), production: null, template: null };
-    const textRequested = { interview: false, interviewPages: new Set(), interviewCovers: new Set(), docs: false, docPages: new Set(), docSearch: new Set(), forma: false, formaEngines: new Set(), formaLaw: false, graphs: false, graphData: new Set(), goals: false, goalPages: new Set(), production: false, productionCards: new Set(), template: false };
+    const textCache = { interview: null, interviewPages: new Map(), interviewCovers: new Map(), docs: null, docPages: new Map(), docSearch: new Map(), forma: null, formaEngines: new Map(), formaLaw: null, graphs: null, graphify: null, graphData: new Map(), goals: null, goalPages: new Map(), production: null, productionDetail: new Map(), template: null };
+    const textRequested = { interview: false, interviewPages: new Set(), interviewCovers: new Set(), docs: false, docPages: new Set(), docSearch: new Set(), forma: false, formaEngines: new Set(), formaLaw: false, graphs: false, graphData: new Set(), goals: false, goalPages: new Set(), production: false, productionDetail: new Set(), template: false };
     let interviewState = { category: "all", status: "all", q: "", activePage: null };
     let goalsState = { filter: "all", q: "", expanded: {}, modalGoal: null, modalTab: "passport" };
     const docsState = { book: "project", lang: "", page: "", q: "", open: {} };
@@ -2640,34 +2647,31 @@
       return { byStatus, byPriority, epics: epicList, eco, activeEpics, withAttempts };
     }
 
-    // ---- polling / rpc (unchanged zero-token 2s local loop with in-flight & visibility guard) ----
-    function sendPoll() {
-      if (pollInFlight || (typeof document !== "undefined" && document.hidden)) return;
-      pollInFlight = true;
-      const args = !boundWorkspace
-        ? { since: openedAt }
-        : { workspace: boundWorkspace, signature: lastSignature };
-      const id = postRpc("tools/call", { name: "poll_sync", arguments: args });
-      lastPollReqId = id;
-      pollReqIds.add(id);
-    }
-
-    function startPolling() {
-      if (pollTimer) return;
-      pollTimer = setInterval(sendPoll, 2000);
-      if (typeof document !== "undefined" && document.addEventListener) {
-        document.addEventListener("visibilitychange", () => {
-          if (!document.hidden && !pollInFlight) sendPoll();
-        });
+    // ---- ext-apps transport (Antigravity / ZCode MCP Apps bridge) ----
+    let subscribed = false;
+    function pollSyncNow() {
+      if (!boundWorkspace) {
+        postRpc("tools/call", { name: "poll_sync", arguments: { since: openedAt } });
+      } else {
+        postRpc("tools/call", { name: "poll_sync", arguments: { workspace: boundWorkspace, signature: lastSignature } });
       }
     }
-
+    function startPolling() {
+      if (pollTimer) return;
+      pollTimer = setInterval(pollSyncNow, 2000);
+    }
+    function startRealtime() {
+      postRpc("resources/subscribe", { uri: "ui://formma/kanban.html" });
+      if (!pollTimer) pollTimer = setInterval(pollSyncNow, 15000);
+      setTimeout(() => {
+        if (!subscribed && pollTimer) { clearInterval(pollTimer); pollTimer = setInterval(pollSyncNow, 2000); }
+      }, 4000);
+    }
     function postRpc(method, params = {}) {
       const id = reqId++;
       window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
       return id;
     }
-
     function postNotification(method, params = {}) {
       window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
     }
@@ -2832,31 +2836,25 @@
       const st = `<span class="fchip-lbl">${esc(t("board.show"))}</span>` + ["all", "active", "open", "backlog", "done"].map((k) =>
         `<span class="fchip ${K.state === k ? "on" : ""}" data-kstate="${k}">${esc(t("board.s." + k))}</span>`).join("");
       fEl.innerHTML = grp + " " + st;
-      const addRow = (o) => {
-        const rowEl = document.createElement("div");
-        rowEl.className = "krow";
-        bdChips(rowEl, o);
-        fEl.appendChild(rowEl);
-      };
-      addRow({ label: t("board.f.epic"), key: "epic", getter: (c) => c.epic || "\u2014" });
-      addRow({ label: t("board.f.node"), key: "assignee", getter: (c) => String(c.assignee), fmt: (x) => x === "null" ? t("board.closed") : x });
-      addRow({ label: t("board.f.route"), key: "route", getter: (c) => c.route || "\u2014", fmt: bdLbl });
-      addRow({ label: t("board.f.rdy"), key: "rdy", getter: (c) => isReady(c) ? "ready" : "notReady", fmt: (x) => t("board.rdy." + x) });
+      const gWrap = document.createElement("div");
+      gWrap.className = "krow";
+      gWrap.id = "kChipRows";
+      fEl.appendChild(gWrap);
+      bdChips(gWrap, { label: t("board.f.epic"), key: "epic", getter: (c) => c.epic || "\u2014" });
+      bdChips(gWrap, { label: t("board.f.node"), key: "assignee", getter: (c) => String(c.assignee), fmt: (x) => x === "null" ? t("board.closed") : x });
+      bdChips(gWrap, { label: t("board.f.route"), key: "route", getter: (c) => c.route || "\u2014", fmt: bdLbl });
+      bdChips(gWrap, { label: t("board.f.rdy"), key: "rdy", getter: (c) => isReady(c) ? "ready" : "notReady", fmt: (x) => t("board.rdy." + x) });
       const q = K.q.toLowerCase();
       const pool = bdApply((lastData?.cards || []).filter((c) => !q || (c.code + " " + c.title + " " + (c.criterion || "") + " " + (c.delivers || "")).toLowerCase().includes(q)), "goal");
       const ids = [...new Set([...Object.keys(boardExtras().goals), ...pool.map((c) => c.goal || "\u2014")])].sort();
-      if (gEl) {
-        gEl.innerHTML = bdKbToggle() + bdGoalPill("", t("board.allCap"), pool) + ids.map((id) =>
-          bdGoalPill(id, id === "\u2014" ? t("board.noGoal") : (boardExtras().goals[id] || id).split("\u00b7").pop().trim(), pool.filter((c) => (c.goal || "\u2014") === id))).join("");
-      }
-      if (sEl) {
-        const grpName = t("board.g." + K.group);
-        const stName = K.state === "active" ? t("board.s.activeShort") : t("board.s." + K.state);
-        const sum = [[t("board.slice"), grpName], [t("board.show"), stName], [t("board.f.epic"), K.epic || t("board.all")], [t("board.f.node"), K.assignee ? (K.assignee === "null" ? t("board.closed") : K.assignee) : t("board.all")],
-          [t("board.f.route"), K.route ? bdLbl(K.route) : t("board.all")], [t("board.f.rdy"), K.rdy ? t("board.rdy." + K.rdy) : t("board.all")]];
-        sEl.innerHTML = sum.map(([k, v]) => `<span class="sel-k">${esc(k)}</span><span class="fchip on">${esc(v)}</span>`).join("");
-        sEl.title = sum.map(([k, v]) => k + ": " + v).join(" \u00b7 ");
-      }
+      gEl.innerHTML = bdKbToggle() + bdGoalPill("", t("board.allCap"), pool) + ids.map((id) =>
+        bdGoalPill(id, id === "\u2014" ? t("board.noGoal") : (boardExtras().goals[id] || id).split("\u00b7").pop().trim(), pool.filter((c) => (c.goal || "\u2014") === id))).join("");
+      const grpName = t("board.g." + K.group);
+      const stName = K.state === "active" ? t("board.s.activeShort") : t("board.s." + K.state);
+      const sum = [[t("board.slice"), grpName], [t("board.show"), stName], [t("board.f.epic"), K.epic || t("board.all")], [t("board.f.node"), K.assignee ? (K.assignee === "null" ? t("board.closed") : K.assignee) : t("board.all")],
+        [t("board.f.route"), K.route ? bdLbl(K.route) : t("board.all")], [t("board.f.rdy"), K.rdy ? t("board.rdy." + K.rdy) : t("board.all")]];
+      sEl.innerHTML = sum.map(([k, v]) => `<span class="sel-k">${esc(k)}</span><span class="fchip on">${esc(v)}</span>`).join("");
+      sEl.title = sum.map(([k, v]) => k + ": " + v).join(" \u00b7 ");
     }
     function bdPips(c, dependents) {
       const r = c.ready || {};
@@ -2883,9 +2881,7 @@
       }
       if (c.spend && c.spend.lines) {
         const engines = Object.entries(c.spend.byEngine || {});
-        const v = engines.length
-          ? engines.map(([k, E]) => fmtC(E.tokens) + (engines.length > 1 ? " " + esc(k) : "")).join(" \u00b7 ")
-          : fmtC(c.spend.tokens || 0);
+        const v = engines.length ? engines.map(([k, E]) => fmtC(E.tokens) + (engines.length > 1 ? " " + esc(k) : "")).join(" \u00b7 ") : fmtC(c.spend.tokens || 0);
         out += p("cost click spendp", t("board.pip.spend", { v }), t("board.pip.spendTip", { n: c.spend.lines }));
       }
       if (r.gate) out += p("ok", "check:", "\u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0439 \u043d\u0435\u0441\u0451\u0442 \u043c\u0430\u0448\u0438\u043d\u043d\u044b\u0439 check:");
@@ -2937,27 +2933,20 @@
       if (K.epic && !epics.includes(K.epic)) epics.push(K.epic);
       const assignees = [...new Set(cards.map((c) => String(c.assignee ?? "null")))].sort();
       const prios = PRIO_META.map((p) => p.key).filter((p) => cards.some((c) => c.priority === p));
-      if (epicSel) {
-        fillSelect(epicSel, epics, "\u042d\u043f\u0438\u043a: \u0432\u0441\u0435");
-        if (K.epic && epics.includes(K.epic)) epicSel.value = K.epic;
-        K.epic = epicSel.value;
-      }
-      if (assigneeSel) {
-        fillSelect(assigneeSel, assignees, "\u0423\u0437\u0435\u043b: \u0432\u0441\u0435", (v) => (v === "null" ? "\u0437\u0430\u043a\u0440\u044b\u0442\u0430" : v));
-        if (K.assignee && assignees.includes(K.assignee)) assigneeSel.value = K.assignee;
-        K.assignee = assigneeSel.value;
-      }
-      if (prioSel) {
-        fillSelect(prioSel, prios, "\u041f\u0440\u0438\u043e\u0440\u0438\u0442\u0435\u0442: \u0432\u0441\u0435");
-        if (K.priority && prios.includes(K.priority)) prioSel.value = K.priority;
-        K.priority = prioSel.value;
-      }
+      fillSelect(epicSel, epics, "\u042d\u043f\u0438\u043a: \u0432\u0441\u0435");
+      if (K.epic && epics.includes(K.epic)) epicSel.value = K.epic;
+      fillSelect(assigneeSel, assignees, "\u0423\u0437\u0435\u043b: \u0432\u0441\u0435", (v) => (v === "null" ? "\u0437\u0430\u043a\u0440\u044b\u0442\u0430" : v));
+      if (K.assignee && assignees.includes(K.assignee)) assigneeSel.value = K.assignee;
+      fillSelect(prioSel, prios, "\u041f\u0440\u0438\u043e\u0440\u0438\u0442\u0435\u0442: \u0432\u0441\u0435");
+      if (K.priority && prios.includes(K.priority)) prioSel.value = K.priority;
+      K.epic = epicSel.value;
+      K.assignee = assigneeSel.value;
+      K.priority = prioSel.value;
       saveK();
 
       const filtered = bdApply(bdBase(cards));
       const filterActive = K.q.trim() || K.epic || K.assignee || K.priority || K.goal || K.route || K.rdy;
-      const kFoundEl = document.getElementById("kFound");
-      if (kFoundEl) kFoundEl.textContent = K.q.trim() ? t("board.found", { n: filtered.length }) : (filterActive ? `\u041d\u0430\u0439\u0434\u0435\u043d\u043e: ${filtered.length} \u0438\u0437 ${cards.length}` : "");
+      document.getElementById("kFound").textContent = K.q.trim() ? t("board.found", { n: filtered.length }) : (filterActive ? `\u041d\u0430\u0439\u0434\u0435\u043d\u043e: ${filtered.length} \u0438\u0437 ${cards.length}` : "");
       renderKanbanFilters();
 
       const dependents = boardDependents(cards);
@@ -4159,13 +4148,13 @@
       const worked = (data?.broker?.rows || data?.stats?.brokerRows || []).filter((r) => (r.cards || 0) > 0).length;
       const row = (lbl, val) => `<div class="mat-row-x"><span>${esc(lbl)}</span><b>${esc(val)}</b></div>`;
       return [
-        row(dt("dash.widget.thrAttempts", "Attempt threshold"), thr.attempts != null ? String(thr.attempts) : "\u2014"),
-        row(dt("dash.widget.thrVolume", "Volume threshold"), thr.volume != null ? String(thr.volume) : "\u2014"),
+        row(dt("dash.widget.thrAttempts", "Attempt threshold"), thr.attempts != null ? String(thr.attempts) : "—"),
+        row(dt("dash.widget.thrVolume", "Volume threshold"), thr.volume != null ? String(thr.volume) : "—"),
         row(dt("dash.widget.cycles", "Cycles in journal"), `${fmt(cyclesTotal)}${journal.numberedByEpic ? ` · ${esc(dt("dash.journal.numberedByEpic", "cycle numbers repeat per epic"))}` : ""}`),
-        row(dt("dash.widget.modelsAvailable", "Model addresses available"), srcTotal ? fmt(srcTotal) : "\u2014"),
-        row(dt("dash.widget.modelsWorked", "Models with real work"), worked ? fmt(worked) : "\u2014"),
-        row(dt("dash.widget.keys", "Env keys present"), envTotal ? `${envKeys}/${envTotal}` : "\u2014"),
-        row(dt("dash.widget.cli", "CLI tools seen"), cliN ? String(cliN) : "\u2014")
+        row(dt("dash.widget.modelsAvailable", "Model addresses available"), srcTotal ? fmt(srcTotal) : "—"),
+        row(dt("dash.widget.modelsWorked", "Models with real work"), worked ? fmt(worked) : "—"),
+        row(dt("dash.widget.keys", "Env keys present"), envTotal ? `${envKeys}/${envTotal}` : "—"),
+        row(dt("dash.widget.cli", "CLI tools seen"), cliN ? String(cliN) : "—")
       ].join("");
     }
 
@@ -4198,14 +4187,12 @@
 
     function renderDashboard(data) {
       const el = document.getElementById("view-dashboard");
-      const topEl = document.getElementById("dashTop");
-      if (!el || !topEl) return;
       const cards = data?.cards || [];
       const stats = statsFor(data, cards);
       lastStats = stats;
       const savedScroll = el.scrollTop;
 
-      topEl.innerHTML = `
+      document.getElementById("dashTop").innerHTML = `
         ${dashLayer1KpiHtml(data, stats, cards)}
         ${dashSegbarWithLegendHtml(stats)}
         ${dashLayer2PipelineHtml(cards)}
@@ -4458,7 +4445,7 @@
       const dates = [
         c.created ? `\u0441\u043e\u0437\u0434\u0430\u043d\u0430 ${esc(String(c.created).slice(0, 16).replace("T", " "))}` : "",
         c.modified ? `\u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0430 ${esc(String(c.modified).slice(0, 16).replace("T", " "))}` : "",
-        c.completedAt ? `\u0437\u0430\u043a\u0440\u044b\u0442\u0430 ${esc(String(c.completedAt).slice(0, 16).replace("T", " "))}` : ""
+        c.completedAt ? `\u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0430 ${esc(String(c.completedAt).slice(0, 16).replace("T", " "))}` : ""
       ].filter(Boolean).join(" \u00b7 ");
       return `
         <h2>${esc(c.title)}</h2>
@@ -4499,7 +4486,7 @@
       const saved = resetScroll ? 0 : body.scrollTop;
       const st = STATUS_BY_KEY[c?.status] || STATUSES[0];
       document.getElementById("modalCode").textContent = `${c?.code || ""} \u00b7 ${st.label} \u00b7 ${assigneeLabel(c?.assignee)}`;
-      body.innerHTML = modalViewHtml(c || {});
+      body.innerHTML = c ? modalViewHtml(c) : "";
       body.scrollTop = saved;
     }
 
@@ -4520,9 +4507,9 @@
       openCode = code || openCode;
       modalView = view || null;
       renderModal(true);
-      if (openCode || modalView) {
+      if (openCode) {
         document.getElementById("modalOverlay").hidden = false;
-        if (openCode) ensureDetail(openCode);
+        ensureDetail(openCode);
       }
     }
     function openCard(code) {
@@ -4536,7 +4523,6 @@
       openPresetKey = null;
       document.getElementById("modalOverlay").hidden = true;
     }
-
     // ---- interview / docs (texts are loaded on demand: the poll payload stays lean) ----
     function ensureText(kind) {
       if (textRequested[kind]) return;
@@ -4544,33 +4530,26 @@
       postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace || "", kind } });
     }
 
-    function ensureProductionCard(code) {
-      const c = String(code || "").trim();
-      if (!c || textRequested.productionCards.has(c)) return;
-      const prod = textCache.production;
-      const existing = prod && Array.isArray(prod.stream)
-        ? prod.stream.find((x) => x && x.code === c)
-        : null;
-      if (existing && existing.detailLoaded) return;
-      textRequested.productionCards.add(c);
-      postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace || "", kind: "production_card", code: c } });
+    // Production list payload is trace-free; the selected card's routeTrace
+    // is loaded on demand so the passport/track can render it.
+    function ensureProductionDetail(code) {
+      if (!code) return;
+      if (textCache.productionDetail.has(code) || textRequested.productionDetail.has(code)) return;
+      textRequested.productionDetail.add(code);
+      postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace || "", kind: "production_card", code } });
     }
 
+    // Forma list payload carries engine stubs only; full engine detail and
+    // the law are loaded on demand when the user opens them.
     function ensureFormaEngine(engineId) {
-      const eng = String(engineId || "").trim();
-      if (!eng || textRequested.formaEngines.has(eng)) return;
-      const forma = textCache.forma;
-      const existing = forma && Array.isArray(forma.engines)
-        ? forma.engines.find((e) => e && (e.engine === eng || e.dir === eng))
-        : null;
-      if (existing && existing.detailLoaded) return;
-      textRequested.formaEngines.add(eng);
-      postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace || "", kind: "forma_engine", engine: eng } });
+      if (!engineId) return;
+      if (textCache.formaEngines.has(engineId) || textRequested.formaEngines.has(engineId)) return;
+      textRequested.formaEngines.add(engineId);
+      postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace || "", kind: "forma_engine", engine: engineId } });
     }
 
     function ensureFormaLaw() {
-      if (textRequested.formaLaw) return;
-      if (textCache.forma && textCache.forma.extra && textCache.forma.extra.law) return;
+      if (textCache.formaLaw || textRequested.formaLaw) return;
       textRequested.formaLaw = true;
       postRpc("tools/call", { name: "read_text", arguments: { workspace: boundWorkspace || "", kind: "forma_law" } });
     }
@@ -5316,12 +5295,12 @@
         const cols = FORMA_PRESET_ORDER.filter((k) => (cur.variants || {})[k]);
         const HELPER_MATRIX = {
           Plumb: { default: "typesafe:jev-latest", tier2: "subq:subq-snap-1.3", tier3: "openrouter:typesafe/jev-1.14", custom: "PROJECT.md (routes.plumb_model)" },
-          Extractor: { default: "gemini-flash-lite", tier2: "openrouter:deepseek/deepseek-v4-flash", tier3: "subq:subq-savant-1.4", custom: "task_profiles.extractor" },
+          Executor: { default: "gemini-flash-lite", tier2: "openrouter:deepseek/deepseek-v4-flash", tier3: "subq:subq-savant-1.4", custom: "task_profiles.executor" },
           Describer: { default: "opencode/subq-savant-1.4-free", tier2: "opencode-go/hy4-flash", tier3: "gemini-flash-lite", custom: "task_profiles.asset-describer" },
           Broker: { default: "openrouter:deepseek/deepseek-v4-flash", tier2: "opencode-go/deepseek-v4.1-flash", tier3: "gemini-flash-lite", custom: "task_profiles.broker" },
           Archivist: { default: "opencode/subq-savant-1.4", tier2: "subq:subq-savant-1.4", tier3: "gemini-4-hydrogen", custom: "task_profiles.archivist" }
         };
-        const MATRIX_ALL_NODES = [...FORMA_NODES, "Plumb", "Extractor", "Describer", "Broker", "Archivist"];
+        const MATRIX_ALL_NODES = [...FORMA_NODES, "Plumb", "Executor", "Describer", "Broker", "Archivist"];
         const mergedNodesFor = (k) => {
           const base = Object.assign({}, (cur.variants[k] || {}).nodes || {});
           for (const hn of Object.keys(HELPER_MATRIX)) {
@@ -5395,7 +5374,7 @@
       };
     }
     function presetDetailHtml(item) {
-      const ALL_NODES = [...FORMA_NODES, "Plumb", "Extractor", "Describer", "Broker", "Archivist"];
+      const ALL_NODES = [...FORMA_NODES, "Plumb", "Executor", "Describer", "Broker", "Archivist"];
       const rows = ALL_NODES.map((node) => {
         const raw = ((item.nodes || {})[node] || "—");
         const serverD = item.nodeDetails && item.nodeDetails[node] ? item.nodeDetails[node] : null;
@@ -5600,7 +5579,7 @@
         }
         const HELPER_NODES = [
           { name: "Plumb", file: "plumb.md", model: "typesafe:jev-latest", tier: "light", effort: "low", skills: ["caveman"], description: "Plumb — role-fit and task-clarity scoring via /v1/systemone" },
-          { name: "Extractor", file: "extractor.md", model: "gemini-flash-lite", tier: "light", effort: "low", skills: ["caveman"], description: "Extractor — draft text extraction, fact harvesting, and knowledge graphs" },
+          { name: "Executor", file: "executor.md", model: "gemini-flash-lite", tier: "light", effort: "low", skills: ["caveman"], description: "Executor — unified test/gate runner, Core dossiers, and knowledge graphs (suite | dossier | graph)" },
           { name: "Describer", file: "asset-describer.md", model: "opencode/subq-savant-1.4-free", tier: "light", effort: "low", skills: ["caveman"], description: "Describer — visual asset captioning and image descriptions" },
           { name: "Broker", file: "broker.md", model: "openrouter:deepseek/deepseek-v4-flash", tier: "light", effort: "low", skills: ["caveman"], description: "Broker — resource inventory, availability/latency checks, and price-vs-value" },
           { name: "Archivist", file: "archivist.md", model: "opencode/subq-savant-1.4", tier: "heavy", effort: "high", skills: ["caveman"], description: "Archivist — full-corpus documentation audit, deduplication, and structuring" }
@@ -5620,7 +5599,7 @@
             });
           }
         }
-        const ALL_NODE_ORDER = [...FORMA_NODES, "Plumb", "Extractor", "Describer", "Broker", "Archivist"];
+        const ALL_NODE_ORDER = [...FORMA_NODES, "Plumb", "Executor", "Describer", "Broker", "Archivist"];
         const orderIdx = (n) => { const i = ALL_NODE_ORDER.indexOf(n.name); return i >= 0 ? i : 99; };
         nodes.sort((a, b) => orderIdx(a) - orderIdx(b));
         const cards = eng.rolesMissing
@@ -5765,7 +5744,8 @@
     }
     function renderFormaLaws(forma) {
       const extra = forma.extra || null;
-      const law = (extra && extra.law) || { pairs: [], invariants: [], prohibitions: [], sections: [], nodeLaws: [], onDemandDocs: [], enforcement: null, engineRules: [] };
+      // Law loads on demand (forma_law); the lite list payload has no extra.
+      const law = textCache.formaLaw || (extra && extra.law) || { pairs: [], invariants: [], prohibitions: [], sections: [], nodeLaws: [], onDemandDocs: [], enforcement: null, engineRules: [] };
       const rules = (extra && extra.rules) || [];
       const filters = [
         { k: "all", label: "\u0412\u0441\u0451" },
@@ -5797,7 +5777,7 @@
       let nodeLaws = (law.nodeLaws || []).slice();
       if (!nodeLaws.length && Array.isArray(forma.engines) && forma.engines.length) {
         const seen = new Set();
-        const HELPER_NAMES = new Set(["Plumb", "Extractor", "Describer", "Broker", "Archivist"]);
+        const HELPER_NAMES = new Set(["Plumb", "Executor", "Describer", "Broker", "Archivist"]);
         for (const eng of forma.engines) {
           for (const n of (eng.nodes || [])) {
             if (seen.has(n.name)) continue;
@@ -5888,23 +5868,23 @@
       }
       formaRoleIndex = [];
       formaPresetIndex = {};
+      // Lite catalog: stubs only. Merge any loaded engine details over the
+      // stubs and load the selected engine + law on demand.
+      const engines = (forma.engines || []).map((e) => {
+        const d = textCache.formaEngines.get(e.engine);
+        return d ? { ...e, ...d } : e;
+      });
+      const merged = { ...forma, engines };
+      if (formaEngineSel) ensureFormaEngine(formaEngineSel);
+      if (formaSub === "laws") ensureFormaLaw();
       let body = "";
-      if (formaSub === "nodes") {
-        const eng = (forma.engines || []).find((e) => formaHarnessFilter === "all" || e.engine === formaHarnessFilter || (formaHarnessFilter === "gemini" && e.engine === "agents"));
-        if (eng && !eng.detailLoaded) ensureFormaEngine(eng.engine);
-        body = renderFormaNodes(forma);
-      } else if (formaSub === "roles") {
-        const engines = forma.engines || [];
-        const sel = engines.find((e) => e.engine === formaEngineSel) || engines[0];
-        if (sel && !sel.detailLoaded) ensureFormaEngine(sel.engine);
-        body = renderFormaRoles(forma);
-      } else if (formaSub === "routes") body = renderFormaRoutes(forma);
-      else if (formaSub === "laws") {
-        if (!forma.extra || !forma.extra.law) ensureFormaLaw();
-        body = renderFormaLaws(forma);
-      } else if (formaSub === "skills") body = renderFormaSkills(forma);
-      else if (formaSub === "mcp") body = renderFormaMcp(forma);
-      else body = renderFormaMain(forma);
+      if (formaSub === "nodes") body = renderFormaNodes(merged);
+      else if (formaSub === "roles") body = renderFormaRoles(merged);
+      else if (formaSub === "routes") body = renderFormaRoutes(merged);
+      else if (formaSub === "laws") body = renderFormaLaws(merged);
+      else if (formaSub === "skills") body = renderFormaSkills(merged);
+      else if (formaSub === "mcp") body = renderFormaMcp(merged);
+      else body = renderFormaMain(merged);
       el.innerHTML = formaSubChipsHtml() + body;
     }
     function roleResumeHtml(engineTitle, r) {
@@ -6915,12 +6895,11 @@
       + '<button type="button" class="prod-life-close" data-prod-life-close>' + C.esc(C.t("production.lifeCloseBtn")) + "</button></div>"
       + '<div class="prod-life-when">' + C.esc(C.t("production.lifePath")) + " \u00b7 " + C.esc(card.route || "") + " \u00b7 " + C.esc(C.t("production.lifeCreated") + " " + createdWhen) + "</div>";
     var openFull = C.openCard ? '<div class="prod-life-open"><button type="button" class="prod-life-close" data-prod-life-open="' + C.esc(card.code || "") + '">' + C.esc(C.t("production.lifeOpenFull")) + "</button></div>" : "";
-    var emptyTraceNotice = hasTrace ? "" : '<div class="empty prodv-empty">' + C.esc(card.detailLoaded === false ? C.t("production.lifeLoading") : C.t("production.noTrace")) + "</div>";
     var bodyInner = head
       + '<h4 class="prod-life-h">' + C.esc(C.t("production.lifeOrigin")) + " / " + C.esc(C.t("production.passport")) + "</h4>" + routeHtml
       + '<h4 class="prod-life-h">' + C.esc(C.t("production.lifePath")) + "</h4>"
       + '<ul class="prod-life-list">' + items.join("") + "</ul>"
-      + emptyTraceNotice
+      + (hasTrace ? "" : '<div class="empty prodv-empty">' + C.esc(C.t("production.noTrace")) + "</div>")
       + '<h4 class="prod-life-h">' + C.esc(C.t("production.lifeContours")) + "</h4>"
       + '<ul class="prod-life-list">' + contourBlocks.join("") + "</ul>"
       + '<h4 class="prod-life-h">' + C.esc(C.t("production.lifeApprovals")) + "</h4>"
@@ -8734,10 +8713,6 @@
       }
       const prod = textCache.production;
       if (!prod && activeTab === "production") ensureText("production");
-      if (prod && activeTab === "production") {
-        const activeCode = prodState.lifeCode || prodState.selectedCode;
-        if (activeCode) ensureProductionCard(activeCode);
-      }
       const prodView = (typeof FormaProductionView !== "undefined"
         ? FormaProductionView
         : (typeof globalThis !== "undefined" && globalThis.FormaProductionView
@@ -8757,13 +8732,18 @@
           state: prodState,
           onStateChange: (next) => {
             prodState = { ...prodState, ...next };
+            // The list payload is trace-free; fetch the selected card's
+            // routeTrace on demand (passport/track and life-path window
+            // render from it).
             const code = prodState.lifeCode || prodState.selectedCode;
-            if (code && textCache.production) ensureProductionCard(code);
+            if (code && textCache.production && !(textCache.productionDetail && textCache.productionDetail.has(code))) {
+              ensureProductionDetail(code);
+            }
             renderProduction(lastData);
           },
           onSelectCard: (code, next) => {
             prodState = { ...prodState, ...(next || {}), selectedCode: code, lifeCode: code };
-            if (textCache.production) ensureProductionCard(code);
+            ensureProductionDetail(code);
             renderProduction(lastData);
           }
         });
@@ -8872,16 +8852,6 @@
       if (data?.unchanged) return;
       if (data?.locales) { applyLocales(data); buildTabs(); }
       const wsChanged = data?.workspace && boundWorkspace && data.workspace !== boundWorkspace;
-      const sigChanged = !wsChanged && data?.signature && lastSignature && data.signature !== lastSignature;
-      if (sigChanged) {
-        textCache.production = null;
-        textRequested.production = false;
-        textRequested.productionCards.clear();
-        textCache.forma = null;
-        textRequested.forma = false;
-        textRequested.formaEngines.clear();
-        textRequested.formaLaw = false;
-      }
       if (wsChanged) {
         details.clear();
         textCache.interview = null;
@@ -8905,14 +8875,11 @@
         textRequested.docPages.clear();
         textRequested.docSearch.clear();
         textRequested.forma = false;
-        textRequested.formaEngines.clear();
-        textRequested.formaLaw = false;
         textRequested.graphs = false;
         textRequested.graphData.clear();
         textRequested.goals = false;
         textRequested.goalPages.clear();
         textRequested.production = false;
-        textRequested.productionCards.clear();
         textRequested.template = false;
         interviewState = { category: "all", status: "all", q: "", activePage: null };
         goalsState = { filter: "all", q: "", expanded: {}, modalGoal: null, modalTab: "passport" };
@@ -9022,6 +8989,21 @@
         renderDashboard(lastData);
         return;
       }
+      if (sc.kind === "forma_engine") {
+        const d = sc.detail;
+        if (d && d.engine) {
+          textCache.formaEngines.set(d.engine, d);
+          textRequested.formaEngines.delete(d.engine);
+        }
+        renderForma();
+        return;
+      }
+      if (sc.kind === "forma_law") {
+        textCache.formaLaw = sc.law || null;
+        textRequested.formaLaw = false;
+        renderForma();
+        return;
+      }
       if (sc.kind === "graphs") {
         textCache.graphs = sc.graphs || [];
         textCache.graphify = sc.graphify || null;
@@ -9054,41 +9036,27 @@
         renderGoals(lastData);
         return;
       }
-      if (sc.kind === "forma_engine") {
-        const eng = sc.engine || (sc.detail && sc.detail.engine) || "";
-        if (eng) textRequested.formaEngines.delete(eng);
-        if (sc.detail && textCache.forma && Array.isArray(textCache.forma.engines)) {
-          const idx = textCache.forma.engines.findIndex((e) => e && (e.engine === sc.detail.engine || e.dir === sc.detail.dir));
-          if (idx >= 0) textCache.forma.engines[idx] = { ...textCache.forma.engines[idx], ...sc.detail, detailLoaded: true };
-          else textCache.forma.engines.push({ ...sc.detail, detailLoaded: true });
-        }
-        renderForma();
-        return;
-      }
-      if (sc.kind === "forma_law") {
-        textRequested.formaLaw = false;
-        if (textCache.forma) {
-          if (!textCache.forma.extra) textCache.forma.extra = {};
-          textCache.forma.extra.law = sc.law || null;
-        }
-        renderForma();
-        return;
-      }
       if (sc.kind === "production") {
         textCache.production = sc.production || null;
         textRequested.production = false;
+        textCache.productionDetail.clear();
+        textRequested.productionDetail.clear();
         renderProduction(lastData);
         renderDashboard(lastData);
         return;
       }
       if (sc.kind === "production_card") {
-        const code = sc.code || (sc.card && sc.card.code) || "";
-        if (code) textRequested.productionCards.delete(code);
-        if (sc.card && textCache.production && Array.isArray(textCache.production.stream)) {
-          const idx = textCache.production.stream.findIndex((c) => c && c.code === sc.card.code);
-          if (idx >= 0) textCache.production.stream[idx] = { ...textCache.production.stream[idx], ...sc.card, detailLoaded: true };
-          if (textCache.production.cardsByCode) {
-            textCache.production.cardsByCode[sc.card.code] = idx >= 0 ? textCache.production.stream[idx] : sc.card;
+        const d = sc.detail;
+        if (d && d.code) {
+          textCache.productionDetail.set(d.code, d);
+          textRequested.productionDetail.delete(d.code);
+          // Merge the trace into the list copy so passport/track render it.
+          const prod = textCache.production;
+          if (prod && Array.isArray(prod.stream)) {
+            const idx = prod.stream.findIndex((c) => c.code === d.code);
+            if (idx >= 0) prod.stream[idx] = { ...prod.stream[idx], ...d };
+            else prod.stream.push(d);
+            if (prod.cardsByCode) prod.cardsByCode[d.code] = prod.stream[idx >= 0 ? idx : prod.stream.length - 1];
           }
         }
         renderProduction(lastData);
@@ -9109,53 +9077,47 @@
     }
 
     // ---- events ----
-    let initReqId = 0;
-    let firstPayloadSeen = false;
-    let handshakeWatchdog = null;
-    function clearHandshakeWatchdog() {
-      if (handshakeWatchdog) {
-        clearTimeout(handshakeWatchdog);
-        handshakeWatchdog = null;
-      }
-    }
-
+    let uiInitialized = false;
     window.addEventListener("message", (event) => {
       const msg = event.data;
       if (!msg || msg.jsonrpc !== "2.0") return;
-      // Echo host-initiated ui/initialize request if host sends one
       if (msg.method === "ui/initialize" && msg.id !== undefined) {
+        const hostContext = msg.params?.hostContext || {};
+        const wsLang = hostContext["zcode/widgetState"]?.lang;
+        if (wsLang && LOCALES[wsLang]) { hasManualLang = true; currentLang = wsLang; setRootLang(wsLang); syncLangSelects(); }
         window.parent.postMessage({
           jsonrpc: "2.0",
           id: msg.id,
           result: {
-            appInfo: { name: "FormaMind", version: "0.3.3-dev" },
-            appCapabilities: {},
-            protocolVersion: ["2026", "01", "26"].join("-")
+            protocolVersion: msg.params?.protocolVersion || ["2025", "06", "18"].join("-"),
+            hostInfo: { name: "Antigravity" },
+            capabilities: { "zcode/widgetState": {}, "zcode/resourceSubscribe": {} },
+            hostContext
           }
         }, "*");
+        if (!uiInitialized) {
+          uiInitialized = true;
+          openedAt = Date.now();
+          postNotification("ui/notifications/initialized", {});
+          postRpc("tools/call", { name: "open_kanban", arguments: {} });
+          startRealtime();
+        }
         return;
       }
-      // Track poll_sync in-flight and drop stale poll responses
-      if (msg.id !== undefined && pollReqIds.has(msg.id)) {
-        pollReqIds.delete(msg.id);
-        if (msg.id === lastPollReqId) pollInFlight = false;
-        if (msg.id < lastAppliedPollId) return;
-        lastAppliedPollId = msg.id;
-      }
-      if ((msg.id === initReqId || msg.id === 1) && msg.result) {
+      if (msg.id === 1 && msg.result && !uiInitialized) {
+        uiInitialized = true;
         openedAt = Date.now();
         postNotification("ui/notifications/initialized", {});
         postRpc("tools/call", { name: "open_kanban", arguments: {} });
-        startPolling();
+        startRealtime();
+      }
+      if (msg.method === "notifications/resources/updated" || msg.method === "resources/updated") {
+        subscribed = true;
+        pollSyncNow();
+        return;
       }
       const sc = msg.method === "ui/notifications/tool-result" ? msg.params?.structuredContent : msg.result?.structuredContent;
-      if (sc) {
-        if (sc.workspace && !sc.needsMessage) {
-          firstPayloadSeen = true;
-          clearHandshakeWatchdog();
-        }
-        handlePayload(sc);
-      }
+      if (sc) handlePayload(sc);
     });
 
     document.getElementById("langSelect").addEventListener("change", (e) => setLang(e.target.value));
@@ -9207,9 +9169,9 @@
     });
 
     { const kb = document.getElementById("kbar"); if (kb) kb.addEventListener("click", (e) => {
-      const kbBtn = e.target.closest("[data-kb]");
-      if (kbBtn) {
-        K.kbView = kbBtn.dataset.kb;
+      const kb = e.target.closest("[data-kb]");
+      if (kb) {
+        K.kbView = kb.dataset.kb;
         saveK();
         if (K.kbView === "goals") { setTab("goals"); } else { renderBoard(lastData?.cards || []); }
         return;
@@ -9272,6 +9234,7 @@
       if (ep) { e.preventDefault(); openCardView(openCode, { kind: "epic", epic: ep.dataset.epicLink || "" }); return; }
     }); }
     { const kqEl = document.getElementById("kq"); if (kqEl && K.q && !kqEl.value) kqEl.value = K.q; }
+    // __kqInitDone
     document.getElementById("kq").addEventListener("input", (e) => {
       K.q = e.target.value;
       saveK();
@@ -9378,7 +9341,7 @@
       const pv = e.target.closest("[data-forma-preset]");
       if (pv) { formaPresetSel = pv.dataset.formaPreset; renderForma(); return; }
       const chip = e.target.closest("[data-forma-engine]");
-      if (chip) { formaEngineSel = chip.dataset.formaEngine; renderForma(); }
+      if (chip) { formaEngineSel = chip.dataset.formaEngine; ensureFormaEngine(formaEngineSel); renderForma(); }
     });
 
     const goalsViewEl = document.getElementById("view-goals");
@@ -9657,37 +9620,28 @@
     document.getElementById("modalOverlay").addEventListener("click", (e) => {
       if (e.target === e.currentTarget) closeModal();
     });
-    document.addEventListener("keydown", (e) => {
+    const formamindKeyTarget = (typeof document !== "undefined" && document.getElementById && document.getElementById("formamindApp")) || document;
+    function formamindKeydown(e) {
       if (e.key !== "Escape") return;
       if (openCode || openRoleKey || openPresetKey) { closeModal(); return; }
-      if (prodState.lifeCode) {
-        prodState.lifeCode = "";
-        renderProduction(lastData);
-        return;
-      }
       if (goalsState.modalGoal) {
         goalsState.modalGoal = null;
         renderGoals(lastData);
       }
-    });
+    }
+    if (formamindKeyTarget && formamindKeyTarget.addEventListener) formamindKeyTarget.addEventListener("keydown", formamindKeydown);
 
-    document.documentElement.lang = currentLang;
+    setRootLang(currentLang);
     buildTabs();
     syncLangSelects();
     applyStaticTexts();
     setTab("dashboard");
     render({ cards: [], needsMessage: true });
-    initReqId = postRpc("ui/initialize", {
+    postRpc("ui/initialize", {
       appInfo: { name: "FormaMind", version: "0.3.3-dev" },
       appCapabilities: {},
       protocolVersion: ["2026", "01", "26"].join("-")
     });
-    handshakeWatchdog = setTimeout(() => {
-      if (!firstPayloadSeen) {
-        postRpc("tools/call", { name: "open_kanban", arguments: {} });
-        startPolling();
-      }
-    }, 4000);
   </script>
 </body>
 </html>

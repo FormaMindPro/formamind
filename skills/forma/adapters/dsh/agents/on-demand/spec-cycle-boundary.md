@@ -4,7 +4,7 @@ effort: high
 ---
 # `Spec` — Across a cycle boundary
 
-Read this file when a task has not reached completion this cycle, or a new goal continues the theme of a closed one. Shared rules — `agents/spec.md`.
+Read this file when a task has not reached completion this cycle, or a new goal continues the theme of a closed one. Shared rules — `.claude/agents/spec.md`.
 
 ## Across a cycle boundary
 

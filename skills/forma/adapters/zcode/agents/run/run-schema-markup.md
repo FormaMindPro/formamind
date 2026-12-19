@@ -1,7 +1,7 @@
 ---
 name: run-schema-markup
 description: Run — write structured markup (JSON-LD / schema.org) into a local file from local snapshot data, validated by the card's validator script; no site access
-model: glm-5.3-flash
+model: GLM-5.3-Flash
 tier: standard
 effort: high
 tools: Read, Write, Edit, Bash(node project/cards/*)

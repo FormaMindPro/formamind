@@ -1,7 +1,7 @@
 ---
 name: run-schema-markup
 description: Run — write structured markup (JSON-LD / schema.org) into a local file from local snapshot data, validated by the card's validator script; no site access
-model: claude-sonnet-5-5
+model: claude-haiku-5-5
 tier: standard
 effort: medium
 tools: Read, Write, Edit, Bash(node project/cards/*)

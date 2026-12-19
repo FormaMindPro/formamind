@@ -4,11 +4,11 @@ description: Run — executes a card's own Python script, local files only, no s
 model: gemini-4-hydrogen
 tier: light
 effort: low
-tools: Read, Write, run_command(python -I project/cards/*), run_command(node .forma/board/run-in-card.cjs *)
+tools: Read, Write, run_command
 skills: caveman
 ---
 
-# `run-python` (Gemini Engine)
+# `run-python`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

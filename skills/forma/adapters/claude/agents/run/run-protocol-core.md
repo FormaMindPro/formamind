@@ -1,7 +1,7 @@
 ---
 name: run-protocol-core
 description: Run — changes the protocol core code that every engine adapter relies on (.forma/dashboard/lib/engines.cjs contract, usage parsing, sync-engines check and its support modules such as checks/support/role-parity.cjs) together with the law and contract text that describes it (AGENTS.md section, ENGINE-CONTRACT.md), template copy in the protocol clone (dev), commit without push
-model: claude-sonnet-5-5
+model: claude-haiku-5-5
 tier: standard
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/dashboard/lib/engines.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/dashboard/tally.cjs*), Bash(node .forma/board/check-board.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(node --test *), Bash(cmp *), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol branch*)

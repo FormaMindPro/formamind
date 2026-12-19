@@ -8,7 +8,7 @@ tools: Read, Write, Edit
 skills: caveman
 ---
 
-# `run-vector` (Gemini Engine)
+# `run-vector`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

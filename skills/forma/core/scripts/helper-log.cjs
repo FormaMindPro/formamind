@@ -6,8 +6,7 @@
  * and secret scrubbing for Forma helpers and node transitions/stops.
  *
  * Streams under <root>/.forma/living/:
- *   - verifier-runs.jsonl   (Verifier / Executor)
- *   - extractor-runs.jsonl  (Extractor)
+ *   - executor-runs.jsonl   (Executor; aliases: Verifier, Extractor)
  *   - plumb-events.jsonl    (Plumb)
  *   - broker-events.jsonl   (Broker)
  *   - describer-runs.jsonl  (Describer)
@@ -31,8 +30,7 @@ const MIN_SECRET_LEN = 4;
 const TRIVIAL_SECRETS = new Set(['true', 'false', 'null', 'none', 'yes', 'no', 'on', 'off', 'unknown', '0', '1']);
 
 const HELPER_FILES = {
-  Verifier: 'verifier-runs.jsonl',
-  Extractor: 'extractor-runs.jsonl',
+  Executor: 'executor-runs.jsonl',
   Plumb: 'plumb-events.jsonl',
   Broker: 'broker-events.jsonl',
   Describer: 'describer-runs.jsonl',
@@ -40,11 +38,13 @@ const HELPER_FILES = {
 };
 
 const HELPER_ALIASES = {
-  verifier: 'Verifier',
-  'verifier-runs': 'Verifier',
-  executor: 'Verifier',
-  extractor: 'Extractor',
-  'extractor-runs': 'Extractor',
+  executor: 'Executor',
+  'executor-runs': 'Executor',
+  verifier: 'Executor',
+  'verifier-runs': 'Executor',
+  extractor: 'Executor',
+  'extractor-runs': 'Executor',
+  'test-executor': 'Executor',
   plumb: 'Plumb',
   'plumb-events': 'Plumb',
   broker: 'Broker',
@@ -286,7 +286,7 @@ function selftest() {
       'utf8'
     );
 
-    // 1. All 5 helper streams + node-events
+    // 1. Unified Executor stream (with Verifier/Extractor aliases) + Plumb/Broker/Describer/node-events
     const rVer = logHelperRun(dir, 'Verifier', {
       run_id: 'v-1',
       caller: 'Core',
@@ -299,10 +299,16 @@ function selftest() {
       failing_addresses: [],
       stdout_tail: '12 passed',
     });
-    assert.equal(rVer.file, 'verifier-runs.jsonl');
+    assert.equal(rVer.helper, 'Executor');
+    assert.equal(rVer.file, 'executor-runs.jsonl');
 
-    const rExt = logHelperRun(dir, 'extractor', { mode: 'core-dossier', epic: 'protocol', cards_scanned: 4 });
-    assert.equal(rExt.file, 'extractor-runs.jsonl');
+    const rExt = logHelperRun(dir, 'extractor', { mode: 'dossier', epic: 'protocol', cards_scanned: 4 });
+    assert.equal(rExt.helper, 'Executor');
+    assert.equal(rExt.file, 'executor-runs.jsonl');
+
+    const rExec = logHelperRun(dir, 'Executor', { mode: 'graph', epic: 'protocol' });
+    assert.equal(rExec.helper, 'Executor');
+    assert.equal(rExec.file, 'executor-runs.jsonl');
 
     const rPlumb = logHelperRun(dir, 'Plumb', { ok: true, model: 'typesafe:jev-latest', payloadBytes: 1024 });
     assert.equal(rPlumb.file, 'plumb-events.jsonl');

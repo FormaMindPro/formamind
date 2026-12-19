@@ -50,6 +50,8 @@ const CARDS_DIR_RE = /(^|\/)project\/cards(\/|$)/;
 const CARD_FOLDER_RE = /(^|\/)project\/cards\/card-\d+(\/|$)/;
 const CARD_WORK_RE = /^project\/cards\/card-\d+\/work\/.+$/i;
 const RAM_DISK_TMP_RE = /^r:\/forma-tmp\/.+$/i;
+const CORE_LIVING_JSON_RE = /^\.forma\/living\/core-[^/]+\.json$/i;
+const GRAPHIFY_OUT_RE = /^graphify-out\/.+$/i;
 const CARDS_README_RE = /(^|\/)project\/cards\/README\.md$/i;
 const WRITE_LAW_RE = /(^|\/)(AGENTS|CLAUDE|GOAL)\.md$/i;
 const PROTECTED_PATHS_RE = /(^|\/)protected-paths\.json$/i;
@@ -126,12 +128,14 @@ function isKitAgent(call) {
   return type === 'kit' || /^kit[._-]/.test(type);
 }
 
-/** Is the agent a Verifier / test-executor node (writes restricted to card work/ or RAM disk). */
+/** Is the agent an Executor helper (aliases: verifier, test-executor, extractor)? */
 function isVerifierAgent(call) {
   const type = String(agentTypeOf(call) || '').toLowerCase().trim();
   if (!type) return false;
-  return type === 'verifier' || /^verifier[._-]/.test(type)
-    || type === 'test-executor' || /^test-executor[._-]/.test(type);
+  return type === 'executor' || /^executor[._-]/.test(type)
+    || type === 'verifier' || /^verifier[._-]/.test(type)
+    || type === 'test-executor' || /^test-executor[._-]/.test(type)
+    || type === 'extractor' || /^extractor[._-]/.test(type);
 }
 
 function rootOf(root, call) {
@@ -260,7 +264,8 @@ function isProductPath(target, root) {
   return !BOOKKEEPING.has(sub);
 }
 
-/** Allowed write destinations for Verifier / test-executor: card work/ or R:/forma-tmp/. */
+/** Allowed write destinations for Executor (aliases: verifier, test-executor, extractor):
+ *  card work/, R:/forma-tmp/, .forma/living/core-*.json, or graphify-out/. */
 function isVerifierAllowedWritePath(target, root) {
   const raw = String(target == null ? '' : target).trim().replace(/^['"]|['"]$/g, '').replace(/\\/g, '/');
   if (!raw) return false;
@@ -268,7 +273,8 @@ function isVerifierAllowedWritePath(target, root) {
   if (RAM_DISK_TMP_RE.test(normRaw)) return true;
   const rel = path.posix.normalize(relOf(target, root));
   if (RAM_DISK_TMP_RE.test(rel)) return true;
-  return CARD_WORK_RE.test(rel);
+  if (rel.split('/').includes('..')) return false;
+  return CARD_WORK_RE.test(rel) || CORE_LIVING_JSON_RE.test(rel) || GRAPHIFY_OUT_RE.test(rel);
 }
 
 /**
@@ -461,7 +467,7 @@ function guardWriteBoundaries(call, opts = {}) {
         if (/\bcard-move(?:\.cjs)?\b/.test(seg.stripped) && MOVE_DONE_RE.test(seg.raw)) {
           return {
             decision: 'deny',
-            reason: 'Run/Verifier confirms nothing: a card is moved into done/close/accept/core-close by the receiving node, never by the doer (AGENTS.md section 5, prohibition 1).',
+            reason: 'Run/Executor confirms nothing: a card is moved into done/close/accept/core-close by the receiving node, never by the doer (AGENTS.md section 5, prohibition 1).',
           };
         }
       }
@@ -513,7 +519,7 @@ function guardWriteBoundaries(call, opts = {}) {
   if (verifier && !isVerifierAllowedWritePath(target, root)) {
     return {
       decision: 'deny',
-      reason: 'Verifier (' + agentTypeOf(call) + ') writes only inside project/cards/card-NNN/work/ or R:/forma-tmp/: '
+      reason: 'Executor (' + agentTypeOf(call) + ') writes only inside project/cards/card-NNN/work/, R:/forma-tmp/, .forma/living/core-*.json, or graphify-out/: '
         + (rel || '(no path)') + ' is denied (AGENTS.md section 5, prohibition 1; section 6).',
     };
   }

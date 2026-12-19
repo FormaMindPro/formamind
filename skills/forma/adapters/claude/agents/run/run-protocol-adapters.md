@@ -1,7 +1,7 @@
 ---
 name: run-protocol-adapters
 description: Run — edits engine adapters (.zcode/.agents/.claude forma-adapter.cjs), engine §8 rule files (slimming gemini-8.md <= 16 KB and zcode-8.md <= 16 KB by removing duplicated prose of already-active hooks while keeping rules-size.cjs 0 warnings and adapter tests green), engine hooks (guard-subagent-card.cjs, dynamic agents/run/ catalog), and role parity sync across .claude/, .agents/, and .forma/protocol/; verifies by check-doc-audiences.cjs, rules-size.cjs, node --test, check-english-code, sync-engines --check
-model: claude-sonnet-5-5
+model: claude-haiku-5-5
 tier: standard
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/dashboard/lib/engines.cjs*), Bash(node .forma/dashboard/generate.js*), Bash(node .claude/scripts/build-kit-graphs.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/board/checks/check-english-code.cjs*), Bash(node .zcode/scripts/gen-roles.cjs*), Bash(node .zcode/tests/*), Bash(node .agents/tests/*), Bash(node .claude/scripts/test-*), Bash(node .forma/board/check-board.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(node --test *), Bash(cmp *), Bash(mkdir .demo*), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol branch*)

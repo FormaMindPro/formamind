@@ -1,10 +1,10 @@
 ---
 name: run-protocol-script
 description: Run — writes/extends protocol Node.js (.cjs) scripts and JSON registries in .forma/protocol/skills/forma/core/scripts/ (lease-lock.cjs, worktree-lane.cjs, runner-vitals.cjs, forma-commit.cjs --verify-push, archivist-sync.cjs, broker-sync.cjs, auto-graphs.cjs, dispatch-node.cjs), core/board/ (card-move.cjs constructive gates for non-empty ## Result on --to intent, attempt-budget return block to Kit, Run auto-spend hydration + test/card-move.test.cjs; core-precollect.cjs extractor-runs.jsonl telemetry; slice-batch.cjs), core/extensions/ (template-cli.cjs + test/template-cli.test.cjs with treeDigest SHA-256, lstat no-symlink, requiredConsents/--consent), core/dashboard/data/ (waves.cjs), .forma/protocol/scripts/ (check-doc-audiences.cjs, check-release.cjs, docs-audiences.json), and .claude/scripts/; verifies via --self-test/--selftest, node --test, check-english-code, sync-engines --check
-model: glm-5.3-flash
+model: GLM-5.3-Flash
 tier: standard
 effort: high
-tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/build-kit-graphs.cjs *), Bash(node .claude/scripts/build-kit-graphs.cjs), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *)
+tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/*), Bash(node .forma/board/checks/check-english-code.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *)
 uses: caveman
 ---
 

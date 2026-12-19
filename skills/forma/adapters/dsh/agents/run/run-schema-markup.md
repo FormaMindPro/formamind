@@ -2,8 +2,8 @@
 name: run-schema-markup
 description: Run — write structured markup (JSON-LD / schema.org) into a local file from local snapshot data, validated by the card's validator script; no site access
 model: opencode-go/deepseek-v4.1-flash$high
-effort: high
 tier: standard
+effort: high
 tools: Read, Write, Edit, Bash(node project/cards/*)
 uses: caveman
 ---

@@ -1,11 +1,10 @@
 ---
-model: glm-5.3-flash
-tier: standard
+model: GLM-5.3-Flash
 effort: high
 ---
 # `Run` — External model
 
-Read this file only when a card's kit assigns the **external channel** (the `external-model-bridge.cjs` bridge), not the Agent tool — not on an ordinary internal task. Shared rules — `agents/run.md`.
+Read this file only when a card's kit assigns the **external channel** (the `external-model-bridge.cjs` bridge), not the Agent tool — not on an ordinary internal task. Shared rules — `.claude/agents/run.md`.
 
 The execution channel is part of the kit, decided by `Kit`, not you: normally an attempt runs through the Agent tool (internal model), but for tasks that don't need live access to the environment (pure text — a draft, a wording pass, analysis with no MCP/file operations), `Kit` may assign the external model via the bridge (`Bash(node .forma/scripts/external-model-bridge.cjs *)`, DeepSeek/OpenRouter) — cheaper where reasoning over text needs no site access. You check the assigned channel in the card's kit; you don't choose it yourself or swap one for the other at your own discretion.
 

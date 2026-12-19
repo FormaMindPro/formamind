@@ -739,23 +739,38 @@ function runReactiveBroker({ broker, root, engine, node, role, failedModel, erro
   }
 }
 
-// ---- helper post-checks: Extractor / Describer / Verifier output contract, Archivist docs-privacy ----
+// ---- helper post-checks: Executor / Describer / Archivist output contract ----
 
-const HELPER_NODES = ['Extractor', 'Describer', 'Archivist', 'Verifier'];
+const HELPER_NODES = ['Executor', 'Describer', 'Archivist'];
+
+const HELPER_ALIASES = {
+  executor: 'Executor',
+  verifier: 'Executor',
+  extractor: 'Executor',
+  'test-executor': 'Executor',
+  describer: 'Describer',
+  archivist: 'Archivist',
+};
+
+function resolveHelperNode(raw) {
+  const k = String(raw || '').trim().toLowerCase();
+  if (!k) return null;
+  if (HELPER_ALIASES[k]) return HELPER_ALIASES[k];
+  return HELPER_NODES.find((h) => h.toLowerCase() === k) || null;
+}
 
 function helperFromText(s) {
   const t = String(s || '').toLowerCase();
-  if (t.includes('extractor')) return 'Extractor';
+  if (t.includes('executor') || t.includes('verifier') || t.includes('extractor')) return 'Executor';
   if (t.includes('archivist')) return 'Archivist';
   if (t.includes('describer')) return 'Describer';
-  if (t.includes('verifier')) return 'Verifier';
   return null;
 }
 
 /** Detect the helper of a dispatch: by --node name, by an explicit role, by the card's Role unit,
- *  or by the card file name. Returns 'Extractor' | 'Describer' | 'Archivist' | 'Verifier' | null. */
+ *  or by the card file name. Returns 'Executor' | 'Describer' | 'Archivist' | null. */
 function detectHelper({ node, cardText, cardPath, role } = {}) {
-  const byNode = HELPER_NODES.find((h) => h.toLowerCase() === String(node || '').trim().toLowerCase());
+  const byNode = resolveHelperNode(node);
   if (byNode) return byNode;
   if (role) {
     const byRole = helperFromText(role);
@@ -866,21 +881,49 @@ function validateVerifierPayload(value) {
   return problems;
 }
 
-/** The Extractor/Describer/Verifier output contract: JSON validity when JSON is expected (--verify-json,
- *  Verifier helper, or a JSON contract in the prompt/card), and existence (and JSON validity, when
+/** Validate the unified Executor strict-JSON contract for suite | dossier | graph modes. */
+function validateExecutorPayload(value, modeHint) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return ['Executor output must be a strict JSON object'];
+  }
+  const rawMode = String(value.mode || modeHint || '').toLowerCase();
+  const isDossierOrGraph = rawMode === 'dossier' || rawMode === 'core-dossier' || rawMode === 'graph'
+    || (Object.prototype.hasOwnProperty.call(value, 'sources_read') && !Object.prototype.hasOwnProperty.call(value, 'suite'));
+  if (isDossierOrGraph) {
+    const problems = [];
+    for (const key of ['sources_read', 'facts', 'gaps']) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) {
+        problems.push('Executor dossier/graph JSON missing required field: ' + key);
+      } else if (!Array.isArray(value[key])) {
+        problems.push('Executor dossier/graph JSON field "' + key + '" must be an array');
+      }
+    }
+    return problems;
+  }
+  return validateVerifierPayload(value);
+}
+
+/** The Executor/Describer output contract: JSON validity when JSON is expected (--verify-json,
+ *  Executor helper, or a JSON contract in the prompt/card), and existence (and JSON validity, when
  *  expected) of a named --out-file. Returns a structured result; problems are named, never a silent pass. */
-function checkHelperOutput({ helper, text, prompt, cardText, root, verifyJson, outFile } = {}) {
+function checkHelperOutput({ helper, rawNode, text, prompt, cardText, root, verifyJson, outFile } = {}) {
   const problems = [];
-  const isVerifier = helper === 'Verifier';
-  const expectJson = isVerifier
+  const rawLower = String(rawNode || '').trim().toLowerCase();
+  const isLegacyExtractor = rawLower === 'extractor';
+  const isExecutor = helper === 'Executor' || helper === 'Verifier';
+  const isStrictExecutor = isExecutor && !isLegacyExtractor;
+  const promptStr = String(prompt || '') + '\n' + String(cardText || '');
+  const modeMatch = /\bmode\s*[:=]\s*["']?(suite|dossier|core-dossier|graph)["']?/i.exec(promptStr);
+  const modeHint = modeMatch ? modeMatch[1].toLowerCase() : null;
+  const strictSuite = helper === 'Verifier' || rawLower === 'verifier' || (isStrictExecutor && modeHint === 'suite');
+  const expectJson = isExecutor
     || Boolean(verifyJson)
-    || /\bjson\b/i.test(String(prompt || ''))
-    || /\bjson\b/i.test(String(cardText || ''));
+    || /\bjson\b/i.test(promptStr);
   let json = null;
   if (expectJson) {
-    json = isVerifier ? parseStrictJson(text) : extractJson(text);
-    if (!json.ok) problems.push((isVerifier ? 'invalid strict JSON output: ' : 'invalid JSON output: ') + json.error);
-    else if (isVerifier) problems.push(...validateVerifierPayload(json.value));
+    json = isStrictExecutor ? parseStrictJson(text) : extractJson(text);
+    if (!json.ok) problems.push((isStrictExecutor ? 'invalid strict JSON output: ' : 'invalid JSON output: ') + json.error);
+    else if (isStrictExecutor) problems.push(...(strictSuite ? validateVerifierPayload(json.value) : validateExecutorPayload(json.value, modeHint)));
   }
   const relOut = outFile || outFileFromSources([prompt, text, cardText]);
   let outInfo = null;
@@ -895,9 +938,9 @@ function checkHelperOutput({ helper, text, prompt, cardText, root, verifyJson, o
       try { fileText = fs.readFileSync(abs, 'utf8'); }
       catch (e) { problems.push('output file unreadable: ' + abs + ' (' + e.message + ')'); }
       if (fileText) {
-        const fileJson = isVerifier ? parseStrictJson(fileText) : extractJson(fileText);
+        const fileJson = isStrictExecutor ? parseStrictJson(fileText) : extractJson(fileText);
         if (!fileJson.ok) problems.push('output file is not valid JSON: ' + fileJson.error);
-        else if (isVerifier) problems.push(...validateVerifierPayload(fileJson.value));
+        else if (isStrictExecutor) problems.push(...(strictSuite ? validateVerifierPayload(fileJson.value) : validateExecutorPayload(fileJson.value, modeHint)));
       }
     }
   }
@@ -1021,9 +1064,9 @@ async function dispatchNode(opts) {
     return dispatchPlumb(opts, { root, card, timeoutMs });
   }
 
-  // A helper name (--node Extractor/Describer/Archivist) dispatches as Run for model resolution
+  // A helper name (--node Executor/Verifier/Extractor/Describer/Archivist) dispatches as Run for model resolution
   // and the prompt template; the helper identity is kept for the post-check and the output.
-  const helperByNode = HELPER_NODES.find((h) => h.toLowerCase() === String(node || '').trim().toLowerCase()) || null;
+  const helperByNode = resolveHelperNode(node);
   const dispatchAs = helperByNode ? 'Run' : node;
 
   const problems = [];
@@ -1376,6 +1419,7 @@ async function dispatchNode(opts) {
     } else {
       helperCheck = checkHelperOutput({
         helper,
+        rawNode: node,
         text: typeof transportResult.output === 'string' ? transportResult.output : '',
         prompt, cardText, root,
         verifyJson: Boolean(opts.verifyJson),
@@ -1829,9 +1873,10 @@ async function selfTest() {
     // 17. Helper detection (by --node name, by the Role unit, by file name) and JSON extraction
     // from prose: one JSON value is pulled out, no silent pass on prose without JSON.
     await ok('helper detection by node, role unit and file name; extractJson pulls one value from prose', () => {
-      assert.equal(detectHelper({ node: 'extractor' }), 'Extractor');
-      assert.equal(detectHelper({ node: 'verifier' }), 'Verifier');
-      assert.equal(detectHelper({ node: 'Run', cardText: '## Kit\n- Role: run-extractor-x\n' }), 'Extractor');
+      assert.equal(detectHelper({ node: 'executor' }), 'Executor');
+      assert.equal(detectHelper({ node: 'extractor' }), 'Executor');
+      assert.equal(detectHelper({ node: 'verifier' }), 'Executor');
+      assert.equal(detectHelper({ node: 'Run', cardText: '## Kit\n- Role: run-extractor-x\n' }), 'Executor');
       assert.equal(detectHelper({ node: 'Run', cardPath: path.join(dir, 'cards', 'asset-describer-1.md') }), 'Describer');
       assert.equal(detectHelper({ node: 'Run', cardText: '## Kit\n- Role: run-probe\n' }), null);
       assert.deepEqual(extractJson('see {"a":1} end').value, { a: 1 });
@@ -1848,7 +1893,7 @@ async function selfTest() {
         _spawnSync: () => ({ status: 0, stdout: 'result: {"ok":true} done', stderr: '' }),
       });
       assert.equal(good.exitCode, 0, JSON.stringify(good));
-      assert.equal(good.output.helper, 'Extractor');
+      assert.equal(good.output.helper, 'Executor');
       assert.equal(good.output.helperCheck.ok, true);
       assert.deepEqual(good.output.helperCheck.json.value, { ok: true });
       const bad = await dispatchNode({
@@ -1856,7 +1901,7 @@ async function selfTest() {
         _spawnSync: () => ({ status: 0, stdout: 'not json at all', stderr: '' }),
       });
       assert.equal(bad.exitCode, 2);
-      assert.match(bad.refused, /helper output contract failed \(Extractor\)/);
+      assert.match(bad.refused, /helper output contract failed \(Executor\)/);
       assert.equal(bad.output.helperCheck.ok, false);
     });
 
@@ -2098,7 +2143,7 @@ async function selfTest() {
         _spawnSync: () => ({ status: 0, stdout: goodPayload, stderr: '' }),
       });
       assert.equal(good.exitCode, 0, JSON.stringify(good));
-      assert.equal(good.output.helper, 'Verifier');
+      assert.equal(good.output.helper, 'Executor');
       assert.equal(good.output.helperCheck.ok, true);
 
       const proseWrapped = await dispatchNode({
@@ -2106,7 +2151,7 @@ async function selfTest() {
         _spawnSync: () => ({ status: 0, stdout: 'Result: ' + goodPayload, stderr: '' }),
       });
       assert.equal(proseWrapped.exitCode, 2);
-      assert.match(proseWrapped.refused, /helper output contract failed \(Verifier\)/);
+      assert.match(proseWrapped.refused, /helper output contract failed \(Executor\)/);
 
       const missingField = await dispatchNode({
         root: dir, node: 'Verifier', card: verifierCard, marker: 'holding course', engine: 'beta', exec: true,
@@ -2265,6 +2310,7 @@ module.exports = {
   extractJson,
   parseStrictJson,
   validateVerifierPayload,
+  validateExecutorPayload,
   checkHelperOutput,
   runDocsPrivacy,
   checkHostMemory,

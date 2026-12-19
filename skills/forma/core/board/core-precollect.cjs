@@ -325,7 +325,7 @@ async function buildEpicSnapshot({ root, epic, slug, queueCards, volumeThreshold
   writeJsonAtomic(outPath, snapshot);
   try {
     const { logHelperRun } = require('../scripts/helper-log.cjs');
-    logHelperRun(root, 'extractor', {
+    logHelperRun(root, 'Executor', {
       status: 'ok',
       mode: 'precheck',
       epic: epic || 'all',
@@ -597,19 +597,19 @@ async function selftest() {
     const expectedFile = path.join(livingDir, 'core-precheck-protocol.json');
     check('atomic output file exists and parses', fs.existsSync(expectedFile) && JSON.parse(fs.readFileSync(expectedFile, 'utf8')).cardCount === 2);
 
-    const extractorLogFile = path.join(livingDir, 'extractor-runs.jsonl');
-    let extractorLines = [];
-    if (fs.existsSync(extractorLogFile)) {
-      extractorLines = fs.readFileSync(extractorLogFile, 'utf8').split(/\r?\n/).filter((l) => l.trim().length > 0);
+    const executorLogFile = path.join(livingDir, 'executor-runs.jsonl');
+    let executorLines = [];
+    if (fs.existsSync(executorLogFile)) {
+      executorLines = fs.readFileSync(executorLogFile, 'utf8').split(/\r?\n/).filter((l) => l.trim().length > 0);
     }
-    let firstExtractorRun = null;
-    try { if (extractorLines.length) firstExtractorRun = JSON.parse(extractorLines[0]); } catch {}
-    check('extractor-runs.jsonl created with valid precheck JSON line', Boolean(
-      extractorLines.length === 1
-      && firstExtractorRun
-      && firstExtractorRun.status === 'ok'
-      && firstExtractorRun.mode === 'precheck'
-      && firstExtractorRun.helper === 'Extractor'
+    let firstExecutorRun = null;
+    try { if (executorLines.length) firstExecutorRun = JSON.parse(executorLines[0]); } catch {}
+    check('executor-runs.jsonl created with valid precheck JSON line', Boolean(
+      executorLines.length === 1
+      && firstExecutorRun
+      && firstExecutorRun.status === 'ok'
+      && firstExecutorRun.mode === 'precheck'
+      && firstExecutorRun.helper === 'Executor'
     ));
 
     // CLI --out + --json check on epic 5 (cardsWithoutSpendLine).

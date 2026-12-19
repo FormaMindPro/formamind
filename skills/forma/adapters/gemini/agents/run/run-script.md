@@ -4,11 +4,11 @@ description: Run — executes a card's own pre-written script (project/cards/car
 model: gemini-4-hydrogen
 tier: light
 effort: low
-tools: Read, Write, Edit, run_command(node project/cards/*), run_command(node .claude/scripts/*), run_command(node .forma/board/run-in-card.cjs *)
+tools: Read, Write, Edit, run_command
 skills: caveman
 ---
 
-# `run-script` (Gemini Engine)
+# `run-script`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

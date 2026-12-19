@@ -4,7 +4,7 @@ effort: high
 ---
 # `Spec` — Statistics
 
-Read this file when `Intent` calls you at the close of a goal for the `project/ops/VALUE.md` summary. Shared rules — `agents/spec.md`.
+Read this file when `Intent` calls you at the close of a goal for the `project/ops/VALUE.md` summary. Shared rules — `.claude/agents/spec.md`.
 
 ## Statistics
 

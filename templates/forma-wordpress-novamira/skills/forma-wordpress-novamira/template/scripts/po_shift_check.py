@@ -79,7 +79,10 @@ def llm(entries, model, batch):
     from openai import OpenAI
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     load_dotenv(os.path.join(root, ".env"))
-    client = OpenAI(api_key=os.getenv("TOKENATOR_API_KEY"), base_url=os.getenv("TOKENATOR_ENDP", "https://api.tokenator.top/v1"))
+    endpoint = os.getenv("TOKENATOR_ENDP")
+    if not endpoint:
+        raise SystemExit("No TOKENATOR_ENDP in .env")
+    client = OpenAI(api_key=os.getenv("TOKENATOR_API_KEY"), base_url=endpoint)
     usage = [0, 0]
     bad = []
     for s in range(0, len(entries), batch):

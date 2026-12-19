@@ -8,7 +8,7 @@ Read this file only when you take on `SETUP.md` step **10b, "Kitting"** — not 
 
 **What you produce — `brief/kitting.md`:**
 
-1. **Goal candidates** — a draft list of goals (segments), not `GOAL.md` files themselves: `Intent` still writes those at step 11 (`.claude/agents/on-demand/intent-goal-opening.md`, "Record"). You supply the material the slicing is drawn from, not the end-image itself.
+1. **Goal candidates** — a draft list of goals (segments), not `GOAL.md` files themselves: `Intent` still writes those at step 11 (`agents/on-demand/intent-goal-opening.md`, "Record"). You supply the material the slicing is drawn from, not the end-image itself.
 2. **Requirements per goal candidate** — what references/facts each one needs so `Intent` can honestly write an end-image and arrival criterion, without generalizing on a blank spot.
 3. **Goals** — the subgoals of the nine kinds this project needs, as labels `goal-NN` (`intent-goal-opening.md`, "Epic"); the nine lanes themselves are fixed by the schema.
 4. **Node provisioning** — a preliminary arsenal: what skills/tools/connectors `Spec`/`Kit`/`Run`/`Core` will need across the whole goal plan, not one card — the same kind of provisioning you already do per task (`kit.md`), here done once, ahead, for the whole project.
@@ -17,7 +17,7 @@ Read this file only when you take on `SETUP.md` step **10b, "Kitting"** — not 
 
 | Kind of gap | Who closes it | Where it goes |
 |---|---|---|
-| Public fact about a technology/environment | you, recon (`.claude/agents/on-demand/kit-recon.md`) | `project/config/CONFIG.md`, "Environment technical contracts" |
+| Public fact about a technology/environment | you, recon (`agents/on-demand/kit-recon.md`) | `project/config/CONFIG.md`, "Environment technical contracts" |
 | Decision or access only the human knows | human | `VARS/credentials.md`/`.env` by kind (`AGENTS.md` §5, item 15), or directly into `brief/kitting.md` |
 | A fact you can find, but the choice between options is the human's | you find it, bring the choice | human, same as any "human" row in the route (`AGENTS.md` §2) |
 | A gap you can't close without changing the image itself or the arsenal | human decides | epic "3. Project protocol", or back to the brief as an unattainable value |

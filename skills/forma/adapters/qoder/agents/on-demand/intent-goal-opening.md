@@ -1,6 +1,6 @@
 # `Intent` — Goal opening
 
-Read this file only when **opening a new goal** (interview, `GOAL.md`, epic assignment) or **running an interview on a card** ("Interview on a card" below) — not on an ordinary task check and not on cycle presentation. Shared rules — `.claude/agents/intent.md`.
+Read this file only when **opening a new goal** (interview, `GOAL.md`, epic assignment) or **running an interview on a card** ("Interview on a card" below) — not on an ordinary task check and not on cycle presentation. Shared rules — `agents/intent.md`.
 
 ## Interview
 
@@ -18,16 +18,7 @@ Check which one you have before opening the epic, not mid-interview: switching s
 **Questions must focus strictly on Epic "9. Goal achievement" (`results`) — what the human wants.**
 Do not burden the human with bureaucratic questions about roadmaps, engineering channel breakdowns, or technical parameters. The human talks about **the desired result**: what they want to achieve, what problem it solves, what the outcome looks and feels like, and how they will judge that it was reached.
 
-**From the human's answers about Epic 9, `Intent` derives and populates ALL remaining project goals (Epics 1 through 8):**
-- **Epic 9 (`results` — Desired final goal):** The root end-image, purpose, and arrival criterion (`project/goals/goal-results/GOAL.md`). Formed directly from what the human wants and how they will test and accept the outcome.
-- **Epic 4 (`resources` — Source resources and materials):** What raw materials, references, texts, assets, designs, APIs, and credentials are needed to realize Epic 9. Gathered from the human directly or via light indirect questions: *"What do we already have in hand (mockups, texts, references, accounts)? What needs to be prepared?"* Populates `project/goals/goal-resources/GOAL.md` and `brief/reference.md`.
-- **Epic 2 (`structure` — Structure, roadmap, documentation):** The project structure, milestone roadmap (`ROADMAP.md`), and documentation architecture (`project/docs/`). `Intent` decomposes the Epic 9 end-image into logical stages, technical components, and documentation sections, and presents it to the human for confirmation. Populates `project/goals/goal-structure/GOAL.md`.
-- **Epic 7 (`channels` — Production channels and competence pipelines):** Which production channels, technical stacks, tools, and execution pipelines will manufacture each part of the Epic 9 product (subgoals `goal-NN`). Synthesized by `Intent` from what the product consists of. Populates `project/goals/goal-channels/GOAL.md`.
-- **Epic 8 (`competencies` — Competence segments and skills):** What specific capabilities, tools, skills, and experience roles are needed to accomplish Epic 9. `Intent` checks the arsenal against the required outcome. Populates `project/goals/goal-competencies/GOAL.md`.
-- **Epic 1 (`analytics` — Project economy):** How the economy (faster and cheaper) applies to Epic 9: tracking tokens, attempts, caching strategy, and cost per cycle. Populates `project/goals/goal-analytics/GOAL.md`.
-- **Epic 6 (`discussion` — Communication channel and affairs):** How feedback rounds, clarifications, and design decisions on Epic 9 will be conducted with the human. Populates `project/goals/goal-discussion/GOAL.md`.
-- **Epic 3 (`protocol` — Project protocol and engine):** Which routes (`route-0`…`route-8`) and engine calibrations best fit the execution of Epic 9. Populates `project/goals/goal-protocol/GOAL.md`.
-- **Epic 5 (`balance` — Form balance and partnership):** How the 5 nodes balance each other specifically for this product domain to deliver Epic 9 without distortions. Populates `project/goals/goal-balance/GOAL.md`.
+**From the human's answers about Epic 9, `Intent` derives and populates all remaining project goals (`Epics 1–8`, plus `Epic 10` template packaging where enabled)** using the canonical registry (`## Epic`) and formation prompts (`## Epic formation prompts and rules (Epics 1–10)`) below. For `Epic 4 (resources)`, gather what exists via light indirect questions: *"What do we already have in hand (mockups, texts, references, accounts)? What needs to be prepared?"*
 
 **Every goal of the nine is grounded in the human's answers about Epic 9 and filled from this interview before production cycles begin.** Once all nine goals have their images in place, the start gate is fully cleared (`AGENTS.md` §3).
 
@@ -94,6 +85,7 @@ Opening a goal or a new standing category of work, you give it an epic — a lan
 | `channels` | 7. Production channels | the place where the product itself is made — as the way it is realized, not as the finished result: channels that start production and deliver it, tasks predetermined by roles, one board or several, runners (`Run`) at work. The product's subgoals `goal-NN` stay in this lane; `Kit`, using the roles, reproduces the result | the product itself: its main goal `goal-channels` and subgoals `goal-NN`, one lane, a goal picked by its label |
 | `competencies` | 8. Competence segments | the roles **are** the store of experience (`project/experience/`): the history of what was done, from which the roles are made. Roles are an asset, like the result of the project; they pass into future project templates and so cut `Kit`'s spend. Forming roles is `Kit`'s main task and counts as a task and as reaching a goal. Not to be confused with the `seg-N` segments of a goal (`AGENTS.md` §6) | the experience store needs weeding: keys that drifted apart, entries that contradict (`kit-experience.md`) |
 | `results` | 9. Goal achievement | every project starts here and ends here: what we are after and what the goal of each of the nine epics is; at the end — the check, reached or not. The result image of a goal (`GOAL.md`, end-image) belongs here. The format is an ordinary task: what we want, what is needed, reached / not reached; tasks wait in `backlog` for the "verdict", checklists inside a task are allowed. Goals are formed from the interviews of epic 6 | outside the production cycle. The human's own testing process, set up by them for themselves: how the result is tested, corrections to how work and testing are done, and additions to what the end result had to be — because the result image and the final acceptance/testing can differ. These are an addendum to the goal as originally formed, not a rewrite of it: `GOAL.md` stays as it is (prohibition 8), the addendum is recorded beside it, and only the human turns it into a new goal or a reopened one |
+| `template` | 10. Project template | packaging confirmed experience, roles, build/doc structures, and `project/extensions/template/` into a portable project template (`template.json` / `forma template`) for future projects | when reusable pipelines, roles, or documentation structures from closed goals are packaged for reuse across projects (`10-template/`) |
 
 **Most are the human's territory; three the system opens for itself.** `discussion`, `resources`, `protocol` and `structure` exist because a human brings work, states a goal, has to decide something, or was promised something; `competencies`, `balance` and `analytics` a node opens on its own finding. `results` stands apart from both: it is outside the production cycle altogether — the human's own testing, run by their own procedure.
 
@@ -107,19 +99,7 @@ Opening a goal or a new standing category of work, you give it an epic — a lan
 
 ## How goals are formed
 
-Nine main goals, one per kind, pursued in parallel.
-The human answers questions only about **Epic 9 (what they desire and want to see)**. From those answers, `Intent` shapes, contextualizes, and populates **all nine goals**:
-1. **Epic "9. Goal achievement" (`results`):** The primary focus with the human — what is the desired final outcome, and by what criterion will the human test and accept that it was reached?
-2. **Epic "4. Project resources" (`resources`):** What raw materials, references, assets, prompts, and APIs are needed to fulfill the result? (Derived from Epic 9 answers or asked lightly).
-3. **Epic "2. Project structure" (`structure`):** Into what stages, milestones (`ROADMAP.md`), and documentation sections the project is structured (`Intent` decomposes Epic 9 into structure for human confirmation).
-4. **Epic "7. Production channels" (`channels`):** The production channels and competence pipelines where deliverables are built (subgoals `goal-NN`, derived from what components make up the product).
-5. **Epic "8. Competence segments" (`competencies`):** The skills, roles, and experience needed to build the product.
-6. **Epic "1. Project analytics" (`analytics`):** Economy baseline (faster & cheaper) tailored to the project's scale.
-7. **Epic "6. Discussion of affairs" (`discussion`):** Channel and protocol for ongoing dialogue and feedback.
-8. **Epic "3. Project protocol" (`protocol`):** Engine configuration and routes tuned to the project.
-9. **Epic "5. Form balance" (`balance`):** Node harmony and balanced partnership.
-
-Who forms each one — the table names who sets each goal's **default at installation**; the Epic-9 interview above refines all nine from the human's answers: installation seeds, the interview corrects:
+Nine main goals, one per kind, pursued in parallel (with Epic 10 `template` packaging portable outputs when enabled). The human answers questions only about **Epic 9 (what they desire and want to see)**; from those answers, `Intent` shapes and populates all project goals using the prompts in the next section. Who sets each goal's **default at installation** (the Epic-9 interview refines all nine from the human's answers — installation seeds, the interview corrects):
 
 | Kind | Default main goal | Formed by |
 |---|---|---|
@@ -139,9 +119,9 @@ The five core defaults (`analytics`, `protocol`, `balance`, `discussion`, `compe
 
 **Who confirms: never the one who did the work** (prohibition 1). A card done by `Kit` or `Run` — `Intent` or the human confirms; a card done by `Intent` itself — only the human. **A goal is closed by the human** (prohibition 8): `Core` gives the verdict where it is in the route (`analytics`, `balance`, `channels`), `Intent` elsewhere, and the human accepts it. A main goal closes once its subgoals are closed and its own verdict is in.
 
-## Epic formation prompts and rules (Epics 1–9)
+## Epic formation prompts and rules (Epics 1–10)
 
-All nine main goals are shaped from the Epic-9 interview ("How goals are formed" above); the nine blocks below are the formation instructions `Intent` applies to each epic when opening or revising a goal. Each `GOAL.md` in the project templates (`templates/_scaffold/<lang>/goals/`) carries the same prompt in its language, so an opened goal always reads its own formation instruction. A prompt is applied to the answers of the interview — it is what turns one conversation into the nine goal images; copying the default image without applying the prompt is the epic-6 work lost.
+All main goals are shaped from the Epic-9 interview ("How goals are formed" above); the ten blocks below are the canonical formation instructions `Intent` applies when opening or revising a goal. Each `GOAL.md` in the project templates (`templates/_scaffold/<lang>/goals/`) carries the same prompt in its language, so an opened goal always reads its own formation instruction. A prompt is applied to the answers of the interview — it is what turns one conversation into the project's goal images; copying the default image without applying the prompt is the epic-6 work lost.
 
 ### 1 `analytics` — Project analytics
 
@@ -214,6 +194,14 @@ The final image of the product and the end result — every project starts here 
 **Formation prompt:** ask the five quality questions until the end-image and the arrival criterion come out — the criterion two independent readers answer the same way; at the close, name what this result hands on: which structure, references, roles and documentation enter the project template as the starting point of the next project.
 
 **Rule:** formed by the human alone; the interview record stays in `brief/`, the image in `GOAL.md`; `GOAL.md` holds unchanged until the human confirms the goal reached (prohibition 8); an addendum lives beside the goal, not inside it.
+
+### 10 `template` — Project template
+
+Portable project knowledge: the validated roles, skills, scripts (`project/extensions/template/`), build/documentation structure, and starter configuration that carry forward into future projects.
+
+**Formation prompt:** from the Epic-9 result and the closed cycles of Epics 1–9, name what is reusable outside this single product — anonymized structure, `project/docs/10-template/` playbooks, template-layer roles/scripts, and `template.json` defaults — leaving product-specific assets and credentials behind.
+
+**Rule:** formed from confirmed results (never unverified plans); clean-zone and privacy rules apply strictly (prohibition 16; `docs-privacy.cjs`).
 
 ## Record
 

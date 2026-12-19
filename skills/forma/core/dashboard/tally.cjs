@@ -25,6 +25,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const economy = require('./economy.cjs');
 const { walk } = require('./lib/fs.cjs');
 const { frontmatterBlock, zone } = require('./lib/card.cjs');
@@ -84,7 +85,70 @@ function collectFiles(targets) {
   return files;
 }
 
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_TALLY_TIMEOUT_MS = 10000;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function boardRootFromTarget(target) {
+  if (!target) return null;
+  const abs = path.resolve(target);
+  const parts = abs.split(path.sep);
+  if (parts.length >= 3 && parts[parts.length - 1] === 'features' && parts[parts.length - 2] === '.devtool') {
+    return path.dirname(path.dirname(abs));
+  }
+  return null;
+}
+
+function isValidTallyObject(obj) {
+  return Boolean(
+    obj &&
+    typeof obj === 'object' &&
+    !Array.isArray(obj) &&
+    typeof obj.filesProcessed === 'number' &&
+    typeof obj.cardsWithAttempt === 'number' &&
+    obj.byNode && typeof obj.byNode === 'object' &&
+    obj.byEngine && typeof obj.byEngine === 'object' &&
+    obj.total && typeof obj.total === 'object' &&
+    Array.isArray(obj.unparsed)
+  );
+}
+
+function tryNativeTally(targets) {
+  if (!Array.isArray(targets) || targets.length !== 1) return null;
+  const root = boardRootFromTarget(targets[0]);
+  if (!root) return null;
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['board', '--root', root, '--tally', '--json'], {
+      encoding: 'utf8',
+      cwd: root,
+      timeout: NATIVE_TALLY_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || (r.status !== 0 && r.status !== 1) || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (!parsed || typeof parsed !== 'object' || !isValidTallyObject(parsed.tally)) return null;
+    return parsed.tally;
+  } catch {
+    return null;
+  }
+}
+
 function tally(targets, canon) {
+  if (!canon) {
+    const nativeRes = tryNativeTally(targets);
+    if (nativeRes) return nativeRes;
+  }
   return tallyFiles(collectFiles(targets), new Set(), undefined, canon);
 }
 
@@ -567,5 +631,5 @@ function main() {
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 
-module.exports = { tally, byRoute, readLabels, main };
+module.exports = { tally, byRoute, readLabels, main, findNativeBinary, tryNativeTally };
 if (require.main === module) main();

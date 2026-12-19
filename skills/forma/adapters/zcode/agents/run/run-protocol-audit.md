@@ -1,8 +1,8 @@
 ---
 name: run-protocol-audit
 description: Run — read-only audit of two kinds, mechanical rework (places in the protocol's route, node roles, scripts and closed-card history where one mechanical action takes several calls or returns) and coverage (implementation completeness of an accepted decision against implemented files and closed cards); writes only one audit.md report in the card's materials folder, edits nothing else
-model: glm-5.3-flash
-tier: standard
+model: GLM-5.3-Flash
+tier: light
 effort: high
 tools: Read, Grep, Glob, Write, Bash(node .forma/dashboard/tally.cjs*), Bash(node .claude/scripts/graph-query.cjs*), Bash(node .claude/scripts/tool-usage.cjs*), Bash(git log *), Bash(wc *)
 uses: caveman

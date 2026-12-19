@@ -11,11 +11,14 @@
 
 import path from 'node:path'
 
-import { buildPayload } from '../src/server/payload.mjs'
-import { HOST_WORKSPACE, readConfig, normWs, getActiveWorkspace } from '../src/server/config.mjs'
-import { findCardFile } from '../src/server/mcp-handlers.mjs'
-import { readCard } from '../src/server/card-parser.mjs'
 import {
+  buildPayload,
+  HOST_WORKSPACE,
+  readConfig,
+  normWs,
+  getActiveWorkspace,
+  findCardFile,
+  readCard,
   loadDocsBooks,
   readDocPage,
   searchDocPages,
@@ -25,8 +28,6 @@ import {
   readInterviewCover,
   loadTemplateData,
   readGoalPage,
-} from '../src/server/project-data.mjs'
-import {
   loadFormaCatalogLite,
   loadFormaEngineDetail,
   loadFormaLaw,
@@ -36,7 +37,7 @@ import {
   loadGoalTexts,
   loadProduction,
   loadProductionCardDetail,
-} from '../src/server/forma-catalog.mjs'
+} from '../server.mjs'
 
 const ROUTE_PATHS = {
   board: '/formamind/api/board',

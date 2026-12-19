@@ -4,7 +4,7 @@ View code: `template` · the template is what a project starts from and relies o
 
 | | |
 |---|---|
-| **What is inside** | the project skeleton (`templates/_scaffold/<lang>/`), template plugins (`templates/<name>/`), the engine section-8 template (`templates/ENGINE-8-TEMPLATE.md`) |
+| **What is inside** | the project skeleton (`templates/_scaffold/<lang>/`), template plugins (`templates/<name>/`), the engine section-8 template (`docs/ENGINE-8-TEMPLATE.md`) |
 | **Who chooses** | the human - in the interview (section 6); a template plugin is installed separately on top of base Forma |
 | **Who confirms** | the human |
 
@@ -22,4 +22,4 @@ The installer writes the version into `project/config/PROJECT.md`, block "Projec
 
 ## Engine section template
 
-`templates/ENGINE-8-TEMPLATE.md` is the stub of section 8 for a new engine: whatever belongs to one engine lives in its section 8, not in the common law.
+`docs/ENGINE-8-TEMPLATE.md` is the stub of section 8 for a new engine: whatever belongs to one engine lives in its section 8, not in the common law.

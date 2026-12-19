@@ -4,7 +4,7 @@ description: Run — writes/extends protocol Node.js (.cjs) scripts and JSON reg
 model: qwen-3.8-flash
 tier: standard
 effort: max
-tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/build-kit-graphs.cjs *), Bash(node .claude/scripts/build-kit-graphs.cjs), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *)
+tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/*), Bash(node .forma/board/checks/check-english-code.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *)
 uses: caveman
 ---
 

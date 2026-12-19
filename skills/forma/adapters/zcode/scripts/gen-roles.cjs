@@ -20,6 +20,68 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
+
+// Delegate to unified core/verify/gen-adapter-roles.cjs when installed in a full project.
+// When copied standalone into a probeZone temp fixture without gen-adapter-roles.cjs, fall
+// through to the local resolver below so snapshot/tier/suffix contracts remain testable.
+function tryDelegateUnified(argv) {
+  const candidates = [
+    path.join(ROOT, '.forma', 'verify', 'gen-adapter-roles.cjs'),
+    path.join(ROOT, '.forma', 'protocol', 'skills', 'forma', 'core', 'verify', 'gen-adapter-roles.cjs'),
+    path.resolve(__dirname, '..', '..', '..', 'core', 'verify', 'gen-adapter-roles.cjs'),
+  ];
+  const found = candidates.find((p) => fs.existsSync(p));
+  if (!found) return null;
+  const gen = require(found);
+  const check = argv.includes('--check');
+  const printPaths = argv.includes('--print-paths');
+  const args = [
+    check ? '--check' : '--apply',
+    '--adapter', 'zcode',
+    '--target', 'project',
+    '--root', ROOT,
+  ];
+  if (printPaths) args.push('--print-paths');
+  let rc = gen.main(args);
+  if (check && !printPaths) {
+    const canonDir = gen.defaultCanonDir(ROOT);
+    const expected = new Set(gen.listCanonFiles(canonDir));
+    const dstDir = path.join(ROOT, '.zcode', 'agents');
+    const owned = (rel) => [
+      path.join(ROOT, 'project', 'extensions', 'template', 'zcode', 'agents', ...rel.split('/')),
+      path.join(ROOT, 'project', 'extensions', 'custom', 'zcode', 'agents', ...rel.split('/')),
+      path.join(ROOT, 'project', 'extensions', 'zcode', 'agents', ...rel.split('/')),
+      path.join(ROOT, 'project', 'extensions', 'custom', 'claude', 'agents', ...rel.split('/')),
+    ].some((p) => fs.existsSync(p));
+    const walk = (d, b = d, out = []) => {
+      if (!fs.existsSync(d)) return out;
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const full = path.join(d, e.name);
+        if (e.isDirectory()) walk(full, b, out);
+        else if (e.isFile() && e.name.endsWith('.md')) out.push(path.relative(b, full).split(path.sep).join('/'));
+      }
+      return out;
+    };
+    const stale = walk(dstDir).filter((rel) => {
+      if (expected.has(rel) || owned(rel)) return false;
+      const txt = fs.readFileSync(path.join(dstDir, ...rel.split('/')), 'utf8');
+      return !gen.isProjectRoleText(txt);
+    });
+    if (stale.length) {
+      console.error('gen-roles: stale unowned role(s): ' + stale.join(', '));
+      rc = 1;
+    }
+  }
+  return rc;
+}
+
+if (require.main === module) {
+  const delegated = tryDelegateUnified(process.argv.slice(2));
+  if (delegated !== null) {
+    process.exit(delegated);
+  }
+}
+
 const SRC = path.join(ROOT, '.claude', 'agents');
 const i18n = require([path.resolve(__dirname, '../../.forma/i18n/index.cjs'), path.resolve(__dirname, '../../../core/i18n/index.cjs')].find((p) => fs.existsSync(p)));
 const msg = (code, params) => i18n.message(code, params, 'ru');

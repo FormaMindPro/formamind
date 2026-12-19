@@ -25,7 +25,14 @@ const guardBriefFreeze = {
   },
 };
 
-module.exports = [
+const SELFTEST_CHECKS = new Set([
+  'check-ready',
+  'plumb-name-gate',
+  'route-regression',
+  'law-external-exits',
+]);
+
+const CHECKS = [
   require('./epics.cjs'),
   require('./route-labels.cjs'),
   require('./route-stage.cjs'),
@@ -45,8 +52,8 @@ module.exports = [
   require('./ledger-parity.cjs'),
   require('./budget-stop.cjs'),
   require('./human-row-trace.cjs'),
-  require('./route-regression.cjs'),
-  require('./check-ready.cjs'),
+  require('./route-regression-gate.cjs'),
+  require('./ready-selftest.cjs'),
   require('./check-english-code.cjs'),
   require('./duplicate-number.cjs'),
   require('./changelog-sync.cjs'),
@@ -63,3 +70,10 @@ module.exports = [
   require('./docs-privacy.cjs'),
   require('./root-clean.cjs'),
 ];
+
+Object.defineProperty(CHECKS, 'SELFTEST_CHECKS', {
+  value: SELFTEST_CHECKS,
+  enumerable: false,
+});
+
+module.exports = CHECKS;

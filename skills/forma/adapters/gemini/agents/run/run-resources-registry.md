@@ -4,11 +4,11 @@ description: Run — edits the resources registry tooling: project/config/resour
 model: gemini-4-hydrogen
 tier: standard
 effort: low
-tools: Read, Edit, Write, Grep, Glob, run_command(node .claude/scripts/resources.cjs *), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(node -e *), run_command(git diff *), run_command(git status *)
+tools: Read, Edit, Write, Grep, Glob, run_command
 skills: caveman
 ---
 
-# `run-resources-registry` (Gemini Engine)
+# `run-resources-registry`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 
@@ -19,7 +19,7 @@ A tooling card whose result is a changed rules file `project/config/resources.ru
 ## Takes / does not take
 
 - **Takes:** «set classes by path and source extensions (docx, xlsx, drawio, csv, pptx) in the rules file, exclude the protocol scripts, check that `resources.cjs sort` still reads it»; «make `inventory` write class and card from the path, no duplicates on re-run (key sha256)»; «add a no-model `describe` mode to `resources.cjs` writing description (≤300 chars) and tags, never overwriting an existing description».
-- **Does not take:** «run an already-written script and report» (→ `run-script`); «edit a graph builder `build-kit-graphs.cjs`» (→ `run-protocol-script`); «describe images through a model» (→ the `asset-describer-gemini` agent via `Kit`); «apply a step over an explicit list of files» (→ `run-mechanical`); «a script that writes to the site» (→ `run-site-php`).
+- **Does not take:** «run an already-written script and report» (→ `run-script`); «edit a graph builder `build-kit-graphs.cjs`» (→ `run-protocol-script`); «describe images through a model» (→ the `asset-describer` agent via `Kit`); «apply a step over an explicit list of files» (→ `run-mechanical`); «a script that writes to the site» (→ `run-site-php`).
 
 ## Boundary
 

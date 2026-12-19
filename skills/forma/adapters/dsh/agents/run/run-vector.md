@@ -2,8 +2,8 @@
 name: run-vector
 description: Run — hand-authors one vector asset (SVG markup), no prompt-based generation
 model: opencode-go/deepseek-v4.1-flash$high
-effort: high
 tier: light
+effort: high
 tools: Read, Write, Edit
 uses: caveman
 ---

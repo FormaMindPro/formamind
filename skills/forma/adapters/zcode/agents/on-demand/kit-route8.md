@@ -1,6 +1,5 @@
 ---
-model: glm-5.3-flash
-tier: standard
+model: GLM-5.3-Flash
 effort: high
 ---
 # `Kit` — Kitting a `route-8` segment

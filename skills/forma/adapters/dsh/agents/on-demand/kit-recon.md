@@ -4,7 +4,7 @@ effort: high
 ---
 # `Kit` — Recon
 
-Read this file only when you take a card from epic **"3. Project protocol"** — not during ordinary task kitting. Shared rules — `agents/kit.md`.
+Read this file only when you take a card from epic **"3. Project protocol"** — not during ordinary task kitting. Shared rules — `.claude/agents/kit.md`.
 
 Epic "3. Project protocol" is investigating an unfamiliar stack **before** slicing — don't confuse it with investigating a discrepancy on a return (`kit.md`, "Return", "A discrepancy in conditional logic"): that one looks at already-observed behavior of real code, this one looks at something never yet tried at all in this project.
 

@@ -1,7 +1,7 @@
 // Parallel read-only board invariant scanner for forma-core.
 // Pure ASCII, standard library only plus crate::json.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -23,7 +23,323 @@ struct Config {
     root: PathBuf,
     card_filters: Vec<String>,
     json_out: bool,
+    include_tally: bool,
     show_help: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RoleDelta {
+    kind: String,
+    role: String,
+}
+
+#[derive(Clone, Debug)]
+struct ServiceUnit {
+    service: String,
+    unit: String,
+    amount: i64,
+}
+
+#[derive(Clone, Debug)]
+struct ParsedAttempt {
+    node: String,
+    engine: Option<String>,
+    tokens: Option<i64>,
+    tokens_unknown: bool,
+    cache_read: Option<i64>,
+    cache_unknown: bool,
+    seconds: Option<i64>,
+    seconds_unknown: bool,
+    turns: Option<i64>,
+    call_id_unknown: bool,
+    dedup_key: Option<String>,
+    usd: Option<f64>,
+    ext_units: Vec<ServiceUnit>,
+}
+
+#[derive(Clone, Debug)]
+struct UnparsedLine {
+    file: String,
+    line_no: usize,
+    line: String,
+}
+
+#[derive(Clone, Debug)]
+struct CardTallyData {
+    filename: String,
+    attempts: Vec<ParsedAttempt>,
+    unparsed: Vec<UnparsedLine>,
+    roles: Vec<RoleDelta>,
+}
+
+#[derive(Default)]
+struct EconomyAcc {
+    attempts: usize,
+    tokens: i64,
+    tokens_unknown: usize,
+    seconds: i64,
+    with_seconds: usize,
+    seconds_unknown: usize,
+    turns: i64,
+    with_turns: usize,
+    cache_read: i64,
+    with_cache_read: usize,
+    cache_unknown: usize,
+    tokens_with_cache_read: i64,
+    work: i64,
+    id_unknown: usize,
+    usd: f64,
+    services: BTreeMap<String, i64>,
+    files: HashSet<String>,
+}
+
+impl EconomyAcc {
+    fn add(&mut self, rec: &ParsedAttempt, filename: &str) {
+        self.attempts += 1;
+        let mut tokens = rec.tokens;
+        if let (Some(t), Some(c)) = (tokens, rec.cache_read) {
+            if c > t {
+                tokens = Some(t + c);
+            }
+        }
+        if let Some(t) = tokens {
+            self.tokens += t;
+        } else if rec.tokens_unknown {
+            self.tokens_unknown += 1;
+        }
+        if let Some(s) = rec.seconds {
+            self.seconds += s;
+            self.with_seconds += 1;
+        } else if rec.seconds_unknown {
+            self.seconds_unknown += 1;
+        }
+        if let Some(tr) = rec.turns {
+            self.turns += tr;
+            self.with_turns += 1;
+        }
+        if let Some(c) = rec.cache_read {
+            self.cache_read += c;
+            self.with_cache_read += 1;
+            if let Some(t) = tokens {
+                self.work += (t - c).max(0);
+                self.tokens_with_cache_read += t;
+            }
+        } else if rec.cache_unknown {
+            self.cache_unknown += 1;
+        }
+        if rec.call_id_unknown {
+            self.id_unknown += 1;
+        }
+        if let Some(u) = rec.usd {
+            self.usd += u;
+        }
+        for su in &rec.ext_units {
+            let key = format!("{} ({})", su.service, su.unit);
+            *self.services.entry(key).or_insert(0) += su.amount;
+        }
+        self.files.insert(filename.to_string());
+    }
+}
+
+fn round6(v: f64) -> f64 {
+    (v * 1_000_000.0).round() / 1_000_000.0
+}
+
+#[derive(Default)]
+pub struct TallyReport {
+    pub files_processed: usize,
+    pub cards_with_attempt: usize,
+    by_node: BTreeMap<String, EconomyAcc>,
+    by_engine: BTreeMap<String, EconomyAcc>,
+    pub roles_created: usize,
+    pub roles_extended: usize,
+    roles_by_card: BTreeMap<String, Vec<RoleDelta>>,
+    pub total_attempts: usize,
+    pub total_tokens: i64,
+    pub total_tokens_unknown: usize,
+    pub total_seconds: i64,
+    pub total_seconds_unknown: usize,
+    pub total_turns: i64,
+    pub total_usd: f64,
+    pub total_cache_read: i64,
+    total_services: BTreeMap<String, i64>,
+    unparsed: Vec<UnparsedLine>,
+}
+
+impl TallyReport {
+    fn from_cards(cards: Vec<CardTallyData>) -> Self {
+        let mut rep = TallyReport::default();
+        let mut seen_ids: HashSet<String> = HashSet::new();
+        let mut files_with_attempt: HashSet<String> = HashSet::new();
+        let mut total_usd_raw = 0.0f64;
+
+        for card in cards {
+            rep.files_processed += 1;
+            let name = card.filename;
+
+            for u in card.unparsed {
+                rep.unparsed.push(u);
+            }
+            for rec in card.attempts {
+                if let Some(ref key) = rec.dedup_key {
+                    if !seen_ids.insert(key.clone()) {
+                        files_with_attempt.insert(name.clone());
+                        continue;
+                    }
+                }
+                let node_acc = rep.by_node.entry(rec.node.clone()).or_default();
+                node_acc.add(&rec, &name);
+                let ek = rec.engine.clone().unwrap_or_else(|| "untagged".to_string());
+                let eng_acc = rep.by_engine.entry(ek).or_default();
+                eng_acc.add(&rec, &name);
+                files_with_attempt.insert(name.clone());
+            }
+            if !card.roles.is_empty() {
+                for r in &card.roles {
+                    if r.kind == "created" {
+                        rep.roles_created += 1;
+                    } else if r.kind == "extended" {
+                        rep.roles_extended += 1;
+                    }
+                }
+                rep.roles_by_card.insert(name, card.roles);
+            }
+        }
+
+        rep.cards_with_attempt = files_with_attempt.len();
+        for acc in rep.by_node.values() {
+            rep.total_attempts += acc.attempts;
+            rep.total_tokens += acc.tokens;
+            rep.total_tokens_unknown += acc.tokens_unknown;
+            rep.total_seconds += acc.seconds;
+            rep.total_seconds_unknown += acc.seconds_unknown;
+            rep.total_turns += acc.turns;
+            rep.total_cache_read += acc.cache_read;
+            total_usd_raw += acc.usd;
+            for (k, v) in &acc.services {
+                *rep.total_services.entry(k.clone()).or_insert(0) += *v;
+            }
+        }
+        rep.total_usd = round6(total_usd_raw);
+        rep
+    }
+
+    pub fn to_json(&self) -> Json {
+        let mut by_node_obj = BTreeMap::new();
+        for (node, v) in &self.by_node {
+            let mut m = BTreeMap::new();
+            m.insert("attempts".to_string(), Json::Num(v.attempts as f64));
+            m.insert("tokens".to_string(), Json::Num(v.tokens as f64));
+            m.insert("tokensUnknown".to_string(), Json::Num(v.tokens_unknown as f64));
+            m.insert("secondsUnknown".to_string(), Json::Num(v.seconds_unknown as f64));
+            m.insert("seconds".to_string(), Json::Num(v.seconds as f64));
+            m.insert("withSeconds".to_string(), Json::Num(v.with_seconds as f64));
+            m.insert("turns".to_string(), Json::Num(v.turns as f64));
+            m.insert("withTurns".to_string(), Json::Num(v.with_turns as f64));
+            m.insert("cacheRead".to_string(), Json::Num(v.cache_read as f64));
+            m.insert("work".to_string(), Json::Num(v.work as f64));
+            m.insert("withCacheRead".to_string(), Json::Num(v.with_cache_read as f64));
+            m.insert(
+                "tokensWithCacheRead".to_string(),
+                Json::Num(v.tokens_with_cache_read as f64),
+            );
+            m.insert("cacheUnknown".to_string(), Json::Num(v.cache_unknown as f64));
+            m.insert("idUnknown".to_string(), Json::Num(v.id_unknown as f64));
+            m.insert("usd".to_string(), Json::Num(round6(v.usd)));
+            m.insert("files".to_string(), Json::Num(v.files.len() as f64));
+            by_node_obj.insert(node.clone(), Json::Obj(m));
+        }
+
+        let mut by_engine_obj = BTreeMap::new();
+        for (eng, v) in &self.by_engine {
+            let mut unk = BTreeMap::new();
+            unk.insert("tokens".to_string(), Json::Num(v.tokens_unknown as f64));
+            unk.insert("cache_read".to_string(), Json::Num(v.cache_unknown as f64));
+            unk.insert("duration_s".to_string(), Json::Num(v.seconds_unknown as f64));
+            unk.insert("call_id".to_string(), Json::Num(v.id_unknown as f64));
+            let mut m = BTreeMap::new();
+            m.insert("attempts".to_string(), Json::Num(v.attempts as f64));
+            m.insert("tokens".to_string(), Json::Num(v.tokens as f64));
+            m.insert("cacheRead".to_string(), Json::Num(v.cache_read as f64));
+            m.insert("withCacheRead".to_string(), Json::Num(v.with_cache_read as f64));
+            m.insert("seconds".to_string(), Json::Num(v.seconds as f64));
+            m.insert("withSeconds".to_string(), Json::Num(v.with_seconds as f64));
+            m.insert("usd".to_string(), Json::Num(round6(v.usd)));
+            m.insert("cards".to_string(), Json::Num(v.files.len() as f64));
+            m.insert("unknown".to_string(), Json::Obj(unk));
+            by_engine_obj.insert(eng.clone(), Json::Obj(m));
+        }
+
+        let mut roles_by_card_obj = BTreeMap::new();
+        for (file, list) in &self.roles_by_card {
+            let arr = list
+                .iter()
+                .map(|r| {
+                    let mut rm = BTreeMap::new();
+                    rm.insert("kind".to_string(), Json::Str(r.kind.clone()));
+                    rm.insert("role".to_string(), Json::Str(r.role.clone()));
+                    Json::Obj(rm)
+                })
+                .collect();
+            roles_by_card_obj.insert(file.clone(), Json::Arr(arr));
+        }
+
+        let mut services_obj = BTreeMap::new();
+        for (k, v) in &self.total_services {
+            services_obj.insert(k.clone(), Json::Num(*v as f64));
+        }
+        let mut total_obj = BTreeMap::new();
+        total_obj.insert("attempts".to_string(), Json::Num(self.total_attempts as f64));
+        total_obj.insert("tokens".to_string(), Json::Num(self.total_tokens as f64));
+        total_obj.insert(
+            "tokensUnknown".to_string(),
+            Json::Num(self.total_tokens_unknown as f64),
+        );
+        total_obj.insert("seconds".to_string(), Json::Num(self.total_seconds as f64));
+        total_obj.insert(
+            "secondsUnknown".to_string(),
+            Json::Num(self.total_seconds_unknown as f64),
+        );
+        total_obj.insert("turns".to_string(), Json::Num(self.total_turns as f64));
+        total_obj.insert("usd".to_string(), Json::Num(self.total_usd));
+        total_obj.insert("services".to_string(), Json::Obj(services_obj));
+
+        let unparsed_arr = self
+            .unparsed
+            .iter()
+            .map(|u| {
+                let mut um = BTreeMap::new();
+                um.insert("file".to_string(), Json::Str(u.file.clone()));
+                um.insert("lineNo".to_string(), Json::Num(u.line_no as f64));
+                um.insert("line".to_string(), Json::Str(u.line.clone()));
+                Json::Obj(um)
+            })
+            .collect();
+
+        let mut root = BTreeMap::new();
+        root.insert(
+            "filesProcessed".to_string(),
+            Json::Num(self.files_processed as f64),
+        );
+        root.insert(
+            "cardsWithAttempt".to_string(),
+            Json::Num(self.cards_with_attempt as f64),
+        );
+        root.insert("byNode".to_string(), Json::Obj(by_node_obj));
+        root.insert("byEngine".to_string(), Json::Obj(by_engine_obj));
+        root.insert(
+            "rolesCreated".to_string(),
+            Json::Num(self.roles_created as f64),
+        );
+        root.insert(
+            "rolesExtended".to_string(),
+            Json::Num(self.roles_extended as f64),
+        );
+        root.insert("rolesByCard".to_string(), Json::Obj(roles_by_card_obj));
+        root.insert("total".to_string(), Json::Obj(total_obj));
+        root.insert("unparsed".to_string(), Json::Arr(unparsed_arr));
+        Json::Obj(root)
+    }
 }
 
 struct CardEntry {
@@ -38,6 +354,7 @@ struct WorkerStats {
     done: usize,
     core_queue: usize,
     findings: Vec<String>,
+    tally_cards: Vec<CardTallyData>,
 }
 
 impl WorkerStats {
@@ -47,6 +364,7 @@ impl WorkerStats {
             done: 0,
             core_queue: 0,
             findings: Vec::new(),
+            tally_cards: Vec::new(),
         }
     }
 }
@@ -58,6 +376,7 @@ pub struct BoardReport {
     pub core_queue: usize,
     pub elapsed_ms: f64,
     pub findings: Vec<String>,
+    pub tally: Option<TallyReport>,
 }
 
 impl BoardReport {
@@ -72,6 +391,9 @@ impl BoardReport {
             "findings".to_string(),
             Json::Arr(self.findings.iter().cloned().map(Json::Str).collect()),
         );
+        if let Some(ref t) = self.tally {
+            map.insert("tally".to_string(), t.to_json());
+        }
         Json::Obj(map)
     }
 }
@@ -81,16 +403,16 @@ pub fn run(args: &[String]) -> i32 {
         Ok(c) => c,
         Err(msg) => {
             eprintln!("forma-core board: {msg}");
-            eprintln!("Usage: forma-core board [--root <dir>] [--card <NNN>] [--json]");
+            eprintln!("Usage: forma-core board [--root <dir>] [--card <NNN>] [--tally] [--json]");
             return 2;
         }
     };
     if cfg.show_help {
-        println!("Usage: forma-core board [--root <dir>] [--card <NNN>] [--json]");
+        println!("Usage: forma-core board [--root <dir>] [--card <NNN>] [--tally] [--json]");
         return 0;
     }
 
-    let report = scan_board(&cfg.root, &cfg.card_filters);
+    let report = scan_board_with_options(&cfg.root, &cfg.card_filters, cfg.include_tally);
     if cfg.json_out {
         println!("{}", report.to_json().to_json_string());
     } else {
@@ -106,6 +428,18 @@ pub fn run(args: &[String]) -> i32 {
             report.findings.len(),
             report.elapsed_ms
         );
+        if let Some(ref t) = report.tally {
+            println!(
+                "tally: {} file(s), {} with attempt, {} attempt(s), {} tokens, {} cache-read, {} s, {} unknown",
+                t.files_processed,
+                t.cards_with_attempt,
+                t.total_attempts,
+                t.total_tokens,
+                t.total_cache_read,
+                t.total_seconds,
+                t.total_tokens_unknown
+            );
+        }
     }
 
     if report.findings.is_empty() {
@@ -116,15 +450,25 @@ pub fn run(args: &[String]) -> i32 {
 }
 
 pub fn scan_board(root: &Path, card_filters: &[String]) -> BoardReport {
+    scan_board_with_options(root, card_filters, false)
+}
+
+pub fn scan_board_with_options(
+    root: &Path,
+    card_filters: &[String],
+    include_tally: bool,
+) -> BoardReport {
     let start = Instant::now();
     let board_dir = root.join(".devtool").join("features");
     let entries = discover_cards(&board_dir, card_filters);
     let goal_since = read_goal_since(root);
+    let skip_demo = card_filters.is_empty();
 
     let mut findings = check_duplicates(&entries);
     let mut live = 0usize;
     let mut done = 0usize;
     let mut core_queue = 0usize;
+    let mut all_tally_cards: Vec<CardTallyData> = Vec::new();
 
     if !entries.is_empty() {
         let max_workers = thread::available_parallelism()
@@ -137,12 +481,13 @@ pub fn scan_board(root: &Path, card_filters: &[String]) -> BoardReport {
         if thread_count <= 1 {
             let mut stats = WorkerStats::new();
             for entry in &entries {
-                check_card(entry, since_ref, &mut stats);
+                check_card(entry, since_ref, include_tally, skip_demo, &mut stats);
             }
             live = stats.live;
             done = stats.done;
             core_queue = stats.core_queue;
             findings.extend(stats.findings);
+            all_tally_cards = stats.tally_cards;
         } else {
             let chunk_size = entries.len().div_ceil(thread_count);
             let results: Vec<WorkerStats> = thread::scope(|scope| {
@@ -151,7 +496,7 @@ pub fn scan_board(root: &Path, card_filters: &[String]) -> BoardReport {
                     handles.push(scope.spawn(move || {
                         let mut stats = WorkerStats::new();
                         for entry in chunk {
-                            check_card(entry, since_ref, &mut stats);
+                            check_card(entry, since_ref, include_tally, skip_demo, &mut stats);
                         }
                         stats
                     }));
@@ -176,10 +521,18 @@ pub fn scan_board(root: &Path, card_filters: &[String]) -> BoardReport {
                 done += stats.done;
                 core_queue += stats.core_queue;
                 findings.extend(stats.findings);
+                if include_tally {
+                    all_tally_cards.extend(stats.tally_cards);
+                }
             }
         }
     }
 
+    let tally = if include_tally {
+        Some(TallyReport::from_cards(all_tally_cards))
+    } else {
+        None
+    };
     let elapsed_ms = ((start.elapsed().as_nanos() as f64) / 10_000.0).round() / 100.0;
     BoardReport {
         cards: live + done,
@@ -188,6 +541,7 @@ pub fn scan_board(root: &Path, card_filters: &[String]) -> BoardReport {
         core_queue,
         elapsed_ms,
         findings,
+        tally,
     }
 }
 
@@ -195,6 +549,7 @@ fn parse_args(args: &[String]) -> Result<Config, String> {
     let mut root = PathBuf::from(".");
     let mut card_filters = Vec::new();
     let mut json_out = false;
+    let mut include_tally = false;
     let mut show_help = false;
 
     let mut i = 0usize;
@@ -202,12 +557,14 @@ fn parse_args(args: &[String]) -> Result<Config, String> {
         let arg = args[i].as_str();
         match arg {
             "--json" => json_out = true,
+            "--tally" => include_tally = true,
             "-h" | "--help" => {
                 show_help = true;
                 return Ok(Config {
                     root,
                     card_filters,
                     json_out,
+                    include_tally,
                     show_help,
                 });
             }
@@ -248,6 +605,7 @@ fn parse_args(args: &[String]) -> Result<Config, String> {
         root,
         card_filters,
         json_out,
+        include_tally,
         show_help,
     })
 }
@@ -393,8 +751,7 @@ fn read_goal_since(root: &Path) -> Option<String> {
     }
 }
 
-fn is_iso_date(s: &str) -> bool {
-    let b = s.as_bytes();
+fn is_iso_date_bytes(b: &[u8]) -> bool {
     b.len() == 10
         && b[0].is_ascii_digit()
         && b[1].is_ascii_digit()
@@ -406,6 +763,10 @@ fn is_iso_date(s: &str) -> bool {
         && b[7] == b'-'
         && b[8].is_ascii_digit()
         && b[9].is_ascii_digit()
+}
+
+fn is_iso_date(s: &str) -> bool {
+    is_iso_date_bytes(s.as_bytes())
 }
 
 fn check_duplicates(entries: &[CardEntry]) -> Vec<String> {
@@ -482,7 +843,13 @@ fn parse_h2_heading(line: &str) -> Option<&str> {
     }
 }
 
-fn check_card(entry: &CardEntry, goal_since: Option<&str>, stats: &mut WorkerStats) {
+fn check_card(
+    entry: &CardEntry,
+    goal_since: Option<&str>,
+    include_tally: bool,
+    skip_demo: bool,
+    stats: &mut WorkerStats,
+) {
     if entry.is_done_dir {
         stats.done += 1;
     } else {
@@ -680,6 +1047,1033 @@ fn check_card(entry: &CardEntry, goal_since: Option<&str>, stats: &mut WorkerSta
         stats.findings.push(format!(
             "{label}: missing goal-* label (expected at least 1)"
         ));
+    }
+
+    if include_tally && !(skip_demo && is_demo_card(text)) {
+        stats.tally_cards.push(extract_card_tally(&entry.filename, text));
+    }
+}
+
+// ---- Tally spend-line parsing (parity with dashboard/tally.cjs + spend-line.cjs) --------------
+
+fn is_demo_card(text: &str) -> bool {
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("labels:") {
+            let t = rest.trim_start();
+            if let Some(after_open) = t.strip_prefix('[') {
+                if let Some(end) = after_open.find(']') {
+                    let inner = &after_open[..end];
+                    if inner.contains("\"demo\"") || inner.contains("'demo'") {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn is_digit_group_sep(ch: char) -> bool {
+    ch == ' ' || ch == '\u{00a0}' || ch == '\u{202f}'
+}
+
+fn parse_grouped_int(s: &str) -> Option<i64> {
+    let mut digits = String::with_capacity(s.len());
+    for ch in s.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+        } else if is_digit_group_sep(ch) {
+            continue;
+        } else {
+            return None;
+        }
+    }
+    if digits.is_empty() {
+        None
+    } else {
+        digits.parse::<i64>().ok()
+    }
+}
+
+fn is_ru_letter(ch: char) -> bool {
+    ('\u{0430}'..='\u{044f}').contains(&ch) || ch == '\u{0451}'
+}
+
+fn is_service_letter(ch: char) -> bool {
+    ch.is_ascii_alphabetic()
+        || ('\u{0410}'..='\u{044f}').contains(&ch)
+        || ch == '\u{0401}'
+        || ch == '\u{0451}'
+}
+
+fn replace_all_str(s: &str, needle: &str, repl: &str) -> String {
+    s.replace(needle, repl)
+}
+
+fn to_english(raw: &str) -> String {
+    let (head, rest) = match raw.find('\u{2014}') {
+        Some(idx) => (&raw[..idx], &raw[idx..]),
+        None => (raw, ""),
+    };
+    if head.is_ascii() {
+        return raw.to_string();
+    }
+
+    // Legacy Russian wordings via pure ASCII Unicode escapes.
+    let ru_attempt = "\u{0437}\u{0430}\u{0445}\u{043e}\u{0434},";
+    let ru_token = "\u{0442}\u{043e}\u{043a}\u{0435}\u{043d}";
+    let ru_cache_unknown = "\u{043a}\u{044d}\u{0448}-\u{0447}\u{0442}\u{0435}\u{043d}\u{0438}\u{0435} \u{043d}\u{0435}\u{0438}\u{0437}\u{0432}\u{0435}\u{0441}\u{0442}\u{043d}\u{043e}";
+    let ru_cache = "\u{043a}\u{044d}\u{0448}";
+    let ru_id_unknown = "id \u{043d}\u{0435}\u{0438}\u{0437}\u{0432}\u{0435}\u{0441}\u{0442}\u{0435}\u{043d}";
+
+    let mut out = String::with_capacity(head.len() + 16);
+    // 1. YYYY-MM-DD: <ru_attempt> -> YYYY-MM-DD: attempt,
+    let mut s = head.to_string();
+    let mut rebuilt = String::with_capacity(s.len());
+    let bytes = s.as_bytes();
+    let mut pos = 0usize;
+    while pos < bytes.len() {
+        if pos + 11 <= bytes.len() && is_iso_date_bytes(&bytes[pos..pos + 10]) && bytes[pos + 10] == b':' {
+            rebuilt.push_str(&s[pos..pos + 11]);
+            pos += 11;
+            let ws_start = pos;
+            while pos < s.len() {
+                let ch = s[pos..].chars().next().unwrap();
+                if ch.is_whitespace() {
+                    pos += ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            if s[pos..].starts_with(ru_attempt) {
+                rebuilt.push_str(&s[ws_start..pos]);
+                rebuilt.push_str("attempt,");
+                pos += ru_attempt.len();
+                continue;
+            }
+            rebuilt.push_str(&s[ws_start..pos]);
+            continue;
+        }
+        let ch = s[pos..].chars().next().unwrap();
+        rebuilt.push(ch);
+        pos += ch.len_utf8();
+    }
+    s = rebuilt;
+
+    // 2. attempt, <digits> <ru_token>* -> attempt, <digits> tokens
+    if let Some(att_idx) = s.find("attempt,") {
+        let after_att = att_idx + "attempt,".len();
+        let mut p = after_att;
+        while p < s.len() {
+            let ch = s[p..].chars().next().unwrap();
+            if ch.is_whitespace() {
+                p += ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+        let d_start = p;
+        let mut d_end = p;
+        if p < s.len() && s.as_bytes()[p].is_ascii_digit() {
+            while d_end < s.len() {
+                let ch = s[d_end..].chars().next().unwrap();
+                if ch.is_ascii_digit() || is_digit_group_sep(ch) {
+                    d_end += ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            // Trim trailing spaces before checking ru_token
+            let mut core_end = d_end;
+            while core_end > d_start {
+                let prev = s[..core_end].chars().next_back().unwrap();
+                if is_digit_group_sep(prev) {
+                    core_end -= prev.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            let mut ws_end = core_end;
+            while ws_end < s.len() {
+                let ch = s[ws_end..].chars().next().unwrap();
+                if ch.is_whitespace() {
+                    ws_end += ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            if s[ws_end..].starts_with(ru_token) {
+                let mut tok_end = ws_end + ru_token.len();
+                while tok_end < s.len() {
+                    let ch = s[tok_end..].chars().next().unwrap();
+                    if is_ru_letter(ch) {
+                        tok_end += ch.len_utf8();
+                    } else {
+                        break;
+                    }
+                }
+                let mut tmp = String::with_capacity(s.len());
+                tmp.push_str(&s[..core_end]);
+                tmp.push_str(" tokens");
+                tmp.push_str(&s[tok_end..]);
+                s = tmp;
+            }
+        }
+    }
+
+    // 3-4. ( tokens unknown ) / ( time unknown )
+    s = replace_paren_phrase(&s, "tokens unknown", "unknown tokens");
+    s = replace_paren_phrase(&s, "time unknown", "unknown s");
+    // 5. ( <ru_cache_unknown> ) -> (cache-read unknown)
+    s = replace_paren_phrase(&s, ru_cache_unknown, "(cache-read unknown)");
+    // 6. <digit>\s*<ru_cache>[^)]*) -> <digit> cache-read)
+    {
+        let mut tmp = String::with_capacity(s.len());
+        let mut p = 0usize;
+        while p < s.len() {
+            let ch = s[p..].chars().next().unwrap();
+            if ch.is_ascii_digit() {
+                tmp.push(ch);
+                p += 1;
+                let ws_start = p;
+                while p < s.len() {
+                    let w = s[p..].chars().next().unwrap();
+                    if w.is_whitespace() {
+                        p += w.len_utf8();
+                    } else {
+                        break;
+                    }
+                }
+                if s[p..].starts_with(ru_cache) {
+                    if let Some(close_rel) = s[p..].find(')') {
+                        tmp.push_str(" cache-read)");
+                        p += close_rel + 1;
+                        continue;
+                    }
+                }
+                tmp.push_str(&s[ws_start..p]);
+                continue;
+            }
+            tmp.push(ch);
+            p += ch.len_utf8();
+        }
+        s = tmp;
+    }
+    // 7. id unknown
+    s = replace_all_str(&s, ru_id_unknown, "id unknown");
+    // 8. (,\s*\d+)\s*\u{0441}(?![ru_letter]) -> $1 s
+    {
+        let ru_sec = '\u{0441}';
+        let mut tmp = String::with_capacity(s.len());
+        let mut p = 0usize;
+        while p < s.len() {
+            let ch = s[p..].chars().next().unwrap();
+            if ch == ',' {
+                tmp.push(',');
+                p += 1;
+                let ws1 = p;
+                while p < s.len() {
+                    let w = s[p..].chars().next().unwrap();
+                    if w.is_whitespace() {
+                        p += w.len_utf8();
+                    } else {
+                        break;
+                    }
+                }
+                let d_start = p;
+                while p < s.len() && s.as_bytes()[p].is_ascii_digit() {
+                    p += 1;
+                }
+                if p > d_start {
+                    let d_end = p;
+                    let mut ws2_end = p;
+                    while ws2_end < s.len() {
+                        let w = s[ws2_end..].chars().next().unwrap();
+                        if w.is_whitespace() {
+                            ws2_end += w.len_utf8();
+                        } else {
+                            break;
+                        }
+                    }
+                    if let Some(sec_ch) = s[ws2_end..].chars().next() {
+                        if sec_ch == ru_sec {
+                            let after_sec = ws2_end + sec_ch.len_utf8();
+                            let next_is_ru = s[after_sec..]
+                                .chars()
+                                .next()
+                                .map(is_ru_letter)
+                                .unwrap_or(false);
+                            if !next_is_ru {
+                                tmp.push_str(&s[ws1..d_end]);
+                                tmp.push_str(" s");
+                                p = after_sec;
+                                continue;
+                            }
+                        }
+                    }
+                    tmp.push_str(&s[ws1..d_end]);
+                    continue;
+                }
+                tmp.push_str(&s[ws1..p]);
+                continue;
+            }
+            tmp.push(ch);
+            p += ch.len_utf8();
+        }
+        out.push_str(&tmp);
+    }
+    out.push_str(rest);
+    out
+}
+
+fn replace_paren_phrase(s: &str, inner_target: &str, replacement: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut p = 0usize;
+    while p < s.len() {
+        if let Some(open_rel) = s[p..].find('(') {
+            let open = p + open_rel;
+            if let Some(close_rel) = s[open + 1..].find(')') {
+                let close = open + 1 + close_rel;
+                if s[open + 1..close].trim() == inner_target {
+                    out.push_str(&s[p..open]);
+                    out.push_str(replacement);
+                    p = close + 1;
+                    continue;
+                }
+            }
+            out.push_str(&s[p..=open]);
+            p = open + 1;
+        } else {
+            out.push_str(&s[p..]);
+            break;
+        }
+    }
+    out
+}
+
+fn skip_ws(s: &str, mut p: usize) -> usize {
+    while p < s.len() {
+        let ch = s[p..].chars().next().unwrap();
+        if ch.is_whitespace() {
+            p += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    p
+}
+
+fn consume_ci(s: &str, p: usize, kw: &str) -> Option<usize> {
+    let sb = s.as_bytes();
+    let kb = kw.as_bytes();
+    if p + kb.len() <= sb.len() && sb[p..p + kb.len()].eq_ignore_ascii_case(kb) {
+        Some(p + kb.len())
+    } else {
+        None
+    }
+}
+
+fn next_is_ascii_alpha(s: &str, p: usize) -> bool {
+    s[p..]
+        .chars()
+        .next()
+        .map(|c| c.is_ascii_alphabetic())
+        .unwrap_or(false)
+}
+
+fn consume_grouped_digits_before_kw(s: &str, start: usize, kw: &str) -> Option<(usize, usize)> {
+    let first = s[start..].chars().next()?;
+    if !first.is_ascii_digit() {
+        return None;
+    }
+    let mut p = start;
+    while p < s.len() {
+        let ch = s[p..].chars().next().unwrap();
+        if ch.is_ascii_digit() || is_digit_group_sep(ch) {
+            // Look ahead lazily: if we already end at a valid keyword, stop (matches JS *? quantifier).
+            if ch.is_whitespace() {
+                let mut trimmed_end = p;
+                while trimmed_end > start {
+                    let prev = s[..trimmed_end].chars().next_back().unwrap();
+                    if is_digit_group_sep(prev) {
+                        trimmed_end -= prev.len_utf8();
+                    } else {
+                        break;
+                    }
+                }
+                let kw_pos = skip_ws(s, p);
+                if let Some(after_kw) = consume_ci(s, kw_pos, kw) {
+                    if !next_is_ascii_alpha(s, after_kw) {
+                        return Some((trimmed_end, after_kw));
+                    }
+                }
+            }
+            p += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    let mut trimmed_end = p;
+    while trimmed_end > start {
+        let prev = s[..trimmed_end].chars().next_back().unwrap();
+        if is_digit_group_sep(prev) {
+            trimmed_end -= prev.len_utf8();
+        } else {
+            break;
+        }
+    }
+    let kw_pos = skip_ws(s, trimmed_end);
+    let after_kw = consume_ci(s, kw_pos, kw)?;
+    if next_is_ascii_alpha(s, after_kw) {
+        return None;
+    }
+    Some((trimmed_end, after_kw))
+}
+
+fn consume_grouped_digits_and_tokens(s: &str, start: usize) -> Option<(&str, usize)> {
+    let first = s[start..].chars().next()?;
+    if !first.is_ascii_digit() {
+        return None;
+    }
+    let mut p = start;
+    while p < s.len() {
+        let ch = s[p..].chars().next().unwrap();
+        if ch.is_ascii_digit() || is_digit_group_sep(ch) {
+            if is_digit_group_sep(ch) || p > start {
+                let kw_pos = skip_ws(s, p);
+                if let Some(after_tok) = consume_ci(s, kw_pos, "tokens").or_else(|| consume_ci(s, kw_pos, "token")) {
+                    if !next_is_ascii_alpha(s, after_tok) {
+                        return Some((&s[start..p], after_tok));
+                    }
+                }
+            }
+            p += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    let kw_pos = skip_ws(s, p);
+    let after_tok = consume_ci(s, kw_pos, "tokens").or_else(|| consume_ci(s, kw_pos, "token"))?;
+    if next_is_ascii_alpha(s, after_tok) {
+        return None;
+    }
+    Some((&s[start..p], after_tok))
+}
+
+fn extract_engine_tag(line: &str) -> Option<String> {
+    let dash = line.find('\u{2014}')?;
+    let after = skip_ws(line, dash + '\u{2014}'.len_utf8());
+    let rest = &line[after..];
+    let bytes = rest.as_bytes();
+    if bytes.is_empty() || !bytes[0].is_ascii_lowercase() {
+        return None;
+    }
+    let mut end = 1usize;
+    while end < bytes.len()
+        && (bytes[end].is_ascii_lowercase() || bytes[end].is_ascii_digit() || bytes[end] == b'-')
+    {
+        end += 1;
+    }
+    if end < bytes.len() && bytes[end] == b':' {
+        Some(rest[..end].to_string())
+    } else {
+        None
+    }
+}
+
+fn extract_service_units(tail: &str) -> Vec<ServiceUnit> {
+    let mut out = Vec::new();
+    let mut p = 0usize;
+    while p < tail.len() {
+        let ch = tail[p..].chars().next().unwrap();
+        if !ch.is_ascii_digit() {
+            p += ch.len_utf8();
+            continue;
+        }
+        let d_start = p;
+        while p < tail.len() {
+            let c = tail[p..].chars().next().unwrap();
+            if c.is_ascii_digit() || is_digit_group_sep(c) {
+                p += c.len_utf8();
+            } else {
+                break;
+            }
+        }
+        let amt_str = &tail[d_start..p];
+        let u_start = skip_ws(tail, p);
+        let mut u_end = u_start;
+        if let Some(first_u) = tail[u_start..].chars().next() {
+            if is_service_letter(first_u) {
+                u_end += first_u.len_utf8();
+                while u_end < tail.len() {
+                    let c = tail[u_end..].chars().next().unwrap();
+                    if is_service_letter(c) || c == '.' {
+                        u_end += c.len_utf8();
+                    } else {
+                        break;
+                    }
+                }
+                let paren_pos = skip_ws(tail, u_end);
+                if tail[paren_pos..].starts_with('(') {
+                    if let Some(close_rel) = tail[paren_pos + 1..].find(')') {
+                        let inner = &tail[paren_pos + 1..paren_pos + 1 + close_rel];
+                        if let Some(slash) = inner.find('/') {
+                            let svc = inner[..slash].trim();
+                            let op = &inner[slash + 1..];
+                            if !svc.is_empty() && !op.is_empty() {
+                                if let Some(amount) = parse_grouped_int(amt_str) {
+                                    out.push(ServiceUnit {
+                                        service: svc.to_string(),
+                                        unit: tail[u_start..u_end].to_string(),
+                                        amount,
+                                    });
+                                    p = paren_pos + 1 + close_rel + 1;
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn has_id_unknown_marker(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    let mut from = 0usize;
+    while let Some(rel) = lower[from..].find("id unknown") {
+        let idx = from + rel;
+        let mut after = idx + "id unknown".len();
+        if lower[after..].starts_with('`') {
+            after += 1;
+        }
+        let ws_end = skip_ws(line, after);
+        if line[ws_end..].starts_with('\u{2014}') {
+            return true;
+        }
+        from = idx + 1;
+    }
+    false
+}
+
+fn extract_call_id(line: &str, tail: &str) -> Option<String> {
+    if has_id_unknown_marker(line) {
+        return None;
+    }
+    let trimmed = tail.trim_end();
+    let without_end = trimmed.strip_suffix('`')?;
+    let start = without_end.rfind('`')?;
+    let id = &without_end[start + 1..];
+    if id.is_empty() || id.chars().any(|c| c.is_whitespace()) {
+        None
+    } else {
+        Some(id.to_string())
+    }
+}
+
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = y - if m <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+fn parse_iso_utc_ms(s: &str) -> Option<i64> {
+    // YYYY-MM-DDTHH:MM:SS.mmmZ (24 bytes)
+    let b = s.as_bytes();
+    if b.len() != 24 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' || b[19] != b'.' || b[23] != b'Z' {
+        return None;
+    }
+    let y = s[0..4].parse::<i64>().ok()?;
+    let m = s[5..7].parse::<i64>().ok()?;
+    let d = s[8..10].parse::<i64>().ok()?;
+    let hh = s[11..13].parse::<i64>().ok()?;
+    let mm = s[14..16].parse::<i64>().ok()?;
+    let ss = s[17..19].parse::<i64>().ok()?;
+    let ms = s[20..23].parse::<i64>().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || hh > 23 || mm > 59 || ss > 59 {
+        return None;
+    }
+    let days = days_from_civil(y, m, d);
+    Some((((days * 24 + hh) * 60 + mm) * 60 + ss) * 1000 + ms)
+}
+
+fn session_window_end(line: &str) -> Option<i64> {
+    let ru_boundary = "\u{0433}\u{0440}\u{0430}\u{043d}\u{0438}\u{0446}\u{0430} ";
+    let en_boundary = "window end ";
+    for pat in [en_boundary, ru_boundary] {
+        if let Some(idx) = line.find(pat) {
+            let start = idx + pat.len();
+            if start + 24 <= line.len() && line.is_char_boundary(start + 24) {
+                if let Some(ms) = parse_iso_utc_ms(&line[start..start + 24]) {
+                    return Some(ms);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_batch_share(line: &str) -> Option<(&str, &str)> {
+    let mut from = 0usize;
+    while let Some(rel) = line[from..].find("(batch") {
+        let idx = from + rel;
+        let p = skip_ws(line, idx + "(batch".len());
+        let d1_start = p;
+        let mut p1 = p;
+        while p1 < line.len() && line.as_bytes()[p1].is_ascii_digit() {
+            p1 += 1;
+        }
+        if p1 > d1_start && p1 < line.len() && line.as_bytes()[p1] == b'/' {
+            let d2_start = p1 + 1;
+            let mut p2 = d2_start;
+            while p2 < line.len() && line.as_bytes()[p2].is_ascii_digit() {
+                p2 += 1;
+            }
+            if p2 > d2_start && p2 < line.len() && line.as_bytes()[p2] == b')' {
+                return Some((&line[d1_start..p1], &line[d2_start..p2]));
+            }
+        }
+        from = idx + 1;
+    }
+    None
+}
+
+fn make_dedup_key(
+    line: &str,
+    filename: &str,
+    id: &str,
+    tokens_raw: &str,
+    cache_raw: &str,
+    seconds_raw: &str,
+) -> String {
+    if line.contains("card-session-spend") {
+        let win = session_window_end(line)
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        return format!("{filename}|{id}|{win}");
+    }
+    if let Some((b1, b2)) = extract_batch_share(line) {
+        return format!("{filename}|{id}|batch|{b1}/{b2}");
+    }
+    format!("{id}|{tokens_raw}|{cache_raw}|{seconds_raw}")
+}
+
+fn is_suspect_attempt_line(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    let mut from = 0usize;
+    while let Some(rel) = lower[from..].find('`') {
+        let open = from + rel;
+        if let Some(close_rel) = lower[open + 1..].find('`') {
+            let close = open + 1 + close_rel;
+            if close > open + 1 {
+                let mut p = close + 1;
+                if lower[p..].starts_with(',') {
+                    p = skip_ws(&lower, p + 1);
+                    if p + 11 <= lower.len() && is_iso_date_bytes(&lower.as_bytes()[p..p + 10]) && lower.as_bytes()[p + 10] == b':' {
+                        p = skip_ws(&lower, p + 11);
+                        if let Some(after_att) = consume_ci(&lower, p, "attempt") {
+                            let mut q = skip_ws(&lower, after_att);
+                            while q < lower.len() && lower.as_bytes()[q].is_ascii_digit() {
+                                q += 1;
+                            }
+                            if q < lower.len() && lower.as_bytes()[q] == b',' {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+            from = close + 1;
+        } else {
+            break;
+        }
+    }
+    false
+}
+
+enum LineOutcome {
+    Skip,
+    Unparsed(String),
+    Attempt(ParsedAttempt),
+}
+
+fn parse_spend_line(raw: &str, filename: &str) -> LineOutcome {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || !trimmed.starts_with('-') || !trimmed.contains(':') {
+        return LineOutcome::Skip;
+    }
+    let line = to_english(trimmed);
+    let dash_idx = match line.find('\u{2014}') {
+        Some(i) => i,
+        None => {
+            return if is_suspect_attempt_line(&line) {
+                LineOutcome::Unparsed(line)
+            } else {
+                LineOutcome::Skip
+            };
+        }
+    };
+    let head = &line[..dash_idx];
+    if !head.starts_with('-') {
+        return if is_suspect_attempt_line(&line) {
+            LineOutcome::Unparsed(line)
+        } else {
+            LineOutcome::Skip
+        };
+    }
+    let mut p = skip_ws(head, 1);
+    if !head[p..].starts_with('`') {
+        return if is_suspect_attempt_line(&line) {
+            LineOutcome::Unparsed(line)
+        } else {
+            LineOutcome::Skip
+        };
+    }
+    let node_start = p + 1;
+    let node_end_rel = match head[node_start..].find('`') {
+        Some(i) if i > 0 => i,
+        _ => {
+            return if is_suspect_attempt_line(&line) {
+                LineOutcome::Unparsed(line)
+            } else {
+                LineOutcome::Skip
+            };
+        }
+    };
+    let node = &head[node_start..node_start + node_end_rel];
+    p = node_start + node_end_rel + 1;
+    if !head[p..].starts_with(',') {
+        return if is_suspect_attempt_line(&line) {
+            LineOutcome::Unparsed(line)
+        } else {
+            LineOutcome::Skip
+        };
+    }
+    p = skip_ws(head, p + 1);
+    if p + 11 > head.len() || !is_iso_date_bytes(&head.as_bytes()[p..p + 10]) || head.as_bytes()[p + 10] != b':' {
+        return if is_suspect_attempt_line(&line) {
+            LineOutcome::Unparsed(line)
+        } else {
+            LineOutcome::Skip
+        };
+    }
+    p = skip_ws(head, p + 11);
+    p = match consume_ci(head, p, "attempt,") {
+        Some(n) => skip_ws(head, n),
+        None => {
+            return if is_suspect_attempt_line(&line) {
+                LineOutcome::Unparsed(line)
+            } else {
+                LineOutcome::Skip
+            };
+        }
+    };
+
+    // Group 3: tokens (digits or unknown)
+    let (tokens_raw, after_tok) = if let Some(after_u) = consume_ci(head, p, "unknown") {
+        let kw_pos = skip_ws(head, after_u);
+        if let Some(at) = consume_ci(head, kw_pos, "tokens").or_else(|| consume_ci(head, kw_pos, "token")) {
+            if !next_is_ascii_alpha(head, at) {
+                (&head[p..after_u], at)
+            } else {
+                return if is_suspect_attempt_line(&line) {
+                    LineOutcome::Unparsed(line)
+                } else {
+                    LineOutcome::Skip
+                };
+            }
+        } else {
+            return if is_suspect_attempt_line(&line) {
+                LineOutcome::Unparsed(line)
+            } else {
+                LineOutcome::Skip
+            };
+        }
+    } else if let Some(res) = consume_grouped_digits_and_tokens(head, p) {
+        res
+    } else {
+        return if is_suspect_attempt_line(&line) {
+            LineOutcome::Unparsed(line)
+        } else {
+            LineOutcome::Skip
+        };
+    };
+    p = after_tok;
+
+    // Group 4 (opt): cache-read
+    let mut cache_raw = "";
+    let mut cache_read: Option<i64> = None;
+    let mut cache_unknown = false;
+    let p_ws = skip_ws(head, p);
+    if head[p_ws..].starts_with('(') {
+        let inner_start = skip_ws(head, p_ws + 1);
+        if let Some(cu_end) = consume_ci(head, inner_start, "cache-read unknown") {
+            let cp = skip_ws(head, cu_end);
+            if head[cp..].starts_with(')') {
+                cache_unknown = true;
+                p = cp + 1;
+            }
+        } else if let Some((digits_end, after_cr)) = consume_grouped_digits_before_kw(head, inner_start, "cache-read") {
+            let cp = skip_ws(head, after_cr);
+            if head[cp..].starts_with(')') {
+                cache_raw = &head[inner_start..digits_end];
+                cache_read = parse_grouped_int(cache_raw);
+                p = cp + 1;
+            }
+        }
+    }
+
+    // Optional output tokens segment: , O out | , out unknown
+    let p_out_ws = p;
+    if head[p_out_ws..].starts_with(',') {
+        let q = skip_ws(head, p_out_ws + 1);
+        if let Some(after_ou) = consume_ci(head, q, "out unknown") {
+            p = after_ou;
+        } else if let Some((_, after_out)) = consume_grouped_digits_before_kw(head, q, "out") {
+            p = after_out;
+        }
+    }
+
+    // Group 5 (opt): , (\d+|unknown) s
+    let mut seconds_raw = "";
+    let mut seconds: Option<i64> = None;
+    let mut seconds_unknown = false;
+    if head[p..].starts_with(',') {
+        let q = skip_ws(head, p + 1);
+        if let Some(after_u) = consume_ci(head, q, "unknown") {
+            let sp = skip_ws(head, after_u);
+            if let Some(after_s) = consume_ci(head, sp, "s") {
+                if !next_is_ascii_alpha(head, after_s) {
+                    seconds_raw = &head[q..after_u];
+                    seconds_unknown = true;
+                    p = after_s;
+                }
+            }
+        } else {
+            let mut d_end = q;
+            while d_end < head.len() && head.as_bytes()[d_end].is_ascii_digit() {
+                d_end += 1;
+            }
+            if d_end > q {
+                let sp = skip_ws(head, d_end);
+                if let Some(after_s) = consume_ci(head, sp, "s") {
+                    if !next_is_ascii_alpha(head, after_s) {
+                        seconds_raw = &head[q..d_end];
+                        seconds = seconds_raw.parse::<i64>().ok();
+                        p = after_s;
+                    }
+                }
+            }
+        }
+    }
+
+    // Group 6 (opt): , (\d+) turns?
+    let mut turns: Option<i64> = None;
+    if head[p..].starts_with(',') {
+        let q = skip_ws(head, p + 1);
+        let mut d_end = q;
+        while d_end < head.len() && head.as_bytes()[d_end].is_ascii_digit() {
+            d_end += 1;
+        }
+        if d_end > q {
+            let tp = skip_ws(head, d_end);
+            if let Some(after_t) = consume_ci(head, tp, "turns").or_else(|| consume_ci(head, tp, "turn")) {
+                if !next_is_ascii_alpha(head, after_t) {
+                    turns = head[q..d_end].parse::<i64>().ok();
+                    p = after_t;
+                }
+            }
+        }
+    }
+
+    // Group 7-8 (opt): , $X.Y (provider/model)
+    let mut usd: Option<f64> = None;
+    if head[p..].starts_with(',') {
+        let q = skip_ws(head, p + 1);
+        if head[q..].starts_with('$') {
+            let num_start = q + 1;
+            let mut num_end = num_start;
+            while num_end < head.len()
+                && (head.as_bytes()[num_end].is_ascii_digit() || head.as_bytes()[num_end] == b'.')
+            {
+                num_end += 1;
+            }
+            if num_end > num_start {
+                let pp = skip_ws(head, num_end);
+                if head[pp..].starts_with('(') {
+                    if let Some(close_rel) = head[pp + 1..].find(')') {
+                        if close_rel > 0 {
+                            usd = head[num_start..num_end].parse::<f64>().ok();
+                            p = pp + 1 + close_rel + 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let tail = &head[p..];
+    let lower_line = line.to_ascii_lowercase();
+    let tokens_is_unknown = {
+        let mut found = false;
+        let mut from = 0usize;
+        while let Some(rel) = lower_line[from..].find("attempt,") {
+            let q = skip_ws(&lower_line, from + rel + "attempt,".len());
+            if let Some(after_u) = consume_ci(&lower_line, q, "unknown") {
+                let tp = skip_ws(&lower_line, after_u);
+                if consume_ci(&lower_line, tp, "token").is_some() {
+                    found = true;
+                    break;
+                }
+            }
+            from += rel + 1;
+        }
+        found
+    };
+    let tokens = if tokens_is_unknown {
+        None
+    } else {
+        match parse_grouped_int(tokens_raw) {
+            Some(v) => Some(v),
+            None => return LineOutcome::Unparsed(line),
+        }
+    };
+
+    let cache_is_unknown = cache_unknown
+        || lower_line
+            .find('(')
+            .map(|_| {
+                let mut from = 0usize;
+                while let Some(rel) = lower_line[from..].find('(') {
+                    let open = from + rel;
+                    if let Some(close_rel) = lower_line[open + 1..].find(')') {
+                        if lower_line[open + 1..open + 1 + close_rel].trim() == "cache-read unknown" {
+                            return true;
+                        }
+                    }
+                    from = open + 1;
+                }
+                false
+            })
+            .unwrap_or(false);
+    let call_id_unknown = has_id_unknown_marker(&line);
+    let call_id = extract_call_id(&line, tail);
+    let dedup_key = call_id
+        .as_deref()
+        .map(|id| make_dedup_key(&line, filename, id, tokens_raw, cache_raw, seconds_raw));
+
+    LineOutcome::Attempt(ParsedAttempt {
+        node: node.to_string(),
+        engine: extract_engine_tag(&line),
+        tokens,
+        tokens_unknown: tokens_is_unknown,
+        cache_read,
+        cache_unknown: cache_read.is_none() && cache_is_unknown,
+        seconds,
+        seconds_unknown,
+        turns,
+        call_id_unknown,
+        dedup_key,
+        usd,
+        ext_units: extract_service_units(tail),
+    })
+}
+
+fn parse_role_marker(line: &str) -> Option<RoleDelta> {
+    let s = line.trim_start();
+    let after_dash = s.strip_prefix('-')?;
+    let p = skip_ws(after_dash, 0);
+    if !after_dash[p..].starts_with('`') {
+        return None;
+    }
+    let close = after_dash[p + 1..].find('`')?;
+    if close == 0 {
+        return None;
+    }
+    let p = p + 1 + close + 1;
+    let after_comma = after_dash[p..].strip_prefix(',')?;
+    let p = skip_ws(after_comma, 0);
+    if p + 11 > after_comma.len()
+        || !is_iso_date_bytes(&after_comma.as_bytes()[p..p + 10])
+        || after_comma.as_bytes()[p + 10] != b':'
+    {
+        return None;
+    }
+    let p = skip_ws(after_comma, p + 11);
+    let after_role = consume_ci(after_comma, p, "role ")?;
+    let (kind, after_kind) = if let Some(n) = consume_ci(after_comma, after_role, "created:") {
+        ("created", n)
+    } else {
+        let n = consume_ci(after_comma, after_role, "extended:")?;
+        ("extended", n)
+    };
+    let r_start = skip_ws(after_comma, after_kind);
+    let mut r_end = r_start;
+    while r_end < after_comma.len() {
+        let b = after_comma.as_bytes()[r_end];
+        if b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-' {
+            r_end += 1;
+        } else {
+            break;
+        }
+    }
+    if r_end == r_start {
+        return None;
+    }
+    Some(RoleDelta {
+        kind: kind.to_string(),
+        role: after_comma[r_start..r_end].to_string(),
+    })
+}
+
+fn extract_card_tally(filename: &str, text: &str) -> CardTallyData {
+    let mut attempts = Vec::new();
+    let mut unparsed = Vec::new();
+    let mut roles = Vec::new();
+    let mut in_history = false;
+    let mut in_fence = false;
+
+    for (idx, raw) in text.lines().enumerate() {
+        match parse_spend_line(raw, filename) {
+            LineOutcome::Attempt(a) => attempts.push(a),
+            LineOutcome::Unparsed(u) => unparsed.push(UnparsedLine {
+                file: filename.to_string(),
+                line_no: idx + 1,
+                line: u,
+            }),
+            LineOutcome::Skip => {}
+        }
+
+        let trimmed = raw.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if !in_fence {
+            if let Some(heading) = parse_h2_heading(raw) {
+                in_history = heading.eq_ignore_ascii_case("History")
+                    || heading == LOCALIZED_ZONE_ALIASES[2];
+                continue;
+            }
+        }
+        if in_history {
+            if let Some(delta) = parse_role_marker(raw) {
+                roles.push(delta);
+            }
+        }
+    }
+
+    CardTallyData {
+        filename: filename.to_string(),
+        attempts,
+        unparsed,
+        roles,
     }
 }
 
@@ -1136,5 +2530,60 @@ mod tests {
         assert_eq!(run(&args(&["--root"])), 2);
         assert_eq!(run(&args(&["--card"])), 2);
         assert_eq!(run(&args(&["--card", "abc"])), 2);
+    }
+
+    #[test]
+    fn board_tally_aggregates_attempts_dedup_and_roles() {
+        let tb = TempBoard::new("tally");
+        let body1 = concat!(
+            "## Task\nt\n\n## Kit\n\n## History\n",
+            "- `Kit`, 2026-12-01: role created: run-sample - profile.md\n",
+            "- `Run`, 2026-12-01: attempt, 12 000 tokens (8 000 cache-read), 500 out, 42 s, 3 turns, $0.002500 (openrouter/test), `abc12345` \u{2014} gemini: did work\n",
+            "- `Run`, 2026-12-01: attempt, unknown tokens (cache-read unknown), out unknown, unknown s, `id unknown` \u{2014} gemini: cli run\n",
+            "\n## Result\nok"
+        );
+        let body2 = concat!(
+            "## Task\nt\n\n## Kit\n\n## History\n",
+            "- `Run`, 2026-12-01: attempt, 12 000 tokens (8 000 cache-read), 500 out, 42 s, 3 turns, $0.002500 (openrouter/test), `abc12345` \u{2014} gemini: dup line\n",
+            "- `Kit`, 2026-12-02: role extended: run-sample - updated\n",
+            "\n## Result\nok"
+        );
+        tb.write_card(
+            false,
+            950,
+            "tally-one",
+            &make_card("\"todo\"", "\"Run\"", "2026-12-01", "[\"goal-alpha\", \"route-6\"]", body1),
+        );
+        tb.write_card(
+            true,
+            951,
+            "tally-two",
+            &make_card("\"done\"", "null", "2026-12-02", "[\"goal-alpha\", \"route-6\"]", body2),
+        );
+        tb.write_card(
+            true,
+            952,
+            "tally-demo",
+            &make_card("\"done\"", "null", "2026-12-02", "[\"goal-alpha\", \"route-6\", \"demo\"]", body1),
+        );
+
+        let report = scan_board_with_options(&tb.root, &[], true);
+        assert_eq!(report.cards, 3);
+        let t = report.tally.as_ref().expect("tally should be present");
+        assert_eq!(t.files_processed, 2, "demo card should be skipped");
+        assert_eq!(t.cards_with_attempt, 2);
+        assert_eq!(t.total_attempts, 2, "duplicate call id should collapse");
+        assert_eq!(t.total_tokens, 12000);
+        assert_eq!(t.total_tokens_unknown, 1);
+        assert_eq!(t.total_cache_read, 8000);
+        assert_eq!(t.total_seconds, 42);
+        assert_eq!(t.total_seconds_unknown, 1);
+        assert_eq!(t.total_turns, 3);
+        assert_eq!(t.total_usd, 0.0025);
+        assert_eq!(t.roles_created, 1);
+        assert_eq!(t.roles_extended, 1);
+
+        let root_str = tb.root.to_str().unwrap();
+        assert_eq!(run(&args(&["--root", root_str, "--tally", "--json"])), 0);
     }
 }
