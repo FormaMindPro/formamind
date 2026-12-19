@@ -3,6 +3,15 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.78] - 2026-12-19
+### Added
+- **Constructive board & push gates (`core/board/card-move.cjs`, `scripts/forma-commit.cjs`, `core/board/core-precollect.cjs`):** added non-empty `## Result` check / auto-fill from `--note` and `Run` spend auto-hydration via `card-subagent-spend.cjs` on `--to intent`, deterministic attempt-budget refusal on `--to kit` return (`--force-budget` override), `--verify-push [--sha]` remote CI verdict reporting in `forma-commit.cjs`, and `extractor-runs.jsonl` telemetry logging + selftest assertion in `core-precollect.cjs`.
+
+### Changed
+- **Always-loaded instruction slimming (~40% fewer start tokens across 4 active engines):**
+  - Compressed `intent.md` (`23.2 KB -> 10.8 KB`, `-53%`) and `spec.md` (`17.5 KB -> 9.6 KB`, `-45%`, pointing to `slice-batch.cjs`) across `claude`, `gemini`, `zcode`, `dsh`, and `qoder`, relocating rare procedures (access levels, `forma uninstall`, `project/extensions/`, graph/RAM-disk mechanics, `--verify-push`) into `on-demand/intent-housekeeping.md` with 100% `role-parity.cjs` parity.
+  - Compressed `gemini-8.md` (`20.1 KB -> 8.6 KB`, `-57%`) and `zcode-8.md` (`21.5 KB -> 10.4 KB`, `-52%`), removing duplicated prose of active hooks and clearing all `rules-size.cjs` (`>20 KB`) warnings.
+
 ## [0.0.77] - 2026-12-19
 ### Added
 - **Cross-platform OOM & Swap Guard (`native/forma-core/src/health.rs`, `core/scripts/dispatch-node.cjs`, `core/dashboard/data/nodes.cjs`):** added `forma-core health [--json]` using Win32 `GlobalMemoryStatusEx` FFI on Windows, `/proc/meminfo` on Linux, and `sysctl`/`vm_stat` on macOS (`<10 ms`, fail-open `OK | WARNING | CRITICAL | UNKNOWN`, exit `0`), wired wave concurrency preflight caps (`CRITICAL -> 1`, `WARNING -> 2`) into `dispatch-node.cjs`, and exposed `hostHealth` in Dashboard data slices.

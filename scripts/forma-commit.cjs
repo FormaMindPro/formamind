@@ -48,10 +48,43 @@ const proto = fs.existsSync(path.join(protoLocal, '.git')) ? protoLocal
   : LINKED && fs.existsSync(path.join(protoMain, '.git')) ? protoMain : protoLocal;
 const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
+const HELP = `
+forma-commit.cjs - sync, check, commit, release, and verify push without engine drift.
+
+Usage:
+  node .forma/protocol/scripts/forma-commit.cjs "message" [flags]
+  node .forma/protocol/scripts/forma-commit.cjs --push [--verify-push]
+  node .forma/protocol/scripts/forma-commit.cjs --release [--to X.Y.Z] [--no-tests] [--no-plugin] [--verify-push]
+  node .forma/protocol/scripts/forma-commit.cjs --verify-push [--sha <sha>]
+  node .forma/protocol/scripts/forma-commit.cjs --check | --sync-staged | --sync-plugin | --install-hook | --help
+
+Flags:
+  --files <path...>   Commit only these project paths (plus .forma/protocol pointer)
+  --card <NNN>        Commit card NNN files and materials (plus .forma/protocol pointer)
+  --all               Allow staging the whole project tree (git add -A)
+  --check             Check parity and drift only, writes nothing
+  --push              Push protocol/ dev (and project remote if present)
+  --release           Release now: dev -> main, bump version, push main and dev
+  --to <X.Y.Z>        Explicit version for --release
+  --no-tests          Skip tests during --release pre-release check
+  --no-plugin         Skip Claude plugin update after --release
+  --verify-push       Verify GitHub Actions workflow runs for pushed commit via gh CLI;
+                      reports: delivered (all green), pending, failed (<name>),
+                      or unobservable (no gh / no workflows)
+  --sha <sha>         Commit SHA to verify with --verify-push (defaults to HEAD)
+  --sync-staged       Core and adapter parity check (used by pre-commit hook)
+  --sync-plugin       Update Claude Code plugin from GitHub and verify versions
+  --install-hook      Install .git/hooks/pre-commit
+  --help              Print this help
+`.trim();
+if (has('--help') || has('-h')) { console.log(HELP); process.exit(0); }
 const toAt = args.indexOf('--to'); // --release --to X.Y.Z: release with the named version instead of +1 to the patch
 const toVer = toAt >= 0 ? args[toAt + 1] : null;
 const cardAt = args.indexOf('--card');
 const cardNum = cardAt >= 0 ? args[cardAt + 1] : null;
+const shaEq = args.find((a) => a.startsWith('--sha='));
+const shaAt = args.indexOf('--sha');
+const shaArg = shaEq ? shaEq.slice('--sha='.length) : (shaAt >= 0 ? args[shaAt + 1] : null);
 const filesAt = args.indexOf('--files');
 let filesList = null;
 if (filesAt >= 0) {
@@ -61,7 +94,7 @@ if (filesAt >= 0) {
     filesList.push(args[i]);
   }
 }
-const msg = args.find((a, i) => !a.startsWith('--') && !(toAt >= 0 && i === toAt + 1) && !(cardAt >= 0 && i === cardAt + 1) && !(filesAt >= 0 && i > filesAt && (filesList && filesList.includes(a))));
+const msg = args.find((a, i) => !a.startsWith('--') && !(toAt >= 0 && i === toAt + 1) && !(cardAt >= 0 && i === cardAt + 1) && !(shaAt >= 0 && i === shaAt + 1) && !(filesAt >= 0 && i > filesAt && (filesList && filesList.includes(a))));
 // The protocol receives a clean message: the leading project card marker ("Card NNN: ...") is dropped,
 // it stays in the project's commit. Any other trace in the message is a stop.
 const protoMsg = msg ? msg.replace(/^\s*(?:\u043a\u0430\u0440\u0442\u043e\u0447\u043a\p{L}*|card)[\s-]*\d{2,3}\s*[:—-]\s*/iu, '') : '';
@@ -351,8 +384,8 @@ if (has('--check')) {
 // from here would move the main clone's `dev` under it. The checks stay available; the commit runs from MAIN_ROOT.
 if (LINKED && (msg || has('--release') || has('--push'))) stop(tr('commit.linked_worktree_stop', { main: MAIN_ROOT }));
 
-// --push without a message - pushing the already made commits only.
-if (!msg && !has('--push') && !has('--release')) stop(tr('commit.need_message'), 2);
+// --push without a message - pushing the already made commits only; --verify-push may run standalone.
+if (!msg && !has('--push') && !has('--release') && !has('--verify-push')) stop(tr('commit.need_message'), 2);
 if (msg) {
 
 // 1. the core + adapters by the conformance test (roles are not copied between engines)
@@ -447,6 +480,69 @@ if (has('--push') || has('--release')) {
     if (ps.code) stop(tr('commit.project_push_failed', { out: ps.out }));
     ok(tr('commit.project_pushed'));
   } else ok(tr('commit.no_remote'));
+}
+
+function classifyWorkflowRuns(runs) {
+  if (!Array.isArray(runs) || !runs.length) {
+    return { ok: true, verdict: 'unobservable (no gh / no workflows)' };
+  }
+  const greenConclusions = new Set(['success', 'skipped', 'neutral']);
+  const failed = runs.filter((r) => r && r.status === 'completed' && r.conclusion && !greenConclusions.has(String(r.conclusion).toLowerCase()));
+  if (failed.length) {
+    const names = failed.map((r) => r.name || 'workflow').join(', ');
+    return { ok: false, verdict: `failed (${names})` };
+  }
+  const pending = runs.filter((r) => r && r.status !== 'completed');
+  if (pending.length) return { ok: true, verdict: 'pending' };
+  return { ok: true, verdict: 'delivered (all green)' };
+}
+
+function verifyPushTarget() {
+  const rootRemotes = git('remote', '-v').out || '';
+  if (/github\.com/i.test(rootRemotes)) return root;
+  const protoRemotes = pgit('remote', '-v').out || '';
+  if (/github\.com/i.test(protoRemotes)) return proto;
+  return root;
+}
+
+function verifyPush(shaOverride) {
+  const { spawnSync } = require('child_process');
+  const targetDir = verifyPushTarget();
+  const ghVer = spawnSync('gh', ['--version'], { cwd: targetDir, encoding: 'utf8', windowsHide: true });
+  if (ghVer.error || ghVer.status !== 0) {
+    const verdict = 'unobservable (no gh / no workflows)';
+    ok(`verify-push: ${verdict}`);
+    return { ok: true, verdict };
+  }
+  const sha = shaOverride || gitRun(targetDir, 'rev-parse', 'HEAD').out.trim();
+  if (!sha) {
+    const verdict = 'unobservable (no gh / no workflows)';
+    ok(`verify-push: ${verdict}`);
+    return { ok: true, verdict };
+  }
+  const res = spawnSync('gh', ['run', 'list', '--commit', sha, '--json', 'status,conclusion,name', '--limit', '10'], {
+    cwd: targetDir,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  const shortSha = sha.slice(0, 7);
+  if (res.error || res.status !== 0) {
+    const verdict = 'unobservable (no gh / no workflows)';
+    ok(`verify-push (${shortSha}): ${verdict}`);
+    return { ok: true, verdict };
+  }
+  let runs = [];
+  try { runs = JSON.parse(res.stdout || '[]'); } catch { runs = []; }
+  const out = classifyWorkflowRuns(runs);
+  if (out.ok) ok(`verify-push (${shortSha}): ${out.verdict}`);
+  else console.error(`\u2717 verify-push (${shortSha}): ${out.verdict}`);
+  return out;
+}
+
+if (has('--verify-push')) {
+  const vp = verifyPush(shaArg);
+  if (!vp.ok) process.exit(1);
+  if (!msg && !has('--push') && !has('--release')) process.exit(0);
 }
 
 // 6. The report: the circle count by epics and unpushed commits. The push - on closing the circle by `Core`

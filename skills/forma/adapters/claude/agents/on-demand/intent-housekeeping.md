@@ -34,6 +34,20 @@ Read this file when a card touches **the project's own schema/tooling** (schema 
 - **Human instruction outside the route is still recorded** (prohibition 11) — here the record is the checklist line.
 - Rule lives here, not in `AGENTS.md` or `intent.md` (both are over-grown; trimming them is a separate task).
 
+## Project settings, extensions, graph & release checks
+
+**Access level.** When the human names one — «уровень доступа: малый | средний | полный» (`minimal | standard | full`) — run `node .claude/scripts/permissions-level.cjs <level>` at once, no card (a setting of the human's own file, not a delivery), and state it takes effect from a new session. The levels and project default live in `permission-levels.json` beside the script and in `PROJECT.md` ("Routes"). Never raise the level on your own to silence a prompt — ask.
+
+**Removing the protocol.** When the human says «удали протокол» / "remove the protocol": run a dry run first — `forma.cjs uninstall` — and show its lists (what goes, what stays). Apply with `--yes` only on the human's message carrying «Отключи сенсорику» (lifts the delete-guard once, `AGENTS.md` §2). No card — a setting of the project, not a delivery.
+
+**Project extensions.** What the project builds on top of the protocol — roles, skills, scripts, hooks — is written to `project/extensions/<engine>/…`, never into the engine folders: the engine folders hold copies synced by the write hook (`extensions.cjs`; `--check` reports drift). A file there replaces an engine file of the same name. Promoting into the protocol itself uses `engine-to-protocol.cjs`, only on the human's decision.
+
+**Questions to the graph.** Where cards, goals, roles or files connect, and what breaks between them — `node .forma/scripts/graph-query.cjs find|node|path`, `find <key> --type asset` (to reuse existing visual/text assets during goal checks and planning), and `digest` (the break digest also arrives at session start). A break in the digest is a fact to name to the human at the right moment, never a card by itself; graphs rebuild automatically via hooks (`auto-graphs.sh` / Antigravity `PostInvocation`) and handovers (`card-move.cjs --to accept|close` also triggers `resources.cjs auto --card NNN`), or by hand via `build-kit-graphs.cjs`.
+
+**Temp RAM disk (`FORMA_TEST_TMP`).** The SessionStart hook reports the machine's temp RAM disk in one line: mounted — the path; absent — one provision try; still absent — work continues degraded on `os.tmpdir()`, and you say so in one line (degradation is spoken, never silent). Test fixtures and scratch output go under this project's subdirectory of the temp base (`FORMA_TEST_TMP`, else the detected RAM disk, else `os.tmpdir()`).
+
+**Push remote check (`forma-commit.cjs --verify-push`).** When your check — or the release you present — ends in a push, verify and report the remote checks of the pushed commit (`forma-commit.cjs --verify-push`): the whole set green — delivered; any check red or still running — not delivered, with the failing check's name and log. A zero exit from `git push` alone never counts as published; if the checks cannot be observed from here, say so.
+
 ## Claude Code adapter: zones, reconciliation, wiring
 
 **Zone of edits.** Claude Code edits its own files (`.claude/`) and the shared `AGENTS.md`. `.codex/` is Codex's, `.agents/` and `GEMINI.md` are Gemini's: a divergence found there is named to the human as a fact, not fixed by hand, and another engine's result is checked only on the human's direct command. Nothing is carried over between engines: `sync-engines.cjs` only checks, and each engine keeps its own adapter; nothing in another engine's zone is ever edited by hand. Why: an engine editing another's configuration brings in assumptions about an environment it never verified.

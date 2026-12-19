@@ -221,3 +221,79 @@ test('card-move: per-card lease-lock blocks live PID (code 6) and reclaims dead 
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.equal(fs.existsSync(lockFile), false, 'lock released after move');
 }));
+
+test('card-move: --to intent auto-populates empty/placeholder Result from --note and refuses placeholder note', () => withFx((f) => {
+  const p = path.join(f.root, '.devtool', 'features', ID + '.md');
+  const orig = fs.readFileSync(p, 'utf8');
+  const withPlaceholder = orig.replace(/## Result[\s\S]*$/, '## Result\n<!-- pending -->\n\u2014\n');
+  fs.writeFileSync(p, withPlaceholder, 'utf8');
+
+  const badNote = move(f, ['001', '--to', 'intent', '--note', 'TBD']);
+  assert.equal(badNote.status, 2);
+  assert.match(badNote.stderr, ruRe('board.card-move.result_empty_on_intent'));
+  assert.equal(fs.readFileSync(p, 'utf8'), withPlaceholder, 'placeholder note leaves card untouched');
+
+  const badRes = move(f, ['001', '--to', 'intent', '--result', '\u2014', '--note', DATA.doneRu]);
+  assert.equal(badRes.status, 2);
+  assert.match(badRes.stderr, ruRe('board.card-move.result_empty_on_intent'));
+  assert.equal(fs.readFileSync(p, 'utf8'), withPlaceholder, 'placeholder --result leaves card untouched');
+
+  const ok = move(f, ['001', '--to', 'intent', '--note', DATA.doneRu]);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  const resZone = zoneOf(cardText(f), 'Result');
+  assert.match(resZone, new RegExp('^- ' + escRe(DATA.doneRu) + '$', 'm'));
+  assert.equal(run(f, ['.forma/board/check-board.cjs', '001']).status, 0);
+}));
+
+test('card-move: --to kit blocks exhausted attempt budget unless --force-budget is passed', () => withFx((f) => {
+  const p = path.join(f.root, '.devtool', 'features', ID + '.md');
+  const orig = fs.readFileSync(p, 'utf8');
+  const secondAttempt = '- `Kit`, 2031-01-02: attempt, 5000 tokens (1000 cache-read), 10 s, `b2c3d4e5f6071829` \u2014 claude-code: second pass.';
+  const atLimit = orig.replace('\n\n## Result', '\n' + secondAttempt + '\n\n## Result');
+  fs.writeFileSync(p, atLimit, 'utf8');
+
+  const blocked = move(f, ['001', '--to', 'kit', '--note', DATA.probe]);
+  assert.equal(blocked.status, 2);
+  assert.match(blocked.stderr, ruRe('board.card-move.budget_exhausted', { id: ID, budget: '2', attempts: '2', executor: 'Kit' }));
+  assert.equal(fs.readFileSync(p, 'utf8'), atLimit, 'exhausted budget leaves card untouched');
+
+  const forced = move(f, ['001', '--to', 'kit', '--note', DATA.probe, '--force-budget']);
+  assert.equal(forced.status, 0, forced.stdout + forced.stderr);
+  const updated = fs.readFileSync(p, 'utf8');
+  assert.match(updated, /^status: "todo"$/m);
+  assert.match(updated, /^assignee: "Kit"$/m);
+  assert.match(updated, /budget override/);
+}));
+
+test('card-move: --to intent on route-7 auto-hydrates Run spend via card-subagent-spend.cjs', () => withFx((f) => {
+  const p = path.join(f.root, '.devtool', 'features', ID + '.md');
+  const orig = fs.readFileSync(p, 'utf8');
+  const route7Card = orig
+    .replace('status: "review"', 'status: "in-progress"')
+    .replace('assignee: "Intent"', 'assignee: "Run"')
+    .replace('"route-4"', '"route-7"')
+    .replace(/Role: Kit .*$/m, 'Role: run-text\nSkill: none\nTool: node\nAccess: local\nData: card\nModel: text, haiku, light')
+    .replace(/- `Kit`, 2031-01-02: attempt[^\n]*\n/, '- `Plumb`, 2031-01-01: role run-text fits.\n')
+    .replace(/- `Intent`, 2031-01-02: stage check[^\n]*\n/, '')
+    .replace(/## Result[\s\S]*$/, '## Result\n');
+  fs.writeFileSync(p, route7Card, 'utf8');
+
+  const spendScript = path.join(f.root, '.forma', 'scripts', 'card-subagent-spend.cjs');
+  fs.mkdirSync(path.dirname(spendScript), { recursive: true });
+  fs.writeFileSync(spendScript, [
+    'const fs = require("fs");',
+    'const card = process.argv[2];',
+    'const id = process.argv[3] || "agent_auto01";',
+    'const txt = fs.readFileSync(card, "utf8");',
+    'const line = "- `Run`, 2031-01-02: attempt, 1500 tokens (300 cache-read), 12 out, 4 s, `" + id + "` \\u2014 claude-code: hydrated.";',
+    'fs.writeFileSync(card, txt.replace("\\n\\n## Result", "\\n" + line + "\\n\\n## Result"), "utf8");',
+  ].join('\n'), 'utf8');
+
+  const res = move(f, ['001', '--to', 'intent', '--note', DATA.doneRu, '--agent-id', 'agent_hydrate01']);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  const updated = fs.readFileSync(p, 'utf8');
+  assert.match(updated, /^status: "review"$/m);
+  assert.match(updated, /^- `Run`, 2031-01-02: attempt, 1500 tokens .*`agent_hydrate01`/m);
+  assert.match(zoneOf(updated, 'Result'), new RegExp('^- ' + escRe(DATA.doneRu) + '$', 'm'));
+  assert.equal(run(f, ['.forma/board/check-board.cjs', '001']).status, 0);
+}));

@@ -289,6 +289,7 @@ function computeSpendForCards(root, queueCards) {
 }
 
 async function buildEpicSnapshot({ root, epic, slug, queueCards, volumeThreshold, gates, outPath }) {
+  const startedAt = Date.now();
   const spend = computeSpendForCards(root, queueCards);
   let trend;
   if (queueCards.length) {
@@ -322,6 +323,20 @@ async function buildEpicSnapshot({ root, epic, slug, queueCards, volumeThreshold
   };
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   writeJsonAtomic(outPath, snapshot);
+  try {
+    const { logHelperRun } = require('../scripts/helper-log.cjs');
+    logHelperRun(root, 'extractor', {
+      status: 'ok',
+      mode: 'precheck',
+      epic: epic || 'all',
+      cards: cardCount,
+      volumeThreshold,
+      readyForCore: snapshot.readyForCore,
+      formFindings: formFindings.count,
+      duration_ms: Date.now() - startedAt,
+      summary: `precheck ${slug}: ${cardCount}/${volumeThreshold}, formFindings=${formFindings.count}`,
+    });
+  } catch { /* fail-open if helper-log unavailable in minimal fixtures */ }
   return snapshot;
 }
 
@@ -581,6 +596,21 @@ async function selftest() {
 
     const expectedFile = path.join(livingDir, 'core-precheck-protocol.json');
     check('atomic output file exists and parses', fs.existsSync(expectedFile) && JSON.parse(fs.readFileSync(expectedFile, 'utf8')).cardCount === 2);
+
+    const extractorLogFile = path.join(livingDir, 'extractor-runs.jsonl');
+    let extractorLines = [];
+    if (fs.existsSync(extractorLogFile)) {
+      extractorLines = fs.readFileSync(extractorLogFile, 'utf8').split(/\r?\n/).filter((l) => l.trim().length > 0);
+    }
+    let firstExtractorRun = null;
+    try { if (extractorLines.length) firstExtractorRun = JSON.parse(extractorLines[0]); } catch {}
+    check('extractor-runs.jsonl created with valid precheck JSON line', Boolean(
+      extractorLines.length === 1
+      && firstExtractorRun
+      && firstExtractorRun.status === 'ok'
+      && firstExtractorRun.mode === 'precheck'
+      && firstExtractorRun.helper === 'Extractor'
+    ));
 
     // CLI --out + --json check on epic 5 (cardsWithoutSpendLine).
     const customOut = path.join(dir, 'custom-out.json');

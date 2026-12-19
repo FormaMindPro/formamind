@@ -143,11 +143,14 @@ Usage:
   node .forma/board/card-move.cjs <card> --stage <key> --node <node> --note "<what>"   (the line only, no move)
 
 Flags:
-  --to <target>          Where the card goes: kit (todo, Kit), run
-                         (in-progress, Run - or Kit/Intent by the route-N
-                         label), intent (review, Intent), accept (review,
-                         Intent), close (done, Core), core-close (the cycle
-                         closing: several done cards, "closed" lines, the
+  --to <target>          Where the card goes: kit (todo, Kit; blocked at used-up
+                         attempt budget unless --force-budget), run (in-progress,
+                         Run - or Kit/Intent by the route-N label), intent (review,
+                         Intent; requires non-empty ## Result or populates "- <note>"
+                         when empty, and auto-hydrates Run spend on route-5/6/7/8
+                         via --agent-id or card-subagent-spend.cjs), accept
+                         (review, Intent), close (done, Core), core-close (the
+                         cycle closing: several done cards, "closed" lines, the
                          assignee reset to null). accept is refused before
                          any write while the epic already holds k:volume
                          cards in done/Core: the cycle closes first
@@ -171,6 +174,8 @@ Flags:
   --node <name>          Whose line; by default the node making the handover
                          (for --to intent - the previous executor).
   --agent-id <id>        The spend line (AGENTS.md §3): call id is required;
+                         also used on --to intent (route-5/6/7/8) to auto-hydrate
+                         Run spend via card-subagent-spend.cjs if absent.
   --duration-ms MS       duration is optional with --agent-id (computed from transcript
   --tokens N             timestamps or cache/ledger fallback, else "unknown s").
                          N, R and O are read from the call's transcript; --tokens N
@@ -179,9 +184,9 @@ Flags:
                          unknown)" with the reason in the description.
   --turns K              The number of turns; --engine <tag> - the engine
                          tag (without it - the newest transcripts).
-  --override             With --to kit only: one pass beyond the used-up
-                         attempt budget; writes the "budget override" line
-                         into History.
+  --force-budget         With --to kit only: unlock one pass beyond the used-up
+                         attempt budget (writes "budget override" into History).
+  --override             Alias for --force-budget.
   --gate-hash <hex>      Record the readiness criterion's hash explicitly;
                          only with --stage approve or --to run. Without it
                          the hash is recorded at those moments by itself.
@@ -489,6 +494,16 @@ function selftest() {
     const deadLockTry = acquireLock(lockProbePath, { actor: 'card-move', pid: process.pid, minAgeMs: CARD_LOCK_STALE_MS });
     check('(n) per-card lock reclaims dead PID immediately', deadLockTry.acquired === true && deadLockTry.reclaimed === true);
     releaseLock(lockProbePath, { actor: 'card-move', pid: process.pid });
+    // (o) --to intent non-empty Result gate + auto-fill from --note, and Attempt budget / Russian budget parsing
+    check('(o) placeholder Result is rejected by hasRealResultContent', !hasRealResultContent('') && !hasRealResultContent('\u2014') && !hasRealResultContent('<!-- pending -->\nTBD'));
+    check('(o) real Result is accepted by hasRealResultContent', hasRealResultContent('- Added feature X'));
+    const autoRes = resolveResultOnIntent({ existingResult: '\u2014', resultBody: null, note: 'Added feature X' });
+    check('(o) empty Result auto-populates from --note', autoRes.ok === true && autoRes.autoFilled === true && autoRes.resultBody === '- Added feature X');
+    const emptyBoth = resolveResultOnIntent({ existingResult: '<!-- comment -->', resultBody: null, note: 'TBD' });
+    check('(o) empty Result + placeholder note is refused', emptyBoth.ok === false);
+    const keepRes = resolveResultOnIntent({ existingResult: 'Existing result', resultBody: null, note: 'ignored' });
+    check('(o) existing real Result is kept', keepRes.ok === true && keepRes.autoFilled === false && keepRes.resultBody === null);
+    check('(o) Attempt budget key parses in EN and RU', budgetOf('Attempt budget: 2') === 2 && budgetOf('\u0411\u044e\u0434\u0436\u0435\u0442 \u043f\u043e\u043f\u044b\u0442\u043e\u043a: 3') === 3);
     const failed = results.filter((r) => !r.ok);
     console.log((failed.length ? '✗ ' : '✓ ') + (failed.length
       ? 'mismatch: ' + failed.map((r) => r.name).join('; ')
@@ -527,18 +542,93 @@ function executorOf(labels) {
 /** The attempt lines of a History zone: `- ` + "Node" + `, YYYY-MM-DD: attempt, ...` - one pass of a task each (§3).
  *  With a node - only that executor's passes; Plumb readings and other nodes' lines are not the card's attempts. */
 function attemptsIn(hist, node = null) {
-  const re = /^-\s*`(\w+)`,\s*\d{4}-\d{2}-\d{2}:\s*attempt,/;
+  const re = /^\s*-\s*`(\w+)`,\s*\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2})?:\s*attempt,/;
   return String(hist).split('\n').filter((l) => {
     const m = l.match(re);
     return m && (!node || m[1] === node);
   }).length;
 }
-/** The attempt budget: the 4th field of the Task row (`N · kind | what | criterion | budget | next`); no number - no gate. */
+/** The attempt budget: the 4th field of the Task row (`N · kind | what | criterion | budget | next`) or an explicit Attempt budget line. */
 function budgetOf(task) {
-  const row = String(task).split('\n').map((s) => s.trim()).find((l) => l && !l.startsWith('#') && l.includes('|'));
-  if (!row) return null;
-  const f = row.split('|').map((s) => s.trim());
-  return f.length >= 4 && /^\d+$/.test(f[3]) ? Number(f[3]) : null;
+  const src = String(task || '');
+  const row = src.split('\n').map((s) => s.trim()).find((l) => l && !l.startsWith('#') && l.includes('|'));
+  if (row) {
+    const f = row.split('|').map((s) => s.trim());
+    if (f.length >= 4 && /^\d+$/.test(f[3])) return Number(f[3]);
+  }
+  const kv = src.match(/(?:Attempt\s+budget|\u0411\u044e\u0434\u0436\u0435\u0442\s+\u043f\u043e\u043f\u044b\u0442\u043e\u043a)\s*[:=]\s*(\d+)/i);
+  return kv ? Number(kv[1]) : null;
+}
+const RESULT_PLACEHOLDER_RE = /^(?:[-\u2014\u2013]+|\.{2,}|\u2026+|tbd|todo|n\/a|none|placeholder|\u043f\u0443\u0441\u0442\u043e|\u043d\u0435\u0442)$/i;
+/** True when a Result body or note holds real content (not empty, HTML comment, or placeholder). */
+function hasRealResultContent(text) {
+  const stripped = String(text || '').replace(/<!--[\s\S]*?-->/g, '');
+  const lines = stripped.split(/\r?\n/)
+    .map((l) => l.trim().replace(/^[-*]\s+/, '').trim())
+    .filter(Boolean);
+  return lines.some((l) => !RESULT_PLACEHOLDER_RE.test(l));
+}
+/** Validate or constructively populate ## Result on `--to intent`. */
+function resolveResultOnIntent({ existingResult, resultBody, note }) {
+  if (resultBody != null) {
+    if (!hasRealResultContent(resultBody)) return { ok: false, reason: msg('board.card-move.result_empty_on_intent') };
+    return { ok: true, resultBody, autoFilled: false };
+  }
+  if (hasRealResultContent(existingResult)) return { ok: true, resultBody: null, autoFilled: false };
+  const cleanNote = String(note || '').trim();
+  if (!hasRealResultContent(cleanNote)) return { ok: false, reason: msg('board.card-move.result_empty_on_intent') };
+  return { ok: true, resultBody: '- ' + cleanNote.replace(/^-\s+/, ''), autoFilled: true };
+}
+const RUN_AUTO_SPEND_ROUTES = new Set(['route-5', 'route-6', 'route-7', 'route-8']);
+/** True when ## History already carries at least one `Run` attempt spend line. */
+function hasRunSpendLine(hist) {
+  const re = new RegExp('^\\s*-\\s*`Run`,\\s*\\d{4}-\\d{2}-\\d{2}(?:\\s+\\d{2}:\\d{2})?:\\s*(?:' + i18n.alt('hist.attempt') + ')', 'm');
+  return re.test(String(hist || ''));
+}
+/** Locate the newest Run call id for this card from active adapters' `.ledger/calls.jsonl`, fail-open. */
+function findRunCallIdForCard(root, cardId, cardNum) {
+  const refs = new Set([cardId, cardNum, cardNum ? 'card-' + cardNum : ''].filter(Boolean));
+  try {
+    const E = require('../dashboard/lib/engines.cjs');
+    for (const a of E.loadAdapters(root)) {
+      const ledger = path.join(root, a.dir, '.ledger', 'calls.jsonl');
+      if (!fs.existsSync(ledger)) continue;
+      const lines = fs.readFileSync(ledger, 'utf8').split(/\r?\n/).reverse();
+      for (const ln of lines) {
+        if (!ln.trim()) continue;
+        let item;
+        try { item = JSON.parse(ln); } catch { continue; }
+        const cards = Array.isArray(item.cards) ? item.cards.map(String) : [];
+        if (!cards.some((c) => refs.has(c))) continue;
+        if (item.node && item.node !== 'Run') continue;
+        const cid = item.conversationId || item.id;
+        if (cid && !String(cid).includes('unknown')) return String(cid);
+      }
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+/** Invoke `card-subagent-spend.cjs` to hydrate Run spend into `target`, fail-open when absent or failing. */
+function tryCardSubagentSpend({ root, target, agentId, engineTag, noteText }) {
+  try {
+    const script = resolveScript('card-subagent-spend.cjs');
+    if (!script) return false;
+    const args = [script, target];
+    if (agentId) args.push(agentId);
+    args.push('--node', 'Run');
+    if (engineTag) args.push('--engine', engineTag);
+    args.push('--write');
+    if (noteText) args.push('--desc', String(noteText).trim());
+    const r = require('child_process').spawnSync(process.execPath, args, {
+      cwd: root,
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, FORMA_SPEND_ROOT: root },
+    });
+    return r.status === 0;
+  } catch {
+    return false;
+  }
 }
 /** A Plumb reading in History: `- `Plumb`, YYYY-MM-DD[ HH:MM]: ...` or explicit `Plumb not called` marker.
  *  Precedes the handover to execution on route-5/route-6/route-7 (AGENTS.md §2); no marker - role was not measured. */
@@ -676,7 +766,7 @@ if (to === 'core-close') {
   const ids = words.map(cardCode);
   if (!ids.length || ids.some((x) => !x)) die(msg('board.card-move.coreclose_need_ids'));
   if (!note || /[\n]/.test(note)) die(msg('board.card-move.need_note_reason'));
-  if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role', 'skip-broker-check'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
+  if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role', 'skip-broker-check', 'force-budget', 'override'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
   const day0 = new Date().toISOString().slice(0, 10);
   const resolved = [];
   for (const cid of ids) {
@@ -771,7 +861,7 @@ if (stage != null && to != null) {
 // completedAt do not change; --node names whose line it is (the table §7 does not cover a no-move call);
 // the spend and section flags belong to the moves - not accepted; the text after the dash is mandatory.
 if (stage != null && !to) {
-  const otherFlags = ['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'allow-no-role', 'skip-broker-check'].some((k) => process.argv.includes('--' + k));
+  const otherFlags = ['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'allow-no-role', 'skip-broker-check', 'force-budget', 'override'].some((k) => process.argv.includes('--' + k));
   if (otherFlags || (process.argv.includes('--gate-hash') && stage !== 'approve')) die(msg('board.card-move.stage_no_other_flags'));
   const ghArg = gateHashArg(stage === 'approve');
   if (!id) die(msg('board.card-move.need_card_stage'));
@@ -1055,6 +1145,7 @@ if (kitText != null && to !== 'run') die(msg('board.card-move.kit_only_run'));
 if (resultText != null && to !== 'intent') die(msg('board.card-move.result_only_intent'));
 if (flag('allow-no-role') && !['run', 'intent', 'accept', 'close'].includes(to)) die('--allow-no-role is accepted only with --to run: it is the named mechanical exception to the Run-role gate (guard-run-role.cjs)');
 if (flag('skip-broker-check') && to !== 'run') die('--skip-broker-check is accepted only with --to run: it skips only the Broker trail check, for backward-compatible tests');
+if (flag('force-budget') && to !== 'kit') die('--force-budget is accepted only with --to kit');
 if (kitText === '-' && resultText === '-') die(msg('board.card-move.one_stdin'));
 const zoneBody = (v, what) => {
   const body = v === '-' ? fs.readFileSync(0, 'utf8') : v;
@@ -1123,9 +1214,9 @@ try {
       + gate.accepted + '/' + gate.volume + ' cards; the cycle closes first (--to core-close)');
   }
 
-  // 1b. The attempt budget (§3, prohibition 3): only the executor's passes count; --to kit at the used-up budget
-  // is refused before any write. An explicit --override unlocks this one pass and writes the bypass line below.
-  const override = flag('override');
+  // 1b. The attempt budget (§3, prohibition 3/4): only the executor's passes count; --to kit at the used-up budget
+  // is refused before any write. An explicit --force-budget (or --override) unlocks this one pass and writes the bypass line below.
+  const override = flag('override') || flag('force-budget');
   let budgetBlocked = false;
   if (to === 'kit') {
     const labels = labelsOf(text);
@@ -1155,6 +1246,15 @@ try {
     const volume = i18n.rowNumber(projectMd, 'volume') ?? 25;
     const count = doneCoreCount(path.join(BOARD, 'done'), fm.epic);
     if (acceptVolumeGate({ count, volume }) === 'block') die(msg('board.card-move.accept_volume_stop', { id: cardId, epic: fm.epic, count, vol: volume }));
+  }
+
+  // 1e. Non-empty ## Result gate on `--to intent`: keep real existing content, accept explicit --result,
+  // or constructively populate `- <note>` when ## Result is empty/placeholder; refuse if both are empty.
+  let effectiveResultBody = resultBody;
+  if (to === 'intent') {
+    const resCheck = resolveResultOnIntent({ existingResult: zoneText(text, 'result'), resultBody, note });
+    if (!resCheck.ok) die(resCheck.reason);
+    effectiveResultBody = resCheck.resultBody;
   }
 
   // 2. Who holds `run` (§7): by the route-N label - the short route (route-4) is executed by Kit, route-0/1 - by Intent
@@ -1268,7 +1368,7 @@ try {
     return lines.slice(0, i + 1).concat(['', ...body.split('\n'), ''], lines.slice(end)).join('\n');
   };
   if (kitBody != null) text = setZone(text, 'kit', kitBody);
-  if (resultBody != null) text = setZone(text, 'result', resultBody);
+  if (effectiveResultBody != null) text = setZone(text, 'result', effectiveResultBody);
 
   // 5. The stage line - to the end of the "History" zone (before the result zone)
   const zoneHist = zoneHeadingIn(text, 'history');
@@ -1291,9 +1391,18 @@ try {
     call_id: agentId, engine,
     desc: n + (cacheRead != null || (resolvedTok && resolvedTok.cacheRead != null) || trWhy ? '' : msg('board.card-move.cache_read_unknown')) + trWhy,
   }).replace(/^/, '- ') + '\n';
+  const cardLabels = labelsOf(text);
+  const needsAutoHydrate = to === 'intent'
+    && cardLabels.some((l) => RUN_AUTO_SPEND_ROUTES.has(l))
+    && !hasRunSpendLine(zoneText(text, 'history'));
+  const subagentScriptAvailable = needsAutoHydrate && !flag('dry') && Boolean(resolveScript('card-subagent-spend.cjs'));
+  const deferSpendForSubagent = Boolean(
+    subagentScriptAvailable && spendGiven && tokens == null && !resolvedTok && node === 'Run'
+  );
+  const inlineSpend = deferSpendForSubagent ? '' : spend;
   const sessionLines = sessionSpendArg == null ? '' : sessionSpendLines(sessionSpendArg.padStart(3, '0'))
     .filter((l) => !text.includes(l.split(' — ')[0])).map((l) => l + '\n').join('');
-  text = text.slice(0, histAt) + body + '\n' + spend + sessionLines + line + bypass + '\n' + (resAt === -1 ? '' : text.slice(resAt));
+  text = text.slice(0, histAt) + body + '\n' + inlineSpend + sessionLines + line + bypass + '\n' + (resAt === -1 ? '' : text.slice(resAt));
 
   // 5b. The pre-write gate: the prospective card's route and stage are judged before any mutation.
   const pre = preWriteStageProblems(cardId + '.md', text);
@@ -1303,7 +1412,7 @@ try {
   // stops the handover before the status mutation (the exit not after the write); "the journal does not cover" - a summary, not a barrier.
   {
     const extraRows = [];
-    if (spend) extraRows.push({ file: cardId + '.md', line: spend });
+    if (inlineSpend) extraRows.push({ file: cardId + '.md', line: inlineSpend });
     for (const l of sessionLines.split('\n').filter(Boolean)) extraRows.push({ file: cardId + '.md', line: l });
     const gate = preWriteParity([cardId], extraRows);
     if (gate.problems.length) die(msg('board.card-move.move_stopped_parity', { problems: gate.problems.join('\n') }));
@@ -1324,6 +1433,26 @@ try {
   if (target !== file) { fs.mkdirSync(path.dirname(target), { recursive: true }); fs.renameSync(file, target); }
   try {
     fs.writeFileSync(target, text);
+    if (needsAutoHydrate && !hasRunSpendLine(zoneText(text, 'history'))) {
+      const cardShortNum = (cardId.match(/^card-0*(\d+)/) || [])[1] || '';
+      const hydrateId = agentId || findRunCallIdForCard(ROOT, cardId, cardShortNum);
+      if (subagentScriptAvailable) {
+        tryCardSubagentSpend({ root: ROOT, target, agentId: hydrateId, engineTag: engine, noteText: note });
+        text = fs.readFileSync(target, 'utf8');
+      }
+      if (deferSpendForSubagent && !hasRunSpendLine(zoneText(text, 'history')) && spend) {
+        const zH = zoneHeadingIn(text, 'history');
+        const zR = zoneHeadingIn(text, 'result');
+        const hIdx = zH ? text.indexOf('\n## ' + zH) : -1;
+        const rIdx = zR ? text.indexOf('\n## ' + zR, hIdx + 1) : -1;
+        if (hIdx >= 0) {
+          const hEnd = rIdx === -1 ? text.length : rIdx;
+          const hBody = text.slice(hIdx, hEnd).replace(/\s*$/, '');
+          text = text.slice(0, hIdx) + hBody + '\n' + spend + (rIdx === -1 ? '' : text.slice(rIdx));
+          fs.writeFileSync(target, text);
+        }
+      }
+    }
     // 7. The check over this card - before the move is reported as done
     const mine = boardCheck(cardId);
     if (mine.length) {
