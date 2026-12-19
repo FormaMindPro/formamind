@@ -3,6 +3,17 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.83] - 2026-12-19
+### Added
+- **Five Vectors Manifesto (`core/manual/{ru,en}/03-protocol/MANIFESTO.md`, `README.md`, `README.ru.md`, `five-nodes.md`):** documented the five guiding vectors of FormaMind (`Intent` visualization, `Spec` economy, `Kit` tooling cohesion, `Run` project templates & experience, `Core` whole-path integrity) and the depth-over-breadth evolution principle.
+- **Zero-dependency Node.js `.po` toolkit (`templates/forma-wordpress-novamira/extensions/shared/scripts/{po_shift_check,tokenator_translator,loco-pipeline}.cjs`, `test/wp-po-tools.test.cjs`):** ported all 3 Python utilities to pure ASCII Node.js `.cjs` with 11 unit tests and removed all 6 `.py` files from the protocol repository (`0.0%` Python).
+- **Parallel test runner as default (`scripts/check-release.cjs`, `scripts/test-parallel.cjs`, `package.json`, `.github/workflows/test.yml`, `test/release-check.test.cjs`):** enabled `test-parallel.cjs --all-suites` by default in `check-release.cjs` (with `--serial` / `--no-all-suites` opt-outs), added `resolveCargoBin()` (`PATH` + `~/.cargo/bin`), added `"test:parallel"` script, switched GitHub CI to `npm run test:parallel` (`FORMA_TEST_TMP=/dev/shm/forma-tmp`), and added `parseParallelFlag` unit tests.
+
+### Changed
+- **Dashboard & Core precollect acceleration (`adapters/claude/forma-adapter.cjs`, `adapters/claude/scripts/dashboard-view.cjs`, `core/dashboard/data/{board,spend}.cjs`, `core/board/core-precollect.cjs`):** replaced full `sync-engines --check` (`5.3 s`) inside Claude `formaRoles()` with direct `readPlugins()` (`~30 ms`, `~190x` faster); replaced O(N^2) regex scans in `board.cjs` with single-pass inverted indices + `forma-core board --json` (`8.6x` faster); eliminated 16x repeated card reads in `spend.cjs` (`13.1x` faster); wired `forma-core board --tally --json` into `core-precollect.cjs`.
+- **HTML & Shell/PowerShell stack deduplication (`adapters/{claude,codex}/`, `scripts/installer/adapters.cjs`, `scripts/setup-ramdisk.ps1`, `claude-delivery.cjs`, `test/helpers/check-cases.cjs`):** removed duplicate `forma-grill-with-ui/page.html` copies from `claude`/`codex` adapters (delivered from single canonical `core/skills/` source), deduplicated `setup-ramdisk.ps1` (`4 -> 1`), thinned 7 Claude `.sh` hooks and Codex `guard-delete.ps1` onto `Node.js` / `forma-core`, and hardened `installZCode` to skip copying `config.json`.
+- **Helper model routing (`core/scripts/archivist-sync.cjs`, `core/scripts/broker-sync.cjs`):** prioritized `subq:subq-savant-1.4` as Tier 1 in `archivist-sync.cjs` when `SUBQ_API_KEY` is present, and routed `Describer` vision selection dynamically via Broker free models instead of hardcoding a local model.
+
 ## [0.0.82] - 2026-12-19
 ### Fixed
 - **OpenCode installer manifest & guard-matrix paths (`scripts/installer/verify.cjs`, `core/rules/guard-matrix.json`):** registered `opencodeExpect()` and `.opencode/forma-adapter.cjs` in `writeManifest()` and updated `opencode` guard-matrix evidence paths to installed `.opencode/` zone paths.

@@ -16,4 +16,4 @@
 | [8. Сегменты компетенций](08-competencies/README.md) | `competencies` |
 | [9. Достижение целей](09-results/README.md) | `results` |
 
-Цельные справочники движка — в [03-protocol/](03-protocol/README.md). Диаграммы — `assets/`.
+Цельные справочники движка — в [03-protocol/](03-protocol/README.md). Манифест 5 векторов развития (глубина вместо ширины) — [03-protocol/MANIFESTO.md](03-protocol/MANIFESTO.md). Диаграммы — `assets/`.

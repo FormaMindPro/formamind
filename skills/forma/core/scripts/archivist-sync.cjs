@@ -654,22 +654,32 @@ function resolveArchivistTargets(root) {
   const hasOpencode = idx && Array.isArray(idx.cli)
     ? idx.cli.some(c => c.id === 'opencode' && !/error|offline/i.test(String(c.version || '')))
     : true;
+  const keys = (idx && idx.env && idx.env.keys) || {};
+
+  let freeOpencode = null;
   if (hasOpencode) {
-    targets.tier1 = 'opencode/subq-savant-1.4-free';
+    freeOpencode = 'opencode/subq-savant-1.4-free';
     if (idx && idx.tiers && idx.tiers.long_context && idx.tiers.long_context.tier2_online) {
       const freeSav = idx.tiers.long_context.tier2_online.find(m => m.free && /savant|deepseek|muse/i.test(m.address));
-      if (freeSav) targets.tier1 = freeSav.address;
+      if (freeSav) freeOpencode = freeSav.address;
     }
   }
-  const keys = (idx && idx.env && idx.env.keys) || {};
+
   const orModel = (reg && Array.isArray(reg.models) && reg.models.find(m => m.address === 'openrouter:deepseek/deepseek-v4-flash'))
     ? 'openrouter:deepseek/deepseek-v4-flash'
     : 'openrouter:deepseek/deepseek-v4-flash';
+
+  if (keys.SUBQ_API_KEY === true) {
+    targets.tier1 = 'subq:subq-savant-1.4';
+    if (freeOpencode) {
+      targets.tier2.push({ provider: 'opencode-cli', model: freeOpencode, label: freeOpencode });
+    }
+  } else if (freeOpencode) {
+    targets.tier1 = freeOpencode;
+  }
+
   if (keys.OPENROUTER_API_KEY !== false) {
     targets.tier2.push({ provider: 'openrouter', model: orModel.replace(/^openrouter:/, ''), label: orModel });
-  }
-  if (keys.SUBQ_API_KEY) {
-    targets.tier2.push({ provider: 'subq', model: 'subq-savant-1.4', label: 'subq:subq-savant-1.4' });
   }
   if (idx && idx.tiers && idx.tiers.local && idx.tiers.local.tier3_local) {
     targets.tier3 = idx.tiers.local.tier3_local;
@@ -848,39 +858,61 @@ function invokeArchivistModel(root, prompt, targets, dryRun) {
     return { ok: true, model: targets.tier1 || (targets.tier2[0] && targets.tier2[0].label) || 'dry-run', dryRun: true, articles: [] };
   }
   const reasons = [];
-  if (targets.tier1) {
-    const r = spawnSync('opencode', ['run', '--pure', '-m', targets.tier1], {
+  const bridge = resolveScript(root, 'external-model-bridge.cjs');
+  const workDir = path.join(root, '.forma', 'dashboard', '.cache');
+  const invokeOpencodeCli = (modelAddr) => {
+    const r = spawnSync('opencode', ['run', '--pure', '-m', modelAddr], {
       cwd: root, input: scrub.scrubbed + '\n', encoding: 'utf8', shell: true, timeout: 180000, windowsHide: true
     });
     if (r.status === 0) {
       const parsed = parseSynthesisResponse(r.stdout);
-      if (parsed) return { ok: true, model: targets.tier1, articles: parsed.articles };
-      reasons.push(targets.tier1 + ': non-JSON (' + String(r.stdout || '').trim().slice(0, 80) + ')');
+      if (parsed) return { ok: true, model: modelAddr, articles: parsed.articles };
+      reasons.push(modelAddr + ': non-JSON (' + String(r.stdout || '').trim().slice(0, 80) + ')');
     } else {
-      reasons.push(targets.tier1 + ': exit ' + r.status + ' ' + String(r.stderr || '').trim().slice(0, 80));
+      reasons.push(modelAddr + ': exit ' + r.status + ' ' + String(r.stderr || '').trim().slice(0, 80));
     }
-  }
-  const bridge = resolveScript(root, 'external-model-bridge.cjs');
-  if (bridge) {
-    const workDir = path.join(root, '.forma', 'dashboard', '.cache');
+    return null;
+  };
+  const invokeBridgeTarget = (provider, model, label) => {
+    if (!bridge) {
+      reasons.push(label + ': bridge not found');
+      return null;
+    }
     fs.mkdirSync(workDir, { recursive: true });
     const promptFile = path.join(workDir, 'archivist-bridge-prompt.txt');
     fs.writeFileSync(promptFile, scrub.scrubbed, 'utf8');
-    for (const t of targets.tier2 || []) {
-      const outFile = path.join(workDir, 'archivist-bridge-out.json');
-      const r = spawnSync(process.execPath, [
-        bridge, '--prompt-file', promptFile, '--provider', t.provider, '--model', t.model,
-        '--max-tokens', '8192', '--reasoning-effort', 'low', '--out', outFile
-      ], { cwd: root, encoding: 'utf8', timeout: 180000, windowsHide: true });
-      const rep = readJson(outFile, null);
-      if (r.status === 0 && rep && rep.text) {
-        const parsed = parseSynthesisResponse(rep.text);
-        if (parsed) return { ok: true, model: t.label, articles: parsed.articles };
-        reasons.push(t.label + ': non-JSON');
-      } else {
-        reasons.push(t.label + ': exit ' + r.status + ' ' + String(r.stderr || '').trim().slice(0, 80));
-      }
+    const outFile = path.join(workDir, 'archivist-bridge-out.json');
+    const r = spawnSync(process.execPath, [
+      bridge, '--prompt-file', promptFile, '--provider', provider, '--model', model,
+      '--max-tokens', '8192', '--reasoning-effort', 'low', '--out', outFile
+    ], { cwd: root, encoding: 'utf8', timeout: 180000, windowsHide: true });
+    const rep = readJson(outFile, null);
+    if (r.status === 0 && rep && rep.text) {
+      const parsed = parseSynthesisResponse(rep.text);
+      if (parsed) return { ok: true, model: label, articles: parsed.articles };
+      reasons.push(label + ': non-JSON');
+    } else {
+      reasons.push(label + ': exit ' + r.status + ' ' + String(r.stderr || '').trim().slice(0, 80));
     }
+    return null;
+  };
+  if (targets.tier1) {
+    let hit = null;
+    const colonIdx = targets.tier1.indexOf(':');
+    if (colonIdx > 0) {
+      const prov = targets.tier1.slice(0, colonIdx);
+      const mdl = targets.tier1.slice(colonIdx + 1);
+      hit = invokeBridgeTarget(prov, mdl, targets.tier1);
+    } else {
+      hit = invokeOpencodeCli(targets.tier1);
+    }
+    if (hit) return hit;
+  }
+  for (const t of targets.tier2 || []) {
+    const hit = t.provider === 'opencode-cli'
+      ? invokeOpencodeCli(t.model)
+      : invokeBridgeTarget(t.provider, t.model, t.label);
+    if (hit) return hit;
   }
   return { ok: false, model: targets.tier3 || null, err: 'all online models failed (' + reasons.join('; ') + ')' };
 }
@@ -1506,10 +1538,18 @@ function runSelfTest() {
     assert(fs.existsSync(path.join(draftsDirFor(tmp), '07-channels.md')), 'pending unarchived draft preserved');
     console.log('ok   consolidator updates project/docs/<sec>/_toc.json and retires promoted drafts');
 
-    const t = resolveArchivistTargets(tmp);
-    assert(t.tier1 === 'opencode/subq-savant-1.4-free', 'tier1 free target selected');
-    assert(t.tier2.some(x => x.provider === 'openrouter'), 'tier2 openrouter fallback configured');
-    console.log('ok   3-tier resolver prioritizes free tier1 then metered tier2');
+    const tNoSubq = resolveArchivistTargets(tmp);
+    assert(tNoSubq.tier1 === 'opencode/subq-savant-1.4-free', 'without SUBQ_API_KEY, tier1 falls back to opencode free');
+    assert(tNoSubq.tier2.some(x => x.provider === 'openrouter'), 'tier2 openrouter fallback configured');
+    writeJson(path.join(tmp, '.forma', 'living', 'broker-index.json'), {
+      cli: [{ id: 'opencode', version: '1.0.0' }],
+      env: { keys: { SUBQ_API_KEY: true, OPENROUTER_API_KEY: true } }
+    });
+    const tSubq = resolveArchivistTargets(tmp);
+    assert(tSubq.tier1 === 'subq:subq-savant-1.4', 'with SUBQ_API_KEY, subq:subq-savant-1.4 is first-choice tier1');
+    assert(tSubq.tier2.some(x => x.provider === 'opencode-cli' && x.model === 'opencode/subq-savant-1.4-free'), 'opencode free is tier2 fallback');
+    assert(tSubq.tier2.some(x => x.provider === 'openrouter'), 'openrouter is tier2 fallback');
+    console.log('ok   3-tier resolver prioritizes subq:subq-savant-1.4 then opencode free and openrouter');
 
     console.log('archivist-sync self-test: green');
   } finally {

@@ -29,8 +29,12 @@ function run({ root }) {
   if (!fs.existsSync(path.join(root, '.claude', 'rules', 'claude-8.md'))) return [];
   const problems = INTERVIEW_SKILLS.flatMap((s) => skillProblems(root, s));
   const hook = path.join(root, '.claude', 'hooks', 'check-card.sh');
-  if (fs.existsSync(hook) && !fs.readFileSync(hook, 'utf8').includes('node .forma/board/check-board.cjs')) {
-    problems.push(msg('claude-delivery.no_board_check'));
+  if (fs.existsSync(hook)) {
+    const body = fs.readFileSync(hook, 'utf8');
+    const callsBoardCheck =
+      body.includes('node .forma/board/check-board.cjs') ||
+      (body.includes('.forma/board/check-board.cjs') && body.includes('process.execPath') && body.includes('spawnSync'));
+    if (!callsBoardCheck) problems.push(msg('claude-delivery.no_board_check'));
   }
   return problems;
 }

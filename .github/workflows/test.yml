@@ -24,7 +24,10 @@ jobs:
       - name: Shell hooks parse
         run: git ls-files -z '*.sh' | xargs -0 -n1 bash -n
       - run: npm ci
-      - run: npm test
+      - name: Run all test suites in parallel (protocol + UI plugins + Rust)
+        env:
+          FORMA_TEST_TMP: /dev/shm/forma-tmp
+        run: npm run test:parallel
       - name: Executable code is English-only
         run: node skills/forma/core/board/checks/check-english-code.cjs
       - run: npm run lint

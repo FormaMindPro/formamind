@@ -1,6 +1,6 @@
 {
   "name": "formamind",
-  "version": "0.0.82",
+  "version": "0.0.83",
   "line": 2,
   "description": "Install the Forma protocol: npx formamind@latest init",
   "license": "MIT",
@@ -28,6 +28,7 @@
   },
   "scripts": {
     "test": "node scripts/test-runner.cjs",
+    "test:parallel": "node scripts/test-parallel.cjs --all-suites",
     "test:all": "node --test \"test/**/*.test.cjs\"",
     "lint": "eslint .",
     "baseline:save": "node test/baseline.cjs save",

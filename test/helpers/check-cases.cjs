@@ -122,7 +122,7 @@ const CASES = [
     apply: (m) => m.edit('.claude/skills/grilling/SKILL.md', (t) => t + '\n' + DATA.copyEdit + '\n'),
     expect: ruRe('claude-delivery.drift', { skill: 'grilling' }) },
   { name: 'claude-delivery-hook', registry: 'sync', id: 'claude-delivery',
-    apply: (m) => m.edit('.claude/hooks/check-card.sh', (t) => t.split('node .forma/board/check-board.cjs').join('node .forma/board/other.cjs')),
+    apply: (m) => m.edit('.claude/hooks/check-card.sh', (t) => t.split('.forma/board/check-board.cjs').join('.forma/board/other.cjs')),
     expect: ruRe('claude-delivery.no_board_check') },
   { name: 'adapter-conformance', registry: 'sync', id: 'adapter-conformance',
     apply: (m) => m.write('.claude/scripts/claude-economy.test.cjs', `console.error('${DATA.brokenOnPurpose}'); process.exit(1);\n`),

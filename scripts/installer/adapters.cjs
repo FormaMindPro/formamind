@@ -111,6 +111,11 @@ function installCodex(root, protectedPaths, state) {
   const hadCfg = fs.existsSync(cfg)
   state.copyTree(path.join(A, '.codex'), path.join(root, '.codex'), { skip: (d) => skip(d) || (hadCfg && path.resolve(d) === path.resolve(cfg)) })
   state.copyTree(path.join(A, '.agents', 'skills'), path.join(root, '.agents', 'skills'), { skip })
+  const coreGrillPage = path.join(CORE, 'skills', 'forma-grill-with-ui', 'page.html')
+  if (fs.existsSync(coreGrillPage)) {
+    const codexGrillPage = path.join(root, '.agents', 'skills', 'forma-grill-with-ui', 'page.html')
+    if (!skip(codexGrillPage)) state.copyFile(coreGrillPage, codexGrillPage)
+  }
   const out = ['Codex (beta): .codex/ (roles, agents, hooks, tests, \u00a78) and .agents/skills \u2014 installed' + (hadCfg ? '; project config.toml kept' : '')]
   const sync = path.join(root, '.codex', 'scripts', 'sync-codex.cjs')
   if (!fs.existsSync(path.join(root, '.claude', 'agents'))) {
@@ -262,7 +267,7 @@ function installZCode(root, state) {
   if (zDashNote) {
     state.keepExistingTree(zDashDst)
   } else {
-    state.copyTree(zDashSrc, zDashDst)
+    state.copyTree(zDashSrc, zDashDst, { skip: (d) => path.basename(d) === 'config.json' && path.dirname(d) === zDashDst })
     try {
       const pj = JSON.parse(fs.readFileSync(zDashPkg, 'utf8'))
       pj.formaProtocolVersion = VERSION

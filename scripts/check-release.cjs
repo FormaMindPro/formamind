@@ -2,7 +2,7 @@
 // The pre-release check: what goes into the plugin's release must carry no project traces (prohibition 16:
 // card codes, dates, site names - neither in files nor in commit messages) and no carry-over corruptions
 // (a prose word or a piece of a foreign path turned into a `.forma/...` path), while the tests and the linter stay green.
-//   node scripts/check-release.cjs [--no-tests]   - from the protocol clone's root; exit code 1 - no release
+//   node scripts/check-release.cjs [--no-tests] [--serial] [--no-all-suites] [--jobs N] - from the protocol clone's root; exit code 1 - no release
 //   node scripts/check-release.cjs --traces        - project traces in files only (the clone's pre-commit hook)
 //   node scripts/check-release.cjs --message <file> - project traces in a commit message only (the commit-msg hook)
 //   node scripts/check-release.cjs --prepush       - traces in files and in the messages of unpushed commits (the pre-push hook)
@@ -181,18 +181,22 @@ function docAudiencesStop(dir) {
 }
 
 function parseParallelFlag(argv) {
-  const parallel = argv.includes('--parallel');
+  const serial = argv.includes('--serial');
+  const allSuites = !argv.includes('--no-all-suites');
   const eq = argv.find((a) => a.startsWith('--jobs='));
-  if (eq) return { parallel: true, jobs: eq.slice(7) };
+  if (eq) return { parallel: !serial, allSuites, jobs: eq.slice(7) };
   const idx = argv.indexOf('--jobs');
-  if (idx !== -1 && argv[idx + 1]) return { parallel: true, jobs: argv[idx + 1] };
-  return { parallel, jobs: null };
+  if (idx !== -1 && argv[idx + 1]) return { parallel: !serial, allSuites, jobs: argv[idx + 1] };
+  return { parallel: !serial, allSuites, jobs: null };
 }
 
 function runReleaseChecks(dir, argv) {
   const p = parseParallelFlag(argv);
+  const parallelArgs = ['scripts/test-parallel.cjs'];
+  if (p.allSuites) parallelArgs.push('--all-suites');
+  if (p.jobs) parallelArgs.push('--jobs', p.jobs);
   const testStep = p.parallel
-    ? [tr('rel.label_tests'), process.execPath, ['scripts/test-parallel.cjs', ...(p.jobs ? ['--jobs', p.jobs] : [])], false]
+    ? [tr('rel.label_tests'), process.execPath, parallelArgs, false]
     : [tr('rel.label_tests'), 'npm', ['test'], true];
   const steps = [testStep, [tr('rel.label_lint'), 'npm', ['run', 'lint'], true]];
   for (const [label, bin, args, shell] of steps) {
@@ -255,4 +259,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { scanCorruption, RULES, scanTraces, fixTraces, scanMessages, TRACES, projectSiteNames, changelogGate };
+module.exports = { scanCorruption, RULES, scanTraces, fixTraces, scanMessages, TRACES, projectSiteNames, changelogGate, parseParallelFlag };

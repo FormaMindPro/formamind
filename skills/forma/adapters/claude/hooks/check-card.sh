@@ -1,20 +1,32 @@
 #!/bin/sh
-# PostToolUse (Claude adapter): a write into .devtool/features/ runs the core board check
-# (.forma/board/check-board.cjs <card>) at once; the adapter only calls the core check.
-# The report is printed in the project language (.forma/i18n). Never blocks: exit 0.
+# PostToolUse (Claude adapter): thin wrapper over Node.js calling check-board.cjs on .devtool/features/*.md.
+# Never blocks: exit 0.
 
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 command -v node >/dev/null 2>&1 || exit 0
 [ -f .forma/board/check-board.cjs ] || exit 0
 [ -f .forma/i18n/cli.cjs ] || exit 0
-input=$(cat)
-file=$(printf '%s' "$input" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);process.stdout.write((j.tool_input&&(j.tool_input.file_path||j.tool_input.path))||"")}catch{}})')
-case "$file" in
-  *.devtool[/\\]features[/\\]*.md) ;;
-  *) exit 0 ;;
-esac
-id=$(basename "$file" .md)
-problems=$(node .forma/board/check-board.cjs "$id" 2>&1)
-[ -z "$problems" ] && exit 0
-printf '%s' "$problems" | node .forma/i18n/cli.cjs hook-output PostToolUse hook.card_failed_user hook.card_failed_agent
-exit 0
+
+exec node -e '
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+let raw = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (d) => { raw += d; });
+process.stdin.on("end", () => {
+  let file = "";
+  try {
+    const j = JSON.parse(raw);
+    file = String((j && j.tool_input && (j.tool_input.file_path || j.tool_input.path)) || "");
+  } catch { return; }
+  if (!/\.devtool[\/\\]features[\/\\].*\.md$/.test(file)) return;
+  const id = path.basename(file, ".md");
+  const r = spawnSync(process.execPath, [".forma/board/check-board.cjs", id], { encoding: "utf8" });
+  const problems = (String(r.stdout || "") + String(r.stderr || "")).trim();
+  if (!problems) return;
+  spawnSync(process.execPath, [".forma/i18n/cli.cjs", "hook-output", "PostToolUse", "hook.card_failed_user", "hook.card_failed_agent"], {
+    input: problems,
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+});
+'

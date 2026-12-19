@@ -2,7 +2,7 @@
 // language choice, modeled on the dashboard (locales/en+ru, data-i18n markup keys, select#lang).
 // Pins: en/ru parity of the dictionaries; the embedded copy matches the locale files; every key
 // from the code and the markup is in both dictionaries and no key is unused; no cyrillic outside
-// the dictionaries and comments; the adapter mirrors are byte-identical to the core;
+// the dictionaries and comments; single canonical page.html in core/skills (no adapter dupes);
 // the language is picked (saved choice, then the client language) and switched at runtime;
 // a full state renders on both languages without leftovers.
 const test = require('node:test');
@@ -13,7 +13,7 @@ const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '..');
 const SKILL = path.join(ROOT, 'skills', 'forma', 'core', 'skills', 'forma-grill-with-ui');
-const MIRRORS = [
+const REMOVED_DUPLICATES = [
   path.join(ROOT, 'skills', 'forma', 'adapters', 'claude', 'skills', 'forma-grill-with-ui', 'page.html'),
   path.join(ROOT, 'skills', 'forma', 'adapters', 'codex', '.agents', 'skills', 'forma-grill-with-ui', 'page.html'),
 ];
@@ -73,11 +73,10 @@ test('no cyrillic outside the dictionaries and comments', () => {
   assert.equal(hit, null, 'cyrillic in the page: ' + (hit && hit[0]));
 });
 
-test('the adapter mirrors are byte-identical to the core page', () => {
-  const core = fs.readFileSync(path.join(SKILL, 'page.html'));
-  for (const f of MIRRORS) {
-    assert.ok(fs.existsSync(f), 'mirror missing: ' + path.relative(ROOT, f));
-    assert.deepEqual(fs.readFileSync(f), core, 'mirror differs: ' + path.relative(ROOT, f));
+test('page.html lives only in core/skills (no duplicate copies in adapters)', () => {
+  assert.ok(fs.existsSync(path.join(SKILL, 'page.html')), 'canonical page.html missing');
+  for (const f of REMOVED_DUPLICATES) {
+    assert.ok(!fs.existsSync(f), 'duplicate page.html must not exist: ' + path.relative(ROOT, f));
   }
 });
 

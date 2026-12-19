@@ -34,8 +34,14 @@ function probe() {
 
 /** One provision attempt through the machine's setup script; machine-local, never hardcoded here. */
 function provisionOnce() {
-  for (const base of ['.claude/skills/vdisk-setup/scripts', '.forma/skills/vdisk-setup/scripts']) {
-    const ps1 = path.join(process.cwd(), base, 'setup-ramdisk.ps1');
+  const candidates = [
+    path.join('.forma', 'protocol', 'scripts', 'setup-ramdisk.ps1'),
+    path.join('scripts', 'setup-ramdisk.ps1'),
+    path.join('.claude', 'skills', 'vdisk-setup', 'scripts', 'setup-ramdisk.ps1'),
+    path.join('.forma', 'skills', 'vdisk-setup', 'scripts', 'setup-ramdisk.ps1'),
+  ];
+  for (const rel of candidates) {
+    const ps1 = path.join(process.cwd(), rel);
     if (!fs.existsSync(ps1)) continue;
     try {
       execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1], { timeout: 20000, windowsHide: true });

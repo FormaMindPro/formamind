@@ -24,7 +24,7 @@ function formaRoles(root) {
     rolesDir: '.claude/agents',
     mcpFiles: view.mcpConfigs(root),
   });
-  const p = view.engineSettings(root).plugins;
+  const p = typeof view.readPlugins === 'function' ? view.readPlugins(root) : view.engineSettings(root).plugins;
   cat.plugins = !p || !p.ran
     ? { ran: false, project: [], user: [], reason: (p && p.reason) || null }
     : { ran: true, project: p.list.filter((x) => x.scope === 'project'), user: p.list.filter((x) => x.scope !== 'project') };

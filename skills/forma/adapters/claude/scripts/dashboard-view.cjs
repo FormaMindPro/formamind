@@ -169,4 +169,4 @@ function engineSettings(root) {
   };
 }
 
-module.exports = { mcpConfigs, transcriptsDir, engineSettings };
+module.exports = { mcpConfigs, transcriptsDir, engineSettings, readPlugins };

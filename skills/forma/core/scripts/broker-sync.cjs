@@ -598,6 +598,17 @@ function buildThreeTierMatrix(registry, pool, envKeys, cliFound, agyModels, acti
     };
   };
 
+  const visionCandidates = pickBestOnline(
+    pool,
+    envKeys,
+    cliSet,
+    (m) => m.vision && (m.free || m.provider === 'opencode-go' || (m.priceIn1M != null && m.priceIn1M <= 0.5))
+  );
+  const freeVisionTop = visionCandidates.find((m) => m.free);
+  const visionPreset = freeVisionTop
+    ? freeVisionTop.address
+    : (rolePrimary('asset-describer') || 'opencode-go/hy4-flash');
+
   return {
     fast_cheap: pickSpectrum(
       'fast_cheap',
@@ -605,12 +616,12 @@ function buildThreeTierMatrix(registry, pool, envKeys, cliFound, agyModels, acti
       (m) => /flash|haiku|mini|nano|lite|hy4-flash|mimo|ember|savant/i.test(m.id) && (m.free || (m.priceIn1M != null && m.priceIn1M <= 0.35)),
       localDefault
     ),
-    vision: pickSpectrum(
-      'vision',
-      rolePrimary('asset-describer') || 'opencode-go/hy4-flash',
-      (m) => m.vision && (m.free || m.provider === 'opencode-go' || (m.priceIn1M != null && m.priceIn1M <= 0.5)),
-      'gemini-flash-lite (local)'
-    ),
+    vision: {
+      spectrum: 'vision',
+      tier1_preset: visionPreset,
+      tier2_online: visionCandidates,
+      tier3_local: localDefault || 'gemini-flash-lite (local)'
+    },
     reasoning: pickSpectrum(
       'reasoning',
       activeNodes.Spec || activeNodes.Core || 'opencode-go-chat/deepseek-v4.1-flash',
@@ -912,6 +923,7 @@ async function selfTest() {
     check('engine backed by live deployable service reads healthy without CLI',
       Boolean(engSvc && engSvc.healthy === true && engSvc.serviceUp === true && engSvc.cliFound === false));
     check('3-tier matrix builds vision + fast_cheap', Boolean(res.tiers.vision.tier1_preset) && res.tiers.fast_cheap.tier2_online.length >= 1);
+    check('vision tier1_preset selects available free vision model dynamically', res.tiers.vision.tier1_preset === 'opencode-go/muse-ember-1.1-free' || /free/i.test(res.tiers.vision.tier1_preset));
     check('diff catches newly appeared free model', res.diff.addedFree.includes('openrouter:vendor/new-vision:free'));
     const skipped = await runSync({ root: dir, force: false, ttlHours: 12 });
     check('TTL gate skips fresh re-sync', skipped.skipped === true && skipped.reason === 'fresh');

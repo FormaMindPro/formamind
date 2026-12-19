@@ -51,7 +51,7 @@ test('there are at least three damage rules', () => {
   assert.ok(RULES.length >= 3);
 });
 
-const { scanTraces, fixTraces, scanMessages, changelogGate } = require('../scripts/check-release.cjs');
+const { scanTraces, fixTraces, scanMessages, changelogGate, parseParallelFlag } = require('../scripts/check-release.cjs');
 
 test('project traces in files: the card code and number, an attempt, a criterion, a date, the site name', () => {
   const dir = repoWith({
@@ -169,4 +169,11 @@ test('the damaged twin is caught at the swallowed space, the honest twin is not'
 test('no glued path in the protocol clone itself', () => {
   const bad = scanCorruption(path.join(__dirname, '..')).filter((h) => h.rule === 'glued-path');
   assert.deepEqual(bad.map((b) => `${b.file}:${b.line} ${b.text}`), []);
+});
+
+test('parseParallelFlag defaults to parallel all-suites and respects opt-out flags', () => {
+  assert.deepEqual(parseParallelFlag([]), { parallel: true, allSuites: true, jobs: null });
+  assert.deepEqual(parseParallelFlag(['--jobs=6']), { parallel: true, allSuites: true, jobs: '6' });
+  assert.deepEqual(parseParallelFlag(['--jobs', '3', '--no-all-suites']), { parallel: true, allSuites: false, jobs: '3' });
+  assert.deepEqual(parseParallelFlag(['--serial']), { parallel: false, allSuites: true, jobs: null });
 });

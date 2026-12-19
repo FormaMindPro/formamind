@@ -16,4 +16,4 @@ This is explanation only — what changes together with the law. Everything that
 | [8. Competence segments](08-competencies/README.md) | `competencies` |
 | [9. Goal achievement](09-results/README.md) | `results` |
 
-Complete reference guides for the engine are in [03-protocol/](03-protocol/README.md). Diagrams are in `assets/`.
+Complete reference guides for the engine are in [03-protocol/](03-protocol/README.md). Manifesto of the 5 vectors (depth over breadth) — [03-protocol/MANIFESTO.md](03-protocol/MANIFESTO.md). Diagrams are in `assets/`.

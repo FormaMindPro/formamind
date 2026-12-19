@@ -141,8 +141,50 @@ function routeOf(text) {
   return labels.find((l) => /^route-\d+$/.test(l)) || null;
 }
 
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reuse fast native `forma-core board --tally --json` summary when available (~20 ms). */
+function readNativeBoard(root) {
+  const bin = findNativeBinary(root);
+  if (!bin) return null;
+  const res = spawnSync(bin, ['board', '--root', root, '--tally', '--json'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 1 << 24,
+    timeout: 10000,
+    windowsHide: true,
+  });
+  if (res.error || res.status !== 0 || !res.stdout) return null;
+  try {
+    const j = JSON.parse(res.stdout);
+    if (!j || typeof j.cards !== 'number') return null;
+    return {
+      cards: j.cards,
+      live: j.live,
+      done: j.done,
+      coreQueue: j.core_queue,
+      findingsCount: Array.isArray(j.findings) ? j.findings.length : 0,
+      elapsedMs: typeof j.elapsed_ms === 'number' ? j.elapsed_ms : null,
+      tally: j.tally || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Collect all cards in `.devtool/features/done/` with `status === "done"` and `assignee === "Core"`. */
-function findCoreQueueCards(root) {
+function findCoreQueueCards(root, nativeBoard) {
+  if (nativeBoard && nativeBoard.coreQueue === 0) return [];
   const doneDir = path.join(root, '.devtool', 'features', 'done');
   if (!fs.existsSync(doneDir)) return [];
   const entries = fs.readdirSync(doneDir).filter((n) => n.endsWith('.md')).sort();
@@ -288,7 +330,7 @@ function computeSpendForCards(root, queueCards) {
   };
 }
 
-async function buildEpicSnapshot({ root, epic, slug, queueCards, volumeThreshold, gates, outPath }) {
+async function buildEpicSnapshot({ root, epic, slug, queueCards, volumeThreshold, gates, outPath, nativeBoard }) {
   const startedAt = Date.now();
   const spend = computeSpendForCards(root, queueCards);
   let trend;
@@ -301,6 +343,14 @@ async function buildEpicSnapshot({ root, epic, slug, queueCards, volumeThreshold
   const formFindings = inspectCardForm(queueCards);
   const cardCount = queueCards.length;
   const relOut = path.relative(root, outPath).replace(/\\/g, '/');
+  const nativeMeta = nativeBoard ? {
+    cards: nativeBoard.cards,
+    live: nativeBoard.live,
+    done: nativeBoard.done,
+    coreQueue: nativeBoard.coreQueue,
+    findingsCount: nativeBoard.findingsCount,
+    elapsedMs: nativeBoard.elapsedMs,
+  } : null;
   const snapshot = {
     generatedAt: new Date().toISOString(),
     epic: epic || null,
@@ -308,6 +358,7 @@ async function buildEpicSnapshot({ root, epic, slug, queueCards, volumeThreshold
     cardCount,
     volumeThreshold,
     readyForCore: cardCount >= volumeThreshold,
+    ...(nativeMeta ? { nativeBoard: nativeMeta } : {}),
     cards: queueCards.map((c) => ({
       code: c.code,
       route: c.route,
@@ -348,7 +399,8 @@ async function collectPreCore(opts = {}) {
   const root = path.resolve(opts.root || DEFAULT_ROOT);
   const epicTable = readEpicTable(root);
   const volumeThreshold = projectVolume(root) ?? DEFAULT_VOLUME;
-  const allQueue = findCoreQueueCards(root);
+  const nativeBoard = readNativeBoard(root);
+  const allQueue = findCoreQueueCards(root, nativeBoard);
   const gates = runGateChecks(root);
   const defaultOutFor = (slug) => path.join(root, '.forma', 'living', `core-precheck-${slug}.json`);
 
@@ -358,7 +410,7 @@ async function collectPreCore(opts = {}) {
     const resolvedEpic = (filtered[0] && filtered[0].epic) || epicTable[qLow] || String(opts.epic).trim();
     const slug = epicSlug(resolvedEpic, epicTable);
     const outPath = opts.out ? path.resolve(opts.out) : defaultOutFor(slug);
-    return buildEpicSnapshot({ root, epic: resolvedEpic, slug, queueCards: filtered, volumeThreshold, gates, outPath });
+    return buildEpicSnapshot({ root, epic: resolvedEpic, slug, queueCards: filtered, volumeThreshold, gates, outPath, nativeBoard });
   }
 
   const byEpic = new Map();
@@ -370,14 +422,14 @@ async function collectPreCore(opts = {}) {
 
   if (byEpic.size === 0) {
     const outPath = opts.out ? path.resolve(opts.out) : defaultOutFor('all');
-    return buildEpicSnapshot({ root, epic: null, slug: 'all', queueCards: [], volumeThreshold, gates, outPath });
+    return buildEpicSnapshot({ root, epic: null, slug: 'all', queueCards: [], volumeThreshold, gates, outPath, nativeBoard });
   }
 
   if (byEpic.size === 1) {
     const [epicName, cards] = [...byEpic.entries()][0];
     const slug = epicSlug(epicName, epicTable);
     const outPath = opts.out ? path.resolve(opts.out) : defaultOutFor(slug);
-    return buildEpicSnapshot({ root, epic: epicName, slug, queueCards: cards, volumeThreshold, gates, outPath });
+    return buildEpicSnapshot({ root, epic: epicName, slug, queueCards: cards, volumeThreshold, gates, outPath, nativeBoard });
   }
 
   const snapshots = [];
@@ -391,6 +443,7 @@ async function collectPreCore(opts = {}) {
       volumeThreshold,
       gates,
       outPath: defaultOutFor(slug),
+      nativeBoard,
     });
     snapshots.push(snap);
   }

@@ -201,6 +201,20 @@ The five are one body. Each judges by its pair of criteria; without the second h
 
 `Plumb` (plumb line) is not a sixth node but a measure: between slicing and execution it reads how well the role fits the task. It decides and confirms nothing; `Spec` decides.
 
+### Five Vectors of Development (depth over breadth)
+
+Every improvement aims to deepen one of five vectors aligned with the five nodes — rather than chasing feature count:
+
+| Node | Vector |
+| --- | --- |
+| `Intent` | **Visualization and Transparency** — see state, links, spend, and outcomes clearly in names, not bare codes |
+| `Spec` | **Economy** — clean contexts, right-sized models, machine-checked criteria before execution |
+| `Kit` | **Tooling and Cohesion** — ready tools, explicit contracts, one canonical source without duplication |
+| `Run` | **Project Templates and Experience** — verified knowledge captured into roles, profiles, and portable templates |
+| `Core` | **Whole-path Integrity** — independent verification, clean zones, factual records, honest cycle verdicts |
+
+Full manifesto: [skills/forma/core/manual/en/03-protocol/MANIFESTO.md](skills/forma/core/manual/en/03-protocol/MANIFESTO.md).
+
 ## The work cycle
 
 The work proceeds in a cycle of five nodes. It begins at `Intent` bottom left, then clockwise: `Spec` top left, `Kit` top right, `Run` bottom right; in the center is `Core`. `Plumb` is attached to `Spec`.

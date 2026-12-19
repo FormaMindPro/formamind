@@ -91,6 +91,20 @@ function resolveTimingsPath(overrideTimings, baseTmp) {
   return path.join(baseTmp, DEFAULT_TIMINGS_NAME);
 }
 
+function resolveCargoBin(env) {
+  const activeEnv = env || process.env;
+  const exe = process.platform === 'win32' ? 'cargo.exe' : 'cargo';
+  const pathDirs = String(activeEnv.PATH || activeEnv.Path || '').split(path.delimiter).filter(Boolean);
+  for (const dir of pathDirs) {
+    const candidate = path.join(dir, exe);
+    if (fs.existsSync(candidate)) return { cmd: candidate, binDir: dir };
+  }
+  const homeCargoDir = path.join(os.homedir(), '.cargo', 'bin');
+  const homeCandidate = path.join(homeCargoDir, exe);
+  if (fs.existsSync(homeCandidate)) return { cmd: homeCandidate, binDir: homeCargoDir };
+  return null;
+}
+
 function resolveCargoTargetDir(baseTmp, env) {
   const activeEnv = env || process.env;
   if (activeEnv.CARGO_TARGET_DIR) return activeEnv.CARGO_TARGET_DIR;
@@ -302,11 +316,20 @@ function buildSpawnSpec(item, workerTmp, ctx) {
   const baseEnv = { ...process.env, FORMA_TEST_TMP: workerTmp, TMPDIR: workerTmp, TEMP: workerTmp, TMP: workerTmp };
   if (item.kind === 'cargo') {
     const targetDir = resolveCargoTargetDir(ctx.baseTmp, baseEnv);
+    const resolved = ctx.spawnFn ? null : resolveCargoBin(baseEnv);
+    const cargoEnv = { ...baseEnv, CARGO_TARGET_DIR: targetDir };
+    if (resolved && resolved.binDir) {
+      const sep = path.delimiter;
+      const curPath = cargoEnv.PATH || cargoEnv.Path || '';
+      if (!curPath.split(sep).includes(resolved.binDir)) {
+        cargoEnv.PATH = resolved.binDir + (curPath ? sep + curPath : '');
+      }
+    }
     return {
-      cmd: 'cargo',
+      cmd: resolved ? resolved.cmd : 'cargo',
       args: ['test', '--manifest-path', item.absPath],
       cwd: ctx.protocolRoot,
-      env: { ...baseEnv, CARGO_TARGET_DIR: targetDir },
+      env: cargoEnv,
     };
   }
   return {

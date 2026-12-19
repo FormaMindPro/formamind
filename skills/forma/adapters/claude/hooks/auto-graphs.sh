@@ -1,24 +1,29 @@
 #!/bin/sh
-# PostToolUse (Write|Edit): a write into a graph source marks the graphs dirty; one debounced worker rebuilds them
-# (.claude/scripts/auto-graphs.cjs, no model). Writes into the graphs themselves and the caches are ignored (no loop).
+# PostToolUse (Write|Edit): thin wrapper over Node.js calling auto-graphs.cjs touch on graph source writes.
 # Never blocks: exit 0.
 
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 command -v node >/dev/null 2>&1 || exit 0
-AG_SCRIPT=""
-if [ -f .forma/scripts/auto-graphs.cjs ]; then
-  AG_SCRIPT=.forma/scripts/auto-graphs.cjs
-elif [ -f .claude/scripts/auto-graphs.cjs ]; then
-  AG_SCRIPT=.claude/scripts/auto-graphs.cjs
-fi
-[ -n "$AG_SCRIPT" ] || exit 0
-input=$(cat)
-file=$(printf '%s' "$input" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);process.stdout.write((j.tool_input&&(j.tool_input.file_path||j.tool_input.path))||"")}catch(e){}})' 2>/dev/null)
-file=$(printf '%s' "$file" | tr '\\' '/')
-case "$file" in
-  *.forma/living/graphs/*|*.forma/dashboard/.cache/*|*node_modules/*|*project/cards/*/work/*|*project/work/*) exit 0 ;;
-  *.devtool/features/*|*/project/*|*/.claude/*|*/.forma/manual/*) ;;
-  *) exit 0 ;;
-esac
-node "$AG_SCRIPT" touch "$file" >/dev/null 2>&1
-exit 0
+
+exec node -e '
+const fs = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const script = fs.existsSync(".forma/scripts/auto-graphs.cjs")
+  ? ".forma/scripts/auto-graphs.cjs"
+  : (fs.existsSync(".claude/scripts/auto-graphs.cjs") ? ".claude/scripts/auto-graphs.cjs" : "");
+if (!script) return;
+let raw = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (d) => { raw += d; });
+process.stdin.on("end", () => {
+  let file = "";
+  try {
+    const j = JSON.parse(raw);
+    file = String((j && j.tool_input && (j.tool_input.file_path || j.tool_input.path)) || "").replace(/\\/g, "/");
+  } catch { return; }
+  if (!file) return;
+  if (/\.forma\/living\/graphs\/|\.forma\/dashboard\/\.cache\/|node_modules\/|project\/cards\/[^/]+\/work\/|project\/work\//.test(file)) return;
+  if (!/\.devtool\/features\/|\/project\/|\/\.claude\/|\/\.forma\/manual\//.test(file)) return;
+  spawnSync(process.execPath, [script, "touch", file], { stdio: "ignore" });
+});
+'

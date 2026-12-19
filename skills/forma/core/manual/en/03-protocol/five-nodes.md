@@ -1,6 +1,6 @@
 # Blueprint of the five nodes
 
-Route diagram: `.forma/manual/en/assets/five-nodes.svg`.
+Route diagram: `.forma/manual/en/assets/five-nodes.svg`. Evolution vectors of the five nodes (depth over breadth): [MANIFESTO.md](MANIFESTO.md).
 
 The full "what to do on deviation" table is not duplicated here — it is in `AGENTS.md`, sect. 1. Below is what was not yet available as a ready summary in `CLAUDE.md`/`SCHEME.md`/`PROTOCOL.md`.
 

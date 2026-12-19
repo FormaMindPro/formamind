@@ -11,6 +11,80 @@ const { boardDir } = require('../lib/card.cjs');
 const engines = require('../lib/engines.cjs');
 const { spendViews } = require('./spend-views.cjs');
 const { buildSpeed, buildSummary } = require('./speed.cjs');
+const { message: coreMessage } = require('../../i18n/index.cjs');
+
+const ROUTE_ALIAS = { 'route-intent-run': 'route-2' };
+const NO_ROUTE = coreMessage('tally.routes.no_route', undefined, 'en');
+
+function emptyRouteRow(key) {
+  return {
+    key, cards: 0, attempts: 0, tokens: 0, tokensUnknown: 0, cacheRead: 0, cacheUnknown: 0,
+    seconds: 0, secondsUnknown: 0, turns: 0, returns: 0, prepTokens: 0, prepNodes: 'Spec+Kit',
+  };
+}
+
+/** In-memory equivalent of `tally.byRoute` for one engine, avoiding 16x disk re-reads. */
+function byRouteFromCards(cards, engine) {
+  const tables = { route: {}, over: {}, seg: {}, wave: {} };
+  for (const c of cards) {
+    const rawLabels = Array.isArray(c.labels) ? c.labels : [];
+    if (rawLabels.includes('demo')) continue;
+    const attempts = engine ? c.attempts.filter((z) => z.engine === engine) : c.attempts;
+    if (engine && !attempts.length) continue;
+    const byNode = {};
+    for (const z of attempts) {
+      const node = z.node || 'unknown';
+      const v = byNode[node] || (byNode[node] = {
+        attempts: 0, tokens: 0, tokensUnknown: 0, cacheRead: 0, cacheUnknown: 0,
+        seconds: 0, secondsUnknown: 0, turns: 0,
+      });
+      v.attempts += 1;
+      if (z.tokensUnknown) v.tokensUnknown += 1;
+      else if (typeof z.tokens === 'number') v.tokens += z.tokens;
+      if (z.cacheReadUnknown) v.cacheUnknown += 1;
+      else if (typeof z.cacheRead === 'number') v.cacheRead += z.cacheRead;
+      if (z.secondsUnknown) v.secondsUnknown += 1;
+      else if (typeof z.seconds === 'number') v.seconds += z.seconds;
+      if (typeof z.turns === 'number') v.turns += z.turns;
+    }
+    if (engine && !Object.keys(byNode).length) continue;
+    const labels = rawLabels.map((l) => ROUTE_ALIAS[l] || l);
+    const route = labels.find((l) => /^route-\d+$/.test(l));
+    const prep = route === 'route-4' ? ['Spec'] : ['Spec', 'Kit'];
+    const executor = route === 'route-4' ? 'Kit' : 'Run';
+    const keys = [['route', route || NO_ROUTE]];
+    for (const l of labels) {
+      const k = /^(over|seg|wave)-\d+$/.exec(l);
+      if (k) keys.push([k[1], l]);
+    }
+    for (const [table, key] of keys) {
+      const row = tables[table][key] || (tables[table][key] = emptyRouteRow(key));
+      if (table === 'route' && route === 'route-4') row.prepNodes = 'Spec';
+      row.cards += 1;
+      for (const [node, v] of Object.entries(byNode)) {
+        row.attempts += v.attempts;
+        row.tokens += v.tokens;
+        row.tokensUnknown += v.tokensUnknown;
+        row.cacheRead += v.cacheRead;
+        row.cacheUnknown += v.cacheUnknown;
+        row.seconds += v.seconds;
+        row.secondsUnknown += v.secondsUnknown;
+        row.turns += v.turns;
+        if (prep.includes(node)) row.prepTokens += v.tokens;
+        if (node === executor) row.returns += Math.max(0, v.attempts - 1);
+      }
+    }
+  }
+  const order = (a, b) => (a.key === NO_ROUTE) - (b.key === NO_ROUTE)
+    || a.key.localeCompare(b.key, 'en', { numeric: true });
+  const out = {};
+  for (const [name, rows] of Object.entries(tables)) {
+    out[name] = Object.values(rows).sort(order).map((r) => ({
+      ...r, prepShare: r.tokens ? Math.round((r.prepTokens / r.tokens) * 100) : null,
+    }));
+  }
+  return out;
+}
 
 /**
  * The instruction weight from the adapter. No adapter or weight field - the 'unknown' value, not null and not 0
@@ -100,7 +174,7 @@ function engineViews(projectRoot, cards, w) {
     out[k] = {
       byNode: v.byNode, totals: v.economy.totals, coverage: v.economy.coverage,
       topCards: v.economy.topCards, byDate: v.economy.byDate, efficiency: v.economy.efficiency,
-      byRoute: readByRoute(projectRoot, k),
+      byRoute: byRouteFromCards(cards, k),
     };
   }
   return out;

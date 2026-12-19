@@ -65,6 +65,9 @@ skip ^\.(claude|agents)/skills/skill-creator(/|$)
 # локали интервью доставляет ядро (core/skills/forma-grill-with-ui/locales/), а не копия адаптера:
 # .claude/skills/forma-grill-with-ui/locales/ — производная копия, владелец — core/skills
 skip ^\.claude/skills/forma-grill-with-ui/locales(/|$)
+# page.html интервью также доставляет ядро (core/skills/forma-grill-with-ui/page.html), без дублей в адаптерах
+skip ^\.claude/skills/forma-grill-with-ui/page\.html$
+skip ^\.agents/skills/forma-grill-with-ui/page\.html$
 
 # реестр спящих движков проекта — состояние проекта, не шаблона (в протоколе codex спит)
 skip ^\.forma/engines\.json$
