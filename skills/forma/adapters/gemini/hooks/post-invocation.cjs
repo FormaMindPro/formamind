@@ -9,8 +9,60 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
+const { spawnSync } = require('child_process');
 
 const BROKER_PRESET_TTL_MS = 6 * 3600 * 1000;
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_INDEX_TIMEOUT_MS = 5000;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function rootFromLedgerFile(ledgerFile) {
+  // Expected: <root>/.agents/.ledger/calls.jsonl
+  return path.resolve(path.dirname(ledgerFile), '..', '..');
+}
+
+function offsetStateFile(transcriptPath, ledgerFile) {
+  const key = crypto.createHash('sha1').update(path.resolve(transcriptPath)).digest('hex').slice(0, 16);
+  return path.join(path.dirname(ledgerFile), 'offsets', key + '.json');
+}
+
+function tryNativeIndexTranscript(transcriptPath, ledgerFile, root) {
+  const baseRoot = root || rootFromLedgerFile(ledgerFile);
+  const binPath = findNativeBinary(baseRoot);
+  if (!binPath) return null;
+  try {
+    const stateFile = offsetStateFile(transcriptPath, ledgerFile);
+    const r = spawnSync(binPath, ['index', 'transcript', transcriptPath, '--state', stateFile], {
+      cwd: baseRoot,
+      encoding: 'utf8',
+      timeout: NATIVE_INDEX_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || r.status !== 0 || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      typeof parsed.subagents_found !== 'number'
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 function resolveScript(root, name) {
   const candidates = [
@@ -158,7 +210,15 @@ function durationOf(step) {
   return null;
 }
 
-function recordFromTranscript(transcriptPath, ledgerFile, conversationId) {
+function recordFromTranscript(transcriptPath, ledgerFile, conversationId, opts) {
+  // Fast-path: incremental byte-offset scan via native forma-core index transcript.
+  // Skips loading full transcript + ledger when no new invoke_subagent steps arrived.
+  const root = (opts && opts.root) || rootFromLedgerFile(ledgerFile);
+  const nativeSummary = tryNativeIndexTranscript(transcriptPath, ledgerFile, root);
+  if (nativeSummary && nativeSummary.subagents_found === 0) {
+    return { skipped: true, via: 'native', summary: nativeSummary };
+  }
+
   const content = fs.readFileSync(transcriptPath, 'utf8');
   const lines = content.trim().split('\n').filter(Boolean);
 
@@ -242,4 +302,4 @@ function recordFromTranscript(transcriptPath, ledgerFile, conversationId) {
   }
 }
 
-module.exports = { recordFromTranscript };
+module.exports = { recordFromTranscript, findNativeBinary, tryNativeIndexTranscript };

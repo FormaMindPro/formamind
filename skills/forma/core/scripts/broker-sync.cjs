@@ -23,6 +23,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const http = require('http');
 const https = require('https');
 const { spawn, spawnSync } = require('child_process');
 const { acquireLock, releaseLock, transferLock, isPidAlive } = require('./lease-lock.cjs');
@@ -347,7 +348,69 @@ function resolveActiveEngine(root, registry, cliList) {
   return Object.keys(presets)[0] || null;
 }
 
-function buildEnginesHealth(root, registry, cliList) {
+function collectDeployServices(registry) {
+  const providers = (registry && registry.api_providers) || {};
+  const out = [];
+  for (const p of Object.values(providers)) {
+    if (!p || !p.id || !p.deploy || !p.deploy.health_url) continue;
+    out.push({
+      id: String(p.id),
+      title: p.title || p.id,
+      kind: p.deploy.kind || 'service',
+      triggerEnv: p.deploy.trigger_env || p.env_key || null,
+      healthUrl: String(p.deploy.health_url),
+      composeFile: p.deploy.compose_file || null,
+      startCommand: p.deploy.start_command || null,
+      requires: Array.isArray(p.deploy.requires) ? p.deploy.requires : []
+    });
+  }
+  return out;
+}
+
+function probeHttpHealth(url, timeoutMs) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    try {
+      const mod = /^https:/i.test(url) ? https : http;
+      const req = mod.get(url, { timeout: timeoutMs || 2000, headers: { 'user-agent': 'forma-broker-sync' } }, (res) => {
+        res.resume();
+        finish(res.statusCode >= 200 && res.statusCode < 300);
+      });
+      req.on('timeout', () => { req.destroy(); finish(false); });
+      req.on('error', () => finish(false));
+    } catch { finish(false); }
+  });
+}
+
+async function buildServicesHealth(registry, envKeys, opts) {
+  const o = opts || {};
+  const services = [];
+  for (const svc of collectDeployServices(registry)) {
+    const keyPresent = svc.triggerEnv ? Boolean(envKeys && envKeys[svc.triggerEnv]) : false;
+    let up = false;
+    if (typeof o._mockServiceProbe === 'function') up = Boolean(o._mockServiceProbe(svc));
+    else up = await probeHttpHealth(svc.healthUrl, o._serviceProbeTimeoutMs || 2000);
+    const healthy = Boolean(keyPresent && up);
+    services.push({
+      id: svc.id,
+      title: svc.title,
+      kind: svc.kind,
+      triggerEnv: svc.triggerEnv,
+      keyPresent,
+      up,
+      healthy,
+      healthUrl: svc.healthUrl,
+      composeFile: svc.composeFile,
+      requires: svc.requires,
+      // Broker rule: present key + dead service = deploy anomaly; action is the exact recipe start command for Kit to execute.
+      action: keyPresent && !up ? svc.startCommand : null
+    });
+  }
+  return services;
+}
+
+function buildEnginesHealth(root, registry, cliList, services) {
   const enginesFile = readJson(path.join(root, '.forma', 'engines.json'), { engines: [] });
   const formaEngines = Array.isArray(enginesFile.engines) ? enginesFile.engines : [];
   const regEngines = Array.isArray(registry && registry.engines) ? registry.engines : [];
@@ -362,7 +425,8 @@ function buildEnginesHealth(root, registry, cliList) {
     const dormant = Boolean(fRow && fRow.dormant);
     const registryStatus = rRow ? String(rRow.status || 'unknown') : 'unknown';
     const presetBlock = presets[id] || null;
-    const healthy = !dormant && registryStatus !== 'unavailable' && registryStatus !== 'asleep' && (Boolean(cli && cli.daemonRunning !== false) || Boolean(presetBlock));
+    const service = (services || []).find((s) => s && s.id === id) || null;
+    const healthy = !dormant && registryStatus !== 'unavailable' && registryStatus !== 'asleep' && (Boolean(cli && cli.daemonRunning !== false) || Boolean(presetBlock) || Boolean(service && service.healthy));
     list.push({
       id,
       label: (fRow && fRow.label) || id,
@@ -374,6 +438,8 @@ function buildEnginesHealth(root, registry, cliList) {
       cliLayer: cli ? (cli.layer || null) : null,
       presetConfigured: Boolean(presetBlock),
       activePreset: presetBlock && presetBlock.active_preset ? presetBlock.active_preset : null,
+      serviceUp: service ? Boolean(service.up) : null,
+      serviceKeyPresent: service ? Boolean(service.keyPresent) : null,
       healthy,
     });
   };
@@ -611,7 +677,9 @@ async function runSync(opts) {
     if (!refreshed.error) scanRes = refreshed;
   }
 
-  scanRes.envKeys = readExtraEnvKeyPresence(root, scanRes.envKeys, TRACKED_ENV_KEYS);
+  const deployServices = collectDeployServices(scanRes.registry);
+  const trackedKeys = [...TRACKED_ENV_KEYS, ...deployServices.map((s) => s.triggerEnv).filter(Boolean)];
+  scanRes.envKeys = readExtraEnvKeyPresence(root, scanRes.envKeys, trackedKeys);
 
   const cliList = Object.entries(scanRes.cli || {})
     .filter(([, v]) => v && v.found)
@@ -674,7 +742,8 @@ async function runSync(opts) {
   } catch { /* optional */ }
 
   const pool = mergeCatalogPools(oc.models || [], or.models || []);
-  const enginesHealth = buildEnginesHealth(root, scanRes.registry, cliList);
+  const services = await buildServicesHealth(scanRes.registry, scanRes.envKeys, opts);
+  const enginesHealth = buildEnginesHealth(root, scanRes.registry, cliList, services);
   const incidents = aggregateBrokerIncidents(root);
 
   const index = {
@@ -698,6 +767,7 @@ async function runSync(opts) {
     tiers: buildThreeTierMatrix(scanRes.registry, pool, scanRes.envKeys, cliList, agy.models || [], activeEngine),
     highlights: buildHighlights(pool, scanRes.envKeys, cliList),
     presetHealth: presetAudit,
+    services,
     enginesHealth,
     nodeOptimality,
     incidents,
@@ -760,7 +830,7 @@ async function selfTest() {
       ]
     }, null, 2), 'utf8');
     fs.writeFileSync(path.join(dir, '.env'),
-      `OPENROUTER_API_KEY=${secretMarker}\nOPENCODE_API_KEY=${secretMarker}\nSUBQ_API_KEY=${secretMarker}\nTYPESAFE_API_KEY=${secretMarker}\nOPENCODE_GO_API_KEY=\nFORMA_RES_OPENCODE=opencode-go\nMCP_RELAY_URL=https://admin:${secretMarker}@relay.example.org/hook?k=${secretMarker}\n`,
+      `OPENROUTER_API_KEY=${secretMarker}\nOPENCODE_API_KEY=${secretMarker}\nSUBQ_API_KEY=${secretMarker}\nTYPESAFE_API_KEY=${secretMarker}\nOPENCODE_GO_API_KEY=\nLOCAL_SVC_KEY=${secretMarker}\nDEAD_SVC_KEY=${secretMarker}\nFORMA_RES_OPENCODE=opencode-go\nMCP_RELAY_URL=https://admin:${secretMarker}@relay.example.org/hook?k=${secretMarker}\n`,
       'utf8');
     const todayStr = new Date().toISOString().slice(0, 10);
     fs.writeFileSync(path.join(dir, 'project', 'config', 'models.json'), JSON.stringify({
@@ -768,8 +838,19 @@ async function selfTest() {
       engines: [
         { id: 'dormant-eng', status: 'active', presence: null },
         { id: 'unavail-eng', status: 'unavailable', presence: null },
-        { id: 'opencode', status: 'active', presence: null, presence_note: 'test' }
+        { id: 'opencode', status: 'active', presence: null, presence_note: 'test' },
+        { id: 'localsvc-up', status: 'active', presence: null, presence_note: 'local deployable service test' }
       ],
+      api_providers: {
+        'localsvc-up': {
+          id: 'localsvc-up', title: 'Local Svc Up', hostname: '127.0.0.1', port: 3009, scheme: 'http', env_key: 'LOCAL_SVC_KEY',
+          deploy: { kind: 'local-docker', trigger_env: 'LOCAL_SVC_KEY', start_command: 'docker compose up -d localsvc-up', health_url: 'http://127.0.0.1:9/up' }
+        },
+        deadsvc: {
+          id: 'deadsvc', title: 'Dead Svc', hostname: '127.0.0.1', port: 3010, scheme: 'http', env_key: 'DEAD_SVC_KEY',
+          deploy: { kind: 'local-docker', trigger_env: 'DEAD_SVC_KEY', start_command: 'docker compose up -d deadsvc', health_url: 'http://127.0.0.1:9/down' }
+        }
+      },
       service_roles: [{ id: 'asset-describer', primary: 'opencode-go/muse-ember-1.1-free' }],
       harness_presets: {
         'unavail-eng': { active_preset: 'default', presets: { default: { nodes: { Run: 'missing/x' } } } },
@@ -807,6 +888,7 @@ async function selfTest() {
     const res = await runSync({
       root: dir, force: true, ttlHours: 12,
       _mockOpenRouter: mockOr, _mockOpencode: mockOc, _mockOllama: mockOllama,
+      _mockServiceProbe: (svc) => svc.id === 'localsvc-up',
       _mockAgy: { ok: true, ms: 1, models: ['antigravity/gemini-4-neon-high\tGemini 4 Neon (High)'] }
     });
     const rawOut = fs.readFileSync(indexPathFor(dir), 'utf8');
@@ -820,6 +902,15 @@ async function selfTest() {
     check('openrouter:x and openrouter/x deduplicated in pool', mergeCatalogPools(mockOc.models, mockOr.models).filter((m) => /deepseek-v4-flash/.test(m.address)).length === 1);
     check('v2 telemetry includes enginesHealth, nodeOptimality, incidents, registrySync',
       Array.isArray(res.enginesHealth) && res.nodeOptimality && res.incidents && res.incidents.total === 1 && res.registrySync && res.registrySync.ok === true);
+    const svcUp = (res.services || []).find((s) => s.id === 'localsvc-up');
+    const svcDead = (res.services || []).find((s) => s.id === 'deadsvc');
+    check('deploy services: present key + live probe = healthy, no action',
+      Boolean(svcUp && svcUp.keyPresent === true && svcUp.up === true && svcUp.healthy === true && svcUp.action === null));
+    check('deploy services: present key + dead probe = deploy anomaly with exact start action',
+      Boolean(svcDead && svcDead.keyPresent === true && svcDead.up === false && svcDead.healthy === false && svcDead.action === 'docker compose up -d deadsvc'));
+    const engSvc = (res.enginesHealth || []).find((e) => e.id === 'localsvc-up');
+    check('engine backed by live deployable service reads healthy without CLI',
+      Boolean(engSvc && engSvc.healthy === true && engSvc.serviceUp === true && engSvc.cliFound === false));
     check('3-tier matrix builds vision + fast_cheap', Boolean(res.tiers.vision.tier1_preset) && res.tiers.fast_cheap.tier2_online.length >= 1);
     check('diff catches newly appeared free model', res.diff.addedFree.includes('openrouter:vendor/new-vision:free'));
     const skipped = await runSync({ root: dir, force: false, ttlHours: 12 });
@@ -897,4 +988,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { runSync, runBg, parseOpencodeVerbose, parseOpenRouterPayload, parseAgyModelsOutput, mergeCatalogPools, resolveActiveEngine, buildThreeTierMatrix };
+module.exports = { runSync, runBg, parseOpencodeVerbose, parseOpenRouterPayload, parseAgyModelsOutput, mergeCatalogPools, resolveActiveEngine, buildThreeTierMatrix, collectDeployServices, probeHttpHealth, buildServicesHealth };

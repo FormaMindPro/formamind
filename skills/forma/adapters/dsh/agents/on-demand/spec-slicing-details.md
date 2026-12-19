@@ -4,7 +4,7 @@ effort: high
 ---
 # `Spec` — Slicing details
 
-Read this file when you slice documentation (epic "2. Project structure"), a content unit (a post, a page, a demo example), a style, tone, grid or palette that runs through every part, or rework a closed card; also for the limits and the rationale of "Homogeneity of a cycle". Shared rules — `agents/spec.md`.
+Read this file when you slice documentation (epic "2. Project structure"), a content unit (a post, a page, a demo example), a style, tone, grid or palette that runs through every part, or rework a closed card; also for the limits and the rationale of "Homogeneity of a cycle". Shared rules — `.claude/agents/spec.md`.
 
 ## Reworking a closed card
 

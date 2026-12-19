@@ -33,6 +33,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const i18n = require('../i18n/index.cjs');
 
 // The scrubber and the bridge sit next to the driver, in .forma/scripts, or in the active engine's scriptsDir.
@@ -81,10 +82,13 @@ const { loadEnvKeyOptional, callDecisions, estimateCostUsd } = requireSibling('e
 // file, never an in-memory default.
 const PROJECT_FILE = 'project/config/PROJECT.md';
 
-// Compact criterion ceiling and adaptive preflight payload budget.
-const CATALOG_CRITERION_MAX = 520;
+// Compact criterion ceiling, guaranteed positive/negative quotas, and adaptive preflight payload budget.
+const TAKES_MAX = 300;
+const DOES_NOT_TAKE_MAX = 220;
+const CATALOG_CRITERION_MAX = TAKES_MAX + DOES_NOT_TAKE_MAX;
 const MAX_PAYLOAD_BYTES = 48000;
 const CRITERION_STEPS = [CATALOG_CRITERION_MAX, 360, 240, 160];
+const CATALOG_CACHE_SCHEMA = 2;
 
 // The analogue fallback on the same /v1/systemone contract (registry service role "plumb"):
 // retried once when the typesafe call errors or blows the token budget and its key is present.
@@ -224,20 +228,80 @@ function truncateAtWord(raw, maxLen) {
   return { text: s.slice(0, limit) + '...', truncated: true };
 }
 
-// Compact role criterion: frontmatter description + 1-line summary of Takes / does not take
-// (or When to take) when room remains in maxLen; truncated strictly at word boundaries with "...".
+// Split a "## Takes / does not take" section into separate positive and negative halves.
+function splitTakesAndDoesNotTake(raw) {
+  const s = String(raw || '').replace(/\r\n/g, '\n').trim();
+  if (!s) return { takes: '', doesNotTake: '' };
+  const dntMatch = /(?:^|\n)\s*(?:[-*]\s*)?\**\s*does\s+not\s+take\s*:?\s*\**\s*:?\s*/i.exec(s);
+  if (!dntMatch) {
+    const tOnly = s.replace(/^\s*(?:[-*]\s*)?\**\s*takes\s*:?\s*\**\s*:?\s*/i, '');
+    return { takes: cleanOneLine(tOnly), doesNotTake: '' };
+  }
+  const before = s.slice(0, dntMatch.index).trim();
+  const after = s.slice(dntMatch.index + dntMatch[0].length).trim();
+  const takesRaw = before.replace(/^\s*(?:[-*]\s*)?\**\s*takes\s*:?\s*\**\s*:?\s*/i, '');
+  return {
+    takes: cleanOneLine(takesRaw),
+    doesNotTake: cleanOneLine(after),
+  };
+}
+
+// Compact role criterion with guaranteed separate quotas for Takes (<= TAKES_MAX)
+// and Does not take (<= DOES_NOT_TAKE_MAX) so a long description never cuts off
+// negative boundaries. Truncated strictly at word boundaries with "...".
 function compactCriterionMeta(r, maxLen = CATALOG_CRITERION_MAX) {
   const desc = cleanOneLine(r && r.desc);
   const tdn = cleanOneLine(r && r.tdn);
   const take = cleanOneLine(r && r.take);
   const rawText = cleanOneLine(r && r.text);
+  const split = splitTakesAndDoesNotTake(r && r.tdn);
+
+  if (split.doesNotTake) {
+    const sep = ' | ';
+    const takesLabel = 'Takes: ';
+    const dntLabel = 'Does not take: ';
+    const posContent = split.takes || take || desc;
+    const posLabel = split.takes ? takesLabel : (take ? 'When to take: ' : '');
+
+    // Guaranteed negative boundary quota (scaled proportionally when shrinking below 520).
+    const baseDntQuota = maxLen >= CATALOG_CRITERION_MAX
+      ? DOES_NOT_TAKE_MAX
+      : Math.max(40, Math.floor(maxLen * (DOES_NOT_TAKE_MAX / CATALOG_CRITERION_MAX)));
+    const dntBudget = Math.min(DOES_NOT_TAKE_MAX, baseDntQuota, maxLen);
+    const dntInnerMax = Math.max(0, dntBudget - dntLabel.length);
+    const dntRes = dntInnerMax > 0
+      ? truncateAtWord(split.doesNotTake, dntInnerMax)
+      : { text: '', truncated: true };
+    const dntPart = dntRes.text ? `${dntLabel}${dntRes.text}` : '';
+
+    if (!posContent) {
+      return dntPart
+        ? { text: dntPart, truncated: dntRes.truncated }
+        : truncateAtWord(tdn || desc || rawText, maxLen);
+    }
+
+    const availableForPos = maxLen - (dntPart ? dntPart.length + sep.length : 0);
+    const posBudget = Math.min(TAKES_MAX, Math.max(0, availableForPos));
+    const posInnerMax = Math.max(0, posBudget - posLabel.length);
+    if (posInnerMax <= 0) {
+      return { text: dntPart, truncated: true };
+    }
+    const posRes = truncateAtWord(posContent, posInnerMax);
+    const posPart = posRes.text ? `${posLabel}${posRes.text}` : '';
+    const joined = posPart && dntPart ? `${posPart}${sep}${dntPart}` : (posPart || dntPart);
+    return {
+      text: joined,
+      truncated: Boolean(posRes.truncated || dntRes.truncated),
+    };
+  }
+
   if (!desc) {
     return truncateAtWord(tdn || take || rawText, maxLen);
   }
   if (desc.length > maxLen) {
     return truncateAtWord(desc, maxLen);
   }
-  const extra = tdn || take;
+  const extra = split.takes || tdn || take;
   if (!extra) return { text: desc, truncated: false };
   const rem = maxLen - desc.length;
   if (rem < 24) return { text: desc, truncated: true };
@@ -307,6 +371,160 @@ function buildCatalog(roleDir, extraDirs = []) {
     try { readRolesFromDir(dir, byName); } catch { /* ignore unreadable extension dir */ }
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function safeEngineKey(engineId) {
+  return String(engineId || 'default').replace(/[^a-z0-9_-]/gi, '-') || 'default';
+}
+
+function catalogFingerprint({ roles, roleDirs = [], secrets, siteHosts }) {
+  const h = crypto.createHash('sha256');
+  h.update(`schema:${CATALOG_CACHE_SCHEMA}\n`);
+  h.update(`quotas:${TAKES_MAX}:${DOES_NOT_TAKE_MAX}:${CATALOG_CRITERION_MAX}\n`);
+  // Include role file mtime/size when available plus exact parsed content hash.
+  for (const dir of roleDirs) {
+    try {
+      const files = fs.readdirSync(dir).filter((n) => n.endsWith('.md')).sort();
+      for (const f of files) {
+        const st = fs.statSync(path.join(dir, f));
+        h.update(`stat:${dir}:${f}:${st.size}:${Math.floor(st.mtimeMs)}\n`);
+      }
+    } catch {
+      // ignore missing/unreadable dir
+    }
+  }
+  for (const r of roles) {
+    h.update(`role:${r.name}\0${r.desc}\0${r.take}\0${r.tdn}\n`);
+  }
+  // Never store secret values in the cache; only fold a sorted hash into the cache key
+  // so changing .env or --site immediately invalidates the cached scrubbed catalog.
+  const sites = siteHosts ? [...siteHosts].sort() : [];
+  h.update(`sites:${sites.join(',')}\n`);
+  if (secrets) {
+    const rawValues = [];
+    const serialize = (item) => (typeof item === 'string' ? item : JSON.stringify(item));
+    if (secrets instanceof Map) {
+      for (const [val, name] of secrets.entries()) {
+        rawValues.push(`${String(name)}=${String(val)}`);
+      }
+    } else if (Array.isArray(secrets)) {
+      for (const s of secrets) rawValues.push(serialize(s));
+    } else if (typeof secrets === 'object') {
+      for (const k of Object.keys(secrets).sort()) {
+        const v = secrets[k];
+        if (v instanceof Map) {
+          for (const [mk, mv] of v.entries()) rawValues.push(`${k}:${String(mk)}=${String(mv)}`);
+        } else if (v instanceof Set) rawValues.push(`${k}=${[...v].map(serialize).sort().join('\0')}`);
+        else if (Array.isArray(v)) rawValues.push(`${k}=${v.map(serialize).sort().join('\0')}`);
+        else if (typeof v === 'string') rawValues.push(`${k}=${v}`);
+        else rawValues.push(`${k}=${serialize(v)}`);
+      }
+    }
+    rawValues.sort();
+    h.update(`sec:${crypto.createHash('sha256').update(rawValues.join('\n')).digest('hex')}\n`);
+  }
+  return h.digest('hex').slice(0, 16);
+}
+
+function catalogCachePath(root, engineId, hash) {
+  return path.join(root, '.forma', 'living', '.cache', `plumb-scrubbed-${safeEngineKey(engineId)}-${hash}.json`);
+}
+
+function loadOrScrubCatalog({ root, engineId, roles, roleDirs = [], secrets, siteHosts, includeCompact = true }) {
+  const hash = catalogFingerprint({ roles, roleDirs, secrets, siteHosts });
+  const canCache = Boolean(root && fs.existsSync(path.join(root, '.forma')));
+  const cacheFile = canCache ? catalogCachePath(root, engineId, hash) : null;
+
+  if (cacheFile && fs.existsSync(cacheFile)) {
+    try {
+      const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+      if (
+        cached &&
+        cached.schema === CATALOG_CACHE_SCHEMA &&
+        cached.hash === hash &&
+        cached.byRoleFull &&
+        (!includeCompact || (cached.byRoleCompact && cached.compactBaseMeta))
+      ) {
+        return {
+          ok: true,
+          cacheHit: true,
+          cacheHash: hash,
+          cacheFile,
+          byRoleFull: cached.byRoleFull,
+          byRoleCompact: cached.byRoleCompact || {},
+          compactBaseMeta: new Map(Object.entries(cached.compactBaseMeta || {})),
+          catalogCounts: cached.catalogCounts || {},
+        };
+      }
+    } catch {
+      // corrupt cache falls through to fresh scrub
+    }
+  }
+
+  const fullCatalogText = roles.map((r) => `### ${r.name}\n${r.text}`).join('\n\n');
+  const { text: scrubbedFullCatalog, counts: catalogCounts } = scrub(fullCatalogText, secrets, siteHosts);
+  const fullResidue = residue(scrubbedFullCatalog, secrets);
+  if (fullResidue.length) {
+    return { ok: false, refused: fullResidue, cacheHit: false, cacheHash: hash };
+  }
+  const byRoleFull = splitScrubbedSections(scrubbedFullCatalog);
+
+  let byRoleCompact = {};
+  const compactBaseMetaObj = {};
+  if (includeCompact) {
+    const compactCatalogText = roles.map((r) => {
+      const m = compactCriterionMeta(r, CATALOG_CRITERION_MAX);
+      compactBaseMetaObj[r.name] = m.truncated;
+      return `### ${r.name}\n${m.text}`;
+    }).join('\n\n');
+    const { text: scrubbedCompactCatalog } = scrub(compactCatalogText, secrets, siteHosts);
+    const compactResidue = residue(scrubbedCompactCatalog, secrets);
+    if (compactResidue.length) {
+      return { ok: false, refused: compactResidue, cacheHit: false, cacheHash: hash };
+    }
+    byRoleCompact = splitScrubbedSections(scrubbedCompactCatalog);
+  }
+
+  if (cacheFile) {
+    try {
+      const cacheDir = path.dirname(cacheFile);
+      fs.mkdirSync(cacheDir, { recursive: true });
+      const prefix = `plumb-scrubbed-${safeEngineKey(engineId)}-`;
+      try {
+        for (const f of fs.readdirSync(cacheDir)) {
+          if (f.startsWith(prefix) && f.endsWith('.json') && path.join(cacheDir, f) !== cacheFile) {
+            fs.rmSync(path.join(cacheDir, f), { force: true });
+          }
+        }
+      } catch {
+        // pruning old cache entries is best-effort
+      }
+      const record = {
+        schema: CATALOG_CACHE_SCHEMA,
+        engine: safeEngineKey(engineId),
+        hash,
+        rolesCount: roles.length,
+        byRoleFull,
+        byRoleCompact,
+        compactBaseMeta: compactBaseMetaObj,
+        catalogCounts: catalogCounts || {},
+      };
+      fs.writeFileSync(cacheFile, JSON.stringify(record), 'utf8');
+    } catch {
+      // caching must never break plumb
+    }
+  }
+
+  return {
+    ok: true,
+    cacheHit: false,
+    cacheHash: hash,
+    cacheFile,
+    byRoleFull,
+    byRoleCompact,
+    compactBaseMeta: new Map(Object.entries(compactBaseMetaObj)),
+    catalogCounts: catalogCounts || {},
+  };
 }
 
 // Writes a single-file pre-scrubbed catalog for local fallback reading (.forma/living/plumb-catalog-<engine>.md).
@@ -497,6 +715,7 @@ function buildTelemetryEvent(ctx, outcome, reason, alert) {
     promptTokens: ctx.promptTokens ?? null,
     completionTokens: ctx.completionTokens ?? null,
     durationMs: ctx.durationMs ?? (ctx.startedAt ? Date.now() - ctx.startedAt : 0),
+    catalogCacheHit: ctx.catalogCacheHit ?? null,
   };
 }
 
@@ -613,6 +832,47 @@ async function callWithSubqFallback({ target, apiKey, questions, state, root, ex
   }
 }
 
+// Step 2 (noul) with 1 retry on network/bridge error or empty noul response before degrading to {}.
+async function runStep2WithRetry({ target, apiKey, questions, state, root, existingAlert, topTwo, callFn = callWithSubqFallback }) {
+  const maxAttempts = 2;
+  let lastRes = null;
+  let lastEff = target;
+  let lastAlert = existingAlert || null;
+  let attempts = 0;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    attempts = attempt;
+    try {
+      const step2Out = await callFn({
+        target,
+        apiKey,
+        questions,
+        state,
+        root,
+        existingAlert: lastAlert,
+      });
+      lastRes = step2Out && step2Out.res ? step2Out.res : null;
+      lastEff = (step2Out && step2Out.effective) || target;
+      lastAlert = step2Out && step2Out.alert !== undefined ? step2Out.alert : lastAlert;
+      const answers2 = (lastRes && lastRes.answers) || {};
+      const noul = {};
+      for (const name of topTwo) {
+        const ans = answers2[`fit_${name}`];
+        if (ans && typeof ans.noul === 'number') noul[name] = ans.noul;
+      }
+      if (Object.keys(noul).length > 0 || attempt === maxAttempts) {
+        return { res: lastRes, effective: lastEff, alert: lastAlert, noul, attempts, retried: attempts > 1 };
+      }
+    } catch {
+      lastRes = null;
+      if (attempt === maxAttempts) {
+        return { res: null, effective: lastEff, alert: lastAlert, noul: {}, attempts, retried: attempts > 1 };
+      }
+    }
+  }
+  return { res: lastRes, effective: lastEff, alert: lastAlert, noul: {}, attempts, retried: attempts > 1 };
+}
+
 let activeRunCtx = null;
 
 async function main() {
@@ -680,15 +940,22 @@ async function main() {
     try {
       const rolesCtx = resolveRolesContext(a);
       ctx.engineId = rolesCtx.engineId;
-      const roles = buildCatalog(rolesCtx.rolesDir, a.rolesDir ? [] : extensionRunDirs(a.root));
+      const extraDirs = a.rolesDir ? [] : extensionRunDirs(a.root);
+      const roles = buildCatalog(rolesCtx.rolesDir, extraDirs);
       ctx.rolesCount = roles.length;
       const siteHosts = new Set(a.site);
       const secrets = loadSecrets(a.root, siteHosts);
-      const fullCatalogText = roles.map((r) => `### ${r.name}\n${r.text}`).join('\n\n');
-      const { text: scrubbedFull } = scrub(fullCatalogText, secrets, siteHosts);
-      if (residue(scrubbedFull, secrets).length === 0) {
-        const byRoleFull = splitScrubbedSections(scrubbedFull);
-        ctx.scrubbedRoles = roles.map((r) => ({ name: r.name, text: byRoleFull[r.name] || '' }));
+      const cat = loadOrScrubCatalog({
+        root: a.root,
+        engineId: ctx.engineId,
+        roles,
+        roleDirs: [rolesCtx.rolesDir, ...extraDirs],
+        secrets,
+        siteHosts,
+        includeCompact: false,
+      });
+      if (cat.ok) {
+        ctx.scrubbedRoles = roles.map((r) => ({ name: r.name, text: cat.byRoleFull[r.name] || '' }));
       }
     } catch {
       // catalog preparation on no-key is best-effort
@@ -733,8 +1000,9 @@ async function main() {
   }
 
   let roles;
+  const extraRoleDirs = a.rolesDir ? [] : extensionRunDirs(a.root);
   try {
-    roles = buildCatalog(rolesDir, a.rolesDir ? [] : extensionRunDirs(a.root));
+    roles = buildCatalog(rolesDir, extraRoleDirs);
     ctx.rolesCount = roles.length;
   } catch (e) {
     appendPlumbEvent(a.root, buildTelemetryEvent(ctx, 'error', 'roles-read-error', null));
@@ -742,30 +1010,23 @@ async function main() {
     process.exit(1);
   }
 
-  // Scrub full criteria (for Step 2 top-2 noul + local fallback catalog) and base compact criteria.
-  const fullCatalogText = roles.map((r) => `### ${r.name}\n${r.text}`).join('\n\n');
-  const { text: scrubbedFullCatalog, counts: catalogCounts } = scrub(fullCatalogText, secrets, siteHosts);
-  const fullResidue = residue(scrubbedFullCatalog, secrets);
-  if (fullResidue.length) {
+  // Scrub full + compact role criteria (cached by content/mtime/site/secrets hash in .forma/living/.cache/).
+  const cat = loadOrScrubCatalog({
+    root: a.root,
+    engineId: ctx.engineId,
+    roles,
+    roleDirs: [rolesDir, ...extraRoleDirs],
+    secrets,
+    siteHosts,
+    includeCompact: true,
+  });
+  if (!cat.ok) {
     ctx.skipCatalog = true;
-    return fallback('scrub-refused', { report: { refused: fullResidue } }, a.out, target.address, ctx);
+    return fallback('scrub-refused', { report: { refused: cat.refused } }, a.out, target.address, ctx);
   }
-  const byRoleFull = splitScrubbedSections(scrubbedFullCatalog);
+  const { byRoleFull, byRoleCompact, compactBaseMeta, catalogCounts } = cat;
   ctx.scrubbedRoles = roles.map((r) => ({ name: r.name, text: byRoleFull[r.name] || '' }));
-
-  const compactBaseMeta = new Map();
-  const compactCatalogText = roles.map((r) => {
-    const m = compactCriterionMeta(r, CATALOG_CRITERION_MAX);
-    compactBaseMeta.set(r.name, m.truncated);
-    return `### ${r.name}\n${m.text}`;
-  }).join('\n\n');
-  const { text: scrubbedCompactCatalog } = scrub(compactCatalogText, secrets, siteHosts);
-  const compactResidue = residue(scrubbedCompactCatalog, secrets);
-  if (compactResidue.length) {
-    ctx.skipCatalog = true;
-    return fallback('scrub-refused', { report: { refused: compactResidue } }, a.out, target.address, ctx);
-  }
-  const byRoleCompact = splitScrubbedSections(scrubbedCompactCatalog);
+  ctx.catalogCacheHit = cat.cacheHit;
 
   // Preflight byte budget: Step 1 sends ONLY {role, clarity} + state.task (no state.catalog, no fit_*).
   let questions1 = null;
@@ -854,7 +1115,8 @@ async function main() {
   // Step 2: small noul call for topTwo ONLY, with their full scrubbed criteria in state.catalog.
   let res2 = null;
   let eff2 = eff1;
-  const noul = {};
+  let step2Attempts = 0;
+  let noul = {};
   if (topTwo.length > 0) {
     const questions2 = buildStep2Questions(topTwo);
     const topTwoFullScrubbedCriteria = topTwo
@@ -864,27 +1126,20 @@ async function main() {
     const step2Bytes = Buffer.byteLength(JSON.stringify({ model: eff1.model, questions: questions2, state: state2 }), 'utf8');
     ctx.payloadBytes = payloadBytes + step2Bytes;
     if (step2Bytes <= MAX_PAYLOAD_BYTES) {
-      try {
-        const step2Out = await callWithSubqFallback({
-          target: eff1,
-          apiKey: eff1Key,
-          questions: questions2,
-          state: state2,
-          root: a.root,
-          existingAlert: brokerAlertValue,
-        });
-        res2 = step2Out.res;
-        eff2 = step2Out.effective;
-        brokerAlertValue = step2Out.alert;
-      } catch {
-        // Step 2 noul failure degrades gracefully to empty noul: {} while keeping Step 1 choice + clarity.
-        res2 = null;
-      }
-    }
-    const answers2 = (res2 && res2.answers) || {};
-    for (const name of topTwo) {
-      const ans = answers2[`fit_${name}`];
-      if (ans && typeof ans.noul === 'number') noul[name] = ans.noul;
+      const s2 = await runStep2WithRetry({
+        target: eff1,
+        apiKey: eff1Key,
+        questions: questions2,
+        state: state2,
+        root: a.root,
+        existingAlert: brokerAlertValue,
+        topTwo,
+      });
+      res2 = s2.res;
+      eff2 = s2.effective;
+      brokerAlertValue = s2.alert;
+      noul = s2.noul;
+      step2Attempts = s2.attempts;
     }
   }
 
@@ -934,6 +1189,8 @@ async function main() {
       roles: roles.map((r) => r.name),
       truncated_roles: truncatedRoles,
       payload_bytes: ctx.payloadBytes,
+      catalog_cache_hit: Boolean(ctx.catalogCacheHit),
+      step2_attempts: step2Attempts,
     },
   };
   if (a.write) {
@@ -951,15 +1208,145 @@ async function main() {
 module.exports = {
   readThresholds, plumbLine, readModel, readModelTarget,
   buildCatalog, compactDesc, compactCriterion, compactCriterionMeta, truncateAtWord,
-  brokerAlert, CATALOG_CRITERION_MAX, MAX_PAYLOAD_BYTES,
+  splitTakesAndDoesNotTake, catalogFingerprint, catalogCachePath, loadOrScrubCatalog,
+  runStep2WithRetry,
+  brokerAlert, TAKES_MAX, DOES_NOT_TAKE_MAX, CATALOG_CRITERION_MAX, MAX_PAYLOAD_BYTES,
   FALLBACK_PROVIDER, FALLBACK_MODEL, FALLBACK_ENV_KEY,
   resolveRolesDir, resolveRolesContext, extensionRunDirs,
   writeLocalFallbackCatalog, appendPlumbEvent,
 };
 
-if (require.main === module) {
-  main().catch((e) => {
-    console.error('plumb-run error:', e.message);
-    fallback('error', { report: { message: e.message } }, activeRunCtx && activeRunCtx.out, activeRunCtx && activeRunCtx.configuredModel, activeRunCtx);
+async function runSelftest() {
+  const assert = require('assert');
+  const os = require('os');
+  // 1. Separate quotas: long description must not cut off Does not take.
+  const longDesc = 'Very long role description '.repeat(25).trim();
+  const longTakes = 'Run explicit mechanical step '.repeat(20).trim();
+  const longDnt = 'Make architectural choices or edit unrelated files '.repeat(10).trim();
+  const meta = compactCriterionMeta({
+    name: 'probe',
+    desc: longDesc,
+    tdn: `- **Takes:** ${longTakes}\n- **Does not take:** ${longDnt}`,
+    take: '',
+    text: `${longDesc}\n${longTakes}\n${longDnt}`,
   });
+  assert.ok(meta.text.includes('Takes: '), 'missing Takes label');
+  assert.ok(meta.text.includes('Does not take: '), 'missing Does not take label');
+  assert.ok(meta.text.length <= CATALOG_CRITERION_MAX, `total length ${meta.text.length} > ${CATALOG_CRITERION_MAX}`);
+  const parts = meta.text.split(' | ');
+  assert.strictEqual(parts.length, 2, 'expected Takes | Does not take');
+  assert.ok(parts[0].length <= TAKES_MAX, `Takes length ${parts[0].length} > ${TAKES_MAX}`);
+  assert.ok(parts[1].length <= DOES_NOT_TAKE_MAX, `Does not take length ${parts[1].length} > ${DOES_NOT_TAKE_MAX}`);
+
+  // 2. Scrubbed catalog cache hit & invalidation.
+  const base = process.env.FORMA_TEST_TMP && fs.existsSync(process.env.FORMA_TEST_TMP)
+    ? process.env.FORMA_TEST_TMP
+    : os.tmpdir();
+  const tmpRoot = fs.mkdtempSync(path.join(base, 'plumb-selftest-'));
+  try {
+    fs.mkdirSync(path.join(tmpRoot, '.forma'), { recursive: true });
+    const rolesDir = path.join(tmpRoot, 'roles');
+    fs.mkdirSync(rolesDir, { recursive: true });
+    const roleFile = path.join(rolesDir, 'run-probe.md');
+    fs.writeFileSync(roleFile, '---\ndescription: Probe role\n---\n\n## Takes / does not take\n- **Takes:** one thing\n- **Does not take:** another thing\n', 'utf8');
+    const roles1 = buildCatalog(rolesDir);
+    const sec1 = loadSecrets(tmpRoot, new Set());
+    const first = loadOrScrubCatalog({ root: tmpRoot, engineId: 'test', roles: roles1, roleDirs: [rolesDir], secrets: sec1, siteHosts: new Set() });
+    assert.strictEqual(first.ok, true);
+    assert.strictEqual(first.cacheHit, false);
+    assert.ok(first.cacheFile && fs.existsSync(first.cacheFile), 'cache file should be written');
+    const second = loadOrScrubCatalog({ root: tmpRoot, engineId: 'test', roles: roles1, roleDirs: [rolesDir], secrets: sec1, siteHosts: new Set() });
+    assert.strictEqual(second.ok, true);
+    assert.strictEqual(second.cacheHit, true);
+    // Changing site invalidates cache key.
+    const sec2 = loadSecrets(tmpRoot, new Set(['example.test']));
+    const third = loadOrScrubCatalog({ root: tmpRoot, engineId: 'test', roles: roles1, roleDirs: [rolesDir], secrets: sec2, siteHosts: new Set(['example.test']) });
+    assert.strictEqual(third.ok, true);
+    assert.strictEqual(third.cacheHit, false);
+    assert.notStrictEqual(third.cacheHash, first.cacheHash);
+    // Changing a secret value invalidates cache key without storing secret values in cache.
+    const sec3 = new Map(sec1);
+    sec3.set('super-secret-value-12345', 'PROBE_TOKEN');
+    const fourth = loadOrScrubCatalog({ root: tmpRoot, engineId: 'test', roles: roles1, roleDirs: [rolesDir], secrets: sec3, siteHosts: new Set() });
+    assert.strictEqual(fourth.ok, true);
+    assert.strictEqual(fourth.cacheHit, false);
+    assert.notStrictEqual(fourth.cacheHash, first.cacheHash);
+    const cachedText = fs.readFileSync(fourth.cacheFile, 'utf8');
+    assert.ok(!cachedText.includes('super-secret-value-12345'));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+
+  // 3. Stage 2 retry on network error and empty noul response.
+  let errCalls = 0;
+  const rErr = await runStep2WithRetry({
+    target: { provider: 'typesafe', model: 'm', address: 'typesafe:m' },
+    apiKey: 'k',
+    questions: {},
+    state: {},
+    root: process.cwd(),
+    existingAlert: null,
+    topTwo: ['run-a'],
+    callFn: async () => {
+      errCalls++;
+      if (errCalls === 1) throw new Error('network timeout');
+      return { res: { answers: { 'fit_run-a': { noul: 0.88 } } }, effective: { provider: 'typesafe', model: 'm', address: 'typesafe:m' }, alert: null };
+    },
+  });
+  assert.strictEqual(errCalls, 2);
+  assert.strictEqual(rErr.retried, true);
+  assert.strictEqual(rErr.noul['run-a'], 0.88);
+
+  let emptyCalls = 0;
+  const rEmpty = await runStep2WithRetry({
+    target: { provider: 'typesafe', model: 'm', address: 'typesafe:m' },
+    apiKey: 'k',
+    questions: {},
+    state: {},
+    root: process.cwd(),
+    existingAlert: null,
+    topTwo: ['run-a'],
+    callFn: async () => {
+      emptyCalls++;
+      if (emptyCalls === 1) return { res: { answers: {} }, effective: { provider: 'typesafe', model: 'm', address: 'typesafe:m' }, alert: null };
+      return { res: { answers: { 'fit_run-a': { noul: 0.91 } } }, effective: { provider: 'typesafe', model: 'm', address: 'typesafe:m' }, alert: null };
+    },
+  });
+  assert.strictEqual(emptyCalls, 2);
+  assert.strictEqual(rEmpty.retried, true);
+  assert.strictEqual(rEmpty.noul['run-a'], 0.91);
+
+  let failCalls = 0;
+  const rFail = await runStep2WithRetry({
+    target: { provider: 'typesafe', model: 'm', address: 'typesafe:m' },
+    apiKey: 'k',
+    questions: {},
+    state: {},
+    root: process.cwd(),
+    existingAlert: null,
+    topTwo: ['run-a'],
+    callFn: async () => {
+      failCalls++;
+      throw new Error('offline');
+    },
+  });
+  assert.strictEqual(failCalls, 2);
+  assert.deepStrictEqual(rFail.noul, {});
+  assert.strictEqual(rFail.res, null);
+
+  console.log('plumb-run selftest: ok');
+}
+
+if (require.main === module) {
+  if (process.argv.includes('--selftest')) {
+    runSelftest().catch((e) => {
+      console.error('plumb-run selftest failed:', e.message);
+      process.exit(1);
+    });
+  } else {
+    main().catch((e) => {
+      console.error('plumb-run error:', e.message);
+      fallback('error', { report: { message: e.message } }, activeRunCtx && activeRunCtx.out, activeRunCtx && activeRunCtx.configuredModel, activeRunCtx);
+    });
+  }
 }

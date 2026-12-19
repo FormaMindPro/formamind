@@ -62,12 +62,27 @@ function fileProblems(dir) {
   return [...images, ...heavy];
 }
 
+const ACTIVE_PENDING_STATUSES = new Set(['backlog', 'todo', 'in-progress']);
+
+/** Extract card code (card-NNN) and frontmatter status from a card file. */
+function cardMeta(file, body) {
+  const codeMatch = path.basename(file).match(/^(card-\d+)-/i);
+  const code = codeMatch ? codeMatch[1].toLowerCase() : null;
+  const fmMatch = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  const statusMatch = fmMatch ? fmMatch[1].match(/^status:\s*"?([a-z-]+)"?\s*$/mi) : null;
+  const status = statusMatch ? statusMatch[1].toLowerCase() : '';
+  return { code, status };
+}
+
 /** The other side: a card references a folder that does not exist. */
 function danglingProblems(root, dir) {
   const problems = [];
   for (const file of cardFiles(root)) {
     const body = fs.readFileSync(file, 'utf8');
+    const { code, status } = cardMeta(file, body);
     for (const m of body.matchAll(/project\/cards\/(card-\d+)\//g)) {
+      const refCode = m[1].toLowerCase();
+      if (refCode === code && ACTIVE_PENDING_STATUSES.has(status)) continue;
       if (!fs.existsSync(path.join(dir, m[1]))) problems.push(i18n.message('board.card-materials.dangling', { f: path.basename(file), entry: m[1] }, 'ru'));
     }
   }

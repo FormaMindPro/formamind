@@ -14,66 +14,6 @@
       }
     ]
   },
-  "forma-guard-core-cycle": {
-    "enabled": true,
-    "PreToolUse": [
-      {
-        "matcher": "invoke_subagent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node hooks/guard-core-cycle.cjs",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  },
-  "forma-guard-subagent-card": {
-    "enabled": true,
-    "PreToolUse": [
-      {
-        "matcher": "invoke_subagent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node hooks/guard-subagent-card.cjs",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  },
-  "forma-unlock-delete": {
-    "enabled": true,
-    "PreInvocation": [
-      {
-        "type": "command",
-        "command": "node hooks/unlock-delete.cjs",
-        "timeout": 10
-      }
-    ]
-  },
-  "forma-ledger-recorder": {
-    "enabled": true,
-    "PostInvocation": [
-      {
-        "type": "command",
-        "command": "node hooks/post-invocation.cjs",
-        "timeout": 10
-      }
-    ]
-  },
-  "forma-names-context": {
-    "enabled": true,
-    "PreInvocation": [
-      {
-        "type": "command",
-        "command": "node hooks/names-context.cjs",
-        "timeout": 10
-      }
-    ]
-  },
   "forma-guard-write-boundaries": {
     "enabled": true,
     "PreToolUse": [
@@ -139,68 +79,18 @@
       }
     ]
   },
-  "forma-check-write-safety": {
+  "forma-guard-subagent": {
     "enabled": true,
-    "PostToolUse": [
+    "PreToolUse": [
       {
-        "matcher": "write_file",
+        "matcher": "invoke_subagent",
         "hooks": [
           {
             "type": "command",
-            "command": "node hooks/check-write-safety.cjs",
-            "timeout": 15
+            "command": "node hooks/forma-hook.cjs PreToolUse",
+            "timeout": 10
           }
         ]
-      },
-      {
-        "matcher": "edit_file",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node hooks/check-write-safety.cjs",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "replace_file_content",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node hooks/check-write-safety.cjs",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "multi_replace_file_content",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node hooks/check-write-safety.cjs",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "write_to_file",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node hooks/check-write-safety.cjs",
-            "timeout": 15
-          }
-        ]
-      }
-    ]
-  },
-  "forma-stop-names": {
-    "enabled": true,
-    "PostInvocation": [
-      {
-        "type": "command",
-        "command": "node hooks/stop-names.cjs",
-        "timeout": 10
       }
     ]
   },
@@ -219,12 +109,77 @@
       }
     ]
   },
-  "forma-start-gate": {
+  "forma-check-write-safety": {
+    "enabled": true,
+    "PostToolUse": [
+      {
+        "matcher": "write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/forma-hook.cjs PostToolUse",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/forma-hook.cjs PostToolUse",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/forma-hook.cjs PostToolUse",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/forma-hook.cjs PostToolUse",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/forma-hook.cjs PostToolUse",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "forma-names-context": {
     "enabled": true,
     "PreInvocation": [
       {
         "type": "command",
-        "command": "node hooks/forma-hook.cjs PreInvocation --gate-only",
+        "command": "node hooks/forma-hook.cjs PreInvocation",
+        "timeout": 10
+      }
+    ]
+  },
+  "forma-stop-names": {
+    "enabled": true,
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "node hooks/forma-hook.cjs PostInvocation",
         "timeout": 10
       }
     ]

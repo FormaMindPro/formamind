@@ -2,8 +2,8 @@
 name: run-python
 description: Run — executes a card's own Python script, local files only, no site write
 model: opencode-go/deepseek-v4.1-flash$high
-effort: high
 tier: light
+effort: high
 tools: Read, Write, Bash(python -I project/cards/*), Bash(node .forma/board/run-in-card.cjs *)
 uses: caveman
 ---

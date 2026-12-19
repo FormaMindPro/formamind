@@ -1,115 +1,21 @@
-import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { buildTarget } from "../../../../core/dashboard-app/build.mjs";
 
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
-const UI_DIR = path.join(PLUGIN_DIR, "src", "ui");
-const APP_HTML = path.join(PLUGIN_DIR, "app.html");
-const DEFAULT_REPO_DIR = process.env.FORMA_MIRROR_DIR || "";
-
-// Fixed manifest order: the concatenation is the original single <script> body, slice for slice.
-const UI_SCRIPTS = ["core.js", "views-board.js", "views-texts.js", "views-forma.js", "../../production-view.js", "views-extra.js", "init.js"];
-
-const SYNC_FILES = ["server.mjs", "build.mjs", "app.html", "sync-hook.mjs", "production-data.mjs", "production-view.js"];
-const SYNC_DIRS_EXTRA = [".zcode-plugin", "hooks"];
-const SYNC_DIRS = ["src", "assets", "rules", "tests", "locales", ...SYNC_DIRS_EXTRA];
-const FORBIDDEN_BASENAMES = new Set(["config.json"]);
-const FORBIDDEN_SEGMENTS = new Set([".ledger", ".agents", "node_modules"]);
-
-function isExcluded(rel) {
-  const parts = rel.split(/[\\/]+/).filter(Boolean);
-  if (parts.some((p) => FORBIDDEN_SEGMENTS.has(p))) return true;
-  const base = parts[parts.length - 1] || "";
-  if (FORBIDDEN_BASENAMES.has(base)) return true;
-  return false;
-}
-
-function readNormalized(abs) {
-  return fs.readFileSync(abs, "utf8").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-}
-
-function stripOneTrailingNewline(text) {
-  return text.endsWith("\n") ? text.slice(0, -1) : text;
-}
-
-function buildAppHtml() {
-  const shell = readNormalized(path.join(UI_DIR, "shell.html"));
-  for (const marker of ["@@STYLES@@", "@@SCRIPTS@@"]) {
-    if (!shell.includes(marker)) throw new Error(`shell.html is missing the ${marker} placeholder`);
-  }
-  const styles = stripOneTrailingNewline(readNormalized(path.join(UI_DIR, "styles.css")));
-  let scripts = "";
-  for (const name of UI_SCRIPTS) {
-    let part = readNormalized(path.join(UI_DIR, name));
-    if (!part.endsWith("\n")) part += "\n";
-    scripts += part;
-  }
-  scripts = stripOneTrailingNewline(scripts);
-  const built = shell.replace("@@STYLES@@", () => styles).replace("@@SCRIPTS@@", () => scripts);
-  if (/<(script|link)\b[^>]*\b(src|href)\s*=\s*["']https?:\/\//i.test(built)) {
-    throw new Error("built app.html references an external CDN (script src / link href over http)");
-  }
-  return built.endsWith("\n") ? built : built + "\n";
-}
-
-function sha256(text) {
-  return crypto.createHash("sha256").update(text, "utf8").digest("hex");
-}
-
-function copyTree(srcAbs, destAbs, relBase, counter) {
-  const entries = fs.readdirSync(srcAbs, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  for (const entry of entries) {
-    const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
-    if (isExcluded(rel)) continue;
-    const from = path.join(srcAbs, entry.name);
-    const to = path.join(destAbs, entry.name);
-    if (entry.isDirectory()) {
-      fs.mkdirSync(to, { recursive: true });
-      copyTree(from, to, rel, counter);
-    } else if (entry.isFile()) {
-      fs.mkdirSync(path.dirname(to), { recursive: true });
-      fs.copyFileSync(from, to);
-      counter.count++;
-    }
-  }
-}
-
-function syncRepo(repoDir) {
-  const destRoot = path.resolve(repoDir);
-  fs.mkdirSync(destRoot, { recursive: true });
-  const counter = { count: 0 };
-  for (const name of SYNC_FILES) {
-    if (isExcluded(name)) continue;
-    const from = path.join(PLUGIN_DIR, name);
-    if (!fs.existsSync(from)) throw new Error(`sync source missing: ${name}`);
-    fs.copyFileSync(from, path.join(destRoot, name));
-    counter.count++;
-  }
-  for (const name of SYNC_DIRS) {
-    const from = path.join(PLUGIN_DIR, name);
-    if (!fs.existsSync(from)) continue;
-    copyTree(from, path.join(destRoot, name), name, counter);
-  }
-  return counter.count;
-}
+const TARGET = "zcode";
 
 function parseArgs(argv) {
   const opts = { check: false, syncRepo: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--check") {
-      opts.check = true;
-    } else if (arg === "--sync-repo") {
+    if (arg === "--check") opts.check = true;
+    else if (arg === "--sync-repo") {
       const next = argv[i + 1];
-      if (next && !next.startsWith("--")) {
-        opts.syncRepo = next;
-        i++;
-      } else {
-        opts.syncRepo = DEFAULT_REPO_DIR;
-      }
+      if (next && !next.startsWith("--")) { opts.syncRepo = next; i++; }
+      else opts.syncRepo = process.env.FORMA_MIRROR_DIR || "";
     } else if (arg.startsWith("--sync-repo=")) {
-      opts.syncRepo = arg.slice("--sync-repo=".length) || DEFAULT_REPO_DIR;
+      opts.syncRepo = arg.slice("--sync-repo=".length) || process.env.FORMA_MIRROR_DIR || "";
     } else {
       throw new Error(`unknown argument: ${arg}`);
     }
@@ -117,29 +23,16 @@ function parseArgs(argv) {
   return opts;
 }
 
-function main() {
-  const opts = parseArgs(process.argv.slice(2));
-  const built = buildAppHtml();
-  if (opts.check) {
-    const disk = fs.existsSync(APP_HTML) ? fs.readFileSync(APP_HTML, "utf8") : null;
-    if (disk !== built) {
-      console.error(`build --check FAILED: app.html on disk differs from src/ui/ build (disk ${disk === null ? "missing" : sha256(disk)}, built ${sha256(built)})`);
-      process.exit(1);
-    }
-    console.log(`build --check OK: app.html matches src/ui/ build (sha256 ${sha256(built)})`);
-  } else {
-    fs.writeFileSync(APP_HTML, built, "utf8");
-    console.log(`built app.html (${Buffer.byteLength(built, "utf8")} bytes, sha256 ${sha256(built)})`);
-  }
-  if (opts.syncRepo !== null) {
-    const count = syncRepo(opts.syncRepo);
-    console.log(`synced ${count} files -> ${path.resolve(opts.syncRepo)}`);
-  }
-}
-
 try {
-  main();
+  const opts = parseArgs(process.argv.slice(2));
+  const res = buildTarget({ target: TARGET, pluginDir: PLUGIN_DIR, check: opts.check, syncRepoDir: opts.syncRepo });
+  if (opts.check) {
+    console.log(`build --check OK (${TARGET}): app.html=${res.htmlSha.slice(0, 12)} server.mjs=${res.serverSha.slice(0, 12)}`);
+  } else {
+    console.log(`built (${TARGET}): app.html (${res.htmlBytes}B ${res.htmlSha.slice(0, 12)}), server.mjs (${res.serverBytes}B ${res.serverSha.slice(0, 12)})`);
+  }
+  if (opts.syncRepo && res.syncedCount) console.log(`synced ${res.syncedCount} files -> ${path.resolve(opts.syncRepo)}`);
 } catch (err) {
-  console.error(`build failed: ${err && err.message ? err.message : err}`);
-  process.exit(2);
+  console.error(err && err.message ? err.message : String(err));
+  process.exit(1);
 }

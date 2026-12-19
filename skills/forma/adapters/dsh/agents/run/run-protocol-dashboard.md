@@ -2,8 +2,8 @@
 name: run-protocol-dashboard
 description: Run — changes the dashboard and spend accounting of the protocol (.forma/dashboard/ lib, data, web UI js, spend-line.cjs, tally.cjs, economy/floor, the spend contract ECONOMY.md), so every engine is read alike through its adapter; the «Speed and efficiency» section; template copy in the protocol clone (dev), commit without push
 model: opencode-go/deepseek-v4.1-flash$high
-effort: high
 tier: standard
+effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node .forma/dashboard/generate.js*), Bash(node .forma/dashboard/tally.cjs*), Bash(node .forma/dashboard/lib/engines.cjs*), Bash(node .forma/dashboard/*.test.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/board/check-board.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(node --test *), Bash(cmp *), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol branch*)
 uses: caveman
 ---
@@ -18,7 +18,7 @@ A tooling card whose result is changed dashboard or spend-accounting code of the
 
 ## Takes / does not take
 
-- **Takes:** «build the engine-tag regex in `spend-line.cjs` from the loaded adapters' `spendTag`, an unknown tag is a violation»; «replace `=== 'claude-code'` checks in `economy.js`/`forma.js` and `FIRST_ENGINE` in `data/forma.cjs` with a walk over all adapters»; «a speed-and-efficiency section: output tokens per second, seconds per attempt, attempts per closed card by engine, filtered by card kind, `out unknown` rows excluded and marked»; «the node model/effort table in the dashboard».
+- **Takes:** «build the engine-tag regex in `spend-line.cjs` from the loaded adapters' `spendTag`, an unknown tag is a violation»; «replace `=== 'claude-code'` checks in `economy.js`/`forma.js` and `FIRST_ENGINE` in `data/forma.cjs` with a walk over all adapters»; «a speed-and-efficiency section: output tokens per second, seconds per attempt, attempts per closed card by engine, filtered by card kind, `out unknown` rows excluded and marked»; «the node model/effort table in the dashboard»; «the `forma-dashboard` plugin boundary: plugin modules (`production-data.mjs`, `production-view.js`) are `run-forma-dashboard` work, this profile takes `.forma/dashboard/` only».
 - **Does not take:** «add `sources`/`spendTag` to the adapter shape in `engines.cjs`, parseUsage output tokens, the law section for it» (→ `run-protocol-core`); «sync project extensions with engine folders» (→ `run-protocol-engine`); «extend a graph builder in `.claude/scripts/`» (→ `run-protocol-script`); «reword a role or skill markdown, no code» (→ `run-protocol-docs`); «run a finished script and report» (→ `run-script`).
 
 ## Boundary

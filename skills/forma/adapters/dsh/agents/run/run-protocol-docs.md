@@ -2,8 +2,8 @@
 name: run-protocol-docs
 description: Run — text-only edit of protocol markdown: role and skill files with their byte-identical protocol-clone copies, and the public README pair (README.md + README.ru.md) aligned with the installer CLI HELP — install, update and removal matrices, one command set in both languages; closed by the card gate check-readme-install.cjs with --selftest, check-english-code and the engine check; a protocol-clone commit on dev for role/skill work, no commit at all for the README
 model: opencode-go/deepseek-v4.1-flash$high
-effort: high
 tier: light
+effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol branch*), Bash(cmp *), Bash(node .claude/scripts/engine-switch.cjs rebuild*), Bash(node .claude/scripts/engine-switch.cjs status*), Bash(node project/cards/*/check-readme*.cjs*), Bash(node --check *), Bash(node .forma/protocol/bin/forma.cjs --help*), Bash(node .forma/protocol/bin/forma.cjs --version*), Bash(node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs*)
 uses: caveman
 ---

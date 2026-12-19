@@ -4,11 +4,11 @@ description: Run — changes the dashboard and spend accounting of the protocol 
 model: gemini-4-hydrogen
 tier: standard
 effort: low
-tools: Read, Edit, Write, Grep, Glob, run_command(node .forma/dashboard/generate.js*), run_command(node .forma/dashboard/tally.cjs*), run_command(node .forma/dashboard/lib/engines.cjs*), run_command(node .forma/dashboard/*.test.cjs*), run_command(node .claude/scripts/sync-engines.cjs*), run_command(node .forma/board/check-board.cjs*), run_command(node .forma/protocol/scripts/engine-to-protocol.cjs*), run_command(node .forma/protocol/scripts/check-release.cjs*), run_command(node --test *), run_command(cmp *), run_command(git diff *), run_command(git status *), run_command(git -C .forma/protocol add *), run_command(git -C .forma/protocol commit *), run_command(git -C .forma/protocol status*), run_command(git -C .forma/protocol diff *), run_command(git -C .forma/protocol log *), run_command(git -C .forma/protocol branch*)
+tools: Read, Edit, Write, Grep, Glob, run_command
 skills: caveman
 ---
 
-# `run-protocol-dashboard` (Gemini Engine)
+# `run-protocol-dashboard`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

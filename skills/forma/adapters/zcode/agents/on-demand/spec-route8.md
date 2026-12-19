@@ -1,6 +1,5 @@
 ---
-model: glm-5.3-flash
-tier: standard
+model: GLM-5.3-Flash
 effort: high
 ---
 # `Spec` — Incoming synthesis and a `route-8` segment

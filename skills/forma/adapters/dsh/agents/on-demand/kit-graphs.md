@@ -4,7 +4,7 @@ effort: high
 ---
 # `Kit` — Graphs
 
-Read this file when you build, refresh or read the knowledge graphs, or prepare extraction for them. Shared rules — `agents/kit.md`.
+Read this file when you build, refresh or read the knowledge graphs, or prepare extraction for them. Shared rules — `.claude/agents/kit.md`.
 
 **The graphs are yours: you build them, keep them current, and read them to kit.** They are how you hold the whole technical picture of the project — what is open against which goal, what each task touches, what the arsenal holds and what it is actually used for, what was already solved and how. Kitting decisions — yours and the ones you hand to other nodes — are made from the graphs, the records and the scripts in your reach, not from memory.
 

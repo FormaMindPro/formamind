@@ -2,13 +2,13 @@
 name: run-visual-check
 description: Run — compares a live page or screenshot against a reference or criterion, before/after
 model: gemini-4-hydrogen
-tier: standard
+tier: light
 effort: low
 tools: Read, browser_subagent
 skills: caveman
 ---
 
-# `run-visual-check` (Gemini Engine)
+# `run-visual-check`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

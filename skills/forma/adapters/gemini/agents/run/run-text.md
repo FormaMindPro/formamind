@@ -2,13 +2,13 @@
 name: run-text
 description: Run — pure text production with no live access to the environment, draft/wording/analysis
 model: gemini-4-hydrogen
-tier: standard
+tier: light
 effort: low
-tools: Read, Write, Edit, run_command(node .claude/scripts/external-model-bridge.cjs *)
+tools: Read, Write, Edit, run_command
 skills: caveman
 ---
 
-# `run-text` (Gemini Engine)
+# `run-text`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

@@ -14,7 +14,7 @@ Profile of `run.md` for one kind of work — the base role's criteria and proces
 
 ## When to take
 
-A card whose result is text alone — a draft, a wording pass, an analysis — with no need to touch an MCP server, the site, or any other live system. The kit names the channel; on the external channel this role calls the bridge, and the caller writes the spend line (`.claude/agents/on-demand/run-external-model.md`).
+A card whose result is text alone — a draft, a wording pass, an analysis — with no need to touch an MCP server, the site, or any other live system. The kit names the channel; on the external channel this role calls the bridge, and the caller writes the spend line (`agents/on-demand/run-external-model.md`).
 
 ## Takes / does not take
 

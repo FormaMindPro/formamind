@@ -611,11 +611,16 @@ function findRunCallIdForCard(root, cardId, cardNum) {
 /** Invoke `card-subagent-spend.cjs` to hydrate Run spend into `target`, fail-open when absent or failing. */
 function tryCardSubagentSpend({ root, target, agentId, engineTag, noteText }) {
   try {
+    const cleanId = String(agentId || '').trim();
+    if (!cleanId) return false;
     const script = resolveScript('card-subagent-spend.cjs');
     if (!script) return false;
-    const args = [script, target];
-    if (agentId) args.push(agentId);
-    args.push('--node', 'Run');
+    // Validate agentId via require() before running so invalid ids never spawn a child process.
+    try {
+      const mod = require(script);
+      if (mod && mod.AGENT_ID_RE && !mod.AGENT_ID_RE.test(cleanId)) return false;
+    } catch { /* fall back to CLI validation */ }
+    const args = [script, target, cleanId, '--node', 'Run'];
     if (engineTag) args.push('--engine', engineTag);
     args.push('--write');
     if (noteText) args.push('--desc', String(noteText).trim());
@@ -1436,7 +1441,7 @@ try {
     if (needsAutoHydrate && !hasRunSpendLine(zoneText(text, 'history'))) {
       const cardShortNum = (cardId.match(/^card-0*(\d+)/) || [])[1] || '';
       const hydrateId = agentId || findRunCallIdForCard(ROOT, cardId, cardShortNum);
-      if (subagentScriptAvailable) {
+      if (subagentScriptAvailable && hydrateId) {
         tryCardSubagentSpend({ root: ROOT, target, agentId: hydrateId, engineTag: engine, noteText: note });
         text = fs.readFileSync(target, 'utf8');
       }

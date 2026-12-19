@@ -2,13 +2,13 @@
 name: run-image-series
 description: Run — generates a series or package of images in one consistent style via Magnific
 model: gemini-4-hydrogen
-tier: standard
+tier: light
 effort: low
-tools: Read, Write, mcp__claude_ai_Magnific, run_command(node .claude/scripts/resources.cjs register *), run_command(node .claude/scripts/graph-query.cjs *)
+tools: Read, Write, mcp__claude_ai_Magnific__images_generate, mcp__claude_ai_Magnific__images_models_list, mcp__claude_ai_Magnific__simulate_cost, mcp__claude_ai_Magnific__creations_wait, mcp__claude_ai_Magnific__creations_get, mcp__claude_ai_Magnific__spaces_edit, mcp__claude_ai_Magnific__spaces_edit_status, mcp__claude_ai_Magnific__spaces_state, mcp__claude_ai_Magnific__spaces_run, mcp__claude_ai_Magnific__spaces_run_status, mcp__claude_ai_Magnific__account_balance, run_command
 skills: caveman
 ---
 
-# `run-image-series` (Gemini Engine)
+# `run-image-series`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
 

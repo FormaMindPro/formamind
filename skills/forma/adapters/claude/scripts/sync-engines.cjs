@@ -53,7 +53,9 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { spawn } = require('child_process');
 const i18n = require('../../.forma/i18n/index.cjs');
 const msg = (code, params) => i18n.message(code, params, 'ru');
 
@@ -69,6 +71,7 @@ if (!checksLib) {
   process.exit(1);
 }
 const { runChecks } = require(checksLib);
+const rulesLib = require(path.join(path.dirname(checksLib), 'rules.cjs'));
 const CHECKS = require('./checks/index.cjs');
 // The board registry is project data (cards, their material folders, the `.agents/.ledger` spend lines).
 // Its findings never mean the install is broken: `--zones-only` runs every other check - the root rules,
@@ -189,7 +192,174 @@ function runSelftest() {
   process.exit(bad ? 1 : 0);
 }
 
-function main() {
+const ADAPTER_TEST_TIMEOUT_MS = 120000;
+const ADAPTER_TEST_RE = /^(test-.*(adapter|usage).*\.cjs|.*(economy|adapter)\.test\.cjs)$/;
+const ADAPTER_STATIC = [{ id: 'codex', name: 'Codex', eight: '.codex/CODEX-8.md', test: '.codex/tests/test-codex-usage.cjs' }];
+
+function lastLineShort(text) {
+  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return lines.length ? lines[lines.length - 1].slice(0, 160) : '';
+}
+
+function runTestFileAsync(root, rel, timeoutMs = ADAPTER_TEST_TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    const file = path.join(root, rel);
+    let dir = null;
+    let outFd = null;
+    let errFd = null;
+    let settled = false;
+    let timer = null;
+
+    const cleanup = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (outFd !== null) { try { fs.closeSync(outFd); } catch {} outFd = null; }
+      if (errFd !== null) { try { fs.closeSync(errFd); } catch {} errFd = null; }
+      if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} dir = null; }
+    };
+
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(res);
+    };
+
+    try {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-check-'));
+      const outPath = path.join(dir, 'stdout.txt');
+      const errPath = path.join(dir, 'stderr.txt');
+      outFd = fs.openSync(outPath, 'w');
+      errFd = fs.openSync(errPath, 'w');
+
+      const child = spawn(process.execPath, [file], {
+        cwd: root,
+        stdio: ['ignore', outFd, errFd],
+        windowsHide: true,
+      });
+      let timedOut = false;
+      timer = setTimeout(() => {
+        timedOut = true;
+        try { child.kill(); } catch {}
+      }, timeoutMs);
+
+      const readOutputs = () => {
+        if (outFd !== null) { try { fs.closeSync(outFd); } catch {} outFd = null; }
+        if (errFd !== null) { try { fs.closeSync(errFd); } catch {} errFd = null; }
+        let out = '';
+        let err = '';
+        try { out = fs.readFileSync(outPath, 'utf8'); } catch {}
+        try { err = fs.readFileSync(errPath, 'utf8'); } catch {}
+        return { out, err };
+      };
+
+      child.on('error', (e) => {
+        const code = (e && e.code) || 'EUNKNOWN';
+        const text = `${code}: ${(e && e.message) || e}`.slice(0, 200);
+        finish(i18n.message('checks.test_spawn_error', { file: rel, error: text }, 'ru'));
+      });
+
+      child.on('close', (status, signal) => {
+        const { out, err } = readOutputs();
+        const tail = lastLineShort(err || out);
+        if (timedOut) {
+          finish(i18n.message('checks.test_timeout', { file: rel, ms: timeoutMs, tail }, 'ru'));
+          return;
+        }
+        if (status === 0) { finish(null); return; }
+        if (status === null) {
+          finish(i18n.message('checks.test_no_status', { file: rel, signal: signal || 'unknown' }, 'ru'));
+          return;
+        }
+        finish(i18n.message('checks.test_failed', { file: rel, code: status, tail }, 'ru'));
+      });
+    } catch (e) {
+      const code = (e && e.code) || 'EUNKNOWN';
+      const text = `${code}: ${(e && e.message) || e}`.slice(0, 200);
+      finish(i18n.message('checks.test_spawn_error', { file: rel, error: text }, 'ru'));
+    }
+  });
+}
+
+function findAdapterTest(root, src) {
+  for (const dir of [src.testsDir, src.scriptsDir]) {
+    if (!dir) continue;
+    const abs = path.join(root, ...dir.split('/'));
+    let names = [];
+    try { names = fs.readdirSync(abs).sort(); } catch { continue; }
+    const hit = names.find((n) => ADAPTER_TEST_RE.test(n));
+    if (hit) return dir + '/' + hit;
+  }
+  return null;
+}
+
+function humanAdapterName(tag) {
+  return String(tag).split(/[-_]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+
+function startAdapterConformanceParallel(root) {
+  try {
+    const E = require(path.join(path.dirname(checksLib), 'engines.cjs'));
+    const { isDormant } = require('./checks/support/dormant.cjs');
+    const { engineProblems } = require('./checks/guard-matrix.cjs');
+    const found = E.loadAdapters(root)
+      .filter((a) => typeof a.engineRulesFile === 'string')
+      .map((a) => ({
+        id: E.idOf(a),
+        name: humanAdapterName(a.engine || E.idOf(a)),
+        eight: a.engineRulesFile,
+        test: findAdapterTest(root, E.sourcesOf(a)),
+      }));
+    const adapters = [...found, ...ADAPTER_STATIC];
+    const entries = adapters.map((a) => {
+      const matrixProblems = engineProblems(root, a.id);
+      if (!fs.existsSync(path.join(root, a.eight))) return { a, matrixProblems, state: 'absent' };
+      if (a.id && isDormant(root, a.id)) return { a, matrixProblems, state: 'dormant' };
+      if (!a.test) return { a, matrixProblems, state: 'not_ready' };
+      if (!fs.existsSync(path.join(root, a.test))) return { a, matrixProblems, state: 'no_test' };
+      return { a, matrixProblems, state: 'run', promise: runTestFileAsync(root, a.test) };
+    });
+
+    return Promise.all(entries.map((e) => (e.promise ? e.promise : Promise.resolve(null)))).then((results) => {
+      const problems = [];
+      const notes = [];
+      entries.forEach((e, idx) => {
+        problems.push(...e.matrixProblems);
+        if (e.state === 'absent') return;
+        if (e.state === 'dormant') { notes.push(msg('adapter-conformance.dormant', { name: e.a.name })); return; }
+        if (e.state === 'not_ready') { notes.push(msg('adapter-conformance.not_ready', { name: e.a.name })); return; }
+        if (e.state === 'no_test') { problems.push(msg('adapter-conformance.no_test', { name: e.a.name, test: e.a.test })); return; }
+        const bad = results[idx];
+        if (bad) problems.push(msg('adapter-conformance.failed', { name: e.a.name, bad }));
+        else notes.push(msg('adapter-conformance.passed', { name: e.a.name }));
+      });
+      if (!notes.length && !problems.length) problems.push(msg('adapter-conformance.none'));
+      return { ok: true, problems, infoLines: notes.map((l) => '    \u2713 ' + l) };
+    });
+  } catch {
+    return Promise.resolve({ ok: false });
+  }
+}
+
+async function runChecksParallel(checks, ctx) {
+  const hasAdapter = checks.some((c) => c && c.id === 'adapter-conformance');
+  const adapterPromise = hasAdapter ? startAdapterConformanceParallel(ctx.root) : null;
+  const problems = [];
+  for (const check of checks) {
+    const since = check.since ? rulesLib.ruleSince(ctx.root, check.since) : null;
+    if (check.id === 'adapter-conformance' && adapterPromise) {
+      const res = await adapterPromise;
+      if (res && res.ok) {
+        if (ctx.info) ctx.info.push(...res.infoLines);
+        problems.push(...res.problems);
+        continue;
+      }
+    }
+    problems.push(...check.run({ ...ctx, since }));
+  }
+  return problems;
+}
+
+async function main() {
   const args = process.argv.slice(2);
   if (args.includes('--selftest')) runSelftest();
   if (args.includes('--apply')) runApply(args);
@@ -198,7 +368,10 @@ function main() {
 
   const zonesOnly = args.includes('--zones-only') || args.includes('--rules-only');
   const info = [];
-  const problems = runChecks(scopedChecks(zonesOnly), { root: ROOT, info });
+  const checks = scopedChecks(zonesOnly);
+  const problems = checks.some((c) => c && c.id === 'adapter-conformance')
+    ? await runChecksParallel(checks, { root: ROOT, info })
+    : runChecks(checks, { root: ROOT, info });
   const hasDrift = problems.length > 0;
 
   if (args.includes('--quiet')) {
@@ -211,4 +384,7 @@ function main() {
   process.exit(hasDrift ? 1 : 0);
 }
 
-main();
+main().catch((e) => {
+  process.stderr.write(String((e && e.stack) || e) + NL);
+  process.exit(1);
+});

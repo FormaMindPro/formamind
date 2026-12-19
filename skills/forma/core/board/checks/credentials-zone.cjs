@@ -39,12 +39,61 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const i18n = require('../../i18n/index.cjs');
 const msg = (key, params) => i18n.message(key, params, 'ru');
 
 const ROOT_DEFAULT = process.cwd();
 const MAX_BYTES = 16 * 1024 * 1024; // larger - a skip with a counter, not a scan
 const SCAN_FLOOR = 14;              // shorter for assignments - not a credential
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_SCRUB_TIMEOUT_MS = 5000;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function tryNativeScrubSecrets(abs, root, rel) {
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['scrub', '--mode', 'secrets', '--file', abs, '--root', root], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: NATIVE_SCRUB_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || (r.status !== 0 && r.status !== 1) || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      typeof parsed.clean !== 'boolean' ||
+      !Array.isArray(parsed.findings)
+    ) {
+      return null;
+    }
+    if (parsed.skipped_allowed_place) {
+      return { findings: [], note: msg('board.credentials-zone.note_allowed', { rel }) };
+    }
+    const findings = parsed.findings.map((f) => ({
+      line: f.line,
+      family: f.kind || 'secret',
+      value: f.masked_preview || '***',
+      file: rel,
+    }));
+    return { findings, note: null };
+  } catch {
+    return null;
+  }
+}
 
 // --- Allowed places (prohibition 15): credential values live only here --------------------------
 // Both spellings of the convention's path are allowed: the law's registry names VARS/credentials.md,
@@ -183,9 +232,14 @@ function scanText(text) {
 }
 
 /** A scan of one file: the allowed places are skipped whole; binary and large - a skip with a mark. */
-function scanFile(abs, root) {
-  const rel = path.relative(root || path.dirname(abs), abs).split(path.sep).join('/');
+function scanFile(abs, root, opts) {
+  const baseRoot = root || path.dirname(abs);
+  const rel = path.relative(baseRoot, abs).split(path.sep).join('/');
   if (isAllowedPlace(rel)) return { findings: [], note: msg('board.credentials-zone.note_allowed', { rel }) };
+  if (!(opts && opts.skipNative)) {
+    const nativeRes = tryNativeScrubSecrets(abs, baseRoot, rel);
+    if (nativeRes) return nativeRes;
+  }
   let buf;
   try {
     const st = fs.statSync(abs);
@@ -227,7 +281,7 @@ function runRepo(root) {
     if (rel.startsWith('.git/')) continue;
     let r;
     try {
-      r = scanFile(path.join(root, ...rel.split('/')), root);
+      r = scanFile(path.join(root, ...rel.split('/')), root, { skipNative: true });
     } catch (e) {
       // in the index but not on disk (removed in the working tree) or unreadable - a mark, not a crash
       notes.push(rel + ': ' + msg('board.credentials-zone.note_unreadable', { why: e.code || e.message.split('\n')[0] }));
@@ -484,6 +538,6 @@ function main() {
   process.exit(2);
 }
 
-module.exports = { scanText, scanFile, runRepo, runWired, selftest, isAllowedPlace, bitsPerChar, maskValue };
+module.exports = { scanText, scanFile, runRepo, runWired, selftest, isAllowedPlace, bitsPerChar, maskValue, findNativeBinary, tryNativeScrubSecrets };
 
 if (require.main === module) main();

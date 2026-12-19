@@ -1,8 +1,8 @@
 ---
 name: run-vector
 description: Run — hand-authors one vector asset (SVG markup), no prompt-based generation
-model: glm-5.3-flash
-tier: standard
+model: GLM-5.3-Flash
+tier: light
 effort: high
 tools: Read, Write, Edit
 uses: caveman

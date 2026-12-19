@@ -4,7 +4,7 @@ effort: high
 ---
 # `Spec` — Incoming synthesis and a `route-8` segment
 
-Read this file when an incoming card reaches you as a synthesis document the human has approved, or `Intent` has set `route-8` and handed you a segment. Shared rules — `agents/spec.md`.
+Read this file when an incoming card reaches you as a synthesis document the human has approved, or `Intent` has set `route-8` and handed you a segment. Shared rules — `.claude/agents/spec.md`.
 
 ## Receiving an incoming synthesis
 

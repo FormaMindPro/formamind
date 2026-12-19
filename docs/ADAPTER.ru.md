@@ -18,9 +18,9 @@
 | `AGENTS.md` (§§1–7 закона) | `.<engine>/rules/<engine>-8.md` (только факты §8 этого движка) |
 | `.forma/engines.json` (реестр зон) | `.<engine>/forma-adapter.cjs` (контракт для дашборда и экономики) |
 | `.forma/rules/guard-delete.cjs`, `protected-paths.json`, `guard-matrix.json` | `.<engine>/hooks/` (мультиплексор `forma-hook.cjs` и лёгкие обёртки) или хостовый бандл |
-| `.forma/bin/forma-core` (опциональный нативный Rust-бинарник) | `.<engine>/agents/` (5 узлов, 6 помощников, `on-demand/`, `run/*.md`) |
-| `.forma/scripts/*.cjs` (14 общих рантайм-скриптов) | `.<engine>/scripts/` (генератор ролей `gen-roles.cjs`, сбор расхода) |
-| `.forma/board/*.cjs`, `.forma/plumb/plumb-run.cjs`, `.forma/i18n/` | `.<engine>/tests/test-<engine>-adapter.cjs` и `.<engine>/verify-profile.cjs` |
+| `.forma/bin/forma-core` (опциональный нативный Rust-бинарник) | `.<engine>/agents/` (5 узлов, 5 помощников, `on-demand/`, `run/*.md`) |
+| `.forma/scripts/*.cjs` (24 общих рантайм-скрипта, включая `executor-run.cjs`) | `.<engine>/scripts/` (обёртка `gen-roles.cjs`, сбор расхода) |
+| `.forma/board/*.cjs` (вкл. `core-precollect.cjs`, `slice-batch.cjs`), `.forma/plumb/plumb-run.cjs`, `.forma/i18n/`, `.forma/verify/gen-adapter-roles.cjs` | `.<engine>/tests/test-<engine>-adapter.cjs` и `.<engine>/verify-profile.cjs` |
 | `.forma/dashboard/` (одна математика экономики и UI) | `.<engine>/.ledger/calls.jsonl`, `.<engine>/.state/` (рантайм-состояние) |
 | `.forma/skills/` (общие скиллы) | `.<engine>/skills/` (только если хост требует копию в зоне) |
 
@@ -66,14 +66,13 @@
 │   ├── kit.md
 │   ├── run.md                     # Базовый шаблон, не роль каталога
 │   ├── core.md
-│   ├── plumb.md                   # 6 помощников (omitClaudeMd / эквивалент)
+│   ├── plumb.md                   # 5 помощников (omitClaudeMd / эквивалент)
 │   ├── broker.md
 │   ├── archivist.md
-│   ├── extractor.md
-│   ├── asset-describer.md         # или asset-describer-<engine>.md
-│   ├── verifier.md                # Read-only исполнитель тестов/гейтов для Core и Intent
-│   ├── on-demand/                 # Слой «по случаю» (*.md)
-│   └── run/                       # Каталог предметных профилей Run (28 файлов *.md)
+│   ├── asset-describer.md         # Единый нейтральный описатель ассетов
+│   ├── executor.md                # Единый помощник Core/Intent (suite | dossier | graph)
+│   ├── on-demand/                 # Слой «по случаю» (33 файла *.md)
+│   └── run/                       # Каталог чистых протокольных профилей Run (25 файлов *.md)
 ├── hooks/                         # Для хук-ориентированных движков
 │   ├── forma-hook.cjs             # Единый мультиплексор событий поверх forma-core + JS fallback
 │   ├── unlock-delete.cjs          # Перехват парольной фразы разовой разблокировки
@@ -265,7 +264,7 @@ module.exports = {
 };
 ```
 
-### 1.4. Регистрация в 4 точках протокола (в задаче развития протокола)
+### 1.4. Регистрация в 7 точках протокола (в задаче развития протокола)
 
 1. **`.forma/engines.json`** (и источник `skills/forma/core/engines.json`):
    ```json
@@ -287,7 +286,7 @@ module.exports = {
      "profile": ".myengine/verify-profile.cjs",
      "expect": {
        "files": [".myengine/forma-adapter.cjs", ".myengine/rules/myengine-8.md", "..."],
-       "mirrorFrom": ".claude/agents",
+       "mirrorFrom": "core/agents-canon",
        "hooks": true
      }
    }
@@ -295,6 +294,11 @@ module.exports = {
 4. **`.forma/protocol/bin/forma.cjs`** — добавить функцию `install<Engine>(root)` и ветку в переключателе установки. Список `ENGINE_ROWS` читается автоматически из `skills/forma/core/engines.json` по `producers.installer === true`. Дополнительно в задачах протокола:
    - маршрутизация транспорта в `.forma/protocol/skills/forma/core/scripts/dispatch-node.cjs` (нативный payload или CLI-аргументы);
    - добавление `.<engine>` в `CLEAN_ROOTS` и allowlist точек `inCleanZone` в `clean-zone.cjs`.
+5. **`.forma/verify/skill-delivery.json`** — указать режим доставки скиллов `adapters.<id>` (нативное чтение `.forma/skills/` или копия в зону), чтобы проходила проверка `check-skill-delivery.cjs`.
+6. **`.forma/extensions/extensions.cjs`** — объявить точный маппинг путей зоны (`rolesDir`, `runRolesDir`, `skillsDir`, `scriptsDir`), чтобы `project/extensions/<template|custom>/<id>/` синхронизировался в реальные каталоги (включая вложенные плагин-зоны вроде `.agents/plugins/forma/agents/run/`).
+7. **`docs-audiences.json`** — покрыть глоб-правилами все отслеживаемые `.md`-файлы нового адаптера (`skills/forma/adapters/<id>/**` и канон `skills/forma/core/agents-canon/**/*.md`), иначе `check-doc-audiences.cjs` и `check-release.cjs` упадут.
+
+**Единая генерация ролей:** зарегистрируйте профиль адаптера в `skills/forma/core/verify/gen-adapter-roles.cjs` (`ADAPTER_SPECS.<id>`), чтобы 5 узлов, 5 помощников, 33 `on-demand/*.md` и 25 чистых протокольных `run/*.md` детерминированно собирались из `skills/forma/core/agents-canon/` (подстановка `model`/`effort`, `tools:`, `skills:` vs `uses:`, `omitClaudeMd` и заголовков `# <role> (<Engine>)`). Оставьте `.<engine>/scripts/gen-roles.cjs` тонкой обёрткой над `gen-adapter-roles.cjs`.
 
 ---
 
@@ -333,7 +337,7 @@ module.exports = {
 
 ---
 
-## Фаза 3 — Роли, помощники и `Verifier`
+## Фаза 3 — Роли, помощники и `Executor`
 
 ### 3.1. Пять узлов
 
@@ -343,38 +347,40 @@ module.exports = {
 | `Spec` | `agents/spec.md` | Нарезает цикл; запускает Plumb; не заполняет `## Kit` при результате ниже порога. |
 | `Kit` | `agents/kit.md` | Оснастка и создание профилей в `rolesDir`/`runRolesDir` **этого** движка; не правит код продукта (блокируется `forma-core guard`). |
 | `Run` | `agents/run.md` | Базовый шаблон, **не** роль каталога; не пишет карточки напрямую и не двигает их в `done`. |
-| `Core` | `agents/core.md` | Закрывает карточки цикла **вместе** атомарным вызовом `node .forma/board/core-close-cycle.cjs --goal <label> --verdict <reached\|not-reached> --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] [--root <dir>] [--dry] <card-NNN...>` (дописывает строку в `## Cycles` файла `GOAL.md`, вызывает `card-move.cjs --to core-close` и при ошибке откатывает `GOAL.md` байт-в-байт). Предложения складывает в эпик `balance`; тренд читает из `on-demand/core-balance.md`; прогон тестов делегирует `verifier`. |
+| `Core` | `agents/core.md` | Закрывает карточки цикла **вместе** атомарным вызовом `node .forma/board/core-close-cycle.cjs --goal <label> --verdict <reached\|not-reached> --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] [--root <dir>] [--dry] <card-NNN...>` (дописывает строку в `## Cycles` файла `GOAL.md`, вызывает `card-move.cjs --to core-close` и при ошибке откатывает `GOAL.md` байт-в-байт). Предложения складывает в эпик `balance`; тренд читает из `on-demand/core-balance.md`; прогон тестов, досье и графы делегирует `executor` (приоритет — безмодельный `.forma/scripts/executor-run.cjs`). |
 
-### 3.2. Шесть помощников (вне пяти узлов)
+### 3.2. Пять помощников (вне пяти узлов)
 
 У всех помощников — самая слабая/дешёвая модель зоны, минимальные права и флаг исключения системного контекста (`omitClaudeMd: true` или эквивалент хоста из `R6`):
 
 1. **`plumb.md`** — локальный измеритель роли (`read-only`, строгий JSON `{choice, score, noul}`); внешний путь — `node .forma/plumb/plumb-run.cjs <card> --engine <id>` с обязательной fail-closed очисткой секретов (`.forma/scripts/plumb-scrub.cjs` / `forma-core scrub`).
 2. **`broker.md`** — инвентаризация ресурсов, проверка доступности и задержек, указание точной ссылки для подключения недостающего ресурса; называет учётные данные только по имени переменной и статусу (запрет 15).
 3. **`archivist.md`** — архивация и синхронизация опыта/логов (в паре с `.forma/scripts/archivist-sync.cjs`).
-4. **`extractor.md`** — извлечение сущностей/связей при сборке графов.
-5. **`asset-describer.md`** (или `asset-describer-<engine>.md`) — описание изображений/ассетов в JSON без проектного контекста.
-6. **`verifier.md`** — **read-only-on-workspace** исполнитель тестов и гейтов для `Core` и `Intent`: запускает только запрошенные наборы проверок (`check-board.cjs`, `check-ready.cjs`, `check-english-code.cjs`, `sync-engines.cjs --check`, `cargo test`), направляет временные файлы и `CARGO_TARGET_DIR` на RAM-диск (`R:\forma-tmp`, `FORMA_TEST_TMP` или `os.tmpdir()`), и возвращает строгий JSON:
-   ```json
-   { "suite": "<name>", "exit_code": 0, "passed": 0, "failed": 0, "duration_ms": 0, "failing_addresses": [], "stdout_tail": "" }
-   ```
-   Запись `verifier` вне `project/cards/card-NNN/work/` и `R:/forma-tmp/` блокируется конструктивно модулем `forma-core guard PreToolUse`.
+4. **`asset-describer.md`** (или `asset-describer-<engine>.md`) — описание изображений/ассетов в JSON без проектного контекста.
+5. **`executor.md`** — единый помощник `Core` и `Intent`, объединяющий прежние `verifier` и `extractor` в 3 режимах (`suite | dossier | graph`, журнал телеметрии `.forma/living/executor-runs.jsonl`):
+   - `suite`: приоритет — безмодельный `node .forma/scripts/executor-run.cjs` (`check-board`, `check-ready`, `check-english-code`, `docs-privacy`, `node --test`, `cargo test`) на RAM-диске (`R:\forma-tmp`, `FORMA_TEST_TMP` или `os.tmpdir()`); LLM-агент `executor.md` вызывается только при `failed > 0`. Строгий 14-польный JSON:
+     ```json
+     { "run_id": null, "ts": "<ISO-8601>", "caller": "Core", "cycle": null, "epic": null, "card": null, "suite": "<name>", "gates": [], "exit_code": 0, "passed": 0, "failed": 0, "duration_ms": 0, "failing_addresses": [], "stdout_tail": "" }
+     ```
+   - `dossier` (алиас `core-dossier`): сначала читает `.forma/living/core-precheck-<epic>.json`, извлекает подтверждённые `facts` и `gaps`.
+   - `graph`: семантическое извлечение сущностей/связей (`graph_delta`, чанки пишутся в `graphify-out/`).
+   Запись `executor` (и обратных алиасов `verifier`, `test-executor`, `extractor`) разрешена ТОЛЬКО в `R:/forma-tmp/**`, `project/cards/card-NNN/work/**`, `.forma/living/core-*.json` и `graphify-out/**`; весь отслеживаемый код, `.forma/protocol/**`, `GOAL.md` и `.devtool/features/**` блокируются конструктивно модулем `forma-core guard PreToolUse` и `guard-write-boundaries.cjs`.
 
-### 3.3. Каталог `agents/run/*.md` (28 профилей) и слой `on-demand/`
+### 3.3. Каталог `agents/run/*.md` (25 чистых протокольных профилей) и слой `on-demand/`
 
-Поддерживайте полный паритет с эталонным каталогом (28 профилей `Run` в `agents/run/`):
+Поддерживайте полный паритет с эталонным каталогом чистых протокольных профилей `skills/forma/core/agents-canon/run/` (25 файлов; продуктовые профили живут строго в `project/extensions/<template|custom>/<engine>/agents/run/`, никогда в репозитории протокола):
 
-`run-code-lang-audit.md`, `run-dashboard-schema.md`, `run-image-series.md`, `run-image.md`, `run-mechanical.md`, `run-protocol-adapters.md`, `run-protocol-anglicize.md`, `run-protocol-audit.md`, `run-protocol-board.md`, `run-protocol-core.md`, `run-protocol-dashboard.md`, `run-protocol-docs.md`, `run-protocol-driver.md`, `run-protocol-engine.md`, `run-protocol-law.md`, `run-protocol-rust.md`, `run-protocol-script.md`, `run-protocol-summary.md`, `run-protocol-testfix.md`, `run-python-http-api.md`, `run-python-tkinter.md`, `run-python.md`, `run-resources-registry.md`, `run-schema-markup.md`, `run-script.md`, `run-text.md`, `run-vector.md`, `run-visual-check.md`.
+`run-dashboard-schema.md`, `run-image-series.md`, `run-image.md`, `run-mechanical.md`, `run-protocol-adapters.md`, `run-protocol-anglicize.md`, `run-protocol-audit.md`, `run-protocol-board.md`, `run-protocol-core.md`, `run-protocol-dashboard.md`, `run-protocol-docs.md`, `run-protocol-driver.md`, `run-protocol-engine.md`, `run-protocol-law.md`, `run-protocol-rust.md`, `run-protocol-script.md`, `run-protocol-summary.md`, `run-protocol-testfix.md`, `run-python.md`, `run-resources-registry.md`, `run-schema-markup.md`, `run-script.md`, `run-text.md`, `run-vector.md`, `run-visual-check.md`.
 
-Слой `agents/on-demand/*.md` (порядок работы с доской, `core-balance.md`, `core-diagnosis.md`, `degraded-mode.md`, `intent-session-start.md`, `route-choice.md`, `spend-line.md` и др.) синхронизируйте генератором `.<engine>/scripts/gen-roles.cjs --check` по образцу `.dsh/scripts/gen-roles.cjs`.
+Слой `agents/on-demand/*.md` (33 файла: `card-and-board.md`, `core-balance.md`, `core-diagnosis.md`, `degraded-mode.md`, `intent-session-start.md`, `kit-return.md`, `kit-route4.md`, `route-choice.md`, `spend-line.md` и др.) и 25 `agents/run/*.md` синхронизируйте единым генератором `node .forma/verify/gen-adapter-roles.cjs --check --adapter <id>` (обёртка `.<engine>/scripts/gen-roles.cjs --check`).
 
 ### 3.4. Правило путей к скриптам
 
 Во **всех** ролях, хуках и скриптах нового адаптера ссылайтесь на общие рантайм-скрипты через **`.forma/scripts/`** — **никогда** не хардкодьте `.claude/scripts/`!
 
-- `.forma/scripts/`: `archivist-sync.cjs`, `auto-graphs.cjs`, `broker-preset.cjs`, `broker-sync.cjs`, `card-subagent-spend.cjs`, `cycle-status.cjs`, `dispatch-address.cjs`, `dispatch-node.cjs`, `dispatch-prompt.cjs`, `external-model-bridge.cjs`, `graph-query.cjs`, `plumb-scrub.cjs`, `resource-scanner.cjs`, `subagent-spend.cjs`.
-- `.forma/board/`: `new-card.cjs`, `card-move.cjs`, `check-board.cjs`, `core-close-cycle.cjs`, `checks/check-ready.cjs`, `checks/check-english-code.cjs`, `checks/ledger-parity.cjs`.
-- `.forma/plumb/plumb-run.cjs`, `.forma/i18n/cli.cjs`, `.forma/i18n/names.cjs`, `.forma/verify/verify-install.cjs`.
+- `.forma/scripts/` (24 скрипта на v0.0.78: 23 базовых + `executor-run.cjs`): `archivist-sync.cjs`, `auto-graphs.cjs`, `broker-preset.cjs` (`--resolve` / `--check`), `broker-sync.cjs`, `build-engine-graph.cjs`, `build-kit-graphs.cjs`, `card-subagent-spend.cjs`, `cycle-status.cjs`, `dispatch-address.cjs`, `dispatch-node.cjs`, `dispatch-prompt.cjs`, `executor-run.cjs`, `external-model-bridge.cjs`, `graph-query.cjs`, `graph-sanitize.cjs`, `helper-log.cjs`, `lab-home.cjs`, `lease-lock.cjs`, `plumb-scrub.cjs`, `resource-scanner.cjs`, `resources.cjs`, `runner-vitals.cjs`, `subagent-spend.cjs`, `worktree-lane.cjs`.
+- `.forma/board/`: `new-card.cjs`, `card-move.cjs`, `check-board.cjs`, `core-close-cycle.cjs`, `core-precollect.cjs`, `slice-batch.cjs`, `checks/check-ready.cjs`, `checks/check-english-code.cjs`, `checks/ledger-parity.cjs`.
+- `.forma/plumb/plumb-run.cjs`, `.forma/i18n/cli.cjs`, `.forma/i18n/names.cjs`, `.forma/verify/verify-install.cjs`, `.forma/verify/gen-adapter-roles.cjs`, `.forma/verify/skill-delivery.json`, `.forma/extensions/extensions.cjs`.
 
 Исключение только одно: кросс-движковые проверки самого репозитория (`sync-engines.cjs`, `checks/guard-matrix.cjs`, `checks/support/clean-zone.cjs`) исторически запускаются из `.claude/scripts/` как инструменты разработчика протокола, а не рантайм-зависимость адаптера.
 
@@ -394,13 +400,14 @@ module.exports = {
 | `forma-core board [--root <dir>] [--card <NNN>] [--json]` | Корень проекта (по умолчанию `.`). | `{ cards, live, done, core_queue, elapsed_ms, findings: string[] }` | `0` — 0 находок<br>`1` — есть нарушения<br>`2` — ошибка CLI |
 | `forma-core index transcript <transcript.jsonl> [--state <offset-state.json>] [--out-ledger <calls.jsonl>]` | Путь к JSONL-транскрипту. | `{ file, prev_offset, new_offset, new_lines, steps_with_usage, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, subagents_found, elapsed_ms }` | `0` — ок<br>`1` — ошибка IO<br>`2` — ошибка CLI |
 | `forma-core index graph <query> [--root <dir>] [--graph <board\|central\|arsenal\|resources>] [--limit <N>]` | Поисковая строка (по умолчанию `central`, лимит `50`). | `{ graph, query, matches: [{ id, label, type, path }], elapsed_ms }` | `0` — ок<br>`1` — ошибка IO<br>`2` — ошибка CLI |
+| `forma-core health [--json]` | Кроссплатформенная проба RAM и Swap (Win32 `GlobalMemoryStatusEx`, `/proc/meminfo`, `sysctl`/`vm_stat`) для `dispatch-node.cjs`, `runner-vitals.cjs`, `test-parallel.cjs` и дашборда. | `{ status: "OK"\|"WARNING"\|"CRITICAL", ram_total_mb, ram_avail_mb, swap_total_mb, swap_used_mb, ... }` | `0` — ok/warning/critical<br>`2` — ошибка CLI |
 
 **Покрытие матрицы из 7 защит:**
 
 1. `deletion` (`guard PreToolUse`): блокирует разрушительные глаголы shell (`rm`, `rmdir`, `unlink`, `del`, `erase`, `rd`, `ri`, `remove-item`, `mv`, `move`, `mi`, `move-item`, `git clean -fd`, `find ... -delete`, `rm -rf *`) по охраняемым корням (`.claude`, `.agents`, `.codex`, `.zcode`, `.dsh`, `.qoder`, `.devtool`, `.forma`, `manual`, `living`, `vars`) и файлам (`agents.md`, `claude.md`, `project.md`, `goal.md`, `protected-paths.json`, `*-8.md`). Поддерживает разовый маркер разблокировки (`.forma/.delete-unlock`, `.agents/.state/.delete-unlock`, `.claude/hooks/.delete-unlock`, `.zcode/.state/.delete-unlock`), который потребляется только при разрешении вызова.
 2. `write-law` (`guard PreToolUse`): блокирует запись в `agents.md`, `claude.md`, `goal.md`, `protected-paths.json` (включая некавыченные перенаправления shell `>`, `>>`, `>|` и вложенные `bash -c` / `pwsh -Command` / `cmd /c`) без `sanction` или маркера разблокировки.
 3. `write-cards` (`guard PreToolUse`): запрещает `Run` писать напрямую в `.devtool/features` (только через `new-card.cjs` / `card-move.cjs`) и писать материалы вне `project/cards/card-NNN/`.
-4. `run-boundaries` (`guard PreToolUse`): запрещает `Run` переводить карточку в `done` (`--to done` или `status: done`), запрещает `Run` читать `.devtool/features/card-NNN*.md` при наличии чистого задания `project/cards/card-NNN/work/task-clean.md` (запрет 7), ограничивает запись `verifier` путями `project/cards/card-NNN/work/` и `R:/forma-tmp/`, и блокирует прямые вызовы агентских CLI (`opencode run`, `claude -p`, `qwen`, `codex`) при разрешённых read-only пробах (`--version`, `--help`, `models`, `auth`) и `dispatch-node.cjs`.
+4. `run-boundaries` (`guard PreToolUse`): запрещает `Run` переводить карточку в `done` (`--to done` или `status: done`), запрещает `Run` читать `.devtool/features/card-NNN*.md` при наличии чистого задания `project/cards/card-NNN/work/task-clean.md` (запрет 7), ограничивает запись `executor` (алиасы `verifier`, `test-executor`, `extractor`) путями `R:/forma-tmp/**`, `project/cards/card-NNN/work/**`, `.forma/living/core-*.json` и `graphify-out/**`, и блокирует прямые вызовы агентских CLI (`opencode run`, `claude -p`, `qwen`, `codex`) при разрешённых read-only пробах (`--version`, `--help`, `models`, `auth`) и `dispatch-node.cjs`.
 5. `kit-scope` (`guard PreToolUse`): запрещает `Kit` править код продукта под `project/` вне служебных папок (`config`, `cards`, `goals`, `experience`, `extensions`, `docs`, `reference`, `brief`).
 6. `credentials` (`guard PreToolUse` + `scrub --mode secrets`): сканирует записываемый контент на `sk-or-v1-`, `sk-`, `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `AKIA`/`ASIA` и PEM-ключи вне `.env`, `.env.example`, `project/VARS/credentials.md` без печати самого значения.
 7. `clean-zone` (`PostToolUse` через `scrub --file <path> --root <dir> --mode all`): проверяет `card_id`, `email`, `domain`, `non_ascii_cyrillic` и секреты после записи файла.
@@ -447,7 +454,7 @@ process.stdin.on('end', () => {
 | --- | --- |
 | `node --check .<engine>/forma-adapter.cjs` (и все `.cjs` в `hooks/`, `scripts/`, `tests/`) | exit `0`, синтаксических ошибок нет |
 | `node .forma/dashboard/lib/engines.cjs check <id>` | `failed 0`, exit `0` (`parseUsage` возвращает `tokens_out === 7`, `writeZones` в пределах зоны и `.devtool/features`, 4 boolean в `capabilities`, 5 узлов в `nodeModels`, все объявленные `sources` существуют) |
-| `node .<engine>/scripts/gen-roles.cjs --check` | exit `0`, все 5 узлов, 6 помощников (incl. `verifier`), 28 `run/*.md` и `on-demand/` в паритете |
+| `node .<engine>/scripts/gen-roles.cjs --check` | exit `0`, все 5 узлов, 5 помощников (incl. `executor`), 25 чистых протокольных `run/*.md` и 33 `on-demand/` в паритете с `core/agents-canon/` |
 | `node .<engine>/verify-profile.cjs --check` | exit `0`, 0 находок |
 | `node .<engine>/tests/test-<engine>-adapter.cjs` | exit `0` (форма, `parseUsage` с `null` для отсутствующих полей, хуки, fail-open, clean-zone) |
 | `node .forma/board/checks/check-english-code.cjs` | exit `0` (весь исполняемый код строго ASCII) |
@@ -475,6 +482,7 @@ process.stdin.on('end', () => {
 
 Факты, снятые напрямую из `opencode --help` / `opencode <cmd> --help` и маршрутизатора `.forma/scripts/dispatch-node.cjs` (остальное проверяется живой пробой `R1–R6` в новой сессии):
 
+- **Гибридная архитектура плагина:** по перехвату событий OpenCode ближе к DSH, чем к Claude Code. Он объединяет проектный конфиг `opencode.json` и профили `.opencode/agents/*.md`, in-process JS/TS-плагины в **`.opencode/plugins/`** (`tool.execute.before` → `forma-core guard PreToolUse`, `tool.execute.after` → `forma-core scrub --mode all`, `session.*`), CLI-раннер `opencode run` (только через `dispatch-node.cjs`), секцию MCP в `opencode.json` и SQLite-хранилище сессий (`opencode db`). Не копируйте слепо файловые хуки `settings.json` от Claude — встраивайте гарды в `.opencode/plugins/`.
 - **Диспетчер уже знает модели `opencode/*` и `opencode-go/*`:** в `dispatch-node.cjs` эти префиксы маршрутизируются на транспорт `cli` с бинарником `opencode` (`run -m <provider/model> --auto <prompt>`); в `.dsh/forma-adapter.cjs` используется конвенция `<provider>/<model>$<effort>`.
 - **Прямой вызов `opencode run` из-под хука блокируется `forma-core guard`:** это намеренная защита от обхода `card-move.cjs` и `dispatch-node.cjs`. Разрешены только read-only пробы: `--version`, `--help`, `models`, `auth`.
 - **Поверхность CLI для разведки и расхода:**
@@ -487,15 +495,15 @@ process.stdin.on('end', () => {
 
 - [ ] **Фаза 0 (`R1–R6`):**
   - `R1`: проверить, читает ли OpenCode корневой `AGENTS.md` нативно, каков лимит байт и раскрывает ли `@path`.
-  - `R2`: проверить контракт плагин-хуков OpenCode (`opencode plugin` / локальный плагин в `.opencode/`) — есть ли события до/после вызова инструмента, перед/после хода и старта сессии; проверить формат блокировки/инъекции.
-  - `R3`: проверить нативные субагенты (`opencode agent list`), продолжение по `sessionID`, параллельные волны и поддержку `git worktree`.
+  - `R2`: проверить API плагинов OpenCode (`.opencode/plugins/*.ts|js` / `opencode plugin`) — перехват `tool.execute.before`, `tool.execute.after`, `session.*`, и формат блокировки/инъекции.
+  - `R3`: проверить нативные субагенты (`.opencode/agents/*.md`, `opencode agent list`), продолжение по `sessionID`, параллельные волны и поддержку `git worktree`.
   - `R4`: через `opencode db` и `opencode export <id>` снять точную схему таблиц/JSON с полями `input_tokens`, `output_tokens`, `cache_read`, `cache_write`, длительности и id вызова; выяснить, непересекающийся ли `input_tokens`. Отсутствующее → `null`/`unknown`.
-  - `R5`: проверить `opencode mcp` (путь проектного конфига MCP, схема JSON, подключение дашборда).
+  - `R5`: проверить секцию MCP в `opencode.json` (`opencode mcp`) и поверхность UI-плагина.
   - `R6`: проверить YAML frontmatter агентов OpenCode (имена полей модели, инструментов, отключение системного контекста для помощников).
-- [ ] **Фаза 1:** создать `.opencode/forma-adapter.cjs` (`engine: 'opencode'`, `id: 'opencode'`, `spendTag: 'opencode'`, `nodeModels` на `opencode-go/*`, `writeZones: ['.opencode', '.devtool/features']`, `parseUsage` под реальную схему из `R4`). Подготовить патч регистрации для `.forma/engines.json`, `.forma/rules/guard-matrix.json`, `.forma/install-manifest.json`, `.forma/protocol/bin/forma.cjs` (и `dispatch-node.cjs` при необходимости).
+- [ ] **Фаза 1:** создать `.opencode/forma-adapter.cjs` (`engine: 'opencode'`, `id: 'opencode'`, `spendTag: 'opencode'`, `nodeModels` на `opencode-go/*`, `writeZones: ['.opencode', '.devtool/features']`, `parseUsage` под реальную схему из `R4`). Подготовить патч регистрации во всех 7 точках: `.forma/engines.json`, `.forma/rules/guard-matrix.json`, `.forma/install-manifest.json`, `.forma/protocol/bin/forma.cjs`, `.forma/verify/skill-delivery.json`, `.forma/extensions/extensions.cjs` и `docs-audiences.json` (плюс `dispatch-node.cjs` при необходимости).
 - [ ] **Фаза 2:** написать `.opencode/rules/opencode-8.md` со статусом (`constructive` / `discipline`) по всем 10 контрактам, включая start-gate (`cli.cjs gate`) и Контракт 10 (`names-context` + URL-safe `stop-names`).
-- [ ] **Фаза 3:** собрать `.opencode/agents/` (5 узлов с `core-close-cycle.cjs` и эпиком `balance`, 6 помощников включая read-only `verifier.md` + `plumb.md` / `plumb-run.cjs --engine opencode`, 28 профилей `run/*.md`, слой `on-demand/`), все ссылки строго на `.forma/scripts/`. Добавить `.opencode/scripts/gen-roles.cjs` и `spend.cjs`.
-- [ ] **Фаза 4:** подключить `.forma/bin/forma-core` (`guard PreToolUse` + `scrub --mode all` на `PostToolUse`) через `.opencode/hooks/forma-hook.cjs` (или хостовый плагин OpenCode) с JS fallback и `FORMA_DISABLE_NATIVE=1`.
+- [ ] **Фаза 3:** зарегистрировать `opencode` в `skills/forma/core/verify/gen-adapter-roles.cjs` и сгенерировать `.opencode/agents/` из `core/agents-canon/` (5 узлов с `core-close-cycle.cjs` и эпиком `balance`, 5 помощников включая 14-польный `executor.md` + `plumb.md` / `plumb-run.cjs --engine opencode`, 25 чистых протокольных профилей `run/*.md`, 33 `on-demand/*.md`), все ссылки строго на `.forma/scripts/`. Добавить тонкую обёртку `.opencode/scripts/gen-roles.cjs` и `spend.cjs`.
+- [ ] **Фаза 4:** подключить `.forma/bin/forma-core` (`guard PreToolUse` в `tool.execute.before`, `scrub --mode all` в `tool.execute.after`, `health` в `dispatch-node.cjs`) в `.opencode/plugins/` (гибридная архитектура плагина) с JS fallback и `FORMA_DISABLE_NATIVE=1`.
 - [ ] **Фаза 5:** написать `.opencode/verify-profile.cjs` и `.opencode/tests/test-opencode-adapter.cjs`; прогнать все проверки Фазы 5.
 
 ### A.3. Готовый стартовый промпт для новой сессии OpenCode
@@ -513,10 +521,10 @@ process.stdin.on('end', () => {
 
 Порядок работы:
 - Фаза 0 (разведка R1–R6): живыми пробами проверь чтение AGENTS.md, API хуков/плагина, субагентов/продолжения/worktree, схему SQLite и export для расхода (отсутствующие поля = null/unknown, никогда 0), поверхность MCP, схему YAML frontmatter агентов (включая аналог omitClaudeMd). Выведи таблицу доказательств R1–R6 до написания кода.
-- Фаза 1: создай .opencode/forma-adapter.cjs (engine/id/spendTag = 'opencode', nodeModels на opencode-go/*, writeZones: ['.opencode', '.devtool/features'], parseUsage по факту R4) и покажи (но не правь без подтверждения, если вне зоны) точные правки регистрации для .forma/engines.json, .forma/rules/guard-matrix.json, .forma/install-manifest.json и .forma/protocol/bin/forma.cjs.
+- Фаза 1: создай .opencode/forma-adapter.cjs (engine/id/spendTag = 'opencode', nodeModels на opencode-go/*, writeZones: ['.opencode', '.devtool/features'], parseUsage по факту R4) и покажи (но не правь без подтверждения, если вне зоны) точные правки регистрации для всех 7 точек (.forma/engines.json, .forma/rules/guard-matrix.json, .forma/install-manifest.json, .forma/protocol/bin/forma.cjs, .forma/verify/skill-delivery.json, .forma/extensions/extensions.cjs, docs-audiences.json).
 - Фаза 2: создай .opencode/rules/opencode-8.md с честной декларацией constructive / discipline по всем 10 контрактам (включая Контракт 3 start-gate через .forma/i18n/cli.cjs gate и Контракт 10 names-context + URL-safe stop-names).
-- Фаза 3: собери роли (5 узлов с core-close-cycle.cjs и эпиком balance, 6 помощников включая read-only verifier.md и plumb.md + .forma/plumb/plumb-run.cjs --engine opencode, 28 профилей run/*.md, on-demand/), скрипты gen-roles.cjs и spend.cjs. Во всех ссылках используй .forma/scripts/, никогда не хардкодь .claude/scripts/.
-- Фаза 4: подключи нативные гарды через .forma/bin/forma-core (guard PreToolUse + scrub --mode all на PostToolUse) с JS fallback (FORMA_DISABLE_NATIVE=1) в .opencode/hooks/forma-hook.cjs (или плагин-бандл OpenCode по факту R2).
+- Фаза 3: сгенерируй .opencode/agents/ из core/agents-canon/ через gen-adapter-roles.cjs (5 узлов с core-close-cycle.cjs и эпиком balance, 5 помощников включая 14-польный executor.md и plumb.md + .forma/plumb/plumb-run.cjs --engine opencode, 25 чистых протокольных профилей run/*.md, 33 on-demand/), обёртку gen-roles.cjs и spend.cjs. Во всех ссылках используй .forma/scripts/, никогда не хардкодь .claude/scripts/.
+- Фаза 4: подключи нативные гарды через .forma/bin/forma-core (guard PreToolUse в tool.execute.before + scrub --mode all в tool.execute.after) с JS fallback (FORMA_DISABLE_NATIVE=1) в .opencode/plugins/ (гибридная архитектура с opencode.json и SQLite opencode db).
 - Фаза 5: создай .opencode/verify-profile.cjs и .opencode/tests/test-opencode-adapter.cjs. Прогони node --check, engines.cjs check opencode, gen-roles.cjs --check, verify-profile.cjs --check, test-opencode-adapter.cjs, check-english-code.cjs, clean-zone.cjs, sync-engines.cjs --check --zones-only и guard-matrix.cjs.
 
 В финальном ответе верни точные пути созданных/изменённых файлов, таблицу фактов R1–R6, честный статус контрактов 1–10 и сырые итоги всех проверок.

@@ -13,6 +13,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const extensions = require('./extensions.cjs');
 const i18n = require('../i18n/index.cjs');
 const fsLib = require('../dashboard/lib/fs.cjs');
@@ -109,8 +110,72 @@ function normalizeDigestBytes(buf) {
   return Buffer.from(text.replace(/\r\n/g, '\n'), 'utf8');
 }
 
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_DIGEST_TIMEOUT_MS = 10000;
+const ORIG_LSTAT_SYNC = fs.lstatSync;
+
+function findNativeBinary(startDir) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1') return null;
+  const bases = [
+    path.resolve(__dirname, '..'),
+    path.resolve(__dirname, '..', '..', '.forma'),
+    startDir ? path.resolve(startDir) : null,
+    process.cwd(),
+  ].filter(Boolean);
+  for (const base of bases) {
+    const direct = path.join(base, 'bin', NATIVE_BIN_NAME);
+    try {
+      if (fs.statSync(direct).isFile()) return direct;
+    } catch { /* ignore */ }
+    const nested = path.join(base, '.forma', 'bin', NATIVE_BIN_NAME);
+    try {
+      if (fs.statSync(nested).isFile()) return nested;
+    } catch { /* ignore */ }
+  }
+  return null;
+}
+
+function tryNativeTreeDigest(absDir) {
+  const binPath = findNativeBinary(absDir);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['digest', absDir, '--json'], {
+      encoding: 'utf8',
+      timeout: NATIVE_DIGEST_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error) return null;
+    if (r.status !== 0) {
+      const errText = String(r.stderr || '').trim();
+      const symIdx = errText.indexOf('symlink not allowed in template:');
+      if (symIdx >= 0) throw new Error(errText.slice(symIdx));
+      return null;
+    }
+    if (!r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.treeDigest !== 'string' ||
+      !/^sha256:[a-f0-9]{64}$/.test(parsed.treeDigest)
+    ) {
+      return null;
+    }
+    return parsed.treeDigest;
+  } catch (e) {
+    if (e && typeof e.message === 'string' && e.message.startsWith('symlink not allowed in template:')) {
+      throw e;
+    }
+    return null;
+  }
+}
+
 function computeTreeDigest(dir) {
   const absDir = path.resolve(dir);
+  if (fs.lstatSync === ORIG_LSTAT_SYNC) {
+    const nativeDigest = tryNativeTreeDigest(absDir);
+    if (nativeDigest) return nativeDigest;
+  }
   const { files } = scanTree(absDir, { throwOnSymlink: true });
   const included = files
     .filter((rel) => rel !== 'template.json')
@@ -1173,6 +1238,8 @@ module.exports = {
   ALLOWED_CONSENTS,
   validateManifest,
   computeTreeDigest,
+  findNativeBinary,
+  tryNativeTreeDigest,
   detectRequiredConsents,
   normalizeConsents,
   listTemplates,

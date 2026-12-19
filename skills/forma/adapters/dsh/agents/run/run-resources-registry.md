@@ -2,8 +2,8 @@
 name: run-resources-registry
 description: Run — edits the resources registry tooling: project/config/resources.rules.json (classes by path, extensions, draft/skip rules) and the scanner/describer script .claude/scripts/resources.cjs (sort, inventory, describe; no model, no network), verifies by the script's own run
 model: opencode-go/deepseek-v4.1-flash$high
-effort: high
 tier: standard
+effort: high
 tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/resources.cjs *), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node -e *), Bash(git diff *), Bash(git status *)
 uses: caveman
 ---

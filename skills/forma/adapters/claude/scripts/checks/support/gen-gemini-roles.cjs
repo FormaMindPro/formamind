@@ -10,6 +10,20 @@ const fs = require('fs');
 const path = require('path');
 const roots = require('./engine-roots.cjs');
 
+function loadUnified() {
+  const candidates = [
+    path.resolve(__dirname, '../../../../.forma/verify/gen-adapter-roles.cjs'),
+    path.resolve(__dirname, '../../../../.forma/protocol/skills/forma/core/verify/gen-adapter-roles.cjs'),
+    path.resolve(__dirname, '../../../../../core/verify/gen-adapter-roles.cjs'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return require(c);
+  }
+  return null;
+}
+
+const UNIFIED = loadUnified();
+
 // The source - the engine in whose folder this script lies; the sink - the mirror engine (by the adapter's id).
 // Both engines' roles and skills folders come from the `sources` of their adapters (engines.cjs); no adapter - no mirror, an empty plan.
 const TARGET_ID = 'gemini';
@@ -30,11 +44,10 @@ function ctxOf(root) {
     [re(`${R}/on-demand/`), `${rel}/on-demand/`],
   ];
   const roleTransforms = [
-    [/asset-describer-haiku/g, 'asset-describer-gemini'],
     ...onDemand,
     [re(`${R}/run/`), `${rel}/run/`],
     [re(`${R}/*.md`), `${rel}/*.md`],
-    [re(`${R}/`, '(?=[,`\s)]|$)'), `${rel}/`],
+    [re(`${R}/`, '(?=[,`\\s)]|$)'), `${rel}/`],
     [re(`${K}/`), `${to.src.skillsDir}/`],
   ];
   // Protected literals: a reference to a concrete file (not to "my roles folder" in general) or documentation
@@ -91,6 +104,7 @@ function transformBody(body, transforms, addTitleSuffix, literals) {
   for (const [re, to] of transforms) out = out.replace(re, to);
   out = restore(out, slots);
   if (addTitleSuffix) {
+    out = out.replace(/^(# `[^`]+`) \((?:Claude|Gemini|ZCode|DSH|Qoder) Engine\)(\n)/m, '$1$2');
     out = out.replace(/^(\s*\n)*(# `[^`]+`)(\r?\n)/, (m0, lead, title, nl) => (lead || '') + title + ' (Gemini Engine)' + nl);
   }
   return out;
@@ -105,10 +119,10 @@ function isProjectRole(base, rel) {
 /** The list of role files (relative to the source's roles directory): the root six + `run/*.md`, without project-layer roles. */
 function listRoleFiles(root, ctx) {
   const base = path.join(root, ctx.from.src.rolesDir);
-  const top = fs.readdirSync(base).filter((f) => f.endsWith('.md') && !isProjectRole(base, f) && f !== 'asset-describer-haiku.md');
+  const top = fs.readdirSync(base).filter((f) => f.endsWith('.md') && !isProjectRole(base, f));
   const runDir = path.join(base, 'run');
   const run = fs.existsSync(runDir) ? fs.readdirSync(runDir).filter((f) => f.endsWith('.md')).map((f) => path.join('run', f)).filter((rel) => !isProjectRole(base, rel)) : [];
-  // Every top role has a same-named pair in the mirror (the Plumb profile is `plumb.md` in both zones).
+  // Every top role has a same-named pair in the mirror (incl. unified asset-describer.md and plumb.md).
   return [...top, ...run];
 }
 
@@ -124,7 +138,14 @@ function renderRole(root, relFile, ctx = ctxOf(root)) {
   const geminiAbs = path.join(root, ctx.to.src.rolesDir, relFile);
   const claudeRaw = fs.readFileSync(claudeAbs, 'utf8');
   const { body } = splitFrontmatter(claudeRaw);
-  const genBody = transformBody(body, ctx.roleTransforms, true, ctx.protectedLiterals[relFile]);
+  const relFilePosix = relFile.split(path.sep).join('/');
+  const isTopRole = !relFilePosix.includes('/');
+  let genBody;
+  if (UNIFIED && UNIFIED.ADAPTER_SPECS && UNIFIED.ADAPTER_SPECS.gemini) {
+    genBody = UNIFIED.transformBody(body, UNIFIED.ADAPTER_SPECS.gemini, relFilePosix, isTopRole);
+  } else {
+    genBody = transformBody(body, ctx.roleTransforms, isTopRole, ctx.protectedLiterals[relFile]);
+  }
   if (!fs.existsSync(geminiAbs)) {
     return { ok: false, reason: 'missing_dest_frontmatter', content: null };
   }
@@ -139,7 +160,11 @@ function renderOnDemand(root, file, ctx = ctxOf(root)) {
   const claudeAbs = path.join(root, ctx.from.src.rolesDir, 'on-demand', file);
   const claudeRaw = fs.readFileSync(claudeAbs, 'utf8').replace(/\r\n/g, '\n');
   if (ON_DEMAND_EXCLUDE.has(file)) return { ok: true, content: claudeRaw };
-  const content = transformBody(claudeRaw, ctx.onDemandTransforms, false, ctx.protectedLiterals[file]);
+  let content = transformBody(claudeRaw, ctx.onDemandTransforms, false, ctx.protectedLiterals[file]);
+  if (UNIFIED && UNIFIED.ADAPTER_SPECS && UNIFIED.ADAPTER_SPECS.gemini) {
+    const fileRules = (UNIFIED.ADAPTER_SPECS.gemini.fileRules && UNIFIED.ADAPTER_SPECS.gemini.fileRules['on-demand/' + file]) || [];
+    for (const [re, replacement] of fileRules) content = content.replace(re, replacement);
+  }
   return { ok: true, content };
 }
 
@@ -223,4 +248,4 @@ function applyAll(root, { dryRun = false } = {}) {
   return { written, unchanged, problems, removed };
 }
 
-module.exports = { planAll, checkAll, applyAll, renderRole, renderOnDemand, ctxOf, isProjectRole, projectRoleDestRels };
+module.exports = { planAll, checkAll, applyAll, renderRole, renderOnDemand, ctxOf, isProjectRole, projectRoleDestRels, UNIFIED };

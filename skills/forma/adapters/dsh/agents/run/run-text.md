@@ -2,8 +2,8 @@
 name: run-text
 description: Run — pure text production with no live access to the environment, draft/wording/analysis
 model: opencode-go/deepseek-v4.1-flash$high
-effort: high
 tier: light
+effort: high
 tools: Read, Write, Edit, Bash(node .claude/scripts/external-model-bridge.cjs *)
 uses: caveman
 ---

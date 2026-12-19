@@ -1,10 +1,11 @@
 'use strict';
 
 /**
- * Helper telemetry aggregator for the 6 Forma helpers:
- * Archivist, Describer, Plumb, Broker, Extractor, Verifier.
+ * Helper telemetry aggregator for the 5 Forma helpers:
+ * Archivist, Describer, Plumb, Broker, Executor.
  * Reads .forma/living/{archivist-queue.json, archivist-state.json, describer-queue.json,
  * broker-index.json, core-precheck-*.json, *-runs.jsonl, *-events.jsonl}.
+ * Backward-compatibly merges legacy verifier-runs.jsonl and extractor-runs.jsonl into Executor.
  * ASCII-only (prohibition 19); zero project traces (prohibition 16).
  */
 
@@ -274,16 +275,32 @@ function buildBrokerTelemetry(livingDir) {
   };
 }
 
-function buildExtractorTelemetry(livingDir, prechecks) {
-  const runs = readJsonl(path.join(livingDir, 'extractor-runs.jsonl'));
+function buildExecutorTelemetry(livingDir, prechecks) {
+  const execRuns = readJsonl(path.join(livingDir, 'executor-runs.jsonl'));
+  const legacyVerRuns = readJsonl(path.join(livingDir, 'verifier-runs.jsonl'));
+  const legacyExtRuns = readJsonl(path.join(livingDir, 'extractor-runs.jsonl'));
+  const runs = [...legacyExtRuns, ...legacyVerRuns, ...execRuns].sort((a, b) => {
+    const ta = String((a && a.ts) || '');
+    const tb = String((b && b.ts) || '');
+    return ta < tb ? -1 : (ta > tb ? 1 : 0);
+  });
   const lastRun = runs.length ? runs[runs.length - 1] : null;
   let okCount = 0;
   let failCount = 0;
   let lastError = null;
+  const isRunFailed = (r) => (r.exit_code != null && r.exit_code !== 0)
+    || (Number(r.failed) || 0) > 0
+    || r.suite_empty === true
+    || r.ok === false
+    || Boolean(r.error);
   for (const r of runs) {
-    if (r.ok === false || r.error || (r.exit_code != null && r.exit_code !== 0)) {
+    if (isRunFailed(r)) {
       failCount += 1;
-      lastError = r.error || (Array.isArray(r.gaps) && r.gaps[0]) || lastError;
+      lastError = r.error
+        || (Array.isArray(r.failing_addresses) && r.failing_addresses[0])
+        || (Array.isArray(r.gaps) && r.gaps[0])
+        || (r.stdout_tail ? String(r.stdout_tail).slice(0, 160) : null)
+        || lastError;
     } else {
       okCount += 1;
     }
@@ -299,22 +316,21 @@ function buildExtractorTelemetry(livingDir, prechecks) {
   const queuePending = (readyPrechecks > 0 && (!lastRunAt || (precheckTs && precheckTs > lastRunAt)))
     ? readyPrechecks
     : 0;
+  const lastMode = (lastRun && (lastRun.mode || lastRun.suite || (lastRun.caller ? 'caller:' + lastRun.caller : null)))
+    || (prechecks.length ? 'precheck' : null);
 
   let status = 'idle';
-  if (lastRun && (lastRun.ok === false || lastRun.error || (lastRun.exit_code != null && lastRun.exit_code !== 0))) {
-    status = 'error';
-  } else if (queuePending > 0) {
-    status = 'pending';
-  } else if (runs.length > 0) {
-    status = 'ok';
-  }
+  if (lastRun && isRunFailed(lastRun)) status = 'error';
+  else if (failCount > 0 && okCount === 0) status = 'error';
+  else if (queuePending > 0) status = 'pending';
+  else if (runs.length > 0) status = 'ok';
 
   return {
-    id: 'Extractor',
-    owner_node: HELPER_OWNERS.Extractor,
+    id: 'Executor',
+    owner_node: HELPER_OWNERS.Executor,
     status,
     last_run_at: lastRunAt || precheckTs,
-    last_mode: (lastRun && lastRun.mode) || (prechecks.length ? 'precheck' : null),
+    last_mode: lastMode,
     last_model: (lastRun && lastRun.model) || null,
     queue_pending: queuePending,
     recent_runs_ok: okCount,
@@ -323,62 +339,8 @@ function buildExtractorTelemetry(livingDir, prechecks) {
   };
 }
 
-function buildVerifierTelemetry(livingDir, prechecks) {
-  const runs = readJsonl(path.join(livingDir, 'verifier-runs.jsonl'));
-  const lastRun = runs.length ? runs[runs.length - 1] : null;
-  let okCount = 0;
-  let failCount = 0;
-  let lastError = null;
-  for (const r of runs) {
-    const failed = (r.exit_code != null && r.exit_code !== 0)
-      || (Number(r.failed) || 0) > 0
-      || r.suite_empty === true
-      || r.ok === false
-      || Boolean(r.error);
-    if (failed) {
-      failCount += 1;
-      lastError = r.error
-        || (Array.isArray(r.failing_addresses) && r.failing_addresses[0])
-        || (r.stdout_tail ? String(r.stdout_tail).slice(0, 160) : null)
-        || lastError;
-    } else {
-      okCount += 1;
-    }
-  }
-
-  let precheckTs = null;
-  for (const p of prechecks) precheckTs = maxTs(precheckTs, p && p.generatedAt);
-  const lastRunAt = (lastRun && lastRun.ts) || precheckTs;
-  const lastMode = (lastRun && (lastRun.suite || lastRun.mode || (lastRun.caller ? 'caller:' + lastRun.caller : null))) || null;
-  const lastFailed = lastRun && (
-    (lastRun.exit_code != null && lastRun.exit_code !== 0)
-    || (Number(lastRun.failed) || 0) > 0
-    || lastRun.suite_empty === true
-    || lastRun.ok === false
-    || Boolean(lastRun.error)
-  );
-
-  let status = 'idle';
-  if (lastFailed) status = 'error';
-  else if (failCount > 0 && okCount === 0) status = 'error';
-  else if (runs.length > 0) status = 'ok';
-
-  return {
-    id: 'Verifier',
-    owner_node: HELPER_OWNERS.Verifier,
-    status,
-    last_run_at: lastRunAt,
-    last_mode: lastMode,
-    last_model: (lastRun && lastRun.model) || null,
-    queue_pending: 0,
-    recent_runs_ok: okCount,
-    recent_runs_fail: failCount,
-    last_error: lastError,
-  };
-}
-
 /**
- * Build the canonical 6-helper telemetry array in HELPER_ORDER.
+ * Build the canonical 5-helper telemetry array in HELPER_ORDER.
  * @param {string} projectRoot
  */
 function buildHelpers(projectRoot) {
@@ -389,8 +351,7 @@ function buildHelpers(projectRoot) {
     Describer: () => buildDescriberTelemetry(livingDir),
     Plumb: () => buildPlumbTelemetry(livingDir, prechecks),
     Broker: () => buildBrokerTelemetry(livingDir),
-    Extractor: () => buildExtractorTelemetry(livingDir, prechecks),
-    Verifier: () => buildVerifierTelemetry(livingDir, prechecks),
+    Executor: () => buildExecutorTelemetry(livingDir, prechecks),
   };
   return HELPER_ORDER.map((id) => builders[id]());
 }

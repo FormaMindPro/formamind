@@ -1,0 +1,27 @@
+{
+  "schema": "forma-template@1",
+  "name": "forma-wordpress-novamira",
+  "version": "0.1.0",
+  "description": "WordPress development with Novamira MCP (+ Elementor): skills, site and translation scripts, Run profiles, and config stubs (ROUTE.md, SITE.md).",
+  "route": "project/config/ROUTE.md",
+  "extensionsLayer": "template",
+  "configStubs": [
+    "project/config/SITE.md"
+  ],
+  "mcp": {
+    "file": "mcp.json",
+    "servers": [
+      "novamira",
+      "chrome-devtools"
+    ]
+  },
+  "requiredConsents": [
+    "mcp",
+    "scripts"
+  ],
+  "treeDigest": "sha256:9af15841e4b613851d03597459dc87e7f3cf413c367bac363496f203ee38d4b9",
+  "anonymize": {
+    "scrubber": "plumb-scrub",
+    "counts": {}
+  }
+}

@@ -13,6 +13,41 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
+const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
+const NATIVE_INDEX_TIMEOUT_MS = 5000;
+const NATIVE_GRAPH_LIMIT = 500;
+
+function findNativeBinary(root) {
+  if (process.env.FORMA_DISABLE_NATIVE === '1' || !root) return null;
+  const candidate = path.join(root, '.forma', 'bin', NATIVE_BIN_NAME);
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function tryNativeGraphSearch(query, graphName, root, limit) {
+  const binPath = findNativeBinary(root);
+  if (!binPath) return null;
+  try {
+    const r = spawnSync(binPath, ['index', 'graph', query, '--root', root, '--graph', graphName, '--limit', String(limit)], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: NATIVE_INDEX_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (!r || r.error || r.status !== 0 || !r.stdout) return null;
+    const parsed = JSON.parse(String(r.stdout).trim());
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Array.isArray(parsed.matches)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 function resolveCore(subpath) {
   const candidates = [
     path.resolve(__dirname, '..', subpath),
@@ -78,10 +113,28 @@ function one(g, q) {
 }
 
 function cmdFind() {
-  const g = load(flag('graph', 'central')), type = flag('type', '');
+  const graphName = flag('graph', 'central');
+  const type = flag('type', '');
   const q = rest.join(' ').toLowerCase();
   if (!q) { console.error(msg('graph-query.usage_find')); process.exit(2); }
   const words = q.split(/\s+/).filter(Boolean);
+
+  // Fast-path: streaming native graph search for non-asset single-term queries.
+  if (type !== 'asset' && words.length === 1) {
+    const nativeRes = tryNativeGraphSearch(q, graphName, ROOT, NATIVE_GRAPH_LIMIT);
+    if (nativeRes && nativeRes.matches.length < NATIVE_GRAPH_LIMIT) {
+      const filtered = nativeRes.matches.filter((n) => (!type || n.type === type));
+      const needsAssetDetails = filtered.some((n) => n.type === 'asset');
+      if (!needsAssetDetails) {
+        console.log(msg('graph-query.nodes_count', { count: filtered.length }));
+        filtered.slice(0, 30).forEach((n) => console.log('  ' + short(n)));
+        if (filtered.length > 30) console.log(msg('graph-query.more_hits', { count: filtered.length - 30 }));
+        return;
+      }
+    }
+  }
+
+  const g = load(graphName);
   const flat = v => (Array.isArray(v) ? v.join(' ') : String(v == null ? '' : v)).toLowerCase();
   const score = n => {
     if (n.type !== 'asset') return 0;

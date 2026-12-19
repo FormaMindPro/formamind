@@ -16,7 +16,12 @@ const crypto = require('node:crypto')
 
 // The contract between the core and the engine adapters; absent module — no adapters, the folders under project/extensions/ still work.
 let loadAdapters = () => []
-try { loadAdapters = require('../dashboard/lib/engines.cjs').loadAdapters } catch { /* no engines module */ }
+let sourcesOf = null
+try {
+  const enginesMod = require('../dashboard/lib/engines.cjs')
+  loadAdapters = enginesMod.loadAdapters
+  sourcesOf = enginesMod.sourcesOf
+} catch { /* no engines module */ }
 
 const ROOT_DIR = path.join('project', 'extensions')
 const LAYERS = ['', 'template', 'custom'] // '' = project/extensions/<engine>/ directly
@@ -86,10 +91,36 @@ function walk(dir, base = dir, out = []) {
   return out
 }
 
+/** Map an engine-local extension relative path using `engines.sourcesOf(adapter)` when declared. */
+function mapEngineTarget(adapter, dirName, rel) {
+  const relPosix = posix(rel)
+  if (adapter && typeof sourcesOf === 'function') {
+    const src = sourcesOf(adapter) || {}
+    const prefixes = [
+      ['agents/run/', src.runRolesDir],
+      ['agents/on-demand/', src.onDemandRolesDir],
+      ['agents/', src.rolesDir],
+      ['scripts/', src.scriptsDir],
+      ['tests/', src.testsDir],
+    ]
+    for (const [prefix, targetDir] of prefixes) {
+      if (relPosix.startsWith(prefix) && typeof targetDir === 'string' && targetDir) {
+        const tail = relPosix.slice(prefix.length)
+        return path.join(...posix(targetDir).split('/'), ...tail.split('/'))
+      }
+    }
+  }
+  return path.join(dirName, rel)
+}
+
 /** Source files of the extensions: [{ engine, rel, layer, src, dst }] — `dst` is relative to the project root; on a clash the later layer wins. */
 function sources(root) {
   const byDst = new Map()
   const dirs = engineDirs(root)
+  const adaptersByEngine = new Map()
+  for (const a of loadAdapters(root)) {
+    adaptersByEngine.set(String(a.dir).replace(/^\./, ''), a)
+  }
   for (const layer of LAYERS) {
     const layerDir = path.join(root, ROOT_DIR, ...(layer ? [layer] : []))
     for (const part of SHARED_PARTS) {
@@ -105,8 +136,9 @@ function sources(root) {
     }
     for (const [engine, dirName] of Object.entries(dirs)) {
       const base = path.join(layerDir, engine)
+      const adapter = adaptersByEngine.get(engine) || null
       for (const rel of walk(base)) {
-        const dst = path.join(dirName, rel)
+        const dst = mapEngineTarget(adapter, dirName, rel)
         byDst.set(posix(dst), { engine, rel, layer, src: path.join(base, rel), dst })
       }
     }

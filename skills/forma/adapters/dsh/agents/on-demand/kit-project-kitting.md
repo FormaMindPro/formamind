@@ -4,7 +4,7 @@ effort: high
 ---
 # `Kit` — Project kitting
 
-Read this file only when you take on `SETUP.md` step **10b, "Kitting"** — not on an ordinary task, and not on any other setup step. Shared rules — `agents/kit.md`.
+Read this file only when you take on `SETUP.md` step **10b, "Kitting"** — not on an ordinary task, and not on any other setup step. Shared rules — `.claude/agents/kit.md`.
 
 **When:** the human-approved prototype exists (`SETUP.md`, step 10) and `Intent` calls you — before goal creation (step 11), not after. A one-time step per project, not repeated per goal.
 

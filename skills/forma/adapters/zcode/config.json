@@ -114,6 +114,15 @@
                 "touch"
               ],
               "timeoutMs": 10000
+            },
+            {
+              "type": "process",
+              "command": "node",
+              "args": [
+                "-e",
+                "const fs=require('fs'),path=require('path'),{spawnSync}=require('child_process');let raw='';process.stdin.setEncoding('utf8');process.stdin.on('data',c=>raw+=c);process.stdin.on('end',()=>{try{const p=JSON.parse(raw||'{}');const i=p.tool_input||p.toolInput||(p.toolCall&&p.toolCall.args)||{};const fp=i.file_path||i.filePath||i.TargetFile||i.target_file||i.path||'';if(!fp)return;const root=p.cwd||process.env.ZCODE_PROJECT_DIR||process.cwd();const abs=path.resolve(root,fp);if(!fs.existsSync(abs))return;const bin=path.join(root,'.forma','bin',process.platform==='win32'?'forma-core.exe':'forma-core');if(!fs.existsSync(bin))return;const r=spawnSync(bin,['scrub','--file',abs,'--root',root,'--mode','all'],{encoding:'utf8',windowsHide:true});if(r.status===1){const d=JSON.parse(r.stdout||'{}');if(d.secrets&&d.secrets.length){process.stderr.write('[forma-core scrub] STOP (prohibition 15): secret finding(s) in '+fp+'\\n');process.exit(2);}if(d.clean_zone&&d.clean_zone.length){process.stderr.write('[forma-core scrub] WARNING (prohibition 16): clean-zone finding(s) in '+fp+': '+d.clean_zone.map(x=>x.kind||x.reason||'trace').join(', ')+'\\n');}}}catch{}});"
+              ],
+              "timeoutMs": 10000
             }
           ]
         }

@@ -2,35 +2,57 @@
 'use strict';
 
 /**
- * stop-names.cjs - the Stop reminder of bare codes (AGENTS.md section 1, prohibition 20;
- * the human rule: .forma/manual/en/03-protocol/LANGUAGE.md). When the session stops, the hook
- * reads the final assistant message from the transcript and warns about protocol codes carried
- * without their human name beside them. It is a reminder of the outbound scan, not a check:
- * the pre-send scan stays the speaker's. Wired for Claude Code only - the other engines' hook
- * events have no stop analog (manual LANGUAGE.md, "The bare-code warning").
- *
- * Fail-open: an unreadable input, a missing transcript or any other error prints nothing and exits 0.
- *
- *   echo '{"transcript_path":"<file>"}' | node .claude/hooks/stop-names.cjs
+ * Thin delegate to core/rules/stop-names.cjs (Claude zone, Stop event).
+ * Falls back to direct .forma/i18n/names.cjs scan only when run inside an isolated
+ * fixture directory where .forma/rules/stop-names.cjs has not been copied.
+ * Fail-open. ASCII only (prohibition 19). Zero project traces (prohibition 16).
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
 
+function loadCore() {
+  const candidates = [
+    path.resolve(__dirname, '../../.forma/rules/stop-names.cjs'),
+    path.resolve(__dirname, '../../../core/rules/stop-names.cjs'),
+    path.resolve(process.cwd(), '.forma/rules/stop-names.cjs'),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return require(p);
+  }
+  return null;
+}
+
 function findRoot(start) {
-  let dir = path.resolve(start);
+  let dir = path.resolve(start || __dirname);
   for (;;) {
     if (fs.existsSync(path.join(dir, '.forma', 'i18n', 'names.cjs'))) return dir;
     const up = path.dirname(dir);
-    if (up === dir) return path.resolve(start);
+    if (up === dir) return path.resolve(start || __dirname);
     dir = up;
   }
 }
 
-/** The text of the last assistant message in a transcript JSONL file; '' when none. */
-function lastAssistantText(file) {
+function fallbackCleanScanLines(text) {
+  const out = [];
+  let fenceLen = 0;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    if (fenceLen > 0) {
+      const m = raw.match(/^\s*(`{3,})\s*$/);
+      if (m && m[1].length >= fenceLen) fenceLen = 0;
+      continue;
+    }
+    const open = raw.match(/^\s*(`{3,})[^`]*$/);
+    if (open) { fenceLen = open[1].length; continue; }
+    const cleaned = raw.replace(/\]\((?:file|https?):\/\/[^)]*\)/gi, ']').replace(/file:\/\/[^\s)>\]["'`]+/gi, '');
+    if (cleaned.trim()) out.push(cleaned);
+  }
+  return out;
+}
+
+function fallbackLastAssistantText(file) {
   const lines = fs.readFileSync(file, 'utf8').split('\n');
-  for (let i = lines.length - 1; i >= 0; i--) {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
     if (!lines[i].trim()) continue;
     let e;
     try { e = JSON.parse(lines[i]); } catch { continue; }
@@ -44,51 +66,27 @@ function lastAssistantText(file) {
   return '';
 }
 
-/**
- * Strip fenced code blocks (lines between triple backticks), markdown link URL targets
- * (keeping visible [label] intact), and inline bare file:// URLs before line scanning.
- */
-function cleanScanLines(text) {
-  const out = [];
-  let fenceLen = 0;
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    if (fenceLen > 0) {
-      const closeMatch = raw.match(/^\s*(`{3,})\s*$/);
-      if (closeMatch && closeMatch[1].length >= fenceLen) fenceLen = 0;
-      continue;
-    }
-    const openMatch = raw.match(/^\s*(`{3,})[^`]*$/);
-    if (openMatch) {
-      fenceLen = openMatch[1].length;
-      continue;
-    }
-    const cleaned = raw
-      .replace(/\]\((?:file|https?):\/\/[^)]*\)/gi, ']')
-      .replace(/file:\/\/[^\s)>\]["'`]+/gi, '');
-    if (cleaned.trim()) out.push(cleaned);
-  }
-  return out;
-}
-
 function main() {
   let input;
   try { input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { return; }
+  const core = loadCore();
+  if (core) {
+    core.evaluate(input, { engine: 'claude', root: findRoot(__dirname) });
+    return;
+  }
   const file = String(input.transcript_path || '');
   if (!file || !fs.existsSync(file)) return;
-  const text = lastAssistantText(file);
+  const text = fallbackLastAssistantText(file);
   if (!text) return;
   const root = findRoot(__dirname);
   const names = require(path.join(root, '.forma', 'i18n', 'names.cjs'));
   const i18n = require(path.join(root, '.forma', 'i18n', 'index.cjs'));
   const lang = i18n.projectLang(root);
-  // Scan line by line: a code that carries its name on one line does not excuse a bare occurrence of the same
-  // code on another line. A code left bare even once is a bare code - in speech it never travels without its name.
   const bare = [];
   const seen = new Set();
-  for (const line of cleanScanLines(text)) {
+  for (const line of fallbackCleanScanLines(text)) {
     for (const hit of names.scan(root, line, lang)) {
-      if (line.includes(hit.name)) continue;
-      if (seen.has(hit.code)) continue;
+      if (line.includes(hit.name) || seen.has(hit.code)) continue;
       seen.add(hit.code);
       bare.push(i18n.message('names.stop.line', { code: hit.code, render: hit.render }, lang));
     }
@@ -98,6 +96,16 @@ function main() {
   for (const line of bare) console.error('  - ' + line);
 }
 
-module.exports = { cleanScanLines, lastAssistantText, findRoot, main };
+const coreMod = loadCore();
 
-if (require.main === module) main();
+module.exports = {
+  cleanScanLines: coreMod ? coreMod.cleanScanLines : fallbackCleanScanLines,
+  lastAssistantText: coreMod ? coreMod.lastAssistantText : fallbackLastAssistantText,
+  findRoot: coreMod ? coreMod.findRoot : findRoot,
+  main,
+};
+
+if (require.main === module) {
+  try { main(); } catch { /* fail-open */ }
+  process.exit(0);
+}

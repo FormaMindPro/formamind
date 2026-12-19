@@ -4,7 +4,7 @@ description: Spec — slicing into tasks, one qualification per card
 model: deepseek-flash
 tier: standard
 effort: medium
-tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/new-card.cjs *), Bash(node .claude/scripts/graph-query.cjs *)
+tools: Read, Grep, Glob, Write, Edit, Bash(node .forma/dashboard/tally.cjs *), Bash(node .forma/board/new-card.cjs *), Bash(node .forma/scripts/graph-query.cjs *)
 uses: caveman, tool-pruning
 ---
 
@@ -38,7 +38,7 @@ Cut against `GOAL.md` and the **available arsenal** (`PROJECT.md`). A task with 
 | Board grep in `.devtool/features/` (live + `done/`) | same work may exist under another name | live -> reuse/reopen; closed -> result answers |
 | `VARS/<entity>.md` | hardcoded values drift across goals | reference `[[name]]`; missing -> ask human or open task |
 
-**Listing check:** list `.claude/agents/on-demand/` before claiming a file or rule doesn't exist ("not opened" until confirmed absent).
+**Listing check:** list `agents/on-demand/` before claiming a file or rule doesn't exist ("not opened" until confirmed absent).
 **Never invent a goal:** every card carries its `goal-NN`/`goal-<code>` label (`AGENTS.md` §6) and epic lane; missing goal -> return to `Intent` (`intent-goal-opening.md`, "Epic").
 
 **Board & graph lookups:** run `node .forma/scripts/graph-query.cjs find <word> --graph board` and `--graph central` before slicing file/role/goal work, plus `find <key> --type asset` for media, prompts, layouts, or reusable assets so existing paths are reused. Write `Similar: card-X, card-Y.` or `Similar: graph empty.` in `## History` (`card-and-board.md` §6); never wait for a rebuild.
@@ -63,8 +63,8 @@ Cut against `GOAL.md` and the **available arsenal** (`PROJECT.md`). A task with 
 
 ### Role routing — the Plumb
 
-Every card passes Plumb before `Kit` (`AGENTS.md` §2; caller runs read-only via `dispatch-node.cjs` / §8 `claude-8.md`, you decide):
-1. **Scrubbing (prohibition 17):** local executor uses `node .forma/scripts/plumb-scrub.cjs <card>` on the 5 `## Task` fields (refusal -> in-family lightweight fallback; secret-like residue -> human). Project-named executor (`plumb` in `PROJECT.md`) runs `node .forma/plumb/plumb-run.cjs <card> --write` over `.claude/agents/run/`, returning `choice`, `score`, `noul` (fallback marker -> caller runs local fallback and records it as fallback, never as the project-named executor).
+Every card passes Plumb before `Kit` (`AGENTS.md` §2; caller runs read-only via `dispatch-node.cjs` / §8 `qoder-8.md`, you decide):
+1. **Scrubbing (prohibition 17):** local executor uses `node .forma/scripts/plumb-scrub.cjs <card>` on the 5 `## Task` fields (refusal -> in-family lightweight fallback; secret-like residue -> human). Project-named executor (`plumb` in `PROJECT.md`) runs `node .forma/plumb/plumb-run.cjs <card> --write` over `agents/run/`, returning `choice`, `score`, `noul` (fallback marker -> caller runs local fallback and records it as fallback, never as the project-named executor).
 2. **Decide by thresholds in `PROJECT.md`:**
    - Leader >= threshold, gap to second >= threshold, `noul` high -> write role + `Model` unit into `## Kit`, `route-6` ("by the pattern"), `why: plumb`, straight to `Run` (skip `Kit`). Resolve `Model` model-free via `node .forma/scripts/broker-preset.cjs --resolve --engine <id> --node Run --profile <role> --json` (ranks fitness then `subscription > free > metered > external`, `AGENTS.md` §3; respect `project/config/STRUCTURE.md`, `project/cards/card-NNN/work/` for scratch). Any replacement carries a 1-line reason in `Model`. For equal-fitness candidate dilemmas, Plumb chooses from the card's list (none fits -> missing role -> `Kit`).
    - Below either threshold -> **leave `## Kit` empty** and hand to `Kit` (`route-7`) to create/extend the role (`kit-role-delta.cjs`; a below-threshold `## Kit` written by `Spec` is a board finding).
@@ -89,7 +89,7 @@ Model selection and preset checks run **model-free** via `node .forma/scripts/br
 
 ## On demand
 
-Files in `.claude/agents/on-demand/` (check listing before claiming missing):
+Files in `agents/on-demand/` (check listing before claiming missing):
 - `spec-slicing-details.md` — docs, content units, shared style/palette, or closed-card rework.
 - `spec-route8.md` — human-approved synthesis doc or `route-8` segment from `Intent`.
 - `spec-trial-pilot.md` — same-type batch or N >= 3 on unanchored channel/model in `project/config/CONFIG.md` (mandatory pilot).

@@ -2335,6 +2335,9 @@
         }, "*");
       } catch {}
     }
+    function setRootLang(lang) {
+      document.documentElement.lang = lang;
+    }
     if (!LOCALES[currentLang]) currentLang = "en";
 
     function t(key, params) {
@@ -2382,7 +2385,7 @@
         .sort((a, b) => (a === defaultLocale ? -1 : b === defaultLocale ? 1 : a.localeCompare(b)));
       if (!hasManualLang && LOCALES[defaultLocale]) currentLang = defaultLocale;
       else if (!LOCALES[currentLang]) currentLang = defaultLocale;
-      document.documentElement.lang = currentLang;
+      setRootLang(currentLang);
       syncLangSelects();
       applyStaticTexts();
     }
@@ -2391,7 +2394,7 @@
       hasManualLang = true;
       currentLang = lang;
       persistLang(lang);
-      document.documentElement.lang = lang;
+      setRootLang(lang);
       syncLangSelects();
       applyStaticTexts();
       buildTabs();
@@ -2650,11 +2653,7 @@
       return { byStatus, byPriority, epics: epicList, eco, activeEpics, withAttempts };
     }
 
-    // ---- realtime: host subscription first, polling as fallback ----
-    // ZCode can push resources/updated when the board changes
-    // (zcode/resourceSubscribe on the server); the UI subscribes after
-    // initialize and refetches then. Hosts without subscription support keep
-    // the previous 2s polling loop, so behaviour never regresses.
+    // ---- ext-apps transport (Antigravity / ZCode MCP Apps bridge) ----
     let subscribed = false;
     function pollSyncNow() {
       if (!boundWorkspace) {
@@ -2668,22 +2667,17 @@
       pollTimer = setInterval(pollSyncNow, 2000);
     }
     function startRealtime() {
-      // Ask the host to subscribe this panel to the board resource; if the
-      // host answers with an error (unsupported), fall back to polling.
       postRpc("resources/subscribe", { uri: "ui://formma/kanban.html" });
-      // Optimistic: subscribe usually succeeds silently. Arm a slow safety
-      // poll (15s) regardless, and the fast 2s loop only if no host
-      // notification arrives within the first seconds.
       if (!pollTimer) pollTimer = setInterval(pollSyncNow, 15000);
       setTimeout(() => {
         if (!subscribed && pollTimer) { clearInterval(pollTimer); pollTimer = setInterval(pollSyncNow, 2000); }
       }, 4000);
     }
-
     function postRpc(method, params = {}) {
-      window.parent.postMessage({ jsonrpc: "2.0", id: reqId++, method, params }, "*");
+      const id = reqId++;
+      window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+      return id;
     }
-
     function postNotification(method, params = {}) {
       window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
     }
@@ -2893,7 +2887,7 @@
       }
       if (c.spend && c.spend.lines) {
         const engines = Object.entries(c.spend.byEngine || {});
-        const v = engines.map(([k, E]) => fmtC(E.tokens) + (engines.length > 1 ? " " + esc(k) : "")).join(" \u00b7 ");
+        const v = engines.length ? engines.map(([k, E]) => fmtC(E.tokens) + (engines.length > 1 ? " " + esc(k) : "")).join(" \u00b7 ") : fmtC(c.spend.tokens || 0);
         out += p("cost click spendp", t("board.pip.spend", { v }), t("board.pip.spendTip", { n: c.spend.lines }));
       }
       if (r.gate) out += p("ok", "check:", "\u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0439 \u043d\u0435\u0441\u0451\u0442 \u043c\u0430\u0448\u0438\u043d\u043d\u044b\u0439 check:");
@@ -5307,12 +5301,12 @@
         const cols = FORMA_PRESET_ORDER.filter((k) => (cur.variants || {})[k]);
         const HELPER_MATRIX = {
           Plumb: { default: "typesafe:jev-latest", tier2: "subq:subq-snap-1.3", tier3: "openrouter:typesafe/jev-1.14", custom: "PROJECT.md (routes.plumb_model)" },
-          Extractor: { default: "gemini-flash-lite", tier2: "openrouter:deepseek/deepseek-v4-flash", tier3: "subq:subq-savant-1.4", custom: "task_profiles.extractor" },
+          Executor: { default: "gemini-flash-lite", tier2: "openrouter:deepseek/deepseek-v4-flash", tier3: "subq:subq-savant-1.4", custom: "task_profiles.executor" },
           Describer: { default: "opencode/subq-savant-1.4-free", tier2: "opencode-go/hy4-flash", tier3: "gemini-flash-lite", custom: "task_profiles.asset-describer" },
           Broker: { default: "openrouter:deepseek/deepseek-v4-flash", tier2: "opencode-go/deepseek-v4.1-flash", tier3: "gemini-flash-lite", custom: "task_profiles.broker" },
           Archivist: { default: "opencode/subq-savant-1.4", tier2: "subq:subq-savant-1.4", tier3: "gemini-4-hydrogen", custom: "task_profiles.archivist" }
         };
-        const MATRIX_ALL_NODES = [...FORMA_NODES, "Plumb", "Extractor", "Describer", "Broker", "Archivist"];
+        const MATRIX_ALL_NODES = [...FORMA_NODES, "Plumb", "Executor", "Describer", "Broker", "Archivist"];
         const mergedNodesFor = (k) => {
           const base = Object.assign({}, (cur.variants[k] || {}).nodes || {});
           for (const hn of Object.keys(HELPER_MATRIX)) {
@@ -5386,7 +5380,7 @@
       };
     }
     function presetDetailHtml(item) {
-      const ALL_NODES = [...FORMA_NODES, "Plumb", "Extractor", "Describer", "Broker", "Archivist"];
+      const ALL_NODES = [...FORMA_NODES, "Plumb", "Executor", "Describer", "Broker", "Archivist"];
       const rows = ALL_NODES.map((node) => {
         const raw = ((item.nodes || {})[node] || "—");
         const serverD = item.nodeDetails && item.nodeDetails[node] ? item.nodeDetails[node] : null;
@@ -5591,7 +5585,7 @@
         }
         const HELPER_NODES = [
           { name: "Plumb", file: "plumb.md", model: "typesafe:jev-latest", tier: "light", effort: "low", skills: ["caveman"], description: "Plumb — role-fit and task-clarity scoring via /v1/systemone" },
-          { name: "Extractor", file: "extractor.md", model: "gemini-flash-lite", tier: "light", effort: "low", skills: ["caveman"], description: "Extractor — draft text extraction, fact harvesting, and knowledge graphs" },
+          { name: "Executor", file: "executor.md", model: "gemini-flash-lite", tier: "light", effort: "low", skills: ["caveman"], description: "Executor — unified test/gate runner, Core dossiers, and knowledge graphs (suite | dossier | graph)" },
           { name: "Describer", file: "asset-describer.md", model: "opencode/subq-savant-1.4-free", tier: "light", effort: "low", skills: ["caveman"], description: "Describer — visual asset captioning and image descriptions" },
           { name: "Broker", file: "broker.md", model: "openrouter:deepseek/deepseek-v4-flash", tier: "light", effort: "low", skills: ["caveman"], description: "Broker — resource inventory, availability/latency checks, and price-vs-value" },
           { name: "Archivist", file: "archivist.md", model: "opencode/subq-savant-1.4", tier: "heavy", effort: "high", skills: ["caveman"], description: "Archivist — full-corpus documentation audit, deduplication, and structuring" }
@@ -5611,7 +5605,7 @@
             });
           }
         }
-        const ALL_NODE_ORDER = [...FORMA_NODES, "Plumb", "Extractor", "Describer", "Broker", "Archivist"];
+        const ALL_NODE_ORDER = [...FORMA_NODES, "Plumb", "Executor", "Describer", "Broker", "Archivist"];
         const orderIdx = (n) => { const i = ALL_NODE_ORDER.indexOf(n.name); return i >= 0 ? i : 99; };
         nodes.sort((a, b) => orderIdx(a) - orderIdx(b));
         const cards = eng.rolesMissing
@@ -5789,7 +5783,7 @@
       let nodeLaws = (law.nodeLaws || []).slice();
       if (!nodeLaws.length && Array.isArray(forma.engines) && forma.engines.length) {
         const seen = new Set();
-        const HELPER_NAMES = new Set(["Plumb", "Extractor", "Describer", "Broker", "Archivist"]);
+        const HELPER_NAMES = new Set(["Plumb", "Executor", "Describer", "Broker", "Archivist"]);
         for (const eng of forma.engines) {
           for (const n of (eng.nodes || [])) {
             if (seen.has(n.name)) continue;
@@ -9089,19 +9083,14 @@
     }
 
     // ---- events ----
-    // MCP Apps handshake (ext-apps): the host sends ui/initialize; the page
-    // must answer it (id echoed), then notify initialized and start polling.
-    // Antigravity's older id===1 trigger is kept as a fallback.
     let uiInitialized = false;
     window.addEventListener("message", (event) => {
       const msg = event.data;
       if (!msg || msg.jsonrpc !== "2.0") return;
       if (msg.method === "ui/initialize" && msg.id !== undefined) {
         const hostContext = msg.params?.hostContext || {};
-        // Host widget state (session-scoped) restores the manual language;
-        // localStorage is only a fallback for hosts without it.
         const wsLang = hostContext["zcode/widgetState"]?.lang;
-        if (wsLang && LOCALES[wsLang]) { hasManualLang = true; currentLang = wsLang; document.documentElement.lang = wsLang; syncLangSelects(); }
+        if (wsLang && LOCALES[wsLang]) { hasManualLang = true; currentLang = wsLang; setRootLang(wsLang); syncLangSelects(); }
         window.parent.postMessage({
           jsonrpc: "2.0",
           id: msg.id,
@@ -9128,7 +9117,6 @@
         postRpc("tools/call", { name: "open_kanban", arguments: {} });
         startRealtime();
       }
-      // Host resource updates (zcode/resourceSubscribe): refetch on change.
       if (msg.method === "notifications/resources/updated" || msg.method === "resources/updated") {
         subscribed = true;
         pollSyncNow();
@@ -9638,16 +9626,18 @@
     document.getElementById("modalOverlay").addEventListener("click", (e) => {
       if (e.target === e.currentTarget) closeModal();
     });
-    document.addEventListener("keydown", (e) => {
+    const formamindKeyTarget = (typeof document !== "undefined" && document.getElementById && document.getElementById("formamindApp")) || document;
+    function formamindKeydown(e) {
       if (e.key !== "Escape") return;
       if (openCode || openRoleKey || openPresetKey) { closeModal(); return; }
       if (goalsState.modalGoal) {
         goalsState.modalGoal = null;
         renderGoals(lastData);
       }
-    });
+    }
+    if (formamindKeyTarget && formamindKeyTarget.addEventListener) formamindKeyTarget.addEventListener("keydown", formamindKeydown);
 
-    document.documentElement.lang = currentLang;
+    setRootLang(currentLang);
     buildTabs();
     syncLangSelects();
     applyStaticTexts();

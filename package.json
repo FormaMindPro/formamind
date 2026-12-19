@@ -38,9 +38,12 @@
     "bin/",
     "native/",
     "scripts/initialize-project-git.cjs",
+    "scripts/create-adapter.cjs",
     "scripts/setup-ramdisk.ps1",
     "scripts/uninstall.cjs",
     "scripts/layout/",
+    "scripts/installer/",
+    "scripts/lib/",
     "skills/",
     "templates/"
   ],

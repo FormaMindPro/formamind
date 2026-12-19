@@ -2,8 +2,8 @@
 name: run-mechanical
 description: Run — a purely mechanical step repeated over a list, by a kit-issued script
 model: opencode-go/deepseek-v4.1-flash$high
-effort: high
 tier: light
+effort: high
 tools: Read, Write, Bash(node .claude/scripts/*), Bash(node .forma/board/run-in-card.cjs *)
 uses: caveman
 ---

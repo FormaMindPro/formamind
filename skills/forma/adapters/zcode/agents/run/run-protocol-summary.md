@@ -1,8 +1,8 @@
 ---
 name: run-protocol-summary
 description: Run — read named repository files (config, settings, scripts) and write one table summary file into the card's own assets folder; read-only everywhere else, no edits, no site, no scripts run
-model: glm-5.3-flash
-tier: standard
+model: GLM-5.3-Flash
+tier: light
 effort: high
 tools: Read, Grep, Glob, Write
 uses: caveman

@@ -2421,6 +2421,23 @@ fn is_card_work_path(norm: &str) -> bool {
         && parts[3] == "work"
 }
 
+fn is_core_living_json_path(norm: &str) -> bool {
+    let lower = norm.to_ascii_lowercase();
+    let parts: Vec<&str> = lower.split('/').filter(|p| !p.is_empty()).collect();
+    parts.len() == 3
+        && parts[0] == ".forma"
+        && parts[1] == "living"
+        && parts[2].starts_with("core-")
+        && parts[2].ends_with(".json")
+        && parts[2].len() > "core-.json".len()
+}
+
+fn is_graphify_out_path(norm: &str) -> bool {
+    let lower = norm.to_ascii_lowercase();
+    let parts: Vec<&str> = lower.split('/').filter(|p| !p.is_empty()).collect();
+    parts.len() >= 2 && parts[0] == "graphify-out" && !parts.contains(&"..")
+}
+
 fn is_verifier_allowed_write_path(target: &str, root: &Path) -> bool {
     let raw = strip_outer_quotes(target).replace('\\', "/");
     if raw.is_empty() {
@@ -2430,11 +2447,11 @@ fn is_verifier_allowed_write_path(target: &str, root: &Path) -> bool {
     if is_ram_disk_tmp(&norm_raw) {
         return true;
     }
-    let rel = rel_of(target, root);
+    let rel = posix_normalize(&rel_of(target, root));
     if is_ram_disk_tmp(&rel) {
         return true;
     }
-    is_card_work_path(&rel)
+    is_card_work_path(&rel) || is_core_living_json_path(&rel) || is_graphify_out_path(&rel)
 }
 
 fn is_credential_allowed_target(rel: &str) -> bool {
@@ -2910,8 +2927,10 @@ fn is_kit_agent(agent: &str) -> bool {
 fn is_verifier_agent(agent: &str) -> bool {
     let lower = agent.trim().to_ascii_lowercase();
     !lower.is_empty()
-        && (matches_role_prefix(&lower, "verifier")
-            || matches_role_prefix(&lower, "test-executor"))
+        && (matches_role_prefix(&lower, "executor")
+            || matches_role_prefix(&lower, "verifier")
+            || matches_role_prefix(&lower, "test-executor")
+            || matches_role_prefix(&lower, "extractor"))
 }
 
 fn is_sanctioned_by_field(payload: &Json, args: Option<&Json>) -> bool {
@@ -3345,7 +3364,7 @@ fn check_shell_command(
             && contains_move_close_target(&decoded_raw)
         {
             return Decision::deny(
-                "Run/Verifier confirms nothing: moving a card into done/close/accept/core-close is the receiving node's decision, never the doer's.",
+                "Run/Executor confirms nothing: moving a card into done/close/accept/core-close is the receiving node's decision, never the doer's.",
             );
         }
 
@@ -4041,7 +4060,7 @@ pub fn guard_payload_with_lab(
     if verifier_agent && !is_verifier_allowed_write_path(&target, root) {
         let shown = if rel.is_empty() { "(no path)" } else { rel.as_str() };
         return Decision::deny(format!(
-            "Verifier ({agent}) writes only inside project/cards/card-NNN/work/ or R:/forma-tmp/: {shown} is denied."
+            "Executor ({agent}) writes only inside project/cards/card-NNN/work/, R:/forma-tmp/, .forma/living/core-*.json, or graphify-out/: {shown} is denied."
         ));
     }
 
@@ -4453,13 +4472,24 @@ mod tests {
         let root = Path::new("D:/workspace");
         for bad in [
             "src/lib.rs",
+            ".forma/protocol/AGENTS.md",
+            "GOAL.md",
+            ".devtool/features/card-001.md",
             "project/cards/card-001/notes.md",
             "R:/forma-tmp/../../escape.txt",
             "project/cards/card-001/work/../../../escape.txt",
             "project/cards/card-001/work",
+            ".forma/living/other.json",
+            ".forma/living/core-.json",
+            ".forma/living/core-sub/bad.json",
+            ".forma/living/../scripts/core-bad.json",
+            "graphify-out/../src/lib.rs",
+            "graphify-out",
         ] {
-            let d = guard_payload(&file_call("verifier", "write_file", bad, "x"), root, false);
-            assert!(!d.allow, "expected verifier deny for {bad}");
+            for agent in ["executor", "verifier", "test-executor", "extractor"] {
+                let d = guard_payload(&file_call(agent, "write_file", bad, "x"), root, false);
+                assert!(!d.allow, "expected {agent} deny for {bad}");
+            }
         }
         let d_te = guard_payload(
             &file_call("test-executor", "edit_file", "src/main.rs", "x"),
@@ -4471,9 +4501,15 @@ mod tests {
             "project/cards/card-001/work/report.md",
             "R:/forma-tmp/w3-1/out.log",
             "D:/workspace/project/cards/card-042/work/check.txt",
+            ".forma/living/core-dossier-protocol.json",
+            ".forma/living/core-precheck-protocol.json",
+            "graphify-out/.graphify_chunk_01.json",
+            "graphify-out/sub/graph.json",
         ] {
-            let d = guard_payload(&file_call("verifier", "write_file", ok, "x"), root, false);
-            assert!(d.allow, "unexpected verifier deny for {ok}: {:?}", d.reason);
+            for agent in ["executor", "verifier", "test-executor", "extractor"] {
+                let d = guard_payload(&file_call(agent, "write_file", ok, "x"), root, false);
+                assert!(d.allow, "unexpected {agent} deny for {ok}: {:?}", d.reason);
+            }
         }
     }
 
@@ -4499,7 +4535,7 @@ mod tests {
             false,
         );
         assert!(!d3.allow);
-        for agent in ["run", "run-rust", "verifier", "test-executor"] {
+        for agent in ["run", "run-rust", "executor", "verifier", "test-executor", "extractor"] {
             for target in ["done", "close", "accept", "core-close"] {
                 let cmd1 = format!("node .forma/board/card-move.cjs --id card-001 --to {target}");
                 let cmd2 = format!("node .forma/board/card-move.cjs --id card-001 --to=\"{target}\"");

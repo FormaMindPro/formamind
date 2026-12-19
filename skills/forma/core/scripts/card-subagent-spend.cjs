@@ -57,43 +57,23 @@ const msg = (code, params) => i18n.message(code, params, 'ru');
 
 const root = process.env.FORMA_SPEND_ROOT || process.env.CLAUDE_SPEND_ROOT || path.resolve(__dirname, '..', '..');
 
-const argv = process.argv.slice(2);
-const flag = (name) => {
-  const i = argv.indexOf('--' + name);
-  return i >= 0 ? String(argv[i + 1] || '') : null;
-};
-// Positional: everything that is not a flag and not the value of a named flag.
-const named = ['node', 'engine', 'desc'];
-const positional = argv.filter((a, i) => {
-  if (a.startsWith('--')) return false;
-  const prev = argv[i - 1];
-  return !(prev && prev.startsWith('--') && named.includes(prev.slice(2)));
-});
+const AGENT_ID_RE = /^[A-Za-z0-9_.:/-]+$/;
 
-const ref = positional[0];
-const agentId = positional[1];
-const NODE = flag('node') || 'Run';
-const ENGINE = flag('engine');
-const DESC = flag('desc');
-const WRITE = argv.includes('--write');
-
-if (!ref || !agentId || !/^[A-Za-z0-9_-]+$/.test(agentId)) {
-  console.error(msg('spend.card-subagent.usage'));
-  process.exit(2);
-}
-
-/** The card by number (the card-NNN- prefix) or by a direct path; none - null. */
-function resolveCard(r) {
-  if (/^\d{1,4}$/.test(r)) {
-    const num = r.padStart(3, '0');
-    return cardFiles(root, (name) => name.startsWith(`card-${num}-`))[0] || null;
+/** The card by number (NNN or card-NNN prefix) or by a direct path; none - null. */
+function resolveCard(r, spendRoot) {
+  const baseRoot = spendRoot || root;
+  const m = String(r || '').match(/^(?:card-)?(\d{1,4})$/i);
+  if (m) {
+    const num = m[1].padStart(3, '0');
+    return cardFiles(baseRoot, (name) => name.startsWith(`card-${num}-`))[0] || null;
   }
-  const abs = path.resolve(r);
+  const abs = path.resolve(String(r || ''));
   return fs.existsSync(abs) ? abs : null;
 }
 
 /** Appends the line to the end of the History zone (before the next zone), keeping the line endings. */
-function appendToHistory(card, text, line) {
+function appendToHistory(card, text, line, spendRoot) {
+  const baseRoot = spendRoot || root;
   const nl = text.includes('\r\n') ? '\r\n' : '\n';
   const rows = text.split(/\r?\n/);
   const h = rows.findIndex((row) => HISTORY_HEADING_RE.test(row));
@@ -103,11 +83,35 @@ function appendToHistory(card, text, line) {
   while (end > h + 1 && !rows[end - 1].trim()) end--;
   rows.splice(end, 0, line);
   fs.writeFileSync(card, rows.join(nl));
-  console.log(msg('spend.card-subagent.written', { file: path.relative(root, card) }));
+  console.log(msg('spend.card-subagent.written', { file: path.relative(baseRoot, card) }));
 }
 
-(async () => {
-  const card = resolveCard(ref);
+async function runCli(argv) {
+  const flag = (name) => {
+    const i = argv.indexOf('--' + name);
+    return i >= 0 ? String(argv[i + 1] || '') : null;
+  };
+  // Positional: everything that is not a flag and not the value of a named flag.
+  const named = ['node', 'engine', 'desc'];
+  const positional = argv.filter((a, i) => {
+    if (a.startsWith('--')) return false;
+    const prev = argv[i - 1];
+    return !(prev && prev.startsWith('--') && named.includes(prev.slice(2)));
+  });
+
+  const ref = positional[0];
+  const agentId = positional[1];
+  const NODE = flag('node') || 'Run';
+  const ENGINE = flag('engine');
+  const DESC = flag('desc');
+  const WRITE = argv.includes('--write');
+
+  if (!ref || !agentId || !AGENT_ID_RE.test(agentId)) {
+    console.error(msg('spend.card-subagent.usage'));
+    process.exit(2);
+  }
+
+  const card = resolveCard(ref, root);
   if (!card) { console.error(msg('spend.card-subagent.card_missing', { ref })); process.exit(2); }
   const text = fs.readFileSync(card, 'utf8');
 
@@ -141,5 +145,11 @@ function appendToHistory(card, text, line) {
 
   const line = '- ' + formatSpendLine(rec);
   console.log(line);
-  if (WRITE) appendToHistory(card, text, line);
-})();
+  if (WRITE) appendToHistory(card, text, line, root);
+}
+
+module.exports = { AGENT_ID_RE, resolveCard, appendToHistory, runCli };
+
+if (require.main === module) {
+  runCli(process.argv.slice(2));
+}

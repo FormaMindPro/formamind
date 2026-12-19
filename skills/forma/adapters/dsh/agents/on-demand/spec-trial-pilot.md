@@ -4,7 +4,7 @@ effort: high
 ---
 # `Spec` — Trial run and pilot
 
-Read this file when you are about to hand off a batch of same-type tasks, or a batch of N ≥ 3 would run on a channel or model not yet confirmed by an anchor in `project/config/CONFIG.md`. Shared rules — `agents/spec.md`.
+Read this file when you are about to hand off a batch of same-type tasks, or a batch of N ≥ 3 would run on a channel or model not yet confirmed by an anchor in `project/config/CONFIG.md`. Shared rules — `.claude/agents/spec.md`.
 
 ## Trial run
 

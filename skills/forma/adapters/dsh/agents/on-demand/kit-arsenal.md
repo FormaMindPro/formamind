@@ -4,7 +4,7 @@ effort: high
 ---
 # `Kit` — Arsenal
 
-Read this file when you open a cycle (declared node tooling against the arsenal) or when you trim what a role declares in its frontmatter. Shared rules — `agents/kit.md`.
+Read this file when you open a cycle (declared node tooling against the arsenal) or when you trim what a role declares in its frontmatter. Shared rules — `.claude/agents/kit.md`.
 
 ## Node provisioning — at cycle opening
 
@@ -28,3 +28,8 @@ Two rules, and they are deliberately **not** symmetrical:
 - **Give a tool back only on a return.** A tool is added to a role when a node came back having hit a wall it could not get past — never because the journal shows that tool in use.
 
 **Why the asymmetry is the whole of it.** An unused tool is **provably** redundant: the journal is a complete record of every reach, so an empty record is proof of absence. A used tool is **not** provably needed: the node may have taken `Grep` where `Read` would have done. The journal records which tool was picked up; it never records that no other one would have served. The same numbers close one side flat and do not touch the other. Read the two rules as symmetrical and the arsenal grows back "just in case" on the very statistics that were meant to shrink it.
+## Graph & extension inventory (moved from `kit.md`)
+
+- **Resource & board graphs:** rebuild via `node .forma/scripts/build-kit-graphs.cjs`, query via `node .forma/scripts/graph-query.cjs find <key> --type asset` (or `--graph board` / `--graph central` / `digest`).
+- **Extensions registry:** check declared layers and zone sync via `node .forma/extensions/extensions.cjs` (`--check` for drift). Product-only `Run` profiles live under `project/extensions/<template|custom>/<engine>/agents/run/` with a `template|custom` history line and a row in `PROJECT.md` "Run profiles".
+- **Plugin/MCP tooling:** inspect MCP server declarations and plugin commands only when a card adds or removes an integration — keep WordPress or project-specific MCP tools out of canonical clean-zone `kit.md` (prohibition 16).
