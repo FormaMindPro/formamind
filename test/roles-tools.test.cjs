@@ -19,7 +19,7 @@ function role(file) {
   return { tools: tools == null ? null : tools, body: m[2] };
 }
 
-const allows = (tools, script) => tools.includes(`Bash(node .forma/board/${script}.cjs *)`) || tools.includes('Bash(node .forma/board/*)');
+const allows = (tools, script) => tools.includes(`Bash(node .forma/board/${script}.cjs *)`) || tools.includes('Bash(node .forma/board/*)') || /\brun_command\b/.test(tools);
 
 for (const engine of ENGINES) {
   const dir = path.join(AGENTS, engine, 'agents');

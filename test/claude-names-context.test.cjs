@@ -15,7 +15,7 @@ const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const adapter = path.join(root, 'skills', 'forma', 'adapters', 'claude');
 const hook = path.join(adapter, 'hooks', 'names-context.cjs');
-const installer = fs.readFileSync(path.join(root, 'bin', 'forma.cjs'), 'utf8');
+const installer = fs.readFileSync(path.join(root, 'scripts', 'installer', 'adapters.cjs'), 'utf8');
 const profile = fs.readFileSync(path.join(adapter, 'verify-profile.cjs'), 'utf8');
 const section = fs.readFileSync(path.join(adapter, 'rules', 'claude-8.md'), 'utf8');
 
@@ -28,13 +28,13 @@ it('the hook exists and is ASCII executable code', () => {
   assert.ok(!/[\u0400-\u04ff]/.test(text), 'the hook carries Cyrillic');
 });
 
-it('the installer wires names-context.cjs on UserPromptSubmit with node', () => {
-  assert.match(installer, /UserPromptSubmit:\s*\[\{\s*hooks:\s*\['unlock-delete\.sh',\s*'names-context\.cjs'\]\s*\}\]/);
-  assert.match(installer, /name\.endsWith\('\.cjs'\)\s*\?\s*`node \.claude\/hooks\/\$\{name\}`/);
+it('the installer wires UserPromptSubmit multiplexer with node', () => {
+  assert.match(installer, /UserPromptSubmit:\s*\[\{\s*hooks:\s*\['forma-hook\.cjs UserPromptSubmit'\]\s*\}\]/);
+  assert.match(installer, /baseName\.endsWith\('\.cjs'\)\s*\?\s*`node \.claude\/hooks\/\$\{name\}`/);
 });
 
 it('the verify profile accepts the node command for .cjs hooks', () => {
-  assert.match(profile, /h\.name\.endsWith\('\.cjs'\)\s*\?\s*`node \$\{file\}`/);
+  assert.match(profile, /baseName\.endsWith\('\.cjs'\)\s*\?\s*`node \.claude\/hooks\/\$\{h\.name\}`/);
   assert.match(profile, /node --check: hook syntax/);
 });
 
@@ -53,6 +53,8 @@ it('the hook prints names for protocol codes and stays fail-open', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'names-claude-'));
   try {
     fs.cpSync(path.join(root, 'skills', 'forma', 'core', 'i18n'), path.join(dir, '.forma', 'i18n'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.forma', 'rules'), { recursive: true });
+    fs.copyFileSync(path.join(root, 'skills', 'forma', 'core', 'rules', 'names-context.cjs'), path.join(dir, '.forma', 'rules', 'names-context.cjs'));
     fs.mkdirSync(path.join(dir, '.devtool', 'features'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.devtool', 'features', 'card-7-probe.md'),
       '---\nid: "card-7-probe"\n---\n# card-7 \u00b7 Probe title\n\n## Task\n');

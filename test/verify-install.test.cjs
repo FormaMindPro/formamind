@@ -69,9 +69,9 @@ test('the red names the address, the expected and the found', async (t) => {
       /\.claude\/hooks\/intent-start\.sh — expected: installer file — found: file missing/],
     ['the hook dropped out of settings.json', (d) => {
       const s = JSON.parse(read(d, '.claude/settings.json'));
-      for (const g of s.hooks.SessionStart) g.hooks = g.hooks.filter((h) => !/check-ready/.test(h.command));
+      for (const g of s.hooks.SessionStart) g.hooks = g.hooks.filter((h) => !/forma-hook/.test(h.command));
       write(d, '.claude/settings.json', JSON.stringify(s));
-    }, /hooks\.SessionStart\[startup\] — expected: command «bash \.claude\/hooks\/check-ready\.sh»/],
+    }, /hooks\.SessionStart\[startup\] — expected: command «node \.claude\/hooks\/forma-hook\.cjs SessionStart --matcher startup»/],
     ['an installer file changed', (d) => write(d, '.forma/board/new-card.cjs', read(d, '.forma/board/new-card.cjs') + '\n// x\n'),
       /\.forma\/board\/new-card\.cjs — expected: sha256 \w+… — found: sha256 \w+… \(file changed after install\)/],
     ['the .cjs syntax', (d) => write(d, '.forma/board/check-board.cjs', '(((\n'),

@@ -48,11 +48,12 @@ function checkHooks(ctx, expect, out) {
   try { settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); }
   catch (e) { out.push(finding('.claude/settings.json', 'valid JSON', e.message)); return; }
   for (const h of expect.hooks || []) {
-    const file = `.claude/hooks/${h.name}`;
+    const baseName = String(h.name).split(/\s+/)[0];
+    const file = `.claude/hooks/${baseName}`;
     if (!fs.existsSync(path.join(root, file))) out.push(finding(file, `hook ${h.event}${h.matcher ? ' [' + h.matcher + ']' : ''}`, 'file missing'));
     const groups = (settings.hooks && settings.hooks[h.event]) || [];
     const group = groups.find((g) => (g.matcher || '') === (h.matcher || ''));
-    const command = h.name.endsWith('.cjs') ? `node ${file}` : `bash ${file}`;
+    const command = baseName.endsWith('.cjs') ? `node .claude/hooks/${h.name}` : `bash .claude/hooks/${h.name}`;
     const entry = group && (group.hooks || []).find((x) => x.command === command);
     const addr = `.claude/settings.json → hooks.${h.event}${h.matcher ? '[' + h.matcher + ']' : ''}`;
     if (!entry) out.push(finding(addr, `command «${command}»`, group ? 'command not in the group' : 'event group missing'));
