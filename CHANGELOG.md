@@ -3,6 +3,15 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.87] - 2026-12-19
+### Added
+- **Structured card telemetry (`card-move.cjs`, `test/card-move.test.cjs`):** enforced `YYYY-MM-DD HH:MM` timestamps in `stageLine()` and added validated optional `--model` and `--role` flags (legacy untimed records remain readable; 69 selftest probes and 18/18 tests green).
+- **Cycle-scoped Core spend separation (`core-close-cycle.cjs`, `dashboard/spend-line.cjs`, `dashboard/data/{attempts,spend}.cjs`, `agents-canon/on-demand/spend-line.md`, `economy.test.cjs`):** tagged `Core` cycle-close spend with `scope: cycle` (`economy.cycleSpend`), keeping card-owned `Run` spend, routes, and speed metrics accurate without mixing shared cycle closeout totals.
+- **Direct `card` ID linkage in call ledger (`adapters/claude/scripts/ledger-recorder.cjs`, `adapters/gemini/scripts/sync-ledger.cjs`, `core/board/checks/ledger-parity.cjs`):** recorded `card` (`card-NNN` or `null`) on ledger entries while preserving `cards` and backward compatibility with legacy entries.
+
+### Changed
+- **Role extensions & engine mirror parity (`run-protocol-dashboard.md`, `run-protocol-core.md`):** extended canonical and adapter role profiles and rebuilt mirrors across `gemini`, `zcode`, `dsh`, and `opencode`.
+
 ## [0.0.86] - 2026-12-19
 ### Fixed
 - **OpenCode adapter frontmatter, neutral script paths, parity label, and test hygiene (`core/verify/gen-adapter-roles.cjs`, `adapters/opencode/agents/`, `adapters/claude/scripts/checks/support/role-parity.cjs`, `adapters/opencode/tests/test-opencode-adapter.cjs`):** rendered OpenCode agent `tools:` frontmatter as a YAML object (`name: true`, mapping `AskUserQuestion` -> `question`), applied body path transforms to frontmatter `description`, routed neutral runtime scripts (`build-kit-graphs`, `graph-query`, `resources`) to `.forma/scripts/`, registered `OpenCode Engine` in `role-parity.cjs` (`43/43` synced), and skipped `node_modules/` in the OpenCode ASCII test scan.

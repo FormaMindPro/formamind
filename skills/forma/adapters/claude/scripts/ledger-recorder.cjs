@@ -226,6 +226,22 @@ function cardsIn(prompt) {
   return [...set].sort();
 }
 
+/**
+ * Normalizes a card identifier to `card-NNN` (at least 3 digits).
+ * Explicit `card` takes precedence over a single-item `cards` list; 0-card and multi-card calls return null.
+ */
+function normalizeCardField(cards, explicitCard) {
+  if (explicitCard != null) {
+    const m = /^card-(\d+)(?:-.*)?$/.exec(String(explicitCard).trim());
+    if (m) return 'card-' + m[1].padStart(3, '0');
+  }
+  if (Array.isArray(cards) && cards.length === 1) {
+    const m = /^(?:card-)?(\d+)(?:-.*)?$/.exec(String(cards[0] == null ? '' : cards[0]).trim());
+    if (m) return 'card-' + m[1].padStart(3, '0');
+  }
+  return null;
+}
+
 function record(payload, opts = {}) {
   const root = opts.root || process.env.CLAUDE_LEDGER_ROOT || DEFAULT_ROOT;
   const result = { recorded: false, lines: [], skipped: [] };
@@ -250,7 +266,7 @@ function record(payload, opts = {}) {
     timestamp: nowIso, conversationId: agentId, engine: ENGINE_TAG, node: agentType,
     input_tokens: call ? call.tokens_in : null, output_tokens: call ? call.tokens_out : null,
     cache_read_tokens: call ? call.cache_read : null, cache_write_tokens: call ? call.cache_write : null,
-    duration_s: call ? call.duration_s : null, cards,
+    duration_s: call ? call.duration_s : null, card: normalizeCardField(cards, payload && payload.card), cards,
     until: call && call.until != null ? new Date(call.until).toISOString() : null,
     first_response_s: firstResponse(call),
   };
@@ -314,7 +330,7 @@ function record(payload, opts = {}) {
   return result;
 }
 
-module.exports = { record, readCall, firstResponse, nodeOf, cardsIn, accountedInCard, insertIntoHistory, findNativeBinary, tryNativeIndexTranscript };
+module.exports = { record, readCall, firstResponse, nodeOf, cardsIn, normalizeCardField, accountedInCard, insertIntoHistory, findNativeBinary, tryNativeIndexTranscript };
 
 if (require.main === module) {
   const root = process.env.CLAUDE_LEDGER_ROOT || DEFAULT_ROOT;

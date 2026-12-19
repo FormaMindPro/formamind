@@ -13,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { record, nodeOf, cardsIn } = require('./ledger-recorder.cjs');
+const { record, nodeOf, cardsIn, normalizeCardField } = require('./ledger-recorder.cjs');
 const { tally } = require('../../.forma/dashboard/tally.cjs');
 const { PARSES_RE } = require('../../.forma/dashboard/spend-line.cjs');
 const i18n = require('../../.forma/i18n/index.cjs');
@@ -71,6 +71,7 @@ it('the ledger record: totals without duplicate steps, T by the first/last recor
   assert.deepEqual([x.conversationId, x.engine, x.node, x.input_tokens, x.output_tokens, x.cache_read_tokens, x.cache_write_tokens, x.duration_s],
     ['aaa111', 'claude-code', 'run-text', 11, 22, 300, 8, 60]);
   assert.deepEqual(x.cards, ['901', '902', '903']);
+  assert.equal(x.card, null);
   // the mentions "after", "after-", "see" do not smear the spend: the cards are on the board, they have no lines
   for (const f of [f950, f951, f952]) assert.equal(histLines(f).length, 0);
   assert.equal(x.continuation, undefined);
@@ -144,7 +145,28 @@ it('no explicit card in the prompt: cards [] in the ledger, no cards written', (
   const r = record({ agent_id: 'eee555', agent_type: 'run-text', agent_transcript_path: t3 }, { root });
   assert.ok(r.recorded); assert.equal(r.lines.length, 0);
   assert.deepEqual(rows().find((q) => q.conversationId === 'eee555').cards, []);
+  assert.equal(rows().find((q) => q.conversationId === 'eee555').card, null);
   assert.equal(fs.readFileSync(f950, 'utf8').includes('eee555'), false);
+});
+
+it('single-card call writes normalized card field alongside cards array; normalizeCardField handles explicit/batch/empty', () => {
+  const c904 = T('@c-904');
+  assert.equal(normalizeCardField(['904']), c904);
+  assert.equal(normalizeCardField(['7']), T('@c-007'));
+  assert.equal(normalizeCardField(['901', '902']), null);
+  assert.equal(normalizeCardField([]), null);
+  assert.equal(normalizeCardField([], T('@c-904-slug')), c904);
+  assert.equal(normalizeCardField(['901', '902'], T('@c-904-slug')), c904);
+  const tSingle = path.join(root, 'agent-ggg777.jsonl');
+  fs.writeFileSync(tSingle, [
+    JSON.stringify({ type: 'user', message: { role: 'user', content: T('Card: @c-904') }, timestamp: T('@DT12:00:00.000Z') }),
+    step(1, 's1', T('@DT12:00:05.000Z'), { input_tokens: 2, output_tokens: 3, cache_read_input_tokens: 4, cache_creation_input_tokens: 1 }),
+  ].join(NL));
+  const r = record({ agent_id: 'ggg777', agent_type: 'run-text', agent_transcript_path: tSingle }, { root });
+  assert.ok(r.recorded);
+  const rec = rows().find((q) => q.conversationId === 'ggg777');
+  assert.deepEqual(rec.cards, ['904']);
+  assert.equal(rec.card, c904);
 });
 
 it('no transcript: the ledger with nulls, the line withheld - the numbers can only come from a prompt transcript', () => {

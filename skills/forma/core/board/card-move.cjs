@@ -2,9 +2,10 @@
 // Handing a card to the next node in one call: status + assignee + the stage line + the board check (AGENTS.md §6–7).
 //
 //   node .forma/board/card-move.cjs <card> --to kit|run|intent|accept|close --note "<what is done>" [--node <node>] [--dry] [--allow-no-role]
+//                                 [--model <name>] [--role <name>]
 //                                 [--agent-id <id> [--duration-ms MS] [--tokens N] [--cache-read R] [--turns K] [--engine <engine tag>]]
 //                                 [--kit "<text>"|-] [--result "<text>"|-] [--session-spend <NNN>]
-//   node .forma/board/card-move.cjs <card> --stage <key> --node <node> --note "<what>" [--dry] - the stage line only, no move
+//   node .forma/board/card-move.cjs <card> --stage <key> --node <node> --note "<what>" [--model <name>] [--role <name>] [--dry] - the stage line only, no move
 //
 // <card>  - "NNN", "card-NNN" or the full code "card-NNN-slug"; the sampling is exact: a short number - only with
 //           a single candidate, an ambiguity (several cards under one number) - a refusal with the list
@@ -21,6 +22,8 @@
 //           holds "Kit"; `route-0` and `route-1` - Intent executes, `run` holds "Intent"; the other routes - Run.
 // --note  - the "what" in the stage line; without it - an error: an empty stage line says nothing.
 // --node  - whose line; by default the node making this handover (see the table; for `intent` - the previous executor).
+// --model - optional model identifier appended as "model: <name>" to the stage line note (and spend tail if written).
+// --role  - optional role identifier appended as "role: <name>" to the stage line note (and spend tail if written).
 // --stage - the stage line by the same call (§6), the key from a closed list of seven
 //           (card|approve|kit|exec|check|accept|close); with --to the key must match the target's stage - one call
 //           writes one stage line; without --to - the line only: the status and the assignee do not change,
@@ -173,6 +176,12 @@ Flags:
                          change, --node names whose line it is.
   --node <name>          Whose line; by default the node making the handover
                          (for --to intent - the previous executor).
+  --model <name>         Optional model identifier recorded in the stage line
+                         note (and spend tail if written); not allowed on
+                         core-close.
+  --role <name>          Optional role identifier recorded in the stage line
+                         note (and spend tail if written); not allowed on
+                         core-close.
   --agent-id <id>        The spend line (AGENTS.md §3): call id is required;
                          also used on --to intent (route-5/6/7/8) to auto-hydrate
                          Run spend via card-subagent-spend.cjs if absent.
@@ -504,6 +513,31 @@ function selftest() {
     const keepRes = resolveResultOnIntent({ existingResult: 'Existing result', resultBody: null, note: 'ignored' });
     check('(o) existing real Result is kept', keepRes.ok === true && keepRes.autoFilled === false && keepRes.resultBody === null);
     check('(o) Attempt budget key parses in EN and RU', budgetOf('Attempt budget: 2') === 2 && budgetOf('\u0411\u044e\u0434\u0436\u0435\u0442 \u043f\u043e\u043f\u044b\u0442\u043e\u043a: 3') === 3);
+    // (p) strict stageLine HH:MM enforcement and --model/--role metadata formatting
+    let threwDateOnly = false;
+    try { stageLine('Kit', day, 'exec', 'no time'); } catch { threwDateOnly = true; }
+    let threwEmptyIso = false;
+    try { stageLine('Kit', '', 'exec', 'empty'); } catch { threwEmptyIso = true; }
+    let threwBadTime = false;
+    try { stageLine('Kit', day + 'T25:99:00Z', 'exec', 'bad time'); } catch { threwBadTime = true; }
+    const slSpace = stageLine('Kit', day + ' 09:15', 'exec', 'space stamp');
+    const mtBoth = metaTag('provider/model-1', 'run-code');
+    const mtModel = metaTag('sonnet', null);
+    const mtRole = metaTag(null, 'run-code');
+    const mtNone = metaTag(null, null);
+    const slMeta = stageLine('Kit', day + 'T08:30:00Z', 'exec', appendMeta('ready.', mtBoth));
+    check('(p) stageLine rejects date-only ISO without HH:MM', threwDateOnly);
+    check('(p) stageLine rejects empty timestamp', threwEmptyIso);
+    check('(p) stageLine rejects out-of-range HH:MM', threwBadTime);
+    check('(p) stageLine accepts YYYY-MM-DD HH:MM', slSpace === `- \`Kit\`, ${day} 09:15: stage exec — space stamp.`);
+    check('(p) metaTag formats both, model-only, role-only, and empty',
+      mtBoth === 'model: provider/model-1, role: run-code' && mtModel === 'model: sonnet' && mtRole === 'role: run-code' && mtNone === '');
+    check('(p) appendMeta places tag before trailing period in stageLine',
+      slMeta === `- \`Kit\`, ${day} 08:30: stage exec — ready (model: provider/model-1, role: run-code).`);
+    check('(p) appendMeta leaves text unchanged when meta is empty', appendMeta('ready.', '') === 'ready.');
+    check('(p) MODEL_RE and ROLE_RE validate allowed and disallowed characters',
+      MODEL_RE.test('provider/model-1:latest@v2$fast') && !MODEL_RE.test('bad model') && !MODEL_RE.test('bad`model') && !MODEL_RE.test('a\u2014b')
+      && ROLE_RE.test('run-code_v1.2') && !ROLE_RE.test('provider/role') && !ROLE_RE.test('bad role'));
     const failed = results.filter((r) => !r.ok);
     console.log((failed.length ? '✗ ' : '✓ ') + (failed.length
       ? 'mismatch: ' + failed.map((r) => r.name).join('; ')
@@ -525,11 +559,31 @@ function zoneText(src, key) {
   for (let k = at + 1; k < ls.length; k++) if (ls[k].startsWith('## ')) { end = k; break; }
   return ls.slice(at + 1, end).join('\n');
 }
-/** The stage line of History: `- `Node`, YYYY-MM-DD HH:MM: stage <key> — <note>` (§6). The time - the first
- *  HH:MM of the caller's ISO stamp (UTC, as `modified`); old lines carry no time and still parse - the stage
- *  readers (route-stage.cjs, cycle-report.cjs) keep the time optional. */
+const STAGE_ISO_RE = /^(\d{4}-\d{2}-\d{2})[T ]((?:[01]\d|2[0-3]):[0-5]\d)(?::\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const MODEL_RE = /^[A-Za-z0-9._/:@$-]+$/;
+const ROLE_RE = /^[A-Za-z0-9._-]+$/;
+const metaTag = (model, role) => [model ? 'model: ' + model : '', role ? 'role: ' + role : ''].filter(Boolean).join(', ');
+function appendMeta(text, meta) {
+  if (!meta) return text;
+  const trimmed = String(text).replace(/\s+$/, '');
+  const hasDot = trimmed.endsWith('.');
+  const base = hasDot ? trimmed.slice(0, -1).replace(/\s+$/, '') : trimmed;
+  return hasDot ? `${base} (${meta}).` : `${base} (${meta})`;
+}
+function validateMetaArg(flagName, value, present, re) {
+  if (!present) return null;
+  if (value == null || !String(value).trim()) die(`--${flagName} requires a non-empty value`);
+  const s = String(value);
+  if (!re.test(s)) die(`--${flagName} contains invalid characters: ${s}`);
+  return s;
+}
+/** The stage line of History: `- `Node`, YYYY-MM-DD HH:MM: stage <key> — <note>` (§6). Strictly requires
+ *  YYYY-MM-DD HH:MM (or ISO YYYY-MM-DDTHH:MM...); older untimed lines still parse in stage readers
+ *  (route-stage.cjs, cycle-report.cjs). */
 function stageLine(node, iso, key, note) {
-  const when = iso.slice(0, 10) + ' ' + iso.slice(11, 16);
+  const m = typeof iso === 'string' ? STAGE_ISO_RE.exec(iso) : null;
+  if (!m) throw new Error(`stageLine requires YYYY-MM-DD HH:MM (or ISO YYYY-MM-DDTHH:MM...) timestamp, got: ${String(iso)}`);
+  const when = `${m[1]} ${m[2]}`;
   return `- \`${node}\`, ${when}: stage ${key} — ${note.replace(/\.?\s*$/, '.')}`;
 }
 /** The executor by the route label (§2): route-4 - Kit, route-0/1 - Intent, the rest - Run. */
@@ -771,7 +825,7 @@ if (to === 'core-close') {
   const ids = words.map(cardCode);
   if (!ids.length || ids.some((x) => !x)) die(msg('board.card-move.coreclose_need_ids'));
   if (!note || /[\n]/.test(note)) die(msg('board.card-move.need_note_reason'));
-  if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role', 'skip-broker-check', 'force-budget', 'override'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
+  if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role', 'skip-broker-check', 'force-budget', 'override', 'model', 'role'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
   const day0 = new Date().toISOString().slice(0, 10);
   const resolved = [];
   for (const cid of ids) {
@@ -853,6 +907,11 @@ if (to === 'core-close') {
   process.exit(0);
 }
 
+// Optional --model and --role metadata flags (allowed on --to moves and --stage without --to; rejected on core-close above).
+const modelArg = validateMetaArg('model', arg('model'), process.argv.includes('--model'), MODEL_RE);
+const roleArg = validateMetaArg('role', arg('role'), process.argv.includes('--role'), ROLE_RE);
+const callMeta = metaTag(modelArg, roleArg);
+
 // The stage key: a closed list of seven (§6); with --to the key must match the target's stage - one call
 // writes one stage line; an unknown key or a mismatch - a stop before any write.
 if (process.argv.includes('--stage') && (stage == null || stage === '')) die(msg('board.card-move.stage_need_key', { keys: STAGE_KEYS.join('|') }));
@@ -899,7 +958,7 @@ if (stage != null && !to) {
     const zoneHist = zoneHeadingIn(textS, 'history');
     const zoneRes = zoneHeadingIn(textS, 'result');
     if (!zoneHist) die(msg('board.card-move.no_history_zone'));
-    const lineS = stageLine(snode, nowS, stage, note);
+    const lineS = stageLine(snode, nowS, stage, appendMeta(note, callMeta));
     const histAt = textS.indexOf('\n## ' + zoneHist);
     const resAt = zoneRes ? textS.indexOf('\n## ' + zoneRes, histAt + 1) : -1;
     const histEnd = resAt === -1 ? textS.length : resAt;
@@ -1379,12 +1438,14 @@ try {
   const zoneHist = zoneHeadingIn(text, 'history');
   const zoneRes = zoneHeadingIn(text, 'result');
   if (!zoneHist) die(msg('board.card-move.no_history_zone'));
-  const line = stageLine(node, now, t.stage, note);
+  const noteWithMeta = appendMeta(note, callMeta);
+  const line = stageLine(node, now, t.stage, noteWithMeta);
   const histAt = text.indexOf('\n## ' + zoneHist);
   const resAt = zoneRes ? text.indexOf('\n## ' + zoneRes, histAt + 1) : -1;
   const histEnd = resAt === -1 ? text.length : resAt;
   const body = text.slice(histAt, histEnd).replace(/\s*$/, '');
   const n = note.replace(/\.?\s*$/, '.');
+  const spendDesc = noteWithMeta.replace(/\.?\s*$/, '.') + (cacheRead != null || (resolvedTok && resolvedTok.cacheRead != null) || trWhy ? '' : msg('board.card-move.cache_read_unknown')) + trWhy;
   const bypass = budgetBlocked ? `\n- \`${node}\`, ${day}: budget override — ${n}` : '';
   const spend = !spendGiven ? '' : formatSpendLine({
     node, date: day,
@@ -1394,7 +1455,7 @@ try {
     duration_s: durationMs != null ? Math.round(Number(durationMs) / 1000) : resolvedDurationS,
     turns: turns != null ? Number(turns) : undefined,
     call_id: agentId, engine,
-    desc: n + (cacheRead != null || (resolvedTok && resolvedTok.cacheRead != null) || trWhy ? '' : msg('board.card-move.cache_read_unknown')) + trWhy,
+    desc: spendDesc,
   }).replace(/^/, '- ') + '\n';
   const cardLabels = labelsOf(text);
   const needsAutoHydrate = to === 'intent'

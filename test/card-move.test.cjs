@@ -43,7 +43,7 @@ test('card-move: the full circle - status, assignee, the stage line, the board c
     const text = fs.readFileSync(live(ID), 'utf8');
     assert.match(text, new RegExp(`^status: "${status}"$`, 'm'));
     assert.match(text, new RegExp(`^assignee: "${assignee}"$`, 'm'));
-    assert.match(text, new RegExp(`^- \`\\w+\`, \\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2})?: stage ${stage} — ${DATA.probe} ${to}\\.$\\n\\n## Result`, 'm'));
+    assert.match(text, new RegExp(`^- \`\\w+\`, \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}: stage ${stage} — ${DATA.probe} ${to}\\.$\\n\\n## Result`, 'm'));
   }
   assert.equal(run(fx, ['.forma/board/check-board.cjs']).status, 0);
 });
@@ -75,7 +75,7 @@ test('card-move: spend - the attempt line before the stage line, tally reads it'
       '--agent-id', 'a1b2c3d4e5f60718', '--cache-read', '40100', '--turns', '7']);
     assert.equal(ok.status, 0, ok.out);
     const text = fs.readFileSync(p, 'utf8');
-    assert.match(text, new RegExp('^- `Kit`, \\d{4}-\\d{2}-\\d{2}: attempt, 52 339 tokens \\(40 100 cache-read\\), out unknown, 42 s, 7 turns, `a1b2c3d4e5f60718` — claude-code: ' + DATA.kitReady + '\\.\\n- `Kit`, \\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2})?: stage exec — ' + DATA.kitReady + '\\.\\n\\n## Result', 'm'));
+    assert.match(text, new RegExp('^- `Kit`, \\d{4}-\\d{2}-\\d{2}: attempt, 52 339 tokens \\(40 100 cache-read\\), out unknown, 42 s, 7 turns, `a1b2c3d4e5f60718` — claude-code: ' + DATA.kitReady + '\\.\\n- `Kit`, \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}: stage exec — ' + DATA.kitReady + '\\.\\n\\n## Result', 'm'));
     const noR = run(f, [MOVE, '001', '--to', 'intent', '--note', DATA.doneRu, '--tokens', '900', '--duration-ms', '3000', '--agent-id', 'c3d4e5f6a7b80912']);
     assert.equal(noR.status, 0, noR.out);
     assert.match(fs.readFileSync(p, 'utf8'),
@@ -144,7 +144,7 @@ test('card-move: --stage without --to - the line only, the status and the assign
   const r = move(f, ['001', '--stage', 'check', '--node', 'Intent', '--note', DATA.probe]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const text = cardText(f);
-  assert.match(text, new RegExp(`^- \`Intent\`, \\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2})?: stage check — ${DATA.probe}\\.$\\n\\n## Result`, 'm'));
+  assert.match(text, new RegExp(`^- \`Intent\`, \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}: stage check — ${DATA.probe}\\.$\\n\\n## Result`, 'm'));
   assert.equal(text.match(/^status: ".*"$/m)[0], before.match(/^status: ".*"$/m)[0], 'the status is unchanged');
   assert.equal(text.match(/^assignee: ".*"$/m)[0], before.match(/^assignee: ".*"$/m)[0], 'the assignee is unchanged');
   assert.doesNotMatch(text, /^modified: "2031-/m, 'modified is rewritten');
@@ -199,6 +199,61 @@ test('card-move: core-close does not take --stage', () => withFx((f) => {
   const r = move(f, ['--to', 'core-close', '003', '--note', 'x', '--stage', 'close']);
   assert.equal(r.status, 2);
   assert.match(r.stderr, ruRe('board.card-move.coreclose_no_other_flags'));
+  const rm = move(f, ['--to', 'core-close', '003', '--note', 'x', '--model', 'sonnet']);
+  assert.equal(rm.status, 2);
+  assert.match(rm.stderr, ruRe('board.card-move.coreclose_no_other_flags'));
+  const rr = move(f, ['--to', 'core-close', '003', '--note', 'x', '--role', 'run-code']);
+  assert.equal(rr.status, 2);
+  assert.match(rr.stderr, ruRe('board.card-move.coreclose_no_other_flags'));
+}));
+
+test('card-move: --model and --role on --to run (with and without --agent-id) and on --stage without --to', () => withFx((f) => {
+  assert.equal(move(f, ['001', '--to', 'kit', '--note', DATA.probe]).status, 0);
+  const rRunNoSpend = move(f, ['001', '--to', 'run', '--note', DATA.kitReady, '--model', 'provider/model-1:v2@main$fast', '--role', 'run-code_1.0']);
+  assert.equal(rRunNoSpend.status, 0, rRunNoSpend.stdout + rRunNoSpend.stderr);
+  assert.match(cardText(f), new RegExp('^- `Kit`, \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}: stage exec \u2014 ' + DATA.kitReady + ' \\(model: provider\\/model-1:v2@main\\$fast, role: run-code_1\\.0\\)\\.$', 'm'));
+
+  const rRunSpend = move(f, ['001', '--to', 'run', '--note', DATA.kitReady, '--model', 'sonnet', '--role', 'run-text',
+    '--tokens', '1200', '--duration-ms', '4000', '--cache-read', '300', '--agent-id', 'd4e5f6a7b8c90123']);
+  assert.equal(rRunSpend.status, 0, rRunSpend.stdout + rRunSpend.stderr);
+  const txt = cardText(f);
+  assert.match(txt, new RegExp('^- `Kit`, \\d{4}-\\d{2}-\\d{2}: attempt, 1 200 tokens \\(300 cache-read\\), out unknown, 4 s, `d4e5f6a7b8c90123` \u2014 claude-code: ' + DATA.kitReady + ' \\(model: sonnet, role: run-text\\)\\.$', 'm'));
+  assert.match(txt, new RegExp('^- `Kit`, \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}: stage exec \u2014 ' + DATA.kitReady + ' \\(model: sonnet, role: run-text\\)\\.$', 'm'));
+
+  assert.equal(move(f, ['001', '--to', 'intent', '--note', DATA.doneRu]).status, 0);
+  const rStage = move(f, ['001', '--stage', 'check', '--node', 'Intent', '--note', DATA.probe, '--model', 'opus']);
+  assert.equal(rStage.status, 0, rStage.stdout + rStage.stderr);
+  assert.match(cardText(f), new RegExp('^- `Intent`, \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}: stage check \u2014 ' + DATA.probe + ' \\(model: opus\\)\\.$', 'm'));
+  const rStageRole = move(f, ['001', '--stage', 'check', '--node', 'Intent', '--note', DATA.probe, '--role', 'run-check']);
+  assert.equal(rStageRole.status, 0, rStageRole.stdout + rStageRole.stderr);
+  assert.match(cardText(f), new RegExp('^- `Intent`, \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}: stage check \u2014 ' + DATA.probe + ' \\(role: run-check\\)\\.$', 'm'));
+  assert.equal(run(f, ['.forma/board/check-board.cjs', '001']).status, 0);
+}));
+
+test('card-move: invalid or empty --model/--role values exit 2 leaving card untouched', () => withFx((f) => {
+  const before = cardText(f);
+  const badArgs = [
+    ['001', '--to', 'kit', '--note', 'x', '--model'],
+    ['001', '--to', 'kit', '--note', 'x', '--model', ''],
+    ['001', '--to', 'kit', '--note', 'x', '--model', '   '],
+    ['001', '--to', 'kit', '--note', 'x', '--model', 'bad model'],
+    ['001', '--to', 'kit', '--note', 'x', '--model', 'bad`model'],
+    ['001', '--to', 'kit', '--note', 'x', '--model', 'bad\u2014model'],
+    ['001', '--to', 'kit', '--note', 'x', '--model', 'bad\nmodel'],
+    ['001', '--to', 'kit', '--note', 'x', '--role'],
+    ['001', '--to', 'kit', '--note', 'x', '--role', ''],
+    ['001', '--to', 'kit', '--note', 'x', '--role', '   '],
+    ['001', '--to', 'kit', '--note', 'x', '--role', 'bad/role'],
+    ['001', '--to', 'kit', '--note', 'x', '--role', 'bad role'],
+    ['001', '--to', 'kit', '--note', 'x', '--role', 'bad`role'],
+    ['001', '--to', 'kit', '--note', 'x', '--role', 'bad\u2014role'],
+    ['001', '--stage', 'check', '--node', 'Intent', '--note', 'x', '--model', 'invalid space'],
+  ];
+  for (const args of badArgs) {
+    const r = move(f, args);
+    assert.equal(r.status, 2, 'expected exit 2 for: ' + args.join(' '));
+  }
+  assert.equal(cardText(f), before, 'card must stay untouched on invalid --model/--role');
 }));
 
 test('card-move: per-card lease-lock blocks live PID (code 6) and reclaims dead PID', () => withFx((f) => {

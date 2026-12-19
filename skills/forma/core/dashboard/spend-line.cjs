@@ -88,8 +88,11 @@ function outTokens(line) {
 /**
  * The canonical record -> a spend line (without the leading "- "). Engine-neutral: the record
  * is brought by the engine adapter (for Claude - claude-economy.cjs). `null` -> the `unknown` marker, not 0.
- * rec: node, date, tokens, cache_read, duration_s, turns, call_id, engine, desc.
+ * rec: node, date, tokens, cache_read, duration_s, turns, call_id, engine, desc, scope.
  */
+const CYCLE_SCOPE_RE = /\bscope\s*:\s*cycle\b|\bcycle-spend\s*:/i;
+const isCycleScoped = (line) => CYCLE_SCOPE_RE.test(String(line || ''));
+
 function formatSpendLine(rec) {
   const g = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const known = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -101,7 +104,10 @@ function formatSpendLine(rec) {
   const id = rec.call_id ? `\`${rec.call_id}\`` : '`id unknown`';
   // The engine tag is not duplicated: a description already starting with "<engine>:" gets no second tag.
   const desc = String(rec.desc || '');
-  const tail = rec.engine && !desc.trimStart().startsWith(`${rec.engine}:`) ? `${rec.engine}: ${desc}` : desc;
+  const baseTail = rec.engine && !desc.trimStart().startsWith(`${rec.engine}:`) ? `${rec.engine}: ${desc}` : desc;
+  const tail = rec.scope === 'cycle' && !isCycleScoped(baseTail)
+    ? `${baseTail}${baseTail ? ' ' : ''}(scope: cycle)`
+    : baseTail;
   return `\`${rec.node}\`, ${rec.date}: attempt, ${N} ${R}${O}, ${T}${K}, ${id} — ${tail}`;
 }
 
@@ -168,7 +174,7 @@ function dedupKey(line, file, id, m) {
 }
 
 module.exports = {
-  SESSION_WINDOW_END_RE, sessionWindowEnd, BATCH_SHARE_RE, dedupKey,
+  SESSION_WINDOW_END_RE, sessionWindowEnd, BATCH_SHARE_RE, CYCLE_SCOPE_RE, isCycleScoped, dedupKey,
   formatSpendLine, outTokens, toEnglish, isNonCanonical, SPEND_SOURCE, CLAIM_RE, CACHE_UNKNOWN_RE, TOKENS_UNKNOWN_RE, ID_UNKNOWN_RE, toInt,
   RU_CLAIM_LINE_RE, EN_CLAIM_LINE_RE, CLAIM_LINE_RE, PARSES_RE, SPEND_TOKENS_RE, SPEND_TOKENS_OR_UNKNOWN_RE,
   ATTEMPT_FORMAT_RE, HAS_CALL_ID_RE, ENGINE_TAG_RE, engineTagRe, CALL_ID_RE, CALL_ID_UNKNOWN_RE,

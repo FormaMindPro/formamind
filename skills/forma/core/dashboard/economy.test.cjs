@@ -124,4 +124,79 @@ it('an "attempt N," line without tokens is named in unparsed with the line numbe
   assert.equal(r.unparsed[0].lineNo, 4);
 });
 
+it('formatSpendLine scope: cycle emits (scope: cycle) after em-dash and parses cleanly', () => {
+  const { formatSpendLine, isCycleScoped, CYCLE_SCOPE_RE } = require('./spend-line.cjs');
+  const { parseAttempts } = require('./data/attempts.cjs');
+  const plain = formatSpendLine({
+    node: 'Core', date: D, tokens: 1000, cache_read: 600, tokens_out: 100,
+    duration_s: 12, call_id: 'cycle-id-1', engine: 'eng-x', desc: 'closed cycle',
+  });
+  assert.equal(plain.includes('(scope: cycle)'), false);
+  assert.equal(isCycleScoped(plain), false);
+
+  const scoped = formatSpendLine({
+    node: 'Core', date: D, tokens: 1000, cache_read: 600, tokens_out: 100,
+    duration_s: 12, call_id: 'cycle-id-2', engine: 'eng-x', desc: 'closed cycle', scope: 'cycle',
+  });
+  assert.equal(scoped.endsWith('(scope: cycle)'), true);
+  assert.equal(scoped.indexOf('(scope: cycle)') > scoped.indexOf('\u2014 eng-x:'), true);
+  assert.equal(CYCLE_SCOPE_RE.test(scoped), true);
+  assert.equal(isCycleScoped(scoped), true);
+  assert.equal(isCycleScoped('`Core`, ' + D + ': attempt, 10 tokens (5 cache-read), 1 s, `cycle-id-3` \u2014 eng-x: cycle-spend: summary'), true);
+
+  const t = tallyLines([scoped]);
+  assert.equal(t.unparsed.length, 0);
+  assert.equal(t.byNode.Core.attempts, 1);
+  assert.equal(t.byNode.Core.tokens, 1000);
+
+  const parsed = parseAttempts('## History\n- ' + plain + '\n- ' + scoped + '\n', 'fixture-card.md');
+  assert.equal(parsed.length, 2);
+  assert.equal(Object.hasOwn(parsed[0], 'scope'), false);
+  assert.equal(parsed[1].scope, 'cycle');
+});
+
+it('buildSpend separates cycle-scoped spend into economy.cycleSpend and keeps legacy Core lines intact', () => {
+  const { parseAttempts } = require('./data/attempts.cjs');
+  const { buildSpend } = require('./data/spend.cjs');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'spend-cycle-'));
+  const rawHistory = [
+    '- `Run`, ' + D + ': attempt, 500 tokens (200 cache-read), 50 out, 10 s, `run-id-1` \u2014 eng-x: work done',
+    '- `Core`, ' + D + ': attempt, 300 tokens (100 cache-read), 30 out, 6 s, `core-legacy-1` \u2014 eng-x: legacy verdict',
+    '- `Core`, ' + D + ': attempt, 2 000 tokens (1 500 cache-read), 200 out, 20 s, `core-cycle-1` \u2014 eng-x: verdict pass (scope: cycle)',
+  ].join('\n');
+  const attempts = parseAttempts('## History\n' + rawHistory, 'fixture-a.md');
+  const cards = [{
+    id: 'fixture-a',
+    title: 'Fixture A',
+    status: 'done',
+    epic: 'protocol',
+    labels: ['route-6'],
+    attempts,
+    tokensTotal: attempts.reduce((s, z) => s + (z.tokens || 0), 0),
+    costUsdTotal: 0,
+    serviceLines: [],
+    malformed: [],
+  }];
+  const res = buildSpend(tmpRoot, cards);
+  assert.deepEqual(res.economy.cycleSpend, {
+    attempts: 1,
+    tokens: 2000,
+    tokensUnknown: 0,
+    cacheRead: 1500,
+    seconds: 20,
+    byEngine: {
+      'eng-x': { attempts: 1, tokens: 2000, tokensUnknown: 0, cacheRead: 1500, seconds: 20 },
+    },
+  });
+  const eng = res.economy.engines['eng-x'];
+  assert.equal(eng.totals.tokens, 800);
+  assert.equal(eng.topCards[0].tokens, 800);
+  assert.equal(eng.topCards[0].attempts, 2);
+  const routeRow = eng.byRoute.route.find((r) => r.key === 'route-6');
+  assert.equal(routeRow.tokens, 800);
+  assert.equal(routeRow.attempts, 2);
+  const coreNode = res.byNode.find((n) => n.node === 'Core');
+  assert.equal(coreNode.attemptCount, 1);
+});
+
 console.log(`\n${passed} checks passed`);

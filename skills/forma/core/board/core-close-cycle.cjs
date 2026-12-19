@@ -15,7 +15,7 @@
  *
  * Module:
  *   require('./core-close-cycle.cjs') ->
- *     { closeCycle, appendCycleRow, validateCards, resolveCardFiles, cardCode, formatStatus, selftest }
+ *     { closeCycle, appendCycleRow, formatCoreCycleSpendLine, validateCards, resolveCardFiles, cardCode, formatStatus, selftest }
  *
  * Clean zone (prohibition 16): zero project traces. ASCII only (prohibition 19).
  */
@@ -25,6 +25,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { cardFiles, parseFrontmatter, zoneHeadingIn } = require('../dashboard/lib/card.cjs');
+const { formatSpendLine, isCycleScoped } = require('../dashboard/spend-line.cjs');
 const { normalize } = require('./run-in-card.cjs');
 
 function findDefaultRoot() {
@@ -46,7 +47,11 @@ const CYCLES_HEADING_RE = /^##\s+(?:Cycles|\u041a\u0440\u0443\u0433\u0438)\s*$/i
 const DEFAULT_TABLE_HEADER = '| Cycle | Taken | Status |';
 const DEFAULT_TABLE_SEP = '|---|---|---|';
 const BOOLEAN_FLAGS = new Set(['dry', 'precheck', 'selftest', 'help']);
-const VALUE_FLAGS = new Set(['goal', 'verdict', 'note', 'node-diag', 'added', 'epic', 'root']);
+const VALUE_FLAGS = new Set([
+  'goal', 'verdict', 'note', 'node-diag', 'added', 'epic', 'root',
+  'cycle-spend-note', 'cycle-tokens', 'cycle-cache-read', 'cycle-out',
+  'cycle-duration-ms', 'cycle-agent-id', 'cycle-engine',
+]);
 
 const HELP = [
   'core-close-cycle.cjs - Atomic Core cycle close: GOAL.md Cycles row + card-move --to core-close.',
@@ -59,17 +64,24 @@ const HELP = [
   '  node .forma/board/core-close-cycle.cjs --help',
   '',
   'Flags:',
-  '  --goal <label>         Goal folder name under project/goals/<label>/GOAL.md (required for close).',
-  '  --verdict <v>          reached or not-reached (required for close).',
-  '  --note "<grounds>"     Single-line closing grounds (required for close).',
-  '  --node-diag "<node>"   Optional diagnosed node name for the cycle row.',
-  '  --added "<tooling>"    Optional tooling added during this cycle.',
-  '  --epic <name|prefix>   Optional epic filter for --precheck.',
-  '  --root <dir>           Project root directory (default: workspace owning this script).',
-  '  --precheck             Run core-precollect.cjs and print path/summary without closing.',
-  '  --dry                  Validate and preview changes without writing or calling card-move.cjs.',
-  '  --selftest             Run isolated self-tests in FORMA_TEST_TMP / os.tmpdir().',
-  '  --help                 Print this help.',
+  '  --goal <label>           Goal folder name under project/goals/<label>/GOAL.md (required for close).',
+  '  --verdict <v>            reached or not-reached (required for close).',
+  '  --note "<grounds>"       Single-line closing grounds (required for close).',
+  '  --node-diag "<node>"     Optional diagnosed node name for the cycle row.',
+  '  --added "<tooling>"      Optional tooling added during this cycle.',
+  '  --cycle-spend-note <txt> Optional description for the cycle-scoped Core spend line.',
+  '  --cycle-tokens <N>       Optional total tokens for the cycle-scoped Core spend line.',
+  '  --cycle-cache-read <R>   Optional cache-read tokens for the cycle-scoped Core spend line.',
+  '  --cycle-out <O>          Optional output tokens for the cycle-scoped Core spend line.',
+  '  --cycle-duration-ms <MS> Optional duration in ms for the cycle-scoped Core spend line.',
+  '  --cycle-agent-id <id>    Optional call/agent id for the cycle-scoped Core spend line.',
+  '  --cycle-engine <tag>     Optional engine tag for the cycle-scoped Core spend line.',
+  '  --epic <name|prefix>     Optional epic filter for --precheck.',
+  '  --root <dir>             Project root directory (default: workspace owning this script).',
+  '  --precheck               Run core-precollect.cjs and print path/summary without closing.',
+  '  --dry                    Validate and preview changes without writing or calling card-move.cjs.',
+  '  --selftest               Run isolated self-tests in FORMA_TEST_TMP / os.tmpdir().',
+  '  --help                   Print this help.',
 ].join('\n');
 
 function cardCode(word) {
@@ -289,6 +301,46 @@ function atomicWriteFile(filePath, content) {
   }
 }
 
+function formatCoreCycleSpendLine(rec) {
+  return formatSpendLine({ ...rec, node: 'Core', scope: 'cycle' });
+}
+
+function parseOptionalNumber(val, label) {
+  if (val === undefined || val === null || val === '') return null;
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val) || val < 0) throw new Error(`invalid ${label}: ${val}`);
+    return val;
+  }
+  const s = String(val).trim();
+  if (!s || s === 'unknown') return null;
+  const n = Number(s.replace(/[\s\u00a0\u202f]/g, ''));
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error(`invalid ${label}: ${val}`);
+  }
+  return n;
+}
+
+function appendHistoryLine(cardText, line) {
+  const zh = zoneHeadingIn(cardText, 'history');
+  if (!zh) throw new Error('card has no History zone');
+  const hRe = new RegExp('^## ' + zh.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'm');
+  const hMatch = hRe.exec(cardText);
+  if (!hMatch) throw new Error('History heading not found');
+  const hAt = hMatch.index;
+  const zr = zoneHeadingIn(cardText, 'result');
+  let hEnd = cardText.length;
+  if (zr) {
+    const rRe = new RegExp('^## ' + zr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'm');
+    const after = cardText.slice(hAt + hMatch[0].length);
+    const rMatch = rRe.exec(after);
+    if (rMatch) hEnd = hAt + hMatch[0].length + rMatch.index;
+  }
+  const eol = cardText.includes('\r\n') ? '\r\n' : '\n';
+  const hb = cardText.slice(hAt, hEnd).replace(/\s*$/, '');
+  const rest = hEnd < cardText.length ? eol + eol + cardText.slice(hEnd).replace(/^[\r\n]+/, '') : eol;
+  return cardText.slice(0, hAt) + hb + eol + '- ' + line + rest;
+}
+
 function restoreGoal(goalPath, beforeBuf) {
   try {
     atomicWriteFile(goalPath, beforeBuf);
@@ -378,6 +430,41 @@ function closeCycle(opts) {
   const statusText = formatStatus({ verdict, date, note, nodeDiag, added });
   const updated = appendCycleRow(goalBeforeText, { scope, statusText });
 
+  const hasCycleSpend =
+    (opts.cycleAgentId != null && String(opts.cycleAgentId).trim() !== '') ||
+    (opts.cycleTokens != null && String(opts.cycleTokens).trim() !== '');
+  let cycleSpendLine = null;
+  if (hasCycleSpend) {
+    const tokens = parseOptionalNumber(opts.cycleTokens, '--cycle-tokens');
+    const cache_read = parseOptionalNumber(opts.cycleCacheRead, '--cycle-cache-read');
+    const tokens_out = parseOptionalNumber(opts.cycleOut, '--cycle-out');
+    const durationMs = parseOptionalNumber(opts.cycleDurationMs, '--cycle-duration-ms');
+    const duration_s = durationMs != null ? Math.round(durationMs / 1000) : null;
+    const call_id = opts.cycleAgentId != null && String(opts.cycleAgentId).trim() !== ''
+      ? String(opts.cycleAgentId).trim()
+      : null;
+    const engine = opts.cycleEngine != null && String(opts.cycleEngine).trim() !== ''
+      ? String(opts.cycleEngine).trim()
+      : null;
+    const noteText = opts.cycleSpendNote != null && String(opts.cycleSpendNote).trim() !== ''
+      ? String(opts.cycleSpendNote).trim()
+      : `cycle close (${scope})`;
+    if (/[\r\n]/.test(noteText)) {
+      throw new Error('--cycle-spend-note must be a single-line string');
+    }
+    const desc = noteText.includes(scope) ? noteText : `${noteText} (${scope})`;
+    cycleSpendLine = formatCoreCycleSpendLine({
+      date,
+      tokens,
+      cache_read,
+      tokens_out,
+      duration_s,
+      call_id,
+      engine,
+      desc,
+    });
+  }
+
   if (dry) {
     return {
       ok: true,
@@ -387,12 +474,30 @@ function closeCycle(opts) {
       row: updated.row,
       cards: cards.map((c) => c.cid),
       createdSection: updated.createdSection,
+      cycleSpendLine,
       cardMoveStdout: '',
       cardMoveStderr: '',
     };
   }
 
   atomicWriteFile(goalPath, Buffer.from(updated.content, 'utf8'));
+
+  let primaryCardPath = null;
+  let primaryCardBeforeBuf = null;
+  if (cycleSpendLine) {
+    primaryCardPath = cards[0].file;
+    try {
+      primaryCardBeforeBuf = fs.readFileSync(primaryCardPath);
+      const nextCardText = appendHistoryLine(primaryCardBeforeBuf.toString('utf8'), cycleSpendLine);
+      atomicWriteFile(primaryCardPath, Buffer.from(nextCardText, 'utf8'));
+    } catch (e) {
+      restoreGoal(goalPath, goalBeforeBuf);
+      if (primaryCardBeforeBuf != null) restoreGoal(primaryCardPath, primaryCardBeforeBuf);
+      const err = new Error(`failed to record cycle spend line; GOAL.md rolled back: ${e.message}`);
+      err.rolledBack = true;
+      throw err;
+    }
+  }
 
   const res = spawnSync(
     process.execPath,
@@ -402,6 +507,7 @@ function closeCycle(opts) {
 
   if (res.error || res.status !== 0) {
     restoreGoal(goalPath, goalBeforeBuf);
+    if (primaryCardBeforeBuf != null) restoreGoal(primaryCardPath, primaryCardBeforeBuf);
     const detail = (res.stderr || res.stdout || (res.error && res.error.message) || `exit ${res.status}`).trim();
     const err = new Error(`card-move --to core-close failed; GOAL.md rolled back: ${detail}`);
     err.exitCode = res.status || 1;
@@ -431,6 +537,7 @@ function closeCycle(opts) {
     row: updated.row,
     cards: cards.map((c) => c.cid),
     createdSection: updated.createdSection,
+    cycleSpendLine,
     precheckPath,
     cardMoveStdout: (res.stdout || '').trim(),
     cardMoveStderr: (res.stderr || '').trim(),
@@ -459,6 +566,13 @@ function parseCliArgs(argv) {
       throw new Error(`missing value for flag: --${key}`);
     }
     if (key === 'node-diag') opts.nodeDiag = val;
+    else if (key === 'cycle-spend-note') opts.cycleSpendNote = val;
+    else if (key === 'cycle-tokens') opts.cycleTokens = val;
+    else if (key === 'cycle-cache-read') opts.cycleCacheRead = val;
+    else if (key === 'cycle-out') opts.cycleOut = val;
+    else if (key === 'cycle-duration-ms') opts.cycleDurationMs = val;
+    else if (key === 'cycle-agent-id') opts.cycleAgentId = val;
+    else if (key === 'cycle-engine') opts.cycleEngine = val;
     else opts[key] = val;
   }
   return opts;
@@ -694,6 +808,98 @@ function selftest() {
     const created = appendCycleRow(noCycles, { scope: c1, statusText: `reached ${today}: ok` });
     check('missing ## Cycles section created cleanly', created.createdSection && created.content.includes('## Cycles') && created.content.includes('**Image**: Untouched.'));
 
+    // 7. Cycle-scoped Core spend line helper and detection probes.
+    const cycleLine = formatCoreCycleSpendLine({
+      date: today,
+      tokens: 1200,
+      cache_read: 900,
+      tokens_out: 100,
+      duration_s: 12,
+      call_id: 'cycle-probe-id-1',
+      engine: 'eng-x',
+      desc: `cycle close (${c1}, ${c2})`,
+    });
+    check('formatCoreCycleSpendLine emits Core node and (scope: cycle)',
+      cycleLine.startsWith(`\`Core\`, ${today}: attempt,`) && cycleLine.includes('\u2014 eng-x:') && cycleLine.endsWith('(scope: cycle)'));
+    check('isCycleScoped matches (scope: cycle)', isCycleScoped(cycleLine));
+    check('isCycleScoped matches cycle-spend:', isCycleScoped(`\`Core\`, ${today}: attempt, 10 tokens (5 cache-read), 1 s, \`id1\` \u2014 eng-x: cycle-spend: summary`));
+    check('isCycleScoped rejects legacy line without marker', !isCycleScoped(`\`Core\`, ${today}: attempt, 10 tokens (5 cache-read), 1 s, \`id2\` \u2014 eng-x: legacy close`));
+
+    // 8. Non-dry closeCycle with cycle spend appends once to the first closed card and rolls back on failure.
+    const c3 = probe(905) + '-gamma';
+    const c4 = probe(906) + '-delta';
+    const c3Path = path.join(doneDir, c3 + '.md');
+    const c4Path = path.join(doneDir, c4 + '.md');
+    const c3Initial = mkCard(c3, 'done', 'Core', '3. Project protocol');
+    const c4Initial = mkCard(c4, 'done', 'Core', '3. Project protocol');
+    fs.writeFileSync(c3Path, c3Initial);
+    fs.writeFileSync(c4Path, c4Initial);
+    const goalBeforeCycleSpend = fs.readFileSync(goalPath, 'utf8');
+
+    const rDryCycle = closeCycle({
+      root: dir,
+      goal: 'goal-alpha',
+      verdict: 'reached',
+      note: 'dry cycle spend',
+      date: today,
+      dry: true,
+      cards: [c3, c4],
+      cycleTokens: '1500',
+      cycleCacheRead: '1000',
+      cycleOut: '120',
+      cycleDurationMs: '15000',
+      cycleAgentId: 'cycle-probe-id-2',
+      cycleEngine: 'eng-x',
+      cycleSpendNote: 'verdict pass',
+    });
+    check('--dry returns cycleSpendLine without modifying card',
+      Boolean(rDryCycle.cycleSpendLine) && isCycleScoped(rDryCycle.cycleSpendLine) && fs.readFileSync(c3Path, 'utf8') === c3Initial);
+
+    const cardMoveBackup2 = fs.readFileSync(cardMovePath);
+    fs.writeFileSync(cardMovePath, 'process.stderr.write("forced fail 2\\n"); process.exit(1);\n');
+    try {
+      let threw = false;
+      try {
+        closeCycle({
+          root: dir,
+          goal: 'goal-alpha',
+          verdict: 'not-reached',
+          note: 'rollback cycle spend',
+          date: today,
+          cards: [c3, c4],
+          cycleTokens: '1500',
+          cycleAgentId: 'cycle-probe-id-3',
+          cycleEngine: 'eng-x',
+        });
+      } catch (e) {
+        threw = Boolean(e && e.rolledBack);
+      }
+      check('cycle spend rollback restores GOAL.md and first card',
+        threw && fs.readFileSync(goalPath, 'utf8') === goalBeforeCycleSpend && fs.readFileSync(c3Path, 'utf8') === c3Initial);
+    } finally {
+      fs.writeFileSync(cardMovePath, cardMoveBackup2);
+    }
+
+    const rCycleOk = closeCycle({
+      root: dir,
+      goal: 'goal-alpha',
+      verdict: 'reached',
+      note: 'cycle spend recorded',
+      date: today,
+      cards: [c3, c4],
+      cycleTokens: '1500',
+      cycleCacheRead: '1000',
+      cycleOut: '120',
+      cycleDurationMs: '15000',
+      cycleAgentId: 'cycle-probe-id-4',
+      cycleEngine: 'eng-x',
+      cycleSpendNote: 'verdict pass',
+    });
+    const c3After = fs.readFileSync(c3Path, 'utf8');
+    const c4After = fs.readFileSync(c4Path, 'utf8');
+    check('cycle spend line written once to first closed card only',
+      Boolean(rCycleOk.cycleSpendLine) && c3After.includes(rCycleOk.cycleSpendLine) && c3After.includes(`${c3}, ${c4}`) && !c4After.includes('(scope: cycle)'));
+
     const failed = results.filter((r) => !r.ok);
     if (failed.length) {
       console.error('FAIL core-close-cycle selftest:');
@@ -712,6 +918,7 @@ function selftest() {
 module.exports = {
   closeCycle,
   appendCycleRow,
+  formatCoreCycleSpendLine,
   validateCards,
   resolveCardFiles,
   cardCode,
@@ -765,6 +972,7 @@ if (require.main === module) {
       console.log(`dry: ${relGoal} (cycle ${res.cycleNumber})`);
       console.log(res.row);
       console.log(`cards: ${res.cards.join(', ')}`);
+      if (res.cycleSpendLine) console.log(`cycle-spend: ${res.cycleSpendLine}`);
       process.exit(0);
     }
     if (res.cardMoveStdout) console.log(res.cardMoveStdout);

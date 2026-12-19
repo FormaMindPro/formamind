@@ -134,4 +134,17 @@ it('extraRows - a line not on the board yet is reconciled on a par with the read
   assert.ok(info[0].includes('conv-extra-missing'));
 });
 
+it('backward compatibility: legacy rows without card and new rows with card both reconcile cleanly', () => {
+  const root = fixture(
+    [
+      call(D1, 'conv-legacy-no-card', { input_tokens: 85, output_tokens: 5, cache_read_tokens: 10, cache_write_tokens: 0 }),
+      Object.assign(call(D1, 'conv-with-card', { input_tokens: 85, output_tokens: 5, cache_read_tokens: 10, cache_write_tokens: 0 }), { card: FIX }),
+    ],
+    [row(D2, '`conv-legacy-no-card`'), row(D2, '`conv-with-card`')]
+  );
+  const info = [];
+  assert.deepEqual(run({ root, since: SINCE, info }), []);
+  assert.deepEqual(info, []);
+});
+
 console.log(`\n${passed} reverse checks passed`);

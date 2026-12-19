@@ -151,6 +151,45 @@ function ensureLedgerDir(root) {
 }
 
 /**
+ * Normalizes a card identifier (`card-NNN`, `card-NNN-slug`, or bare digits `NNN`) to `card-NNN`.
+ * Returns null for null, undefined, empty, or invalid values.
+ */
+function normalizeCardId(value) {
+  if (value == null) return null;
+  const s = String(value).trim();
+  if (!s) return null;
+  const m = /^card-(\d+)(?:-.*)?$/.exec(s) || /^(\d+)$/.exec(s);
+  if (!m) return null;
+  return 'card-' + m[1].padStart(3, '0');
+}
+
+/**
+ * Resolves the canonical `card-NNN` for a ledger call record, or null for 0-card / multi-card calls.
+ */
+function resolveCardForCall(call) {
+  if (!call || typeof call !== 'object') return null;
+  const direct = normalizeCardId(call.card);
+  if (direct) return direct;
+  if (Array.isArray(call.cards) && call.cards.length === 1) {
+    return normalizeCardId(call.cards[0]);
+  }
+  return null;
+}
+
+/**
+ * Appends a JSONL record with normalized `card` to .agents/.ledger/calls.jsonl, preserving other fields.
+ */
+function appendLedgerCall(root, entry) {
+  const dir = ensureLedgerDir(root);
+  const ledgerFile = path.join(dir, 'calls.jsonl');
+  const record = Object.assign({}, entry && typeof entry === 'object' ? entry : {}, {
+    card: resolveCardForCall(entry),
+  });
+  fs.appendFileSync(ledgerFile, JSON.stringify(record) + '\n', 'utf8');
+  return record;
+}
+
+/**
  * Reads the call records from .agents/.ledger/calls.jsonl.
  */
 function getLedgerCalls(root) {
@@ -369,6 +408,7 @@ function dumpUsageCache(root) {
     calls: hydratedCalls.map((c) => ({
       conversationId: c.conversationId,
       timestamp: c.timestamp,
+      card: resolveCardForCall(c),
       tokens: billOf(c),
       input: numOrNull(c.input_tokens),
       output: numOrNull(c.output_tokens),
@@ -438,6 +478,9 @@ if (require.main === module) {
 module.exports = {
   ensureLedgerDir,
   getLedgerCalls,
+  normalizeCardId,
+  resolveCardForCall,
+  appendLedgerCall,
   deriveSpendLineForCall,
   checkLedgerParity,
   dumpUsageCache,

@@ -40,6 +40,19 @@ function formatPreviewList(preview, total) {
     + (total > shown.length ? '\n      ' + i18n.message('board.lines.more', { n: total - shown.length }, 'ru') : '');
 }
 
+/**
+ * Normalizes a card identifier (`card-NNN`, `card-NNN-slug`, or bare digits `NNN`) to `card-NNN`.
+ * Returns null for null, undefined, empty, or invalid values.
+ */
+function normalizeCardId(value) {
+  if (value == null) return null;
+  const s = String(value).trim();
+  if (!s) return null;
+  const m = /^card-(\d+)(?:-.*)?$/.exec(s) || /^(\d+)$/.exec(s);
+  if (!m) return null;
+  return 'card-' + m[1].padStart(3, '0');
+}
+
 /** Calls of an adapter's journal; `null` - no file, `[]` - the file exists but is empty. */
 function readLedger(root, adapter) {
   const ledgerPath = path.join(root, adapter.dir, '.ledger', 'calls.jsonl');
@@ -53,6 +66,8 @@ function readLedger(root, adapter) {
       // an adapter's journal names the call either `conversationId` (a chat) or `id` (`dsh-<session>-<turn>-<step>`)
       const { id } = item;
       item.conversationId = item.conversationId || id;
+      item.card = normalizeCardId(item.card)
+        || (Array.isArray(item.cards) && item.cards.length === 1 ? normalizeCardId(item.cards[0]) : null);
       if (item.conversationId && !String(item.conversationId).includes('unknown')) calls.push(item);
     } catch {}
   }
@@ -197,4 +212,4 @@ function run({ root, since, info, extraRows }) {
   return problems;
 }
 
-module.exports = { id: 'ledger-parity', since: 'ledger-parity', run };
+module.exports = { id: 'ledger-parity', since: 'ledger-parity', run, readLedger, normalizeCardId };

@@ -15,6 +15,7 @@ const { message: coreMessage } = require('../../i18n/index.cjs');
 
 const ROUTE_ALIAS = { 'route-intent-run': 'route-2' };
 const NO_ROUTE = coreMessage('tally.routes.no_route', undefined, 'en');
+const isCycle = (z) => Boolean(z && z.scope === 'cycle');
 
 function emptyRouteRow(key) {
   return {
@@ -29,7 +30,7 @@ function byRouteFromCards(cards, engine) {
   for (const c of cards) {
     const rawLabels = Array.isArray(c.labels) ? c.labels : [];
     if (rawLabels.includes('demo')) continue;
-    const attempts = engine ? c.attempts.filter((z) => z.engine === engine) : c.attempts;
+    const attempts = (engine ? c.attempts.filter((z) => z.engine === engine) : c.attempts).filter((z) => !isCycle(z));
     if (engine && !attempts.length) continue;
     const byNode = {};
     for (const z of attempts) {
@@ -156,12 +157,42 @@ function readByEngine(projectRoot) {
   } catch { return null; } // no parse - the tab will show "no data"
 }
 
-/** The cards holding only one engine's attempts (the tokens and the money re-counted). */
+/** The cards holding only one engine's card-owned attempts (cycle-scoped spend excluded; tokens and money re-counted). */
 function cardsOfEngine(cards, engine) {
   return cards.map((c) => {
-    const a = c.attempts.filter((z) => z.engine === engine);
+    const a = c.attempts.filter((z) => z.engine === engine && !isCycle(z));
     return { ...c, attempts: a, tokensTotal: a.reduce((s, z) => s + (z.tokens || 0), 0), costUsdTotal: a.reduce((s, z) => s + z.costUsd, 0) };
   });
+}
+
+/** Shared Core cycle-close overhead aggregated separately from card-owned spend. */
+function cycleSpendSummary(cards) {
+  const out = { attempts: 0, tokens: 0, tokensUnknown: 0, cacheRead: 0, seconds: 0, byEngine: {} };
+  for (const c of cards) {
+    for (const z of c.attempts) {
+      if (!isCycle(z)) continue;
+      const eng = z.engine || 'untagged';
+      const bucket = out.byEngine[eng] || (out.byEngine[eng] = { attempts: 0, tokens: 0, tokensUnknown: 0, cacheRead: 0, seconds: 0 });
+      out.attempts += 1;
+      bucket.attempts += 1;
+      if (z.tokensUnknown) {
+        out.tokensUnknown += 1;
+        bucket.tokensUnknown += 1;
+      } else if (typeof z.tokens === 'number') {
+        out.tokens += z.tokens;
+        bucket.tokens += z.tokens;
+      }
+      if (typeof z.cacheRead === 'number') {
+        out.cacheRead += z.cacheRead;
+        bucket.cacheRead += z.cacheRead;
+      }
+      if (typeof z.seconds === 'number') {
+        out.seconds += z.seconds;
+        bucket.seconds += z.seconds;
+      }
+    }
+  }
+  return out;
 }
 
 /** The token slices - per engine: the corpus token fields are summed across engines and are not shown on the tab. */
@@ -188,8 +219,12 @@ function buildSpend(projectRoot, rawCards) {
   // The aliases of one engine's tag fold into one column; the spend lines in the cards are not rewritten.
   const canon = engines.canonicalTag(projectRoot);
   const cards = rawCards.map((c) => ({ ...c, attempts: c.attempts.map((z) => ({ ...z, engine: canon(z.engine) })) }));
+  const cardOwnedCards = cards.map((c) => {
+    const own = c.attempts.filter((z) => !isCycle(z));
+    return { ...c, attempts: own, tokensTotal: own.reduce((s, z) => s + (z.tokens || 0), 0), costUsdTotal: own.reduce((s, z) => s + z.costUsd, 0) };
+  });
   const w = weightContext(projectRoot);
-  const corpus = spendViews(cards.map((c) => ({ ...c, tokensTotal: 0 })), w);
+  const corpus = spendViews(cardOwnedCards.map((c) => ({ ...c, tokensTotal: 0 })), w);
   const byNode = corpus.byNode.map((n) => ({
     node: n.node, costUsdTotal: n.costUsdTotal, attemptCount: n.attemptCount,
     externalAttemptCount: n.externalAttemptCount, cardCount: n.cardCount,
@@ -198,7 +233,8 @@ function buildSpend(projectRoot, rawCards) {
   const economy = corpus.economy;
   for (const k of ['totals', 'topCards', 'byDate', 'efficiency']) delete economy[k];
   economy.byEngine = readByEngine(projectRoot);
-  economy.engines = engineViews(projectRoot, cards, w);
+  economy.engines = engineViews(projectRoot, cardOwnedCards, w);
+  economy.cycleSpend = cycleSpendSummary(cards);
   // The speed and the efficiency per engines, and the model/effort per nodes from the adapter's contract (`nodeModels`) - for each engine.
   const tables = engines.nodeModelTables(projectRoot);
   // An attempt's model - by the node-model table of its engine's adapter; no table or the node absent from it - `unknown` in the slice.
@@ -207,8 +243,8 @@ function buildSpend(projectRoot, rawCards) {
     const row = t && t.nodeModels && t.nodeModels[node];
     return row && typeof row.model === 'string' ? row.model : null;
   };
-  economy.speed = buildSpeed(cards, adapterEngines(projectRoot).filter((e) => !e.aliases.some((x) => cards.some((c) => c.attempts.some((z) => z.engine === x)))).map((e) => e.tag), modelOf);
-  economy.speed.summary = buildSummary(cards, readLedgers(projectRoot, canon), adapterEngines(projectRoot).map((e) => e.tag));
+  economy.speed = buildSpeed(cardOwnedCards, adapterEngines(projectRoot).filter((e) => !e.aliases.some((x) => cardOwnedCards.some((c) => c.attempts.some((z) => z.engine === x)))).map((e) => e.tag), modelOf);
+  economy.speed.summary = buildSummary(cardOwnedCards, readLedgers(projectRoot, canon), adapterEngines(projectRoot).map((e) => e.tag));
   economy.nodeModels = tables.map(({ tag, nodeModels }) => ({ tag, nodes: nodeModels }));
   return { byNode, economy };
 }

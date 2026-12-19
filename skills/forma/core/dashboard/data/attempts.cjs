@@ -18,7 +18,7 @@ const i18n = require('../../i18n/index.cjs');
  * The canonical key part is English; Russian lines are reduced by `toEnglish()` before parsing.
  */
 
-const { toEnglish, SPEND_SOURCE, ID_UNKNOWN_RE, CLAIM_RE, sessionWindowEnd, outTokens, dedupKey } = require('../spend-line.cjs');
+const { toEnglish, SPEND_SOURCE, ID_UNKNOWN_RE, CLAIM_RE, sessionWindowEnd, outTokens, dedupKey, isCycleScoped } = require('../spend-line.cjs');
 
 const ATTEMPT_RE = new RegExp(SPEND_SOURCE, 'g');
 
@@ -153,6 +153,7 @@ function attemptRecord(m, line, file) {
   // The field exists only with the marker - entries without it stay as they were, the data snapshot does not change.
   const windowEnd = sessionWindowEnd(line);
   if (windowEnd != null) record.windowEnd = windowEnd;
+  if (isCycleScoped(line)) record.scope = 'cycle';
   return record;
 }
 
