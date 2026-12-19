@@ -109,12 +109,27 @@ function dshExpect() {
   }
 }
 
+function opencodeExpect() {
+  return {
+    files: [
+      '.opencode/forma-adapter.cjs',
+      '.opencode/rules/opencode-8.md',
+      '.opencode/plugins/forma-hooks.mjs',
+      '.opencode/scripts/spend.cjs',
+      '.opencode/tests/test-opencode-adapter.cjs',
+      '.opencode/verify-profile.cjs',
+      '.opencode/agents/intent.md',
+    ],
+  }
+}
+
 function manifestRow(id) {
   if (id === 'claude') return { id, profile: '.claude/verify-profile.cjs', expect: claudeExpect() }
   if (id === 'gemini') return { id, profile: '.agents/verify-profile.cjs', expect: geminiExpect() }
   if (id === 'zcode') return { id, profile: '.zcode/verify-profile.cjs', expect: zcodeExpect() }
   if (id === 'qoder') return { id, profile: '.qoder/verify-profile.cjs', expect: qoderExpect() }
   if (id === 'dsh') return { id, profile: '.dsh/verify-profile.cjs', expect: dshExpect() }
+  if (id === 'opencode') return { id, profile: '.opencode/verify-profile.cjs', expect: opencodeExpect() }
   return { id, note: 'not verified: no profile yet' }
 }
 
@@ -127,6 +142,7 @@ function writeManifest(root, { engines, lang, template, projectCreated, owned })
     ['zcode', '.zcode/forma-adapter.cjs'],
     ['dsh', '.dsh/forma-adapter.cjs'],
     ['qoder', '.qoder/forma-adapter.cjs'],
+    ['opencode', '.opencode/forma-adapter.cjs'],
   ]) {
     if (rows.some((r) => r.id === id)) continue
     if (fs.existsSync(path.join(root, adapter))) rows.push(manifestRow(id))

@@ -33,3 +33,6 @@ test/.baseline/
 # Байткод Python (появляется при запуске скриптов шаблона)
 __pycache__/
 *.py[cod]
+
+# Runtime dashboard workspace config (never shipped)
+**/plugins/forma-dashboard/config.json
