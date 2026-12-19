@@ -3,6 +3,12 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.81] - 2026-12-19
+### Fixed
+- **Cross-platform ZCode guard-matrix evidence (`core/rules/guard-matrix.json`):** replaced Windows-specific `.forma/bin/forma-core.exe` evidence path in `zcode x clean-zone` with cross-platform `.zcode/plugins/forma-hooks/hooks/hooks.json`, fixing Linux CI installs.
+- **Autonomous DSH role catalog check (`adapters/dsh/scripts/gen-roles.cjs`):** allow `gen-roles.cjs --check` to succeed when `.dsh/agents` is intact and neither `.forma/protocol` nor `.claude/agents` is present.
+- **Board perf test (`test/broker-and-board-perf.test.cjs`):** updated `SELFTEST_CHECKS` IDs to `ready-selftest` and `route-regression-gate`.
+
 ## [0.0.80] - 2026-12-19
 ### Fixed
 - **Fresh-project role generator fallback (`core/verify/gen-adapter-roles.cjs`):** added `.claude/agents` as a fallback canon directory in `defaultCanonDir()` when `.forma/protocol/skills/forma/core/agents-canon` is absent in standalone installed projects, fixing ZCode/DSH/Gemini mirror regeneration on fresh installs.

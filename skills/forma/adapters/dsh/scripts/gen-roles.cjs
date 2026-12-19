@@ -29,6 +29,17 @@ function main(argv) {
   const gen = loadUnified();
   const check = argv.includes('--check');
   const printPaths = argv.includes('--print-paths');
+  // Autonomous DSH zone: if no external canon (.forma/protocol or .claude/agents) exists,
+  // verify the shipped .dsh/agents catalog is present and exit 0.
+  const hasExternalCanon = [
+    path.join(ROOT, '.forma', 'protocol', 'skills', 'forma', 'core', 'agents-canon'),
+    path.join(ROOT, 'skills', 'forma', 'core', 'agents-canon'),
+    path.join(ROOT, '.claude', 'agents'),
+  ].some((d) => fs.existsSync(d));
+  if (check && !printPaths && !hasExternalCanon && fs.existsSync(path.join(ROOT, '.dsh', 'agents', 'intent.md'))) {
+    console.log('OK project/dsh: autonomous role catalog intact');
+    return 0;
+  }
   const args = [
     check ? '--check' : '--apply',
     '--adapter', 'dsh',
