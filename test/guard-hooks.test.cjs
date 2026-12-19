@@ -100,6 +100,11 @@ const POSIX_DENY_CASES = [
   ['top-level cd chained', 'cd .forma/protocol && npm test'],
   ['top-level pushd', 'pushd .forma/protocol'],
   ['top-level cd in brace group', '{ cd .forma/protocol; npm test; }'],
+  ['find dot delete', 'find . -delete'],
+  ['git clean -fd no paths', 'git clean -fd'],
+  ['git clean -fdx no paths', 'git clean -fdx'],
+  ['git clean -fd dot', 'git clean -fd .'],
+  ['git clean -fd protected', 'git clean -fd .claude'],
 ];
 
 const POSIX_ALLOW_CASES = [
@@ -114,6 +119,8 @@ const POSIX_ALLOW_CASES = [
   ['arrow function', 'node -e "(a,b)=>a+b"'],
   ['node read-only AGENTS.md', 'node -e "console.log(require(\'fs\').readFileSync(\'AGENTS.md\',\'utf8\'))"'],
   ['python read-only AGENTS.md', 'python3 -c "print(open(\'AGENTS.md\',\'r\').read())"'],
+  ['find build delete', 'find build -delete'],
+  ['git clean -fd build dir', 'git clean -fd build/'],
 ];
 
 test('command-policy: dialect and persistent shell inference', () => {

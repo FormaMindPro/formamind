@@ -1170,19 +1170,34 @@ function hasRecursiveFlag(args) {
   });
 }
 
-function isDangerousGitClean(args) {
+function isDangerousGitClean(args, opts = {}) {
+  const root = opts.root;
+  const protFn = typeof opts.isProtectedPath === 'function' ? opts.isProtectedPath : isProtectedPath;
   let dry = false;
   let force = false;
+  let afterDashDash = false;
+  const paths = [];
   for (const f of args) {
-    const low = f.toLowerCase();
-    if (low === '--dry-run') dry = true;
-    else if (low === '--force' || low === '--directories') force = true;
-    else if (/^-[a-z]+$/.test(low)) {
-      if (low.includes('n')) dry = true;
-      if (low.includes('f') || low.includes('d')) force = true;
+    if (!afterDashDash && f === '--') {
+      afterDashDash = true;
+      continue;
     }
+    if (!afterDashDash) {
+      const low = f.toLowerCase();
+      if (low === '--dry-run') { dry = true; continue; }
+      if (low === '--force' || low === '--directories') { force = true; continue; }
+      if (/^-[a-z]+$/.test(low)) {
+        if (low.includes('n')) dry = true;
+        if (low.includes('f') || low.includes('d')) force = true;
+        continue;
+      }
+      if (low.startsWith('-')) continue;
+    }
+    paths.push(f);
   }
-  return force && !dry;
+  if (!force || dry) return false;
+  if (paths.length === 0) return true;
+  return paths.some((tok) => /^(?:\*|\.\*|\.\/\*|\.\/|\.)$/.test(tok) || protFn(tok, root));
 }
 
 function checkDeleteSegment(words, heredocs, opts) {
@@ -1194,14 +1209,14 @@ function checkDeleteSegment(words, heredocs, opts) {
   const protFn = typeof opts.isProtectedPath === 'function' ? opts.isProtectedPath : isProtectedPath;
   const relFn = typeof opts.relOf === 'function' ? opts.relOf : relOf;
 
-  if (cmd === 'git' && (args[0] || '').toLowerCase() === 'clean' && isDangerousGitClean(args.slice(1))) {
+  if (cmd === 'git' && (args[0] || '').toLowerCase() === 'clean' && isDangerousGitClean(args.slice(1), opts)) {
     return { kind: 'git-clean', target: 'git clean' };
   }
   if (cmd === 'git' && (args[0] || '').toLowerCase() === 'reset' && args.slice(1).some((a) => a.toLowerCase() === '--hard')) {
     return { kind: 'git-reset-hard', target: 'git reset --hard' };
   }
   if (cmd === 'find' && args.some((a) => a.toLowerCase() === '-delete')) {
-    const hit = args.find((t) => !t.startsWith('-') && protFn(t, root));
+    const hit = args.find((t) => !t.startsWith('-') && (protFn(t, root) || /^(?:\*|\.\*|\.\/\*|\.\/|\.)$/.test(t)));
     return hit ? { kind: 'delete', target: relFn(hit, root) } : null;
   }
   if (DELETE_VERBS.has(cmd)) {

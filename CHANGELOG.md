@@ -3,6 +3,10 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.84] - 2026-12-19
+### Fixed
+- **Linux CI guard-delete & command-policy parity (`adapters/claude/hooks/guard-delete.sh`, `core/rules/command-policy.cjs`, `native/forma-core/src/guard.rs`, `test/guard-hooks.test.cjs`):** replaced `dirname` in `guard-delete.sh` with pure POSIX parameter expansion (`${0%/*}`) for minimal-PATH environments; blocked `find <mask> -delete` (`.`, `./`, `*`) in both JS and Rust `forma-core` while preserving `find build -delete`; allowed `git clean -fd <safe-path>` (e.g. `build/`) while keeping bare/dot/protected `git clean` blocked.
+
 ## [0.0.83] - 2026-12-19
 ### Added
 - **Five Vectors Manifesto (`core/manual/{ru,en}/03-protocol/MANIFESTO.md`, `README.md`, `README.ru.md`, `five-nodes.md`):** documented the five guiding vectors of FormaMind (`Intent` visualization, `Spec` economy, `Kit` tooling cohesion, `Run` project templates & experience, `Core` whole-path integrity) and the depth-over-breadth evolution principle.

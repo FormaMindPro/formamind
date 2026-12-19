@@ -3022,7 +3022,7 @@ fn is_dangerous_mask(tok: &str) -> bool {
     matches!(tok, "*" | ".*" | "./*" | "./" | ".")
 }
 
-fn is_git_clean_dangerous(words: &[String], cmd_idx: usize) -> bool {
+fn is_git_clean_dangerous(words: &[String], cmd_idx: usize, root: &Path) -> bool {
     let args = &words[cmd_idx + 1..];
     if args.first().map(|s| s.to_ascii_lowercase()).as_deref() != Some("clean") {
         return false;
@@ -3030,27 +3030,50 @@ fn is_git_clean_dangerous(words: &[String], cmd_idx: usize) -> bool {
     let flags = &args[1..];
     let mut dry_run = false;
     let mut force_or_dir = false;
+    let mut after_dashdash = false;
+    let mut paths: Vec<&str> = Vec::new();
     for f in flags {
-        let lower = f.to_ascii_lowercase();
-        if lower == "--dry-run" {
-            dry_run = true;
-        } else if lower == "--force" || lower == "--directories" {
-            force_or_dir = true;
-        } else if let Some(short) = lower.strip_prefix('-') {
-            if !short.is_empty()
-                && !short.starts_with('-')
-                && short.chars().all(|c| c.is_ascii_alphabetic())
-            {
-                if short.contains('n') {
-                    dry_run = true;
-                }
-                if short.contains('f') || short.contains('d') {
-                    force_or_dir = true;
+        if !after_dashdash && f == "--" {
+            after_dashdash = true;
+            continue;
+        }
+        if !after_dashdash {
+            let lower = f.to_ascii_lowercase();
+            if lower == "--dry-run" {
+                dry_run = true;
+                continue;
+            } else if lower == "--force" || lower == "--directories" {
+                force_or_dir = true;
+                continue;
+            } else if let Some(short) = lower.strip_prefix('-') {
+                if !short.is_empty()
+                    && !short.starts_with('-')
+                    && short.chars().all(|c| c.is_ascii_alphabetic())
+                {
+                    if short.contains('n') {
+                        dry_run = true;
+                    }
+                    if short.contains('f') || short.contains('d') {
+                        force_or_dir = true;
+                    }
+                    continue;
                 }
             }
+            if lower.starts_with('-') {
+                continue;
+            }
         }
+        paths.push(f.as_str());
     }
-    force_or_dir && !dry_run
+    if !force_or_dir || dry_run {
+        return false;
+    }
+    if paths.is_empty() {
+        return true;
+    }
+    paths
+        .iter()
+        .any(|tok| is_dangerous_mask(tok) || is_protected_path(tok, root))
 }
 
 fn is_cmd_switch(tok: &str) -> bool {
@@ -3063,7 +3086,7 @@ fn check_delete_segment(words: &[String], root: &Path) -> Option<String> {
     let cmd = normalize_command_name(&words[idx]);
     let args = &words[idx + 1..];
 
-    if cmd == "git" && is_git_clean_dangerous(words, idx) {
+    if cmd == "git" && is_git_clean_dangerous(words, idx, root) {
         return Some("git clean".to_string());
     }
     if cmd == "find" && args.iter().any(|a| a.eq_ignore_ascii_case("-delete")) {
@@ -3071,7 +3094,7 @@ fn check_delete_segment(words: &[String], root: &Path) -> Option<String> {
             if tok.starts_with('-') {
                 continue;
             }
-            if is_protected_path(tok, root) {
+            if is_protected_path(tok, root) || is_dangerous_mask(tok) {
                 return Some(rel_of(tok, root));
             }
         }

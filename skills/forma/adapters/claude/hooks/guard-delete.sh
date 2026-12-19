@@ -3,7 +3,8 @@
 # when available, else core/rules/guard-delete.cjs + command-policy.cjs). Exit 0 allow, exit 2 deny.
 
 ROOT="${CLAUDE_PROJECT_DIR:-.}"
-HOOK_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+case "$0" in */*) HOOK_DIR="${0%/*}" ;; *) HOOK_DIR="." ;; esac
+HOOK_DIR="$(CDPATH= cd -- "$HOOK_DIR" && pwd)"
 cd "$ROOT" || exit 0
 command -v node >/dev/null 2>&1 || exit 0
 
