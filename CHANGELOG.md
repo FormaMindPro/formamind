@@ -3,6 +3,12 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.82] - 2026-12-19
+### Fixed
+- **OpenCode installer manifest & guard-matrix paths (`scripts/installer/verify.cjs`, `core/rules/guard-matrix.json`):** registered `opencodeExpect()` and `.opencode/forma-adapter.cjs` in `writeManifest()` and updated `opencode` guard-matrix evidence paths to installed `.opencode/` zone paths.
+- **Dashboard runtime `config.json` hygiene (`.gitignore`, `adapters/*/plugins/forma-dashboard/`):** untracked accidental runtime `config.json` files containing temporary test paths and added `plugins/forma-dashboard/config.json` to `.gitignore`.
+- **Clean-engine-files test (`test/clean-engine-files.test.cjs`):** accept `forma-hook.cjs` multiplexer alongside legacy `check-ready.sh`.
+
 ## [0.0.81] - 2026-12-19
 ### Fixed
 - **Cross-platform ZCode guard-matrix evidence (`core/rules/guard-matrix.json`):** replaced Windows-specific `.forma/bin/forma-core.exe` evidence path in `zcode x clean-zone` with cross-platform `.zcode/plugins/forma-hooks/hooks/hooks.json`, fixing Linux CI installs.

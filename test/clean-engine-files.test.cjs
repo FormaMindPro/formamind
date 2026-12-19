@@ -86,7 +86,7 @@ test('the foreign file is archived, the stale forma file removed, the hook clean
   const s = JSON.parse(fs.readFileSync(abs(dir, '.claude', 'settings.json'), 'utf8'))
   const text = JSON.stringify(s)
   assert.ok(!text.includes('gsd-fake'))
-  assert.ok(text.includes('check-ready.sh'))
+  assert.ok(text.includes('forma-hook.cjs') || text.includes('check-ready.sh'))
   assert.equal(s.hooks.SessionStart.length, 2)
   // rollback: the archives move home, the hook goes back, the stale forma file stays gone
   const b = rollback(dir, r.journal)
@@ -251,7 +251,7 @@ test('full init with a foreign framework planted: the foreign files are archived
   const s = JSON.parse(fs.readFileSync(p('.claude', 'settings.json'), 'utf8'))
   const text = JSON.stringify(s)
   assert.ok(!text.includes('gsd-fake'))
-  assert.ok(text.includes('check-ready.sh'))
+  assert.ok(text.includes('forma-hook.cjs') || text.includes('check-ready.sh'))
 })
 
 test('an update finds nothing foreign; the rollback CLI restores the archive and the hook', () => {
