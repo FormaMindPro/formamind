@@ -16,4 +16,4 @@ function run({ root }) {
   return failure ? [failure + i18n.message('board.check-ready.suffix', null, 'ru')] : [];
 }
 
-module.exports = { id: 'check-ready', since: null, run };
+module.exports = { id: 'ready-selftest', since: null, run };

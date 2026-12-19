@@ -26,9 +26,9 @@ const guardBriefFreeze = {
 };
 
 const SELFTEST_CHECKS = new Set([
-  'check-ready',
+  'ready-selftest',
   'plumb-name-gate',
-  'route-regression',
+  'route-regression-gate',
   'law-external-exits',
 ]);
 

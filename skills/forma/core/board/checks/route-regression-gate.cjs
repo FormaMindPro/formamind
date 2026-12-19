@@ -14,4 +14,4 @@ function run({ root }) {
   return failure ? [failure + i18n.message('board.route-regression.suffix', null, 'ru')] : [];
 }
 
-module.exports = { id: 'route-regression', since: null, run };
+module.exports = { id: 'route-regression-gate', since: null, run };
