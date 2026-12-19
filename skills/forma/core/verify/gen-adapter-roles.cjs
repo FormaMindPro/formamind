@@ -364,6 +364,7 @@ function defaultCanonDir(root) {
     path.resolve(__dirname, '..', 'agents-canon'),
     path.join(root, '.forma', 'protocol', 'skills', 'forma', 'core', 'agents-canon'),
     path.join(root, 'skills', 'forma', 'core', 'agents-canon'),
+    path.join(root, '.claude', 'agents'),
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;

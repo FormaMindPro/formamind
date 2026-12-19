@@ -3,6 +3,12 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.80] - 2026-12-19
+### Fixed
+- **Fresh-project role generator fallback (`core/verify/gen-adapter-roles.cjs`):** added `.claude/agents` as a fallback canon directory in `defaultCanonDir()` when `.forma/protocol/skills/forma/core/agents-canon` is absent in standalone installed projects, fixing ZCode/DSH/Gemini mirror regeneration on fresh installs.
+- **Board check registry & thin shim IDs (`core/board/checks/{ready-selftest,route-regression-gate,index,check-ready,route-regression}.cjs`, `core/dashboard/checks/{docs-privacy,root-clean}.cjs`):** aligned check `id` values to filenames (`ready-selftest`, `route-regression-gate`) and stripped `id` from backward-compatible thin shims.
+- **Executor parity & CI test suite (`role-parity.cjs`, `test-zcode-adapter.cjs`, `dsh-8.md`, `zcode-8.md`, `test/`):** aligned remaining `extractor.md`/`verifier.md` references to `executor.md`, updated the `route-executor` golden snapshot for `tier: heavy|pro` model checks, and updated `forma-wordpress-novamira` and `extensions.test.cjs` assertions for `forma-template@1` and the `forma-hook.cjs` multiplexer.
+
 ## [0.0.79] - 2026-12-19
 ### Added
 - **Unified Core Helper `Executor` & Zero-Token CLI Runner (`core/scripts/executor-run.cjs`, `core/agents-canon/executor.md`, `native/forma-core/src/guard.rs`):** merged `Extractor` and `Verifier` into one 3-mode Core helper (`suite | dossier | graph`, 5 nodes + 5 helpers = 10 entities) with a zero-token deterministic suite runner (`executor-run.cjs`) and 4 scoped write zones in Rust `guard.rs` + JS fallbacks.

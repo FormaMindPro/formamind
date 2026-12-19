@@ -340,7 +340,7 @@ test('the menu: Claude Code is the frozen default, another number only adds to i
 // .claude/agents/run/ with the names recorded in .claude/project-layer.txt.
 const TEMPLATE = 'forma-wordpress-novamira';
 
-test('the template ships whole: SKILL.md, mcp.json, the run roles, project-layer.txt', () => {
+test('the template ships whole: SKILL.md, mcp.json, and the run roles via forma-template@1', () => {
   const d5 = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-template-'));
   try {
     const r = spawnSync(process.execPath, [FORMA, 'init', '--dir', d5, '--engines', 'claude', '--template', TEMPLATE, '--board', 'skip', '--yes'], { encoding: 'utf8' });
@@ -348,12 +348,12 @@ test('the template ships whole: SKILL.md, mcp.json, the run roles, project-layer
     const skill = path.join(d5, '.claude', 'skills', TEMPLATE);
     assert.ok(fs.existsSync(path.join(skill, 'SKILL.md')), 'the template SKILL.md in .claude/skills/<name>/');
     assert.ok(fs.existsSync(path.join(skill, 'mcp.json')), 'the template mcp.json next to the skill');
-    const shipped = fs.readdirSync(path.resolve(__dirname, '..', 'templates', TEMPLATE, 'skills', TEMPLATE, 'template', 'agents', 'run')).filter((f) => /\.md$/.test(f));
+    assert.ok(fs.existsSync(path.join(d5, 'project', 'config', 'template-mcp.json')), 'template-mcp.json in project/config/');
+    const shipped = fs.readdirSync(path.resolve(__dirname, '..', 'templates', TEMPLATE, 'extensions', 'claude', 'agents', 'run')).filter((f) => /\.md$/.test(f));
     assert.ok(shipped.length >= 8, 'the template carries its run roles in the source (got ' + shipped.length + ')');
-    const layer = fs.readFileSync(path.join(d5, '.claude', 'project-layer.txt'), 'utf8');
     for (const f of shipped) {
-      assert.ok(fs.existsSync(path.join(d5, '.claude', 'agents', 'run', f)), f + ' installed into .claude/agents/run/');
-      assert.ok(layer.includes('.claude/agents/run/' + f), f + ' recorded in project-layer.txt');
+      assert.ok(fs.existsSync(path.join(d5, 'project', 'extensions', 'template', 'claude', 'agents', 'run', f)), f + ' installed into project/extensions/template/');
+      assert.ok(fs.existsSync(path.join(d5, '.claude', 'agents', 'run', f)), f + ' synced into .claude/agents/run/');
     }
     assert.match(r.stdout, /run roles written: /);
   } finally { fs.rmSync(d5, { recursive: true, force: true }); }
@@ -364,15 +364,14 @@ test('the template run roles: an existing profile is kept and named in the repor
   try {
     const first = spawnSync(process.execPath, [FORMA, 'init', '--dir', d6, '--engines', 'claude', '--template', TEMPLATE, '--board', 'skip', '--yes'], { encoding: 'utf8' });
     assert.equal(first.status, 0, first.stdout + first.stderr);
+    const roleSrc = path.join(d6, 'project', 'extensions', 'template', 'claude', 'agents', 'run', 'run-site-upload.md');
     const role = path.join(d6, '.claude', 'agents', 'run', 'run-site-upload.md');
-    assert.ok(fs.existsSync(role), 'the role file from the first install');
-    fs.writeFileSync(role, '# the project edited this profile\n');
-    const layer = path.join(d6, '.claude', 'project-layer.txt');
-    const layerBefore = fs.readFileSync(layer, 'utf8');
+    assert.ok(fs.existsSync(roleSrc), 'the role file in project/extensions/template/ from the first install');
+    assert.ok(fs.existsSync(role), 'the synced role file from the first install');
+    fs.writeFileSync(roleSrc, '# the project edited this profile\n');
     const second = spawnSync(process.execPath, [FORMA, 'init', '--dir', d6, '--engines', 'claude', '--template', TEMPLATE, '--board', 'skip', '--yes'], { encoding: 'utf8' });
     assert.equal(second.status, 0, second.stdout + second.stderr);
-    assert.equal(fs.readFileSync(role, 'utf8'), '# the project edited this profile\n', 'an existing profile is not overwritten');
-    assert.equal(fs.readFileSync(layer, 'utf8'), layerBefore, 'project-layer.txt carries no duplicate lines');
+    assert.equal(fs.readFileSync(roleSrc, 'utf8'), '# the project edited this profile\n', 'an existing profile in project/extensions/template/ is not overwritten');
     assert.match(second.stdout, /run roles kept \(an existing profile is not overwritten\): .*run-site-upload\.md/);
   } finally { fs.rmSync(d6, { recursive: true, force: true }); }
 });

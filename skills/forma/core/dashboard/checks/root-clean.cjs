@@ -14,4 +14,4 @@ if (require.main === module) {
   console.log('root-clean: 0 findings');
 }
 
-module.exports = check;
+module.exports = { since: check.since, run: check.run };

@@ -291,6 +291,6 @@ test('a plain --yes update on a template project keeps the template files the cl
       }
     }
     assert.ok(fs.existsSync(tp('.claude', 'agents', 'run', 'run-site-upload.md')), 'a template run role survives the update clean')
-    assert.match(fs.readFileSync(tp('.claude', 'project-layer.txt'), 'utf8'), /run-site-upload\.md/, 'project-layer.txt keeps the recorded roles')
+    assert.ok(fs.existsSync(tp('project', 'extensions', 'template', 'claude', 'agents', 'run', 'run-site-upload.md')), 'the template run role stays in project/extensions/template/')
   } finally { fs.rmSync(tdir, { recursive: true, force: true }) }
 })

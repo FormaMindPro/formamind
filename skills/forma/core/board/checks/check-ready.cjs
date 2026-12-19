@@ -1,4 +1,5 @@
 'use strict';
 
 // Backward-compatible re-export of ready-selftest.cjs (renamed to avoid colliding with board/check-ready.cjs).
-module.exports = require('./ready-selftest.cjs');
+const target = require('./ready-selftest.cjs');
+module.exports = { since: target.since, run: target.run };

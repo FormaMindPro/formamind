@@ -475,8 +475,8 @@ it('gen-roles --check names a leftover role with no source as stale', () => {
 });
 
 it('the mirror keeps omitClaudeMd and calls the zone model, not a foreign one', () => {
-  const extractor = fs.readFileSync(path.join(root, '.zcode', 'agents', 'extractor.md'), 'utf8');
-  assert.match(extractor, /^omitClaudeMd: true$/m, 'omitClaudeMd must survive the frontmatter rewrite');
+  const executor = fs.readFileSync(path.join(root, '.zcode', 'agents', 'executor.md'), 'utf8');
+  assert.match(executor, /^omitClaudeMd: true$/m, 'omitClaudeMd must survive the frontmatter rewrite');
   const role = fs.readFileSync(path.join(root, '.zcode', 'agents', 'core.md'), 'utf8');
   const decl = adapter().nodeModels.Core;
   const expected = decl.model.includes('/') ? `${decl.model}$${decl.effort}` : decl.model;

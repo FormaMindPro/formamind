@@ -23,7 +23,7 @@ test('the install creates project/extensions/ with a README and lays the sync sc
   assert.ok(fs.existsSync(p('.forma', 'extensions', 'extensions.cjs')))
   assert.ok(!fs.existsSync(p('.forma', 'extensions', 'PROJECT-README.md')))
   assert.ok(fs.existsSync(p('.claude', 'hooks', 'sync-extensions.sh')))
-  assert.match(read('.claude', 'settings.json'), /sync-extensions\.sh/)
+  assert.match(read('.claude', 'settings.json'), /forma-hook\.cjs PostToolUse|sync-extensions\.sh/)
 })
 
 test('sync copies the project file, marks the engine file overlap, check sees a copy edit', () => {

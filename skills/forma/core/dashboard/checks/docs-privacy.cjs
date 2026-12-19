@@ -20,4 +20,4 @@ if (require.main === module) {
   console.log('docs-privacy: 0 findings (project/docs & .forma/manual clean)');
 }
 
-module.exports = check;
+module.exports = { since: check.since, run: check.run };
