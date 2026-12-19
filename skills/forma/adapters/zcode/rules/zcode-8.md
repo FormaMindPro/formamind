@@ -4,7 +4,7 @@
 
 ## Root rules (Contract 1: constructive)
 
-Корень читает `AGENTS.md` (обёртки нет). Роли узлов — `.zcode/agents/` (зеркало `.claude/agents/`, собирает `node .zcode/scripts/gen-roles.cjs`; доп. профили — `verifier.md`, `run/run-protocol-rust.md`). Скиллы — `.forma/skills/`, общие скрипты ядра — `.forma/scripts/`.
+Корень читает `AGENTS.md` (обёртки нет). Роли узлов — `.zcode/agents/` (зеркало `.claude/agents/`, собирает `node .zcode/scripts/gen-roles.cjs`; доп. профили — `executor.md`, `run/run-protocol-rust.md`). Скиллы — `.forma/skills/`, общие скрипты ядра — `.forma/scripts/`.
 
 ## Isolation of nodes (Contract 2: constructive)
 

@@ -27,7 +27,7 @@ Continue a live `Run` with `send_message` carrying `Kit`'s written constraint; a
 
 ## Helpers and atomic cycle closing
 
-- `verifier` (`verifier.md`, low effort): read-only test/gate executor returning strict JSON (temp output in `FORMA_TEST_TMP` or `os.tmpdir()`).
+- `executor` (`executor.md`, low effort): unified Core helper (modes `suite | dossier | graph`, temp output in `FORMA_TEST_TMP` or `os.tmpdir()`).
 - `run-protocol-rust.md`: `Run` profile for `native/forma-core/` builds/tests with off-workspace `CARGO_TARGET_DIR`.
 - Atomic close: `node .forma/board/core-close-cycle.cjs --goal <goal-label> --verdict <reached|not-reached> --note "<grounds>" [--node-diag "<node>"] [--added "<tooling>"] <NNN...>` (updates `## Cycles` in `GOAL.md`, closes cards via `core-close`, rolls back byte-for-byte on failure).
 

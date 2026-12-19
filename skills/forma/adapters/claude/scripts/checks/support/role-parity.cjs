@@ -13,7 +13,7 @@ const msg = (code, params) => i18n.message(code, params, 'ru');
 const roots = require('./engine-roots.cjs');
 const { isDormant } = require('./dormant.cjs');
 
-const CORE_ROLES = ['core', 'intent', 'kit', 'run', 'spec', 'extractor', 'verifier', 'archivist', 'broker', 'plumb'];
+const CORE_ROLES = ['core', 'intent', 'kit', 'run', 'spec', 'executor', 'archivist', 'broker', 'plumb'];
 const DESCRIBER_RE = /^asset-describer(?:-[^.]+)?\.md$/;
 const RULE = '----------------------------------------------------------------------';
 
