@@ -194,7 +194,7 @@
           "state": "platform",
           "evidence": [
             ".zcode/config.json",
-            ".forma/bin/forma-core.exe",
+            ".zcode/plugins/forma-hooks/hooks/hooks.json",
             ".zcode/tests/test-zcode-adapter.cjs"
           ]
         }

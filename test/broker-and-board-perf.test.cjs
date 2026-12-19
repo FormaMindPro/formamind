@@ -173,7 +173,7 @@ test('broker-preset: probeResourcesAsync runs probes and preserves binaryPresent
 test('check-board: SELFTEST_CHECKS stays attached non-enumerably and is gated by selftestChecks', () => {
   assert.ok(Array.isArray(BOARD_CHECKS));
   assert.ok(BOARD_CHECKS.SELFTEST_CHECKS instanceof Set);
-  for (const id of ['check-ready', 'plumb-name-gate', 'route-regression', 'law-external-exits']) {
+  for (const id of ['ready-selftest', 'plumb-name-gate', 'route-regression-gate', 'law-external-exits']) {
     assert.ok(BOARD_CHECKS.SELFTEST_CHECKS.has(id), 'missing from SELFTEST_CHECKS: ' + id);
     assert.ok(BOARD_CHECKS.some((c) => c.id === id), 'missing from registry array: ' + id);
   }
