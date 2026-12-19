@@ -4,7 +4,11 @@ description: Run — pure text production with no live access to the environment
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: light
 effort: medium
-tools: read, write, edit, bash
+tools:
+  read: true
+  write: true
+  edit: true
+  bash: true
 skills: caveman
 ---
 

@@ -3,7 +3,11 @@ name: broker
 description: Broker — anomaly-only resource helper for Spec and Kit; routine model selection and preset checks run model-free via broker-preset.cjs --resolve and broker-sync.cjs
 model: opencode-go/deepseek-v4.1-flash-fast
 effort: low
-tools: read, glob, grep, bash
+tools:
+  read: true
+  glob: true
+  grep: true
+  bash: true
 omitClaudeMd: true
 skills: caveman, safe-anything, tool-pruning
 ---

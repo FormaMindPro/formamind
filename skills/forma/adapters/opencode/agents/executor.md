@@ -3,7 +3,12 @@ name: executor
 description: Executor — unified Core and Intent helper (modes: suite | dossier | graph); runs tests/gates, prepares grounded Core dossiers, builds graph deltas; strict JSON only
 model: opencode-go/deepseek-v4.1-flash-fast
 effort: low
-tools: read, grep, glob, write, bash
+tools:
+  read: true
+  grep: true
+  glob: true
+  write: true
+  bash: true
 omitClaudeMd: true
 skills: caveman
 ---

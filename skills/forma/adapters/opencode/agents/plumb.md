@@ -3,7 +3,8 @@ name: plumb
 description: Plumb, local executor — measures role fit for a cleaned task (choice, score, noul), returns JSON only
 model: opencode-go/deepseek-v4.1-flash-fast
 effort: low
-tools: read
+tools:
+  read: true
 omitClaudeMd: true
 skills: caveman
 ---

@@ -4,7 +4,13 @@ description: Run — changes the protocol law and canonical node role files (int
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: standard
 effort: medium
-tools: read, edit, write, grep, glob, bash
+tools:
+  read: true
+  edit: true
+  write: true
+  grep: true
+  glob: true
+  bash: true
 skills: caveman
 ---
 

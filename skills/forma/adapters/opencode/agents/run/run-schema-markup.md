@@ -4,7 +4,11 @@ description: Run — write structured markup (JSON-LD / schema.org) into a local
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: standard
 effort: medium
-tools: read, write, edit, bash
+tools:
+  read: true
+  write: true
+  edit: true
+  bash: true
 skills: caveman
 ---
 

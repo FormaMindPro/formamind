@@ -90,7 +90,7 @@ function pathNormalizers(root) {
 const NORMALIZERS_BEFORE_PATHS = [
   [/CLAUDE\.md/g, 'ENGINE_RULES.md'],
   [/GEMINI\.md/g, 'ENGINE_RULES.md'],
-  [/\s*\((Gemini Engine|Claude Engine|Claude Code|Kimi Engine|ZCode Engine|DeepSeek Harness|DSH Engine)\)/g, ''],
+  [/\s*\((Gemini Engine|Claude Engine|Claude Code|Kimi Engine|ZCode Engine|DeepSeek Harness|DSH Engine|OpenCode Engine)\)/g, ''],
 ];
 // Tool equivalence as data: each row is one action that engines name differently. A name in a row reads as the
 // row's first word in both texts; any other difference stays a drift. Add a row for a new pair — no code change.

@@ -4,7 +4,13 @@ description: Run -- builds and tests native Rust core binaries (native/forma-cor
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: standard
 effort: medium
-tools: read, edit, write, grep, glob, bash
+tools:
+  read: true
+  edit: true
+  write: true
+  grep: true
+  glob: true
+  bash: true
 skills: caveman
 ---
 

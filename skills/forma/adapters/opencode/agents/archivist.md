@@ -4,7 +4,12 @@ description: Archivist — full-corpus documentation audit, deduplication, and s
 model: opencode-go/deepseek-v4.1-flash-fast
 effort: low
 tier: standard
-tools: read, glob, grep, write, bash
+tools:
+  read: true
+  glob: true
+  grep: true
+  write: true
+  bash: true
 omitClaudeMd: true
 skills: caveman
 ---

@@ -4,7 +4,10 @@ description: Run — hand-authors one vector asset (SVG markup), no prompt-based
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: light
 effort: medium
-tools: read, write, edit
+tools:
+  read: true
+  write: true
+  edit: true
 skills: caveman
 ---
 

@@ -4,7 +4,11 @@ description: Run — read named repository files (config, settings, scripts) and
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: light
 effort: medium
-tools: read, grep, glob, write
+tools:
+  read: true
+  grep: true
+  glob: true
+  write: true
 skills: caveman
 ---
 

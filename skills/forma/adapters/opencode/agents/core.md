@@ -4,7 +4,14 @@ description: Core — thresholds, cycle verdict, node diagnosis, balance trend
 model: opencode-go/deepseek-v4-pro
 tier: standard
 effort: high
-tools: read, grep, glob, write, edit, AskUserQuestion, bash
+tools:
+  read: true
+  grep: true
+  glob: true
+  write: true
+  edit: true
+  question: true
+  bash: true
 skills: caveman, safe-anything, deslop-please
 ---
 

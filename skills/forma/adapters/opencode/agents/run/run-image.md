@@ -4,7 +4,11 @@ description: Run — generates or edits a single image or visual asset from an i
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: light
 effort: medium
-tools: read, write, imagegen, bash
+tools:
+  read: true
+  write: true
+  imagegen: true
+  bash: true
 skills: caveman
 ---
 
@@ -29,8 +33,8 @@ Write the prompt yourself, from what the subject describes, before the call — 
 
 ## Resource lookup
 
-Before generating, look for a ready asset: `node .claude/scripts/graph-query.cjs find <word> --graph resources` (`<word>` — the subject of the image). A fitting asset exists — reuse or reference it instead of regenerating. Write one line in the card's `## History`: `Resources: <keys>.` or `Resources: none.` An empty or missing graph never blocks the work — write `Resources: none.` and go on.
+Before generating, look for a ready asset: `node .forma/scripts/graph-query.cjs find <word> --graph resources` (`<word>` — the subject of the image). A fitting asset exists — reuse or reference it instead of regenerating. Write one line in the card's `## History`: `Resources: <keys>.` or `Resources: none.` An empty or missing graph never blocks the work — write `Resources: none.` and go on.
 
 ## Registry entry
 
-Every file you create or edit and keep gets a record in the resources registry, right after it is saved — otherwise the file is invisible to the resources graph: `node .claude/scripts/resources.cjs register <path> --kind generated --card <card-NNN> --prompt "<the prompt>" --model "<model>" --description "<one sentence: what is shown>"`. Name the card of the call; the prompt and model are the ones actually used. The command prints the record's key — put it beside the file path in "Result". A trial or rejected take is not registered: it goes to `project/work/` or is not kept.
+Every file you create or edit and keep gets a record in the resources registry, right after it is saved — otherwise the file is invisible to the resources graph: `node .forma/scripts/resources.cjs register <path> --kind generated --card <card-NNN> --prompt "<the prompt>" --model "<model>" --description "<one sentence: what is shown>"`. Name the card of the call; the prompt and model are the ones actually used. The command prints the record's key — put it beside the file path in "Result". A trial or rejected take is not registered: it goes to `project/work/` or is not kept.

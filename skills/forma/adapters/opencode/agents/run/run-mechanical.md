@@ -4,7 +4,10 @@ description: Run — a purely mechanical step repeated over a list, by a kit-iss
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: light
 effort: medium
-tools: read, write, bash
+tools:
+  read: true
+  write: true
+  bash: true
 skills: caveman
 ---
 

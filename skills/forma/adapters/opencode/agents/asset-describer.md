@@ -3,7 +3,8 @@ name: asset-describer
 description: Describes prepared images (one asset per item) from a batch manifest — structured JSON v2 with type, tags, purpose, visual, ocr_text, screen_or_card, description
 model: opencode-go/deepseek-v4.1-flash-fast
 effort: low
-tools: read
+tools:
+  read: true
 omitClaudeMd: true
 skills: caveman
 ---

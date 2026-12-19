@@ -3,7 +3,13 @@ name: run
 description: Run — does exactly what was assigned, with the skills it was given
 model: opencode-go/deepseek-v4.1-flash-fast
 effort: medium
-tools: read, grep, glob, write, edit, bash
+tools:
+  read: true
+  grep: true
+  glob: true
+  write: true
+  edit: true
+  bash: true
 skills: caveman, tool-pruning
 ---
 

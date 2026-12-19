@@ -4,7 +4,13 @@ description: Run — moves or changes a protocol driver script (the Plumb driver
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: standard
 effort: medium
-tools: read, edit, write, grep, glob, bash
+tools:
+  read: true
+  edit: true
+  write: true
+  grep: true
+  glob: true
+  bash: true
 skills: caveman
 ---
 

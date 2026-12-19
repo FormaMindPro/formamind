@@ -4,7 +4,21 @@ description: Run — generates a series or package of images in one consistent s
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: light
 effort: medium
-tools: read, write, mcp__claude_ai_Magnific__images_generate, mcp__claude_ai_Magnific__images_models_list, mcp__claude_ai_Magnific__simulate_cost, mcp__claude_ai_Magnific__creations_wait, mcp__claude_ai_Magnific__creations_get, mcp__claude_ai_Magnific__spaces_edit, mcp__claude_ai_Magnific__spaces_edit_status, mcp__claude_ai_Magnific__spaces_state, mcp__claude_ai_Magnific__spaces_run, mcp__claude_ai_Magnific__spaces_run_status, mcp__claude_ai_Magnific__account_balance, bash
+tools:
+  read: true
+  write: true
+  mcp__claude_ai_Magnific__images_generate: true
+  mcp__claude_ai_Magnific__images_models_list: true
+  mcp__claude_ai_Magnific__simulate_cost: true
+  mcp__claude_ai_Magnific__creations_wait: true
+  mcp__claude_ai_Magnific__creations_get: true
+  mcp__claude_ai_Magnific__spaces_edit: true
+  mcp__claude_ai_Magnific__spaces_edit_status: true
+  mcp__claude_ai_Magnific__spaces_state: true
+  mcp__claude_ai_Magnific__spaces_run: true
+  mcp__claude_ai_Magnific__spaces_run_status: true
+  mcp__claude_ai_Magnific__account_balance: true
+  bash: true
 skills: caveman
 ---
 
@@ -35,8 +49,8 @@ Tool names are qualified as the live tool list shows them: `mcp__claude_ai_Magni
 
 ## Resource lookup
 
-Before generating, look for ready assets: `node .claude/scripts/graph-query.cjs find <word> --graph resources` (`<word>` — the subject of the series). A fitting asset exists — reuse or reference it instead of regenerating that item. Write one line in the card's `## History`: `Resources: <keys>.` or `Resources: none.` An empty or missing graph never blocks the work — write `Resources: none.` and go on.
+Before generating, look for ready assets: `node .forma/scripts/graph-query.cjs find <word> --graph resources` (`<word>` — the subject of the series). A fitting asset exists — reuse or reference it instead of regenerating that item. Write one line in the card's `## History`: `Resources: <keys>.` or `Resources: none.` An empty or missing graph never blocks the work — write `Resources: none.` and go on.
 
 ## Registry entry
 
-Every file you create or edit and keep gets a record in the resources registry, right after it is saved — otherwise the file is invisible to the resources graph: `node .claude/scripts/resources.cjs register <path> --kind generated --card <card-NNN> --prompt "<the prompt>" --model "<model>" --description "<one sentence: what is shown>"`. Name the card of the call; the prompt and model are the ones actually used. The command prints the record's key — put it beside the file path in "Result". A trial or rejected take is not registered: it goes to `project/work/` or is not kept.
+Every file you create or edit and keep gets a record in the resources registry, right after it is saved — otherwise the file is invisible to the resources graph: `node .forma/scripts/resources.cjs register <path> --kind generated --card <card-NNN> --prompt "<the prompt>" --model "<model>" --description "<one sentence: what is shown>"`. Name the card of the call; the prompt and model are the ones actually used. The command prints the record's key — put it beside the file path in "Result". A trial or rejected take is not registered: it goes to `project/work/` or is not kept.

@@ -4,7 +4,12 @@ description: Run — read-only audit of two kinds, mechanical rework (places in 
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: light
 effort: medium
-tools: read, grep, glob, write, bash
+tools:
+  read: true
+  grep: true
+  glob: true
+  write: true
+  bash: true
 skills: caveman
 ---
 

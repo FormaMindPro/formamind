@@ -4,7 +4,13 @@ description: Spec — slicing into tasks, one qualification per card
 model: opencode-go/deepseek-v4-pro
 tier: standard
 effort: high
-tools: read, grep, glob, write, edit, bash
+tools:
+  read: true
+  grep: true
+  glob: true
+  write: true
+  edit: true
+  bash: true
 skills: caveman, tool-pruning
 ---
 

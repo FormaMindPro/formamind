@@ -4,7 +4,14 @@ description: Intent — end-image, arrival criterion, task check
 model: opencode-go/deepseek-v4.1-flash
 tier: standard
 effort: high
-tools: read, grep, glob, write, edit, AskUserQuestion, chrome-devtools
+tools:
+  read: true
+  grep: true
+  glob: true
+  write: true
+  edit: true
+  question: true
+  chrome-devtools: true
 skills: forma-grill-with-ui, grilling, project-knowledge, skill-authoring, kinship, acceptance-vector, acceptance-market, human-register, caveman
 ---
 # `Intent` (OpenCode Engine)

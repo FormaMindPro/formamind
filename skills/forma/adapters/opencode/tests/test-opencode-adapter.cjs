@@ -291,7 +291,9 @@ async function check(name, fn) {
   });
 
   await check('all JS/CJS/MJS files are strictly ASCII', () => {
-    for (const f of [...walkFiles(adapterDir, '.cjs'), ...walkFiles(adapterDir, '.mjs'), ...walkFiles(adapterDir, '.js')]) {
+    const zoneFiles = [...walkFiles(adapterDir, '.cjs'), ...walkFiles(adapterDir, '.mjs'), ...walkFiles(adapterDir, '.js')]
+      .filter((f) => !f.split(path.sep).includes('node_modules'));
+    for (const f of zoneFiles) {
       const text = fs.readFileSync(f, 'utf8');
       assert.ok(/^[\x00-\x7f]*$/.test(text), 'non-ASCII byte in ' + path.relative(adapterDir, f));
     }

@@ -295,6 +295,7 @@ const ADAPTER_SPECS = {
     nodeHeaderSuffix: true,
     helperHeaderSuffix: true,
     skillsKey: 'skills',
+    toolsObject: true,
     spendTag: 'opencode',
     launchableSuffix: false,
     onDemandFrontmatter: false,
@@ -315,6 +316,7 @@ const ADAPTER_SPECS = {
     },
     toolTransforms: [
       [/mcp__chrome-devtools__[a-z0-9_-]+/gi, 'chrome-devtools'],
+      [/^AskUserQuestion(?:\([^)]*\))?$/, 'question'],
       [/^Bash(?:\([^)]*\))?$/, 'bash'],
       [/^Read(?:\([^)]*\))?$/, 'read'],
       [/^Write(?:\([^)]*\))?$/, 'write'],
@@ -340,6 +342,7 @@ const ADAPTER_SPECS = {
       [/\.claude\/rules\/claude-8\.md/g, '.opencode/rules/opencode-8.md'],
       [/\bclaude-8\.md\b/g, 'opencode-8.md'],
       [/\bCLAUDE\.md\b/g, 'AGENTS.md'],
+      [/\.claude\/scripts\/(build-kit-graphs|graph-query|resources)\.cjs/g, '.forma/scripts/$1.cjs'],
       [/project\/extensions\/claude\//g, 'project/extensions/opencode/'],
     ],
     fileRules: {
@@ -503,7 +506,12 @@ function buildFrontmatter(fmLines, relPosix, spec, nodeModels) {
     }
     if (key === 'tools') {
       const mapped = mapToolsValue(value, spec, relPosix);
-      if (mapped) out.push(`tools: ${mapped}`);
+      if (mapped) {
+        if (spec.toolsObject) {
+          out.push('tools:');
+          for (const t of splitToolList(mapped)) out.push(`  ${t}: true`);
+        } else out.push(`tools: ${mapped}`);
+      }
       continue;
     }
     if (key === 'uses' || key === 'skills') {
@@ -515,6 +523,12 @@ function buildFrontmatter(fmLines, relPosix, spec, nodeModels) {
     }
     if (key === 'omitClaudeMd') {
       if (info.kind === 'helper') out.push('omitClaudeMd: true');
+      continue;
+    }
+    if (key === 'description' && spec.toolsObject) {
+      let dv = value;
+      for (const [re, replacement] of spec.bodyTransforms || []) dv = dv.replace(re, replacement);
+      out.push(`description: ${dv}`);
       continue;
     }
     out.push(`${key}: ${value}`);
@@ -851,6 +865,12 @@ function runSelfTest() {
     const zRes = generateForAdapter({ root: proj, canonDir: canon, adapterId: 'zcode', targetKind: 'protocol', apply: true });
     const zIntent = fs.readFileSync(path.join(zRes.dstDir, 'intent.md'), 'utf8');
     assert.match(zIntent, /^tools: Read, mcp_browser, Bash\(node \.forma\/board\/new-card\.cjs \*\)$/m);
+
+    // OpenCode host schema: tools must be an object map, not a string.
+    const oRes = generateForAdapter({ root: proj, canonDir: canon, adapterId: 'opencode', targetKind: 'protocol', apply: true });
+    const oIntent = fs.readFileSync(path.join(oRes.dstDir, 'intent.md'), 'utf8');
+    assert.match(oIntent, /^tools:\n  read: true\n  chrome-devtools: true\n  bash: true$/m);
+    assert.doesNotMatch(oIntent, /^tools: \S/m);
 
     // Drift detection.
     fs.writeFileSync(path.join(res.dstDir, 'broker.md'), gBroker.replace('fixture trigger', 'MUTATED'));

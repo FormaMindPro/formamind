@@ -4,7 +4,14 @@ description: Kit — six units per task, a single return channel
 model: opencode-go/deepseek-v4.1-flash
 tier: standard
 effort: high
-tools: read, grep, glob, write, edit, AskUserQuestion, bash
+tools:
+  read: true
+  grep: true
+  glob: true
+  write: true
+  edit: true
+  question: true
+  bash: true
 skills: caveman, tool-pruning
 ---
 

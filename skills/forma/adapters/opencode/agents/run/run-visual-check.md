@@ -4,7 +4,9 @@ description: Run — compares a live page or screenshot against a reference or c
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: light
 effort: medium
-tools: read, chrome-devtools
+tools:
+  read: true
+  chrome-devtools: true
 skills: caveman
 ---
 

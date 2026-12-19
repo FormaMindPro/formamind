@@ -1,10 +1,16 @@
 ---
 name: run-resources-registry
-description: Run — edits the resources registry tooling: project/config/resources.rules.json (classes by path, extensions, draft/skip rules) and the scanner/describer script .claude/scripts/resources.cjs (sort, inventory, describe; no model, no network), verifies by the script's own run
+description: Run — edits the resources registry tooling: project/config/resources.rules.json (classes by path, extensions, draft/skip rules) and the scanner/describer script .forma/scripts/resources.cjs (sort, inventory, describe; no model, no network), verifies by the script's own run
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: standard
 effort: medium
-tools: read, edit, write, grep, glob, bash
+tools:
+  read: true
+  edit: true
+  write: true
+  grep: true
+  glob: true
+  bash: true
 skills: caveman
 ---
 
@@ -14,7 +20,7 @@ Profile of `run.md` for one kind of work — the base role's criteria and proces
 
 ## When to take
 
-A tooling card whose result is a changed rules file `project/config/resources.rules.json` or a changed `.claude/scripts/resources.cjs` (scanner: `sort`, `inventory`, `report`; describer mode for text/table/diagram files from headings, sheet names, headers, first lines — no model, no network), checked by running the script on the real repo and reading the registry `project/resources/_assets.json`.
+A tooling card whose result is a changed rules file `project/config/resources.rules.json` or a changed `.forma/scripts/resources.cjs` (scanner: `sort`, `inventory`, `report`; describer mode for text/table/diagram files from headings, sheet names, headers, first lines — no model, no network), checked by running the script on the real repo and reading the registry `project/resources/_assets.json`.
 
 ## Takes / does not take
 

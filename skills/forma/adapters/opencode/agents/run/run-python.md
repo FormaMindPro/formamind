@@ -4,7 +4,10 @@ description: Run — executes a card's own Python script, local files only, no s
 model: opencode-go/deepseek-v4.1-flash-fast
 tier: light
 effort: medium
-tools: read, write, bash
+tools:
+  read: true
+  write: true
+  bash: true
 skills: caveman
 ---
 
