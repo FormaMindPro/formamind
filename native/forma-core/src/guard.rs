@@ -2269,6 +2269,9 @@ fn is_protected_path(target: &str, root: &Path) -> bool {
     let Some(&first) = parts.first() else {
         return false;
     };
+    if first == ".forma" && parts.get(1) == Some(&"board") && parts.get(2) == Some(&"tmp") {
+        return false;
+    }
     let last = parts[parts.len() - 1];
     if PROTECTED_ROOTS.contains(&first) {
         return true;
@@ -3104,15 +3107,22 @@ fn check_delete_segment(words: &[String], root: &Path) -> Option<String> {
         return None;
     }
     let recursive = has_recursive_flag(args);
-    for tok in args {
-        if tok.starts_with('-') || is_cmd_switch(tok) {
-            continue;
-        }
+    let is_move = matches!(cmd.as_str(), "mv" | "move" | "mi" | "move-item");
+    let path_args: Vec<&String> = args
+        .iter()
+        .filter(|tok| !tok.starts_with('-') && !is_cmd_switch(tok))
+        .collect();
+    let check_len = if is_move && path_args.len() >= 2 {
+        path_args.len() - 1
+    } else {
+        path_args.len()
+    };
+    for tok in &path_args[..check_len] {
         if is_protected_path(tok, root) {
             return Some(rel_of(tok, root));
         }
         if recursive && is_dangerous_mask(tok) {
-            return Some(tok.clone());
+            return Some((*tok).clone());
         }
     }
     None

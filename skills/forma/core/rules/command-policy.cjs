@@ -42,6 +42,8 @@ const DELETE_VERBS = new Set([
   'rm', 'rmdir', 'unlink', 'del', 'erase', 'rd', 'ri', 'remove-item', 'mv', 'move', 'mi', 'move-item',
 ]);
 
+const MOVE_VERBS = new Set(['mv', 'move', 'mi', 'move-item']);
+
 const CD_VERBS = new Set(['cd', 'pushd', 'popd', 'set-location', 'chdir']);
 
 const BOOKKEEPING = new Set([
@@ -1090,6 +1092,7 @@ function isProtectedPath(target, root) {
   if (!rel) return false;
   const parts = rel.toLowerCase().split('/').filter(Boolean);
   if (parts.length === 0) return false;
+  if (parts[0] === '.forma' && parts[1] === 'board' && parts[2] === 'tmp') return false;
   if (PROTECTED_ROOTS.has(parts[0]) || parts.includes('vars')) return true;
   return PROTECTED_FILES.has(parts[parts.length - 1]);
 }
@@ -1221,16 +1224,24 @@ function checkDeleteSegment(words, heredocs, opts) {
   }
   if (DELETE_VERBS.has(cmd)) {
     const recursive = hasRecursiveFlag(args);
-    for (const tok of args) {
-      if (tok.startsWith('-') || /^\/[a-z]$/i.test(tok)) continue;
+    const pathArgs = args.filter((tok) => !tok.startsWith('-') && !/^\/[a-z]$/i.test(tok));
+    const checkArgs = MOVE_VERBS.has(cmd) && pathArgs.length >= 2 ? pathArgs.slice(0, -1) : pathArgs;
+    for (const tok of checkArgs) {
       if (protFn(tok, root)) return { kind: 'delete', target: relFn(tok, root) };
       if (recursive && /^(?:\*|\.\*|\.\/\*|\.\/|\.)$/.test(tok)) return { kind: 'recursive', target: tok };
     }
   }
-  const evalCheck = isEvalDestructiveSegment(words.join(' '), heredocs, opts);
-  if (evalCheck) {
-    const scripts = evalScriptsOf(words.join(' '), heredocs, opts).scripts;
-    for (const sc of scripts) {
+  const hdScripts = Array.isArray(heredocs) ? heredocs.map((h) => h.body || '') : [];
+  let evalScripts = [];
+  if (cmd === 'node' || cmd === 'nodejs' || cmd === 'bun') {
+    evalScripts = [...extractEvalScripts(args, new Set(['-e', '--eval']), 'e', /^--eval=(.+)$/), ...hdScripts];
+  } else if (isPythonCmd(cmd)) {
+    evalScripts = [...extractEvalScripts(args, new Set(['-c']), 'c', /^-c(.+)$/), ...hdScripts];
+  } else if (cmd === 'perl') {
+    evalScripts = [...extractEvalScripts(args, new Set(['-e', '-E']), 'e', null), ...hdScripts];
+  }
+  if (evalScripts.some((c) => EVAL_DESTRUCTIVE_MARKERS.some((m) => c.includes(m)))) {
+    for (const sc of evalScripts) {
       for (const tok of sc.split(/[\s"'`(),;{}]+/)) {
         if (tok && !tok.startsWith('-') && protFn(tok, root)) {
           return { kind: 'delete', target: relFn(tok, root) };

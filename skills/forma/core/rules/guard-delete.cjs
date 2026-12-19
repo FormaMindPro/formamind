@@ -66,6 +66,12 @@ function isProtectedPath(targetPath, root) {
   }
   norm = norm.replace(/\\/g, '/').replace(/^\.\//, '');
 
+  // Exempt scratch directory .forma/board/tmp
+  const lowParts = norm.toLowerCase().split('/').filter(Boolean);
+  if (lowParts[0] === '.forma' && lowParts[1] === 'board' && lowParts[2] === 'tmp') {
+    return false;
+  }
+
   // 1. The regex-pattern check
   for (const rx of PATTERNS) {
     if (rx.test(norm)) return true;

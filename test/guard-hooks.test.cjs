@@ -258,3 +258,78 @@ test('fallback: isolated core guard-delete without command-policy still blocks b
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('hooks-guard-update parity: all 20 BLOCK and 15 PASS commands in JS and Rust', () => {
+  const BLOCK = [
+    'rm -rf .claude',
+    'rm -rf .claude/',
+    'rm -rf .devtool',
+    'rm -rf .forma',
+    'rm -rf .forma/manual',
+    'rm AGENTS.md',
+    'git clean -fdx',
+    'git clean -fd',
+    'find . -delete',
+    'find .claude -delete',
+    'rm -rf .',
+    'rm -rf *',
+    "node -e \"require('fs').rmSync('.claude',{recursive:true})\"",
+    'python3 -c "import shutil; shutil.rmtree(\'.devtool\')"',
+    "perl -e 'unlink(\"AGENTS.md\")'",
+    'mv .claude /tmp/x',
+    'mv -f AGENTS.md ../x',
+    'cd build && mv ../.forma/manual /tmp',
+    'Move-Item .devtool C:\\tmp',
+    'mv .claude .claude.bak',
+  ];
+  const PASS = [
+    'rm -rf node_modules',
+    'rm -f build/out.js',
+    'git clean -fd build/',
+    "git commit -m 'clean up'",
+    'npm run clean',
+    'echo rm -rf .claude',
+    'rm -rf .forma/board/tmp',
+    'ls .claude',
+    'find build -delete',
+    'rm -rf .claude-plugin',
+    'node -e "console.log(1)"',
+    'node scripts/build.js',
+    'mv build/a.js build/b.js',
+    'mv notes.txt .forma/board/notes.txt',
+    'echo mv .claude /tmp',
+  ];
+
+  const root = makeSandboxRoot();
+  const prevDisable = process.env.FORMA_DISABLE_NATIVE;
+  const CLAUDE_GD = require(path.resolve(__dirname, '../skills/forma/adapters/claude/hooks/guard-delete.cjs'));
+  const bin = findNativeBin();
+  const misses = [];
+  try {
+    process.env.FORMA_DISABLE_NATIVE = '1';
+    for (const cmd of BLOCK) {
+      const v = CLAUDE_GD.decide({ tool_name: 'Bash', tool_input: { command: cmd } }, root);
+      if (v.decision !== 'deny') misses.push(`JS BLOCK MISS: ${cmd} -> ${v.decision}`);
+    }
+    for (const cmd of PASS) {
+      const v = CLAUDE_GD.decide({ tool_name: 'Bash', tool_input: { command: cmd } }, root);
+      if (v.decision !== 'allow') misses.push(`JS PASS MISS: ${cmd} -> ${v.decision} (${v.reason || ''})`);
+    }
+    if (bin) {
+      delete process.env.FORMA_DISABLE_NATIVE;
+      for (const cmd of BLOCK) {
+        const v = runNative(bin, { tool_name: 'Bash', tool_input: { command: cmd } }, root);
+        if (v.decision !== 'deny') misses.push(`RS BLOCK MISS: ${cmd} -> ${v.decision}`);
+      }
+      for (const cmd of PASS) {
+        const v = runNative(bin, { tool_name: 'Bash', tool_input: { command: cmd } }, root);
+        if (v.decision !== 'allow') misses.push(`RS PASS MISS: ${cmd} -> ${v.decision} (${v.reason || ''})`);
+      }
+    }
+  } finally {
+    if (prevDisable === undefined) delete process.env.FORMA_DISABLE_NATIVE;
+    else process.env.FORMA_DISABLE_NATIVE = prevDisable;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  assert.deepEqual(misses, [], misses.join('\n'));
+});
