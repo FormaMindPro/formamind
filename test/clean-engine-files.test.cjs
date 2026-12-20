@@ -294,3 +294,25 @@ test('a plain --yes update on a template project keeps the template files the cl
     assert.ok(fs.existsSync(tp('project', 'extensions', 'template', 'claude', 'agents', 'run', 'run-site-upload.md')), 'the template run role stays in project/extensions/template/')
   } finally { fs.rmSync(tdir, { recursive: true, force: true }) }
 })
+
+test('stale core skill files in .forma/skills are removed without touching owned or unlisted files', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-clean-core-skills-'))
+  try {
+    w(dir, '.forma/skills/vdisk-setup/scripts/check-vdisk.cjs', 'module.exports = 1')
+    w(dir, '.forma/skills/vdisk-setup/scripts/setup-ramdisk.ps1', '# retired')
+    w(dir, '.forma/skills/old-skill/SKILL.md', '# old')
+    w(dir, '.forma/skills/local-custom/SKILL.md', '# custom')
+    w(dir, '.forma/install-manifest.json', JSON.stringify({
+      manifestVersion: 1,
+      files: { '.forma/skills/old-skill/SKILL.md': 'a', '.forma/skills/vdisk-setup/scripts/check-vdisk.cjs': 'b' },
+    }))
+    const owned = new Set([abs(dir, '.forma', 'skills', 'vdisk-setup', 'scripts', 'check-vdisk.cjs')])
+    const r = cleanEngineFiles(dir, { owned })
+    assert.equal(r.deleted, 2)
+    assert.equal(r.archived, 0)
+    assert.ok(fs.existsSync(abs(dir, '.forma', 'skills', 'vdisk-setup', 'scripts', 'check-vdisk.cjs')))
+    assert.ok(!fs.existsSync(abs(dir, '.forma', 'skills', 'vdisk-setup', 'scripts', 'setup-ramdisk.ps1')))
+    assert.ok(!fs.existsSync(abs(dir, '.forma', 'skills', 'old-skill', 'SKILL.md')))
+    assert.ok(fs.existsSync(abs(dir, '.forma', 'skills', 'local-custom', 'SKILL.md')))
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})

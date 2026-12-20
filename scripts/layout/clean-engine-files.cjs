@@ -35,6 +35,10 @@ const HOOK_FILES = ['.claude/settings.json', '.qoder/settings.json', '.agents/ho
 const ENGINE_ROOTS = ['.claude', '.zcode', '.qoder', '.agents', '.codex', '.dsh']
 // retired engine folders from earlier protocol versions: cleaned on update when present
 const RETIRED_ENGINE_ROOTS = ['.kimi', '.minimax']
+// core skill files removed by earlier releases whose drop pre-dated core stale cleanup
+const RETIRED_CORE_FILES = [
+  '.forma/skills/vdisk-setup/scripts/setup-ramdisk.ps1',
+]
 // never moved, wherever they sit: the engines' merged settings, the project layer and the environment file
 const PROTECTED_NAMES = new Set(['settings.json', 'config.toml', 'project-layer.txt', '.env'])
 // run-time state, not anyone's work: never scanned even inside a managed subfolder
@@ -217,6 +221,19 @@ function cleanEngineFiles(root, opts = {}) {
       }
       prune(retiredDir)
     } catch { /* non-empty or locked dir stays */ }
+  }
+
+  // wave 4: stale core skill files (.forma/skills) from earlier releases
+  const formaSkillsDir = path.join(root, '.forma', 'skills')
+  if (fs.existsSync(formaSkillsDir)) {
+    for (const rel of zoneFiles(root, '.forma/skills')) {
+      const abs = path.resolve(root, rel)
+      if (owned.has(abs) || extSet.has(abs) || templateSet.has(abs)) continue
+      if (path.basename(rel).startsWith('.')) continue
+      if (!manifest.has(rel) && !RETIRED_CORE_FILES.includes(rel)) continue
+      try { fs.rmSync(abs, { force: true }) } catch (e) { failed.push({ from: rel, error: e.message }); continue }
+      actions.push({ action: 'delete', from: rel, note: 'superseded forma core skill file, restore by reinstalling the old package' })
+    }
   }
 
   // hook registrations pointing at archived files are cut out of every engine's wiring file; the JSON that
