@@ -198,7 +198,16 @@ const ADAPTER_STATIC = [{ id: 'codex', name: 'Codex', eight: '.codex/CODEX-8.md'
 
 function lastLineShort(text) {
   const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  return lines.length ? lines[lines.length - 1].slice(0, 160) : '';
+  if (!lines.length) return '';
+  const errIdx = lines.findIndex((l) => /^(?:AssertionError|TypeError|SyntaxError|ReferenceError|Error\b)/.test(l));
+  if (errIdx !== -1) {
+    const loc = lines.slice(errIdx + 1).find((l) => /^at\s+/.test(l));
+    const snippet = loc ? `${lines[errIdx]} (${loc})` : lines[errIdx];
+    return snippet.slice(0, 280);
+  }
+  const meaningful = lines.filter((l) => !/^Node\.js v\d/.test(l));
+  const picked = meaningful.length ? meaningful[meaningful.length - 1] : lines[lines.length - 1];
+  return picked.slice(0, 280);
 }
 
 function runTestFileAsync(root, rel, timeoutMs = ADAPTER_TEST_TIMEOUT_MS) {
