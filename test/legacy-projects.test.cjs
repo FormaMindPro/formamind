@@ -79,7 +79,10 @@ test('legacy bare-id zcode row in project/config/models.json passes zcode test a
   }, null, 2))
 
   const init = install(dir, 'claude,zcode', 'ru')
-  assert.equal(init.status, 0, init.stdout + init.stderr)
+  if (init.status !== 0) {
+    const zcodeDiag = runNode(path.join(dir, '.zcode', 'tests', 'test-zcode-adapter.cjs'), [], dir)
+    assert.equal(init.status, 0, `${init.stdout}\n${init.stderr}\n--- zcode test ---\n${zcodeDiag.stdout}\n${zcodeDiag.stderr}`)
+  }
 
   const zcodeTest = runNode(path.join(dir, '.zcode', 'tests', 'test-zcode-adapter.cjs'), [], dir)
   assert.equal(zcodeTest.status, 0, zcodeTest.stdout + zcodeTest.stderr)
