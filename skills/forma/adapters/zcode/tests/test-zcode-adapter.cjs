@@ -402,9 +402,9 @@ it('a cross-provider node address of the snapshot takes its own row tier (live: 
   const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
   const row = reg.models.find((r) => r.address === decl.model);
   const mirrorTier = /^tier: (.+)$/m.exec(spec);
-  // The exact-address row is the only source of the tier when it exists; otherwise the zcode row of
-  // the bare id resolves (a fresh install ships the skeleton: one zcode row, tier standard).
-  if (row) {
+  // A cross-provider exact-address row (non-zcode engine) is the only source of the tier when it exists;
+  // otherwise the zcode row of the bare id resolves (a fresh install ships the skeleton: one zcode row, tier standard).
+  if (row && row.engine !== 'zcode') {
     assert.equal(reg.models.filter((r) => r.engine === 'zcode' && bareOf(r.address) === bareOf(decl.model)).length, 0,
       'live data: no zcode row carries this bare id - the exact-address row is the only source of the tier');
     assert.equal(row.tier, mirrorTier[1], 'live data: the registry row is the source of the mirror tier');

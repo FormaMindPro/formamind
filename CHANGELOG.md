@@ -3,6 +3,14 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.90] - 2026-12-20
+### Fixed
+- **ZCode adapter test bare-id guard (`skills/forma/adapters/zcode/tests/test-zcode-adapter.cjs`):** limited the cross-provider exact-address assertion to non-`zcode` rows (`if (row && row.engine !== 'zcode')`), preventing false `1 !== 0` failures when a project keeps a bare-id `zcode` row in `project/config/models.json`.
+
+### Added
+- **Legacy project regression tests (`test/legacy-projects.test.cjs`):** added schema checks for scaffold `models.json` files (`en`/`ru`) plus install/verify regressions for bare-id `zcode` rows in `project/config/models.json` and retired core skill files in `.forma/skills/`.
+- **Default CI upgrade smoke test and Windows job (`scripts/smoke-upgrade.cjs`, `.github/workflows/test.yml`):** added upgrade smoke testing from `formamind@latest` on Ubuntu and Windows (`main` pushes and PRs).
+
 ## [0.0.89] - 2026-12-20
 ### Fixed
 - **Stale core skill cleanup on update (`scripts/layout/clean-engine-files.cjs`, `test/clean-engine-files.test.cjs`):** added wave 4 in `cleanEngineFiles()` to remove superseded files under `.forma/skills/` (manifest-listed stale entries and retired core files dropped before core stale cleanup, including `.forma/skills/vdisk-setup/scripts/setup-ramdisk.ps1`) without touching owned, extension, template, or unlisted custom files; prevents `.dsh/tests/test-dsh-adapter.cjs` parity failures when upgrading from pre-`0.0.83` installations.
