@@ -3,6 +3,16 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.92] - 2026-12-20
+### Added
+- **Optional `@model` spend tag (`skills/forma/core/board/checks/attempt-parses.cjs`, `skills/forma/core/scripts/card-subagent-spend.cjs`):** added backwards-compatible `extractModelTag()`, `parseSpendLine()`, `CANONICAL_NODES`, and CLI `--model <id>` support so spend lines can record the executed model after the em-dash and engine tag without breaking legacy parsers.
+- **Guard event telemetry (`skills/forma/core/rules/guard-events.cjs`, `native/forma-core/src/guard.rs`):** added fail-safe, sanitized append-only JSONL logging to `.forma/living/guard-events.jsonl` (only `{ ts, engine, guard_id, action, card, reason_code }`, no secrets or command bodies, 5 MB rotation) plus `readGuardSummary()` and unit tests.
+- **Clean-close and overlay telemetry (`skills/forma/core/board/checks/route0-clean-close.cjs`, `skills/forma/core/board/checks/index.cjs`):** registered an advisory warning check for closed `route-0` cards missing `## Result` or a spend line without an explicit `exception:` line, plus `over-1..4` label validation (`extractOverlays()`).
+- **Graph reference helper and engine HTML builder (`skills/forma/core/board/checks/graph-refs.cjs`, `skills/forma/core/scripts/build-engine-graph-html.cjs`, `skills/forma/core/board/checks/index.cjs`):** registered the non-fatal `graph-refs` parser for optional `graph_refs:` entries in `## Kit`/`## History`, and added a clean-zone, strict-ASCII generator for the `engine` graph HTML view.
+
+### Changed
+- **Canonical telemetry guidance (`skills/forma/core/agents-canon/on-demand/{spend-line,kit-graphs,card-and-board}.md`):** documented optional `@model` tags across all five canonical nodes, optional `graph_refs:` lines, advisory `route-0`/`over-1..4` checks, and out-of-band `guard-events.jsonl` logging.
+
 ## [0.0.91] - 2026-12-20
 ### Changed
 - **Actionable adapter test failure output (`skills/forma/adapters/claude/scripts/sync-engines.cjs`):** updated `lastLineShort()` to extract the error line (`AssertionError`/`TypeError`/`SyntaxError`/`ReferenceError`/`Error`) plus first stack location instead of returning the trailing `Node.js vX.Y.Z` footer.

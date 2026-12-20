@@ -36,3 +36,6 @@ __pycache__/
 
 # Runtime dashboard workspace config (never shipped)
 **/plugins/forma-dashboard/config.json
+
+# Rust build artifacts (cargo test/build)
+native/forma-core/target/

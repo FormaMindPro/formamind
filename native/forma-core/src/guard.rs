@@ -272,8 +272,198 @@ pub fn run(args: &[String]) -> i32 {
 
     let root = resolve_root(&payload);
     let decision = guard_payload(&payload, &root, true);
+    if !decision.allow {
+        let engine = detect_event_engine(&payload);
+        let guard_id = classify_guard_id(decision.reason.as_deref().unwrap_or(""));
+        let card = extract_event_card(&payload, &root);
+        let _ = append_guard_event(&root, &engine, guard_id, "block", card.as_deref());
+    }
     println!("{}", decision.to_json_string());
     0
+}
+
+// ---- Fail-safe guard telemetry logger (safe metadata only, zero secrets) ------------------------
+
+const GUARD_EVENTS_MAX_BYTES: u64 = 5 * 1024 * 1024;
+
+fn unix_secs_to_iso8601(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let hour = rem / 3_600;
+    let min = (rem % 3_600) / 60;
+    let sec = rem % 60;
+
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{year:04}-{m:02}-{d:02}T{hour:02}:{min:02}:{sec:02}Z")
+}
+
+fn current_iso8601() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    unix_secs_to_iso8601(secs)
+}
+
+fn sanitize_event_token(raw: &str, fallback: &str, max_len: usize) -> String {
+    let s = raw.trim().to_ascii_lowercase();
+    if s.is_empty()
+        || s.len() > max_len
+        || !s
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return fallback.to_string();
+    }
+    if s.starts_with("sk-")
+        || s.starts_with("sk_")
+        || s.starts_with("ghp_")
+        || s.starts_with("gho_")
+        || s.starts_with("akia")
+        || s.starts_with("aiza")
+        || s.starts_with("xox")
+        || s.starts_with("eyj")
+        || (s.len() >= 24 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return fallback.to_string();
+    }
+    s
+}
+
+fn sanitize_event_card(raw: &str) -> Option<String> {
+    let s = raw.trim();
+    if s.len() < 6 {
+        return None;
+    }
+    let (prefix, digits) = s.split_at(5);
+    if !prefix.eq_ignore_ascii_case("card-") {
+        return None;
+    }
+    if digits.is_empty() || digits.len() > 8 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(format!("card-{digits}"))
+}
+
+fn detect_event_engine(payload: &Json) -> String {
+    if let Some(e) = payload.get("engine").and_then(|v| v.as_str()) {
+        return sanitize_event_token(e, "unknown", 32);
+    }
+    "forma-core".to_string()
+}
+
+fn classify_guard_id(reason: &str) -> &'static str {
+    let lower = reason.to_ascii_lowercase();
+    if lower.starts_with("lab-gate") {
+        "lab-gate"
+    } else if lower.contains("write law") {
+        "write-law"
+    } else if lower.contains("detected ") && lower.contains("credential") {
+        "secret-scan"
+    } else if lower.contains("clean card") {
+        "run-clean-card"
+    } else if lower.contains("run confirms nothing")
+        || lower.contains("run does not write cards")
+        || lower.contains("card material")
+    {
+        "run-boundary"
+    } else if lower.contains("kit does not edit product") {
+        "kit-scope"
+    } else if lower.starts_with("executor (") {
+        "verifier-scope"
+    } else if lower.contains("delete")
+        || lower.contains("protected")
+        || lower.contains("recursive")
+        || lower.contains("git clean")
+        || lower.contains("ansi-c")
+    {
+        "guard-delete"
+    } else {
+        "guard"
+    }
+}
+
+fn extract_event_card(payload: &Json, root: &Path) -> Option<String> {
+    if let Some(c) = payload
+        .get("card")
+        .or_else(|| payload.get("card_id"))
+        .or_else(|| payload.get("cardId"))
+        .and_then(|v| v.as_str())
+        .and_then(sanitize_event_card)
+    {
+        return Some(c);
+    }
+    let (_, args) = normalize_call(payload);
+    let target = arg_by_keys(args, PATH_KEYS);
+    if !target.is_empty() {
+        let rel = rel_of(&target, root);
+        return extract_card_id_from_feature_file(&rel);
+    }
+    None
+}
+
+fn append_guard_event(
+    root: &Path,
+    engine: &str,
+    guard_id: &str,
+    action: &str,
+    card: Option<&str>,
+) -> io::Result<()> {
+    use std::io::Write;
+
+    let safe_engine = sanitize_event_token(engine, "unknown", 32);
+    let safe_guard = sanitize_event_token(guard_id, "guard", 48);
+    let safe_action = match action.trim().to_ascii_lowercase().as_str() {
+        "block" => "block",
+        "deny" => "deny",
+        "warn" => "warn",
+        "allow" => "allow",
+        _ => "unknown",
+    };
+    let safe_card = card.and_then(sanitize_event_card);
+    let ts = current_iso8601();
+
+    let dir = root.join(".forma").join("living");
+    fs::create_dir_all(&dir)?;
+    let events_path = dir.join("guard-events.jsonl");
+    if let Ok(meta) = fs::metadata(&events_path) {
+        if meta.len() > GUARD_EVENTS_MAX_BYTES {
+            let rotated = dir.join("guard-events.jsonl.1");
+            let _ = fs::remove_file(&rotated);
+            let _ = fs::rename(&events_path, &rotated);
+        }
+    }
+
+    let mut line = String::with_capacity(128);
+    line.push_str("{\"ts\":");
+    json::write_escaped_str(&ts, &mut line);
+    line.push_str(",\"engine\":");
+    json::write_escaped_str(&safe_engine, &mut line);
+    line.push_str(",\"guard_id\":");
+    json::write_escaped_str(&safe_guard, &mut line);
+    line.push_str(",\"action\":");
+    json::write_escaped_str(safe_action, &mut line);
+    line.push_str(",\"card\":");
+    match safe_card {
+        Some(ref c) => json::write_escaped_str(c, &mut line),
+        None => line.push_str("null"),
+    }
+    line.push_str("}\n");
+
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&events_path)?;
+    file.write_all(line.as_bytes())
 }
 
 // ---- Quote-aware Bash + PowerShell shell lexer --------------------------------------------------
@@ -5030,5 +5220,58 @@ mod tests {
 
         let _ = fs::remove_dir_all(&lab_dir);
         let _ = fs::remove_dir_all(&outside_dir);
+    }
+
+    #[test]
+    fn append_guard_event_writes_sanitized_jsonl() {
+        let dir = temp_dir("events");
+        append_guard_event(&dir, "Claude", "guard-delete", "block", Some("card-760"))
+            .expect("append event 1");
+        append_guard_event(
+            &dir,
+            "sk-secret-value-123",
+            "rm -rf /tmp",
+            "warn",
+            Some("card-760-extra"),
+        )
+        .expect("append event 2");
+
+        let path = dir.join(".forma").join("living").join("guard-events.jsonl");
+        let raw = fs::read_to_string(&path).expect("read guard-events.jsonl");
+        assert!(!raw.contains("sk-secret-value-123"));
+        assert!(!raw.contains("/tmp"));
+
+        let lines: Vec<&str> = raw.lines().collect();
+        assert_eq!(lines.len(), 2);
+
+        let e1 = json::parse(lines[0]).expect("parse line 1");
+        assert_eq!(e1.get("engine").and_then(|v| v.as_str()), Some("claude"));
+        assert_eq!(
+            e1.get("guard_id").and_then(|v| v.as_str()),
+            Some("guard-delete")
+        );
+        assert_eq!(e1.get("action").and_then(|v| v.as_str()), Some("block"));
+        assert_eq!(e1.get("card").and_then(|v| v.as_str()), Some("card-760"));
+        assert!(e1
+            .get("ts")
+            .and_then(|v| v.as_str())
+            .is_some_and(|t| t.ends_with('Z') && t.len() == 20));
+
+        let e2 = json::parse(lines[1]).expect("parse line 2");
+        assert_eq!(e2.get("engine").and_then(|v| v.as_str()), Some("unknown"));
+        assert_eq!(e2.get("guard_id").and_then(|v| v.as_str()), Some("guard"));
+        assert_eq!(e2.get("action").and_then(|v| v.as_str()), Some("warn"));
+        assert_eq!(e2.get("card"), Some(&Json::Null));
+
+        assert_eq!(unix_secs_to_iso8601(0), "1970-01-01T00:00:00Z");
+        assert_eq!(classify_guard_id("lab-gate: outside"), "lab-gate");
+        assert_eq!(classify_guard_id("Writing AGENTS.md (write law)"), "write-law");
+
+        // Fail-safe: invalid root returns Err without panicking.
+        let blocker = dir.join("blocker");
+        fs::write(&blocker, "x").expect("write blocker");
+        assert!(append_guard_event(&blocker, "claude", "guard", "block", None).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

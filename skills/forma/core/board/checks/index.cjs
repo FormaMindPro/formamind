@@ -35,6 +35,7 @@ const SELFTEST_CHECKS = new Set([
 const CHECKS = [
   require('./epics.cjs'),
   require('./route-labels.cjs'),
+  require('./route0-clean-close.cjs'),
   require('./route-stage.cjs'),
   require('./route-executor.cjs'),
   require('./run-model-override.cjs'),
@@ -66,6 +67,7 @@ const CHECKS = [
   require('./kit-role-delta.cjs'),
   require('./plumb-reading.cjs'),
   require('./plumb-name-gate.cjs'),
+  require('./graph-refs.cjs'),
   guardBriefFreeze,
   require('./docs-privacy.cjs'),
   require('./root-clean.cjs'),

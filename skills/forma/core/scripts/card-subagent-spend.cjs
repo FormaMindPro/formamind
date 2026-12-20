@@ -13,7 +13,7 @@
  * No transcript - the unknown markers with a reason, never zero: the file may have been deleted
  * when the call ended; that is the norm, not a read failure.
  *
- *   node .forma/scripts/card-subagent-spend.cjs <NNN|card path> <agent_id> [--node Run] [--engine <tag>] [--write] [--desc "..."]
+ *   node .forma/scripts/card-subagent-spend.cjs <NNN|card path> <agent_id> [--node Run] [--engine <tag>] [--model <id>] [--write] [--desc "..."]
  *
  * Prints a section 3 format line; without --write - print only, with --write - appends to the end of the
  * card's ## History zone (FORMA_SPEND_ROOT - the project root, by default where the script sits).
@@ -58,6 +58,14 @@ const msg = (code, params) => i18n.message(code, params, 'ru');
 const root = process.env.FORMA_SPEND_ROOT || process.env.CLAUDE_SPEND_ROOT || path.resolve(__dirname, '..', '..');
 
 const AGENT_ID_RE = /^[A-Za-z0-9_.:/-]+$/;
+const MODEL_TAG_RE = /^[A-Za-z][A-Za-z0-9._/-]*[A-Za-z0-9]$/;
+
+/** Normalize an optional model tag (strips a leading "@"); invalid or empty -> null. */
+function normalizeModelTag(value) {
+  if (typeof value !== 'string') return null;
+  const cleaned = value.trim().replace(/^@+/, '');
+  return MODEL_TAG_RE.test(cleaned) ? cleaned : null;
+}
 
 /** The card by number (NNN or card-NNN prefix) or by a direct path; none - null. */
 function resolveCard(r, spendRoot) {
@@ -92,7 +100,7 @@ async function runCli(argv) {
     return i >= 0 ? String(argv[i + 1] || '') : null;
   };
   // Positional: everything that is not a flag and not the value of a named flag.
-  const named = ['node', 'engine', 'desc'];
+  const named = ['node', 'engine', 'desc', 'model'];
   const positional = argv.filter((a, i) => {
     if (a.startsWith('--')) return false;
     const prev = argv[i - 1];
@@ -104,6 +112,7 @@ async function runCli(argv) {
   const NODE = flag('node') || 'Run';
   const ENGINE = flag('engine');
   const DESC = flag('desc');
+  const MODEL = normalizeModelTag(flag('model'));
   const WRITE = argv.includes('--write');
 
   if (!ref || !agentId || !AGENT_ID_RE.test(agentId)) {
@@ -122,13 +131,15 @@ async function runCli(argv) {
   const s = await spendOf(agentId);
   const date = new Date().toISOString().slice(0, 10);
   const descSuffix = DESC ? `, ${DESC}` : '';
+  const modelTag = MODEL || normalizeModelTag(s && s.model);
+  const modelSuffix = modelTag && !descSuffix.includes(`@${modelTag}`) ? ` @${modelTag}` : '';
   let rec;
   if (s) {
     rec = {
       node: NODE, date,
       tokens: s.tokens_n, cache_read: s.cache_read, tokens_out: s.tokens_out, duration_s: s.duration_s,
       call_id: String(agentId), engine: s.engine,
-      desc: msg('spend.card-subagent.desc_live', { steps: s.steps, desc: descSuffix }),
+      desc: msg('spend.card-subagent.desc_live', { steps: s.steps, desc: descSuffix }) + modelSuffix,
     };
   } else {
     if (!ENGINE) {
@@ -139,7 +150,7 @@ async function runCli(argv) {
       node: NODE, date,
       tokens: null, cache_read: null, tokens_out: null, duration_s: null,
       call_id: String(agentId), engine: ENGINE,
-      desc: msg('spend.card-subagent.desc_unknown', { no_transcript: NO_TRANSCRIPT, desc: descSuffix }),
+      desc: msg('spend.card-subagent.desc_unknown', { no_transcript: NO_TRANSCRIPT, desc: descSuffix }) + modelSuffix,
     };
   }
 
@@ -148,7 +159,7 @@ async function runCli(argv) {
   if (WRITE) appendToHistory(card, text, line, root);
 }
 
-module.exports = { AGENT_ID_RE, resolveCard, appendToHistory, runCli };
+module.exports = { AGENT_ID_RE, MODEL_TAG_RE, normalizeModelTag, resolveCard, appendToHistory, runCli };
 
 if (require.main === module) {
   runCli(process.argv.slice(2));
