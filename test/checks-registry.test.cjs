@@ -84,7 +84,7 @@ test('runChecks: the since-day comes from living/checks.json, the findings order
 test('every check file is in the registry, the id equals the file name; no extra registry lines', () => {
   const dirs = [['.forma/board/checks', BOARD], ['.forma/dashboard/checks', SYNC], ['.claude/scripts/checks', SYNC]];
   for (const [dir, registry] of dirs) {
-    const files = fs.readdirSync(path.join(fx.root, dir)).filter((f) => f.endsWith('.cjs') && f !== 'index.cjs');
+    const files = fs.readdirSync(path.join(fx.root, dir)).filter((f) => f.endsWith('.cjs') && !f.endsWith('.test.cjs') && f !== 'index.cjs');
     for (const f of files) {
       const id = f.replace(/\.cjs$/, '');
       const mod = load(`${dir}/${f}`);
