@@ -28,6 +28,25 @@ jobs:
         env:
           FORMA_TEST_TMP: /dev/shm/forma-tmp
         run: npm run test:parallel
+      - name: Smoke test upgrade from latest npm release
+        env:
+          FORMA_TEST_TMP: /dev/shm/forma-tmp
+        run: node scripts/smoke-upgrade.cjs
       - name: Executable code is English-only
         run: node skills/forma/core/board/checks/check-english-code.cjs
       - run: npm run lint
+
+  windows:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Windows installer and guard tests
+        run: node --test test/clean-engine-files.test.cjs test/guard-hooks.test.cjs test/engines-install.test.cjs
+      - name: Smoke test upgrade from latest npm release
+        run: node scripts/smoke-upgrade.cjs
