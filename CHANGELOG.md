@@ -3,6 +3,10 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.89] - 2026-12-20
+### Fixed
+- **Stale core skill cleanup on update (`scripts/layout/clean-engine-files.cjs`, `test/clean-engine-files.test.cjs`):** added wave 4 in `cleanEngineFiles()` to remove superseded files under `.forma/skills/` (manifest-listed stale entries and retired core files dropped before core stale cleanup, including `.forma/skills/vdisk-setup/scripts/setup-ramdisk.ps1`) without touching owned, extension, template, or unlisted custom files; prevents `.dsh/tests/test-dsh-adapter.cjs` parity failures when upgrading from pre-`0.0.83` installations.
+
 ## [0.0.88] - 2026-12-20
 ### Added
 - **Unified engine execution trace (`core/board/card-move.cjs`, `test/card-move.test.cjs`):** validated optional `--engine <tag>` on `--to` moves and `--stage` calls (appends `engine: <tag>` into `stage` lines alongside `model:`/`role:` without duplicating `<engine>:` on spend lines) and added `upsertEnginesField()` to auto-maintain a deduplicated `engines: [...]` array in card frontmatter (70 selftest probes green).
