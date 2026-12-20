@@ -3,6 +3,14 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.91] - 2026-12-20
+### Changed
+- **Actionable adapter test failure output (`skills/forma/adapters/claude/scripts/sync-engines.cjs`):** updated `lastLineShort()` to extract the error line (`AssertionError`/`TypeError`/`SyntaxError`/`ReferenceError`/`Error`) plus first stack location instead of returning the trailing `Node.js vX.Y.Z` footer.
+- **CI matrix and release pre-flight check (`.github/workflows/test.yml`):** run the `test` workflow on Node 22 and Node 24 (`fail-fast: false`) and execute `node scripts/check-release.cjs --no-tests` on every push and PR.
+
+### Fixed
+- **Legacy project test diagnostics (`test/legacy-projects.test.cjs`):** print full `test-zcode-adapter.cjs` stdout/stderr if `init` fails inside the bare-id regression test.
+
 ## [0.0.90] - 2026-12-20
 ### Fixed
 - **ZCode adapter test bare-id guard (`skills/forma/adapters/zcode/tests/test-zcode-adapter.cjs`):** limited the cross-provider exact-address assertion to non-`zcode` rows (`if (row && row.engine !== 'zcode')`), preventing false `1 !== 0` failures when a project keeps a bare-id `zcode` row in `project/config/models.json`.
