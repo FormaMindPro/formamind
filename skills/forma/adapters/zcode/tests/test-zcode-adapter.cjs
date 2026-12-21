@@ -463,14 +463,20 @@ it('the roles mirror is in sync with .claude/agents (gen-roles --check)', () => 
 });
 
 it('gen-roles --check names a leftover role with no source as stale', () => {
-  const probe = path.join(root, '.zcode', 'agents', 'run', 'zzz-stale-probe.md');
-  fs.writeFileSync(probe, '---\nname: zzz-stale-probe\n---\n');
+  const iso = fs.mkdtempSync(path.join(os.tmpdir(), 'zcode-stale-probe-'));
   try {
-    const r = spawnSync(process.execPath, [path.join(root, '.zcode', 'scripts', 'gen-roles.cjs'), '--check'], { encoding: 'utf8' });
+    for (const rel of ['.zcode', '.claude', '.forma', 'project/config', 'project/extensions']) {
+      const src = path.join(root, rel);
+      if (fs.existsSync(src)) fs.cpSync(src, path.join(iso, rel), { recursive: true });
+    }
+    const probe = path.join(iso, '.zcode', 'agents', 'run', 'zzz-stale-probe.md');
+    fs.mkdirSync(path.dirname(probe), { recursive: true });
+    fs.writeFileSync(probe, '---\nname: zzz-stale-probe\n---\n');
+    const r = spawnSync(process.execPath, [path.join(iso, '.zcode', 'scripts', 'gen-roles.cjs'), '--check'], { encoding: 'utf8' });
     assert.notEqual(r.status, 0, 'a stale role must fail --check');
     assert.match(r.stderr || '', /zzz-stale-probe\.md/, 'the stale file must be named');
   } finally {
-    fs.rmSync(probe, { force: true });
+    fs.rmSync(iso, { recursive: true, force: true });
   }
 });
 
