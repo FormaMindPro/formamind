@@ -240,6 +240,26 @@ function adaptArgsForWasi(args, preopenHost) {
   return out;
 }
 
+function adaptGuardPayloadForWasi(inputBuf, preopenHost) {
+  try {
+    const text = inputBuf.toString('utf8');
+    const obj = JSON.parse(text);
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return inputBuf;
+    let changed = false;
+    if (typeof obj.cwd === 'string' && obj.cwd.trim()) {
+      const mapped = mapHostPathToGuest(obj.cwd, preopenHost);
+      if (mapped !== obj.cwd) { obj.cwd = mapped; changed = true; }
+    }
+    if (Array.isArray(obj.workspacePaths)) {
+      const next = obj.workspacePaths.map((p) => (typeof p === 'string' ? mapHostPathToGuest(p, preopenHost) : p));
+      if (next.some((v, idx) => v !== obj.workspacePaths[idx])) { obj.workspacePaths = next; changed = true; }
+    }
+    return changed ? Buffer.from(JSON.stringify(obj), 'utf8') : inputBuf;
+  } catch {
+    return inputBuf;
+  }
+}
+
 /**
  * Minimal synchronous in-process `wasi_snapshot_preview1` runner.
  * Captures stdout/stderr in memory, never emits Node ExperimentalWarning, never spawns OS processes.
@@ -247,9 +267,12 @@ function adaptArgsForWasi(args, preopenHost) {
 function runWasmWasi(wasmPath, args, opts = {}) {
   const mod = getCompiledModule(wasmPath);
   const preopenHost = path.resolve((opts && opts.cwd) || process.cwd());
-  const stdinBuf = Buffer.isBuffer(opts.input)
+  let stdinBuf = Buffer.isBuffer(opts.input)
     ? opts.input
     : Buffer.from(String(opts.input || ''), 'utf8');
+  if (Array.isArray(args) && args[0] === 'guard' && stdinBuf.length > 0) {
+    stdinBuf = adaptGuardPayloadForWasi(stdinBuf, preopenHost);
+  }
   let stdinOffset = 0;
   const stdoutChunks = [];
   const stderrChunks = [];
@@ -279,8 +302,12 @@ function runWasmWasi(wasmPath, args, opts = {}) {
   function resolveGuestPath(baseDir, rawGuest) {
     const clean = String(rawGuest || '').replace(/\0/g, '').replace(/\\/g, '/');
     if (!clean || clean === '.') return baseDir;
-    // Allow explicit Windows absolute path (e.g. D:/foo) or POSIX path inside preopen.
+    const basePosix = baseDir.replace(/\\/g, '/').replace(/\/+$/, '');
+    // Preserve host-absolute paths (both Windows drive paths and POSIX absolute paths).
     if (/^[A-Za-z]:\//.test(clean)) return path.resolve(clean);
+    if (clean === basePosix || clean.startsWith(`${basePosix}/`)) {
+      return path.resolve(clean);
+    }
     if (clean.startsWith('/')) {
       const stripped = clean.replace(/^\/+/, '');
       return path.resolve(baseDir, stripped);

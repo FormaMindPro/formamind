@@ -3,6 +3,10 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.95] - 2026-12-21
+### Fixed
+- **WASI absolute path resolution for unlock markers (`skills/forma/core/scripts/forma-core-runtime.cjs`):** preserve host-absolute POSIX paths matching `baseDir` inside `resolveGuestPath()` so `forma-core.wasm` finds and consumes one-time `.delete-unlock` markers reliably on Linux/macOS CI as well as Windows (fixes `unlock-delete` tests in `test/hooks-guard-update.test.cjs`).
+
 ## [0.0.94] - 2026-12-21
 ### Added
 - **Cross-platform WebAssembly core (`native/bin/forma-core.wasm`, `skills/forma/core/scripts/forma-core-runtime.cjs`):** compiled `forma-core` (zero-dependency Rust) to `wasm32-wasip1` (721 KB, 34% smaller than the Windows `.exe`) and added a zero-warning, pure-JS `wasi_snapshot_preview1` in-process runtime with compiled `WebAssembly.Module` caching, safe preopen path mapping, and built-in Node.js `os` memory telemetry (`health --json` in ~0.01 ms). Eliminates Windows `Open File - Security Warning` dialogs, SmartScreen warnings, and code-signing requirements across Windows, macOS, and Linux.
