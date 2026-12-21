@@ -64,6 +64,8 @@ Flags:
   --status <status>      The board lane; by default backlog.
   --assignee <node>      Who holds the card; by default Intent (Spec for the
                          channels kind).
+  --steward              Set default assignee to the epic steward from
+                         boards.json (ignored when --assignee is explicit).
   --priority <level>     low | medium | high; by default medium.
   --lang <ru|en>         The placeholder language of the task fields; by
                          default the project's language from PROJECT.md.
@@ -227,9 +229,42 @@ const routeLabel = routeLabels.find(l => l.startsWith('route-'));
 if (why !== undefined && !routeLabel) die(msg('board.new-card.why_needs_route'));
 
 // 4. The status and the assignee by the route (AGENTS.md §7): backlog holds Spec on production, on the other lanes - Intent
+//    With --steward, resolve the default assignee from boards.json for the epic kind code.
+const DEFAULT_STEWARDS = {
+  analytics: 'Broker',
+  structure: 'Archivist',
+  protocol: 'Kit',
+  resources: 'Describer',
+  balance: 'Core',
+  discussion: 'Spec',
+  channels: 'Run',
+  competencies: 'Plumb',
+  results: 'Intent',
+  template: 'Executor',
+};
+function resolveSteward(root, kindCode) {
+  const code = String(kindCode || '').toLowerCase();
+  const candidates = [
+    path.join(root, '.forma', 'board', 'boards.json'),
+    path.join(__dirname, 'boards.json'),
+  ];
+  for (const f of candidates) {
+    try {
+      if (!fs.existsSync(f)) continue;
+      const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const list = Array.isArray(raw) ? raw : (Array.isArray(raw && raw.boards) ? raw.boards : []);
+      const hit = list.find((b) => String(b.code || b.key || b.id || '').toLowerCase() === code);
+      if (hit && hit.owner) return String(hit.owner);
+    } catch { /* fallback to next candidate */ }
+  }
+  return DEFAULT_STEWARDS[code] || 'Intent';
+}
 const noSpec = kind !== 'channels'; // Spec cuts only production (7); the other lanes are opened by Intent
 const status = arg('status', 'backlog');
-const assignee = arg('assignee', noSpec ? 'Intent' : 'Spec');
+const defaultAssignee = flag('steward')
+  ? resolveSteward(ROOT, kind)
+  : (noSpec ? 'Intent' : 'Spec');
+const assignee = arg('assignee', defaultAssignee);
 const priority = arg('priority', 'medium');
 
 // 4b. The node signing the history lines (§6): whoever calls the script. `Intent` stays the default - the

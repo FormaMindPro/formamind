@@ -195,3 +195,5 @@ The readiness criterion is two parts — **gate and verdict**: machine `check:` 
 ## 7. Board
 
 `.devtool/features/` is the board; a node taking a card syncs both `status` and `assignee` — by `card-move.cjs`; before moving a card, read `card-and-board.md`.
+
+Ten specialized board stewards (`boards.json`: 5 nodes + 5 helpers mapped 1:1 to the 10 epics) route cross-board follow-ups with the `from-card-NNN` trigger label, `board-steward.cjs`, `new-card.cjs --steward`, and `board-dispatcher.cjs --run-safe`. Workspace hygiene and template export readiness are enforced by `HYGIENE.json` through the `forma-core` `check_hygiene_write_with_root` barrier (dynamic `exceptions`), `hygiene-check.cjs`, and the `template-cli.cjs pack` hygiene gate.

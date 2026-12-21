@@ -4171,8 +4171,7 @@ fn check_shell_lab_gate(
 /// Preventive hygiene barrier for asset zones (pure, no filesystem access).
 /// Denies backup/temp filenames inside asset folders unless routed through work/, forma-tmp, or .forma-lab-home.
 pub fn check_hygiene_write(rel_path: &str) -> Option<String> {
-    let norm = rel_path.trim().replace('\\', "/").to_ascii_lowercase();
-    let norm = norm.trim_start_matches("./");
+    let norm = normalize_hygiene_path(rel_path);
     if norm.is_empty() {
         return None;
     }
@@ -4210,6 +4209,92 @@ pub fn check_hygiene_write(rel_path: &str) -> Option<String> {
         );
     }
     None
+}
+
+fn normalize_hygiene_path(raw: &str) -> String {
+    raw.trim()
+        .replace('\\', "/")
+        .to_ascii_lowercase()
+        .trim_start_matches("./")
+        .to_string()
+}
+
+/// Match a hygiene exception pattern against a relative path.
+/// Both sides are normalized to lowercase POSIX `/` with leading `./` stripped.
+/// Supports exact path match and glob wildcards (`*` matches non-`/`, `**` matches any chars).
+pub fn hygiene_exception_matches(pattern: &str, rel_path: &str) -> bool {
+    let pat = normalize_hygiene_path(pattern);
+    let path = normalize_hygiene_path(rel_path);
+    if pat.is_empty() || path.is_empty() {
+        return false;
+    }
+    if pat == path {
+        return true;
+    }
+    let p = pat.as_bytes();
+    let s = path.as_bytes();
+    let plen = p.len();
+    let slen = s.len();
+    let mut prev = vec![false; slen + 1];
+    let mut curr = vec![false; slen + 1];
+    prev[0] = true;
+    let mut i = 0;
+    while i < plen {
+        if p[i] == b'*' {
+            let is_double = i + 1 < plen && p[i + 1] == b'*';
+            let step = if is_double { 2 } else { 1 };
+            curr[0] = prev[0];
+            for j in 1..=slen {
+                if is_double {
+                    curr[j] = prev[j] || curr[j - 1];
+                } else {
+                    curr[j] = prev[j] || (curr[j - 1] && s[j - 1] != b'/');
+                }
+            }
+            std::mem::swap(&mut prev, &mut curr);
+            curr.fill(false);
+            i += step;
+        } else {
+            curr[0] = false;
+            let ch = p[i];
+            for j in 1..=slen {
+                curr[j] = prev[j - 1] && s[j - 1] == ch;
+            }
+            std::mem::swap(&mut prev, &mut curr);
+            curr.fill(false);
+            i += 1;
+        }
+    }
+    prev[slen]
+}
+
+/// Preventive hygiene barrier for asset zones with optional dynamic exceptions
+/// loaded from `<root>/project/config/HYGIENE.json`.
+/// Fail-safe: any I/O or JSON error keeps the block active.
+pub fn check_hygiene_write_with_root(rel_path: &str, root: Option<&Path>) -> Option<String> {
+    let reason = check_hygiene_write(rel_path)?;
+    let Some(root_path) = root else {
+        return Some(reason);
+    };
+    let hygiene_path = root_path.join("project").join("config").join("HYGIENE.json");
+    let raw = match fs::read_to_string(&hygiene_path) {
+        Ok(s) => s,
+        Err(_) => return Some(reason),
+    };
+    let parsed = match json::parse(&raw) {
+        Ok(v) => v,
+        Err(_) => return Some(reason),
+    };
+    if let Some(exceptions) = parsed.get("exceptions").and_then(|v| v.as_arr()) {
+        for item in exceptions {
+            if let Some(pat) = item.as_str() {
+                if hygiene_exception_matches(pat, rel_path) {
+                    return None;
+                }
+            }
+        }
+    }
+    Some(reason)
 }
 
 pub fn guard_payload(payload: &Json, root: &Path, allow_consume_unlock: bool) -> Decision {
@@ -4357,7 +4442,7 @@ pub fn guard_payload_with_lab(
     }
 
     if !rel.is_empty() {
-        if let Some(reason) = check_hygiene_write(&rel) {
+        if let Some(reason) = check_hygiene_write_with_root(&rel, Some(root)) {
             return Decision::deny(reason);
         }
     }
@@ -5369,5 +5454,61 @@ mod tests {
         assert!(check_hygiene_write("src/legacy_backup.ts").is_none());
         assert!(check_hygiene_write("project/docs/notes.bak").is_none());
         assert!(check_hygiene_write("").is_none());
+    }
+
+    #[test]
+    fn hygiene_exception_matches_exact_and_globs() {
+        assert!(hygiene_exception_matches(
+            "project/cards/card-042/assets/bundle.zip",
+            "project/cards/card-042/assets/bundle.zip"
+        ));
+        assert!(hygiene_exception_matches(
+            r".\assets\Release\Pkg.ZIP",
+            "assets/release/pkg.zip"
+        ));
+        assert!(hygiene_exception_matches("assets/*.zip", "assets/pkg.zip"));
+        assert!(!hygiene_exception_matches("assets/*.zip", "assets/sub/pkg.zip"));
+        assert!(hygiene_exception_matches("assets/**/*.zip", "assets/sub/deep/pkg.zip"));
+        assert!(hygiene_exception_matches(
+            "project/cards/card-*/assets/*.tar.gz",
+            "project/cards/card-042/assets/archive.tar.gz"
+        ));
+        assert!(!hygiene_exception_matches("", "assets/pkg.zip"));
+        assert!(!hygiene_exception_matches("assets/*.zip", ""));
+    }
+
+    #[test]
+    fn check_hygiene_write_with_root_respects_exceptions_and_fails_closed() {
+        let dir = env::temp_dir().join(format!(
+            "forma-core-hygiene-exc-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let cfg_dir = dir.join("project").join("config");
+        fs::create_dir_all(&cfg_dir).expect("mkdir config");
+
+        // Missing HYGIENE.json keeps the block active.
+        assert!(check_hygiene_write_with_root("assets/bundle.zip", Some(&dir)).is_some());
+
+        // Valid HYGIENE.json allows listed exception and blocks unlisted paths.
+        fs::write(
+            cfg_dir.join("HYGIENE.json"),
+            r#"{"exceptions":["assets/allowed.zip","project/cards/card-*/assets/*.tar.gz"]}"#,
+        )
+        .expect("write hygiene json");
+        assert!(check_hygiene_write_with_root("assets/allowed.zip", Some(&dir)).is_none());
+        assert!(check_hygiene_write_with_root(
+            "project/cards/card-042/assets/release.tar.gz",
+            Some(&dir)
+        )
+        .is_none());
+        assert!(check_hygiene_write_with_root("assets/unlisted.zip", Some(&dir)).is_some());
+        assert!(check_hygiene_write_with_root("assets/allowed.zip", None).is_some());
+
+        // Malformed HYGIENE.json fails closed (preserves block).
+        fs::write(cfg_dir.join("HYGIENE.json"), "{not-json").expect("write bad json");
+        assert!(check_hygiene_write_with_root("assets/allowed.zip", Some(&dir)).is_some());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

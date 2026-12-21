@@ -298,3 +298,56 @@ test('symlink inside template directory is rejected by check and apply (lstat un
     assert.equal(fs.existsSync(path.join(dst, 'project', 'config', 'ROUTE.md')), false);
   }
 });
+
+test('pack refuses dirty workspace with hygiene violations unless exempted or --allow-dirty with reason', (t) => {
+  const work = tmpBase();
+  t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+
+  const src = path.join(work, 'src');
+  const packDir = path.join(work, 'packed', 'hygiene-tpl');
+  createCleanSource(src);
+  writeFile(path.join(src, 'assets', 'junk.bak'), 'stale backup');
+
+  // 1. Blocked when forbidden assets/junk.bak exists
+  const blocked = runCli(['pack', '--root', src, '--name', 'hygiene-tpl', '--out', packDir, '--json']);
+  assert.equal(blocked.status, 1);
+  const blockedDoc = JSON.parse(blocked.stdout);
+  assert.equal(blockedDoc.ok, false);
+  assert.match(blockedDoc.error, /1 violation\(s\)/);
+  assert.match(blockedDoc.error, /assets\/junk\.bak/);
+  assert.match(blockedDoc.error, /--allow-dirty/);
+  assert.equal(fs.existsSync(packDir), false);
+
+  // 2. Refused when --allow-dirty has empty or missing reason
+  const emptyReason = runCli(['pack', '--root', src, '--name', 'hygiene-tpl', '--out', packDir, '--allow-dirty', '', '--json']);
+  assert.equal(emptyReason.status, 1);
+  assert.match(JSON.parse(emptyReason.stdout).error, /non-empty reason/i);
+
+  const missingReason = runCli(['pack', '--root', src, '--name', 'hygiene-tpl', '--out', packDir, '--allow-dirty', '--json']);
+  assert.equal(missingReason.status, 1);
+  assert.match(JSON.parse(missingReason.stdout).error, /non-empty reason/i);
+
+  // 3. Allowed with warning and hygiene_override when --allow-dirty "legacy artifact" is passed
+  const overridden = runCli([
+    'pack', '--root', src, '--name', 'hygiene-tpl', '--out', packDir,
+    '--allow-dirty', 'legacy artifact', '--json',
+  ]);
+  assert.equal(overridden.status, 0, overridden.stdout + overridden.stderr);
+  const overriddenDoc = JSON.parse(overridden.stdout);
+  assert.equal(overriddenDoc.ok, true);
+  assert.equal(overriddenDoc.hygiene_override, 'legacy artifact');
+  assert.match(overridden.stderr, /WARNING/i);
+  assert.match(overridden.stderr, /legacy artifact/);
+
+  // 4. Allowed cleanly when assets/junk.bak is exempted in project/config/HYGIENE.json
+  const packExemptDir = path.join(work, 'packed', 'hygiene-exempt-tpl');
+  writeFile(
+    path.join(src, 'project', 'config', 'HYGIENE.json'),
+    JSON.stringify({ version: 1, exceptions: ['assets/junk.bak'] })
+  );
+  const exempted = runCli(['pack', '--root', src, '--name', 'hygiene-tpl', '--out', packExemptDir, '--json']);
+  assert.equal(exempted.status, 0, exempted.stdout + exempted.stderr);
+  const exemptedDoc = JSON.parse(exempted.stdout);
+  assert.equal(exemptedDoc.ok, true);
+  assert.equal(exemptedDoc.hygiene_override, undefined);
+});

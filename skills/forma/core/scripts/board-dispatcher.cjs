@@ -20,6 +20,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 let boardQueue = null;
 try {
@@ -519,6 +520,15 @@ function buildDispatchPlan(root) {
     });
   }
 
+  const warnings = [];
+  if (config.kit_batch_wave && kitPendingCards.length > 1) {
+    warnings.push({
+      code: 'kit_batch_wave',
+      message: 'Multiple cards await Kit -- batch them into one Kit wave call instead of single-card runs',
+      cards: kitPendingCards,
+    });
+  }
+
   return {
     ts: new Date().toISOString(),
     root: resolvedRoot,
@@ -537,7 +547,72 @@ function buildDispatchPlan(root) {
       actions_count: actions.length,
     },
     actions,
+    warnings,
   };
+}
+
+function getSafeActionSpecs(root) {
+  return {
+    'executor.hygiene': {
+      script: 'hygiene-check.cjs',
+      args: ['--root', root, '--json', '--soft'],
+    },
+    'broker.routine': {
+      script: 'broker-sync.cjs',
+      args: [],
+    },
+    'describer.scan': {
+      script: 'resources.cjs',
+      args: ['--dry'],
+    },
+  };
+}
+
+function runSafeActions(root, plan, opts = {}) {
+  const resolvedRoot = path.resolve(root);
+  const dry = Boolean(opts.dry);
+  const specs = getSafeActionSpecs(resolvedRoot);
+  const executed = [];
+  const skipped = [];
+
+  for (const act of (plan && Array.isArray(plan.actions) ? plan.actions : [])) {
+    const spec = specs[act.action];
+    if (!spec) continue;
+    const scriptPath = path.join(resolvedRoot, '.forma', 'scripts', spec.script);
+    if (!fs.existsSync(scriptPath)) {
+      skipped.push({
+        action: act.action,
+        script: spec.script,
+        reason: 'script_not_found',
+      });
+      continue;
+    }
+    if (dry) {
+      executed.push({
+        action: act.action,
+        script: spec.script,
+        dry: true,
+        exit_code: null,
+        ok: true,
+      });
+      continue;
+    }
+    const res = spawnSync(process.execPath, [scriptPath, ...spec.args], {
+      cwd: resolvedRoot,
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 60000,
+    });
+    const code = typeof res.status === 'number' ? res.status : 1;
+    executed.push({
+      action: act.action,
+      script: spec.script,
+      exit_code: code,
+      ok: code === 0,
+    });
+  }
+
+  return { executed, skipped };
 }
 
 function formatPlanText(plan, isDry) {
@@ -545,6 +620,12 @@ function formatPlanText(plan, isDry) {
   lines.push(`board-dispatcher${isDry ? ' (dry-run)' : ''}: ${plan.boards.length} boards (${plan.boards_source})`);
   lines.push(`cards: active=${plan.summary.active_total}, done=${plan.summary.done_total}, queue_unacked=${plan.summary.pending_events}`);
   lines.push(`counters: archivist=${plan.counters.archivist.closed_since_last}/${plan.counters.archivist.interval} (due=${plan.counters.archivist.due}), hygiene=${plan.counters.hygiene.closed_since_last}/${plan.counters.hygiene.interval} (due=${plan.counters.hygiene.due}), kit_batch=${plan.counters.kit_wave_batch.pending_cards.length}`);
+  if (Array.isArray(plan.warnings) && plan.warnings.length > 0) {
+    lines.push(`warnings (${plan.warnings.length}):`);
+    for (const w of plan.warnings) {
+      lines.push(`  - [${w.code}] ${w.message} (${(w.cards || []).join(', ')})`);
+    }
+  }
   if (plan.actions.length === 0) {
     lines.push('actions: none');
   } else {
@@ -632,7 +713,7 @@ function runSelftest() {
 }
 
 function parseCli(argv) {
-  const out = { root: null, status: false, json: false, plan: false, dry: false, selftest: false, markDone: null, help: false };
+  const out = { root: null, status: false, json: false, plan: false, dry: false, runSafe: false, selftest: false, markDone: null, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--root' && argv[i + 1]) out.root = argv[++i];
@@ -641,6 +722,7 @@ function parseCli(argv) {
     else if (a === '--json') out.json = true;
     else if (a === '--plan') out.plan = true;
     else if (a === '--dry') out.dry = true;
+    else if (a === '--run-safe') out.runSafe = true;
     else if (a === '--selftest') out.selftest = true;
     else if (a === '--help' || a === '-h') out.help = true;
   }
@@ -649,15 +731,17 @@ function parseCli(argv) {
 
 function printHelp() {
   console.log([
-    'board-dispatcher.cjs - deterministic 10-board dispatch planner (plan-only)',
+    'board-dispatcher.cjs - deterministic 10-board dispatch planner (plan-only by default)',
     '',
-    'Plan-only: outputs a dispatch plan and records explicit checkpoints.',
-    'Does not spawn or invoke agents automatically.',
+    'Outputs a dispatch plan and records explicit checkpoints.',
+    'With --run-safe, executes only deterministic 0-token scripts present under .forma/scripts/.',
+    'Never spawns or invokes LLM agents.',
     '',
     'Usage:',
     '  node .forma/scripts/board-dispatcher.cjs --status --json [--root <dir>]',
     '  node .forma/scripts/board-dispatcher.cjs --plan [--root <dir>]',
     '  node .forma/scripts/board-dispatcher.cjs --dry [--root <dir>]',
+    '  node .forma/scripts/board-dispatcher.cjs --run-safe [--dry] [--json] [--root <dir>]',
     '  node .forma/scripts/board-dispatcher.cjs --mark-done <archivist|hygiene> [--json] [--root <dir>]',
     '  node .forma/scripts/board-dispatcher.cjs --selftest',
   ].join('\n'));
@@ -685,6 +769,27 @@ if (require.main === module) {
     process.exit(res.ok ? 0 : 1);
   }
   const plan = buildDispatchPlan(root);
+  if (args.runSafe) {
+    const safeRes = runSafeActions(root, plan, { dry: args.dry });
+    const out = { ...plan, executed: safeRes.executed, skipped: safeRes.skipped };
+    if (args.status || args.json) {
+      console.log(JSON.stringify(out, null, 2));
+    } else {
+      const lines = [formatPlanText(plan, args.dry)];
+      lines.push(`safe-run executed (${safeRes.executed.length}):`);
+      for (const e of safeRes.executed) {
+        lines.push(`  - ${e.dry ? 'would run ' : ''}${e.action} (${e.script}) exit=${e.exit_code} ok=${e.ok}`);
+      }
+      if (safeRes.skipped.length > 0) {
+        lines.push(`safe-run skipped (${safeRes.skipped.length}):`);
+        for (const s of safeRes.skipped) {
+          lines.push(`  - ${s.action} (${s.script}): ${s.reason}`);
+        }
+      }
+      console.log(lines.join('\n'));
+    }
+    process.exit(0);
+  }
   if (args.status || args.json) {
     console.log(JSON.stringify(plan, null, 2));
     process.exit(0);
@@ -708,5 +813,6 @@ module.exports = {
   closedSinceLast,
   markDone,
   buildDispatchPlan,
+  runSafeActions,
   formatPlanText,
 };

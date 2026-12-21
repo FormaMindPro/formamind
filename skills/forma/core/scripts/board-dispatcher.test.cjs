@@ -228,3 +228,75 @@ test('--mark-done archivist and hygiene reset closed_since_last to 0 and due to 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('warnings[] emits kit_batch_wave when multiple cards await Kit', () => {
+  const root = makeTmp();
+  try {
+    writeProjectMd(root, { parallel: 2, attempts: 3 });
+    const featDir = path.join(root, '.devtool', 'features');
+    fs.mkdirSync(featDir, { recursive: true });
+
+    // Single Kit card -> no warning
+    writeCard(featDir, 701, { status: 'todo', assignee: 'Kit', epic: '3. Protocol', labels: ['goal-protocol'] });
+    const singlePlan = bd.buildDispatchPlan(root);
+    assert.ok(Array.isArray(singlePlan.warnings));
+    assert.equal(singlePlan.warnings.length, 0);
+
+    // Two Kit cards -> warning emitted
+    writeCard(featDir, 702, { status: 'backlog', assignee: 'Kit', epic: '3. Protocol', labels: ['goal-protocol'] });
+    const batchPlan = bd.buildDispatchPlan(root);
+    assert.equal(batchPlan.warnings.length, 1);
+    assert.equal(batchPlan.warnings[0].code, 'kit_batch_wave');
+    assert.equal(batchPlan.warnings[0].cards.length, 2);
+    assert.match(batchPlan.warnings[0].message, /Kit wave/i);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('--run-safe previews in --dry mode and executes only existing deterministic scripts', () => {
+  const root = makeTmp();
+  try {
+    writeProjectMd(root, { parallel: 2, attempts: 3 });
+    const featDir = path.join(root, '.devtool', 'features');
+    const scriptsDir = path.join(root, '.forma', 'scripts');
+    fs.mkdirSync(featDir, { recursive: true });
+    fs.mkdirSync(scriptsDir, { recursive: true });
+
+    // Trigger broker.routine and describer.scan (broker-sync exists, resources.cjs does not)
+    writeCard(featDir, 801, { status: 'todo', assignee: 'Broker', epic: '1. Analytics', labels: ['goal-analytics'] });
+    writeCard(featDir, 802, { status: 'todo', assignee: 'Describer', epic: '4. Resources', labels: ['goal-resources'] });
+    const markerFile = path.join(root, 'broker-ran.txt');
+    fs.writeFileSync(
+      path.join(scriptsDir, 'broker-sync.cjs'),
+      `require('fs').writeFileSync(${JSON.stringify(markerFile)}, 'ok', 'utf8');\n`,
+      'utf8'
+    );
+
+    // --run-safe --dry --json must NOT execute the mock script
+    const dryRes = spawnSync(
+      process.execPath,
+      [SCRIPT, '--root', root, '--run-safe', '--dry', '--json'],
+      { encoding: 'utf8', windowsHide: true }
+    );
+    assert.equal(dryRes.status, 0);
+    const dryJson = JSON.parse(dryRes.stdout);
+    assert.equal(fs.existsSync(markerFile), false);
+    assert.ok(dryJson.executed.some((e) => e.action === 'broker.routine' && e.dry === true && e.exit_code === null));
+    assert.ok(dryJson.skipped.some((s) => s.action === 'describer.scan' && s.reason === 'script_not_found'));
+
+    // live --run-safe --json executes broker-sync.cjs and skips missing resources.cjs
+    const liveRes = spawnSync(
+      process.execPath,
+      [SCRIPT, '--root', root, '--run-safe', '--json'],
+      { encoding: 'utf8', windowsHide: true }
+    );
+    assert.equal(liveRes.status, 0);
+    const liveJson = JSON.parse(liveRes.stdout);
+    assert.equal(fs.existsSync(markerFile), true);
+    assert.ok(liveJson.executed.some((e) => e.action === 'broker.routine' && e.exit_code === 0 && e.ok === true));
+    assert.ok(liveJson.skipped.some((s) => s.action === 'describer.scan' && s.reason === 'script_not_found'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

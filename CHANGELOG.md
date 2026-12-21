@@ -3,6 +3,13 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.96] - 2026-12-22
+### Added
+- **Template pack hygiene gate (`skills/forma/core/extensions/template-cli.cjs`, `test/template-cli.test.cjs`):** `pack` now runs `hygiene-check.cjs` before creating a template package and refuses dirty workspaces (`exit 1`) unless exempted in `project/config/HYGIENE.json` or explicitly overridden via `--allow-dirty "<reason>"` (logged to stderr and `hygiene_override` in JSON).
+- **Board steward advisory check and opt-in assignment (`skills/forma/core/board/checks/board-steward.cjs`, `skills/forma/core/board/checks/index.cjs`, `skills/forma/core/board/new-card.cjs`):** registered the non-fatal `board-steward` check against `boards.json` and added `--steward` to `new-card.cjs` to default `assignee` to the epic's steward without breaking legacy workflows.
+- **Safe 0-token dispatcher runner and batch warning (`skills/forma/core/scripts/board-dispatcher.cjs`):** added `--run-safe` (compatible with `--dry` and `--json`) executing only deterministic scripts (`hygiene-check.cjs`, `broker-sync.cjs`, `resources.cjs --dry`), plus structured `warnings[]` for `kit_batch_wave` when multiple cards await `Kit`.
+- **Dynamic `HYGIENE.json` exceptions in WASM/native guard (`native/forma-core/src/guard.rs`, `native/bin/forma-core.wasm`, `skills/forma/core/scripts/hygiene-parity.test.cjs`):** added `hygiene_exception_matches()` and fail-closed `check_hygiene_write_with_root()` reading `project/config/HYGIENE.json` `exceptions`, rebuilt `forma-core.wasm`, and added an automated parity test between `templates/HYGIENE.json` and `guard.rs`.
+
 ## [0.0.95] - 2026-12-21
 ### Fixed
 - **WASI absolute path resolution for unlock markers (`skills/forma/core/scripts/forma-core-runtime.cjs`):** preserve host-absolute POSIX paths matching `baseDir` inside `resolveGuestPath()` so `forma-core.wasm` finds and consumes one-time `.delete-unlock` markers reliably on Linux/macOS CI as well as Windows (fixes `unlock-delete` tests in `test/hooks-guard-update.test.cjs`).

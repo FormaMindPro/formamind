@@ -6,7 +6,7 @@
 // CLI:
 //   forma template list [--root <dir>] [--json]
 //   forma template check [--root <dir>] [--dir <templateDir>] [--json]
-//   forma template pack --name <name> [--root <dir>] [--out <dir>] [--version <ver>] [--description <text>] [--json]
+//   forma template pack --name <name> [--root <dir>] [--out <dir>] [--version <ver>] [--description <text>] [--allow-dirty "<reason>"] [--json]
 //   forma template apply <name-or-path> [--root <dir>] [--yes] [--consent <fact>] [--json]
 
 const crypto = require('node:crypto');
@@ -693,6 +693,22 @@ function collectMcpSanitized(root, secrets, siteHosts, totals) {
   };
 }
 
+function loadHygieneChecker(root) {
+  const candidates = [
+    path.resolve(__dirname, '..', 'scripts', 'hygiene-check.cjs'),
+    path.join(root, '.forma', 'scripts', 'hygiene-check.cjs'),
+  ];
+  for (const cand of candidates) {
+    try {
+      if (fs.existsSync(cand)) {
+        const mod = require(cand);
+        if (mod && typeof mod.scanRepository === 'function') return mod;
+      }
+    } catch { /* skip if absent or unloadable */ }
+  }
+  return null;
+}
+
 function packTemplate(opts = {}) {
   const root = path.resolve(opts.root || process.cwd());
   const current = readCurrentTemplate(root);
@@ -706,6 +722,29 @@ function packTemplate(opts = {}) {
   const routeSrc = fsLib.projectFile(root, 'ROUTE.md');
   if (!fs.existsSync(routeSrc)) {
     throw new Error('project/config/ROUTE.md not found; cannot pack template without a route');
+  }
+
+  const hasAllowDirty = opts.allowDirty !== undefined;
+  const allowDirtyReason = hasAllowDirty ? String(opts.allowDirty || '').trim() : '';
+  if (hasAllowDirty && !allowDirtyReason) {
+    throw new Error('--allow-dirty requires a non-empty reason (e.g. --allow-dirty "legacy artifact")');
+  }
+
+  let hygieneOverride = null;
+  const hygiene = loadHygieneChecker(root);
+  if (hygiene) {
+    const scan = hygiene.scanRepository(root);
+    if (scan && Array.isArray(scan.violations) && scan.violations.length > 0) {
+      if (!allowDirtyReason) {
+        const sample = scan.violations.slice(0, 5).map((v) => v.path).join(', ');
+        const more = scan.violations.length > 5 ? ` (+${scan.violations.length - 5} more)` : '';
+        throw new Error(
+          `hygiene check failed: ${scan.violations.length} violation(s) found [${sample}${more}]. ` +
+          'Fix or exempt them in project/config/HYGIENE.json, or pass --allow-dirty "<reason>"'
+        );
+      }
+      hygieneOverride = allowDirtyReason;
+    }
   }
 
   const outDir = opts.out ? path.resolve(opts.out) : path.join(root, 'project', 'templates', name);
@@ -813,7 +852,9 @@ function packTemplate(opts = {}) {
       fs.copyFileSync(s, d);
     }
 
-    return { ok: true, outDir: posix(outDir), manifest, files: written.sort(), scrubCounts: totals };
+    const result = { ok: true, outDir: posix(outDir), manifest, files: written.sort(), scrubCounts: totals };
+    if (hygieneOverride) result.hygiene_override = hygieneOverride;
+    return result;
   } finally {
     fs.rmSync(stageDir, { recursive: true, force: true });
   }
@@ -1010,6 +1051,14 @@ function parseCliArgs(argv) {
       const val = m[2] !== undefined ? m[2] : argv[++i];
       if (!Array.isArray(opts[m[1]])) opts[m[1]] = [];
       if (val !== undefined) opts[m[1]].push(val);
+    } else if (m[1] === 'allow-dirty') {
+      if (m[2] !== undefined) {
+        opts[m[1]] = m[2];
+      } else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
+        opts[m[1]] = argv[++i];
+      } else {
+        opts[m[1]] = '';
+      }
     } else {
       opts[m[1]] = m[2] !== undefined ? m[2] : argv[++i];
     }
@@ -1023,7 +1072,7 @@ const HELP = [
   'Usage:',
   '  forma template list [--root <dir>] [--json]',
   '  forma template check [--root <dir>] [--dir <templateDir>] [--json]',
-  '  forma template pack --name <name> [--root <dir>] [--out <dir>] [--version <ver>] [--description <text>] [--json]',
+  '  forma template pack --name <name> [--root <dir>] [--out <dir>] [--version <ver>] [--description <text>] [--allow-dirty "<reason>"] [--json]',
   '  forma template apply <name-or-path> [--root <dir>] [--yes] [--consent <fact>] [--json]',
   '  forma template --selftest',
   '',
@@ -1055,6 +1104,9 @@ function printResult(res, json) {
     return;
   }
   if (res.outDir) {
+    if (res.hygiene_override) {
+      console.error(`template pack: WARNING: hygiene override active (reason: ${res.hygiene_override})`);
+    }
     console.log(`template pack: ${res.manifest.name}@${res.manifest.version} -> ${res.outDir} (${res.files.length} file(s))`);
     return;
   }
@@ -1199,13 +1251,18 @@ function main(argv, envOpts = {}) {
       return res.ok ? 0 : 1;
     }
     if (cmd === 'pack') {
+      const hasAllowDirty = Object.prototype.hasOwnProperty.call(opts, 'allow-dirty');
       const res = packTemplate({
         root: opts.root || opts.dir,
         name: opts.name || rest[0],
         out: opts.out,
         version: opts.version,
         description: opts.description,
+        allowDirty: hasAllowDirty ? opts['allow-dirty'] : undefined,
       });
+      if (opts.json && res.hygiene_override) {
+        console.error(`template pack: WARNING: hygiene override active (reason: ${res.hygiene_override})`);
+      }
       printResult(res, !!opts.json);
       return 0;
     }
