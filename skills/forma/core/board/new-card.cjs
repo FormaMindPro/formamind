@@ -4,7 +4,7 @@
 //   node .forma/board/new-card.cjs --kind <code> --title "<title>" [--goal goal-NN] [--type work|tooling|decision]
 //                                     [--status backlog] [--assignee Intent] [--priority medium] [--lang ru|en] [--dry]
 //                                     [--node <name>]
-//                                     [--route N] [--over N]… [--seg N] [--wave N] [--after NNN]… [--trial] [--demo]
+//                                     [--route N] [--over N]… [--seg N] [--wave N] [--after NNN]… [--from NNN]… [--trial] [--demo]
 //                                     [--delivers "<what it gives>"] [--criterion "<criterion>"] [--budget "<attempts>"] [--next "<where next>"]
 //                                     [--why <code>] [--why-detail "<a note>"] [--stage card|approve]
 //   node .forma/board/new-card.cjs --quick "<title>" [--dry]
@@ -74,6 +74,7 @@ Flags:
   --seg <N>              The segment label \`seg-N\`.
   --wave <N>             The wave label \`wave-N\`.
   --after <NNN>          The dependency label \`after-card-NNN\`; repeatable.
+  --from <NNN>           The trigger provenance label \`from-card-NNN\`; repeatable.
   --trial                The \`trial\` label.
   --demo                 The \`demo\` label: a demonstration cycle card; it
                          does not go into the spend and the statistics.
@@ -171,6 +172,7 @@ if (route !== undefined) { if (!/^[0-8]$/.test(route)) die(msg('board.new-card.b
 for (const o of args('over')) { if (!/^[1-4]$/.test(o || '')) die(msg('board.new-card.bad_over', { o })); routeLabels.push('over-' + o); }
 for (const k of ['seg', 'wave']) { const v = arg(k); if (v === undefined) continue; if (!/^[1-9]\d*$/.test(v)) die(msg('board.new-card.bad_natural', { k, v })); routeLabels.push(k + '-' + v); }
 for (const a of args('after')) { const n = (a || '').replace(/^card-/, ''); if (!/^\d+$/.test(n)) die(msg('board.new-card.bad_after', { a })); routeLabels.push('after-card-' + n.padStart(3, '0')); }
+for (const f of args('from')) { const n = (f || '').replace(/^card-/, ''); if (!/^\d+$/.test(n)) die(`invalid --from value: ${f}`); routeLabels.push('from-card-' + n.padStart(3, '0')); }
 if (flag('trial')) routeLabels.push('trial');
 if (flag('demo')) routeLabels.push('demo');
 
@@ -340,6 +342,22 @@ catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
 const mine = out.split('\n').filter(l => l.includes(id));
 if (mine.length) { console.error(mine.join('\n')); process.exit(1); }
 console.log(`ok: ${epic} · ${goal} · ${status}/${assignee}`);
+
+// 6b. Fail-safe event emit to .forma/living/board-queue.jsonl
+try {
+  const bq = require('../scripts/board-queue.cjs');
+  const fromLabels = routeLabels.filter(l => l.startsWith('from-card-')).map(l => l.replace(/^from-/, ''));
+  bq.appendEvent(ROOT, {
+    event: 'card.created',
+    card: `card-${num}`,
+    board: kind,
+    epic,
+    goal,
+    assignee,
+    status,
+    triggered_by: fromLabels.length ? fromLabels[0] : null,
+  });
+} catch {}
 
 // 7. Auto-update board task graph and the resources registry (a quiet background pass, never breaks the creation)
 if (!flag('no-graph')) { updateBoardGraph(ROOT); autoResources(ROOT, ['--no-vision']); }

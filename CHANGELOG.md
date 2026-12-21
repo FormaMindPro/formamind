@@ -3,6 +3,16 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.93] - 2026-12-21
+### Added
+- **10 specialized board stewards registry (`skills/forma/core/board/boards.json`):** canonical machine mapping of all 10 boards (5 nodes + 5 helpers), their trigger events, default service intervals (`archivist_interval`, `hygiene_interval`, `kit_batch_wave`), and 5 evolutionary pair vectors.
+- **Constructive project hygiene (`skills/forma/core/templates/HYGIENE.json`, `skills/forma/core/scripts/hygiene-check.cjs`, `native/forma-core/src/guard.rs`):** added declarative hygiene rules with `exceptions` support, deterministic 0-token scanner (`--json`, `--quarantine`, `--selftest`), and a matching preventive `check_hygiene_write` barrier in Rust `forma-core guard` blocking backup/archive/temp writes inside asset folders.
+- **Board event queue and plan-only dispatcher (`skills/forma/core/scripts/board-queue.cjs`, `skills/forma/core/scripts/board-dispatcher.cjs`):** added fail-safe append-only `.forma/living/board-queue.jsonl` (5 MB rotation), `--from <NNN>` (`from-card-NNN` label) and queue emission in `new-card.cjs` / `card-move.cjs`, plus a deterministic `plan-only` board dispatcher (`--status --json`, `--plan`, `--dry`, `--mark-done archivist|hygiene` checkpoints, `--selftest`).
+
+### Changed
+- **Executor hygiene mode (`skills/forma/core/agents-canon/executor.md` and regenerated adapter mirrors):** added mode 4 (`hygiene` / `template-audit`) and regenerated all 6 engine adapter role mirrors in sync.
+- **Board data model (`skills/forma/core/board/DATA-MODEL.md`):** documented the 10 board stewards and `from-card-NNN` trigger label.
+
 ## [0.0.92] - 2026-12-20
 ### Added
 - **Optional `@model` spend tag (`skills/forma/core/board/checks/attempt-parses.cjs`, `skills/forma/core/scripts/card-subagent-spend.cjs`):** added backwards-compatible `extractModelTag()`, `parseSpendLine()`, `CANONICAL_NODES`, and CLI `--model <id>` support so spend lines can record the executed model after the em-dash and engine tag without breaking legacy parsers.

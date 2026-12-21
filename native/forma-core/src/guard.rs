@@ -380,6 +380,8 @@ fn classify_guard_id(reason: &str) -> &'static str {
         "kit-scope"
     } else if lower.starts_with("executor (") {
         "verifier-scope"
+    } else if lower.starts_with("hygiene barrier") {
+        "hygiene-write"
     } else if lower.contains("delete")
         || lower.contains("protected")
         || lower.contains("recursive")
@@ -4166,6 +4168,50 @@ fn check_shell_lab_gate(
     Decision::allow()
 }
 
+/// Preventive hygiene barrier for asset zones (pure, no filesystem access).
+/// Denies backup/temp filenames inside asset folders unless routed through work/, forma-tmp, or .forma-lab-home.
+pub fn check_hygiene_write(rel_path: &str) -> Option<String> {
+    let norm = rel_path.trim().replace('\\', "/").to_ascii_lowercase();
+    let norm = norm.trim_start_matches("./");
+    if norm.is_empty() {
+        return None;
+    }
+    if norm.starts_with("work/")
+        || norm.contains("/work/")
+        || norm.contains("forma-tmp")
+        || norm.contains(".forma-lab-home")
+    {
+        return None;
+    }
+
+    let in_asset_zone = norm.starts_with("assets/")
+        || norm.starts_with("project/resources/")
+        || norm.contains("/assets/");
+    if !in_asset_zone {
+        return None;
+    }
+
+    let filename = norm.rsplit('/').next().unwrap_or("");
+    let forbidden = filename.ends_with(".bak")
+        || filename.ends_with(".backup")
+        || filename.ends_with(".orig")
+        || filename.ends_with(".tmp")
+        || filename.ends_with(".zip")
+        || filename.ends_with(".tar")
+        || filename.ends_with(".tar.gz")
+        || filename.ends_with(".7z")
+        || filename.ends_with(".rar")
+        || filename.contains("_backup")
+        || filename.contains("_old");
+    if forbidden {
+        return Some(
+            "Hygiene barrier: backup/archive/temp files are forbidden in asset folders; write to project/cards/<card>/work/ or R:/forma-tmp/ instead."
+                .to_string(),
+        );
+    }
+    None
+}
+
 pub fn guard_payload(payload: &Json, root: &Path, allow_consume_unlock: bool) -> Decision {
     let lab_gate = LabGateConfig::from_env();
     guard_payload_with_lab(payload, root, allow_consume_unlock, &lab_gate)
@@ -4308,6 +4354,12 @@ pub fn guard_payload_with_lab(
         return Decision::deny(format!(
             "Kit does not edit product code: {rel} is outside the kit scope."
         ));
+    }
+
+    if !rel.is_empty() {
+        if let Some(reason) = check_hygiene_write(&rel) {
+            return Decision::deny(reason);
+        }
     }
 
     if !is_credential_allowed_target(&rel) {
@@ -5273,5 +5325,49 @@ mod tests {
         assert!(append_guard_event(&blocker, "claude", "guard", "block", None).is_err());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn check_hygiene_blocks_backups_in_asset_zones() {
+        let card = format!("card-{:03}", 42);
+        assert!(check_hygiene_write("assets/scene.bak").is_some());
+        assert!(check_hygiene_write("assets/model_backup_v2.png").is_some());
+        assert!(check_hygiene_write("project/resources/palette_old.json").is_some());
+        assert!(check_hygiene_write(&format!("project/cards/{card}/assets/dump.tmp")).is_some());
+        assert!(check_hygiene_write(r"assets\nested\copy.orig").is_some());
+        assert!(check_hygiene_write("assets/data.backup").is_some());
+        assert!(check_hygiene_write("assets/bundle.zip").is_some());
+        assert!(check_hygiene_write("assets/archive.tar").is_some());
+        assert!(check_hygiene_write("assets/archive.tar.gz").is_some());
+        assert!(check_hygiene_write("assets/archive.7z").is_some());
+        assert!(check_hygiene_write("assets/archive.rar").is_some());
+        assert!(check_hygiene_write("assets/banner_old_v2.png").is_some());
+        assert!(check_hygiene_write(&format!("project/cards/{card}/assets/release.zip")).is_some());
+        assert!(check_hygiene_write(&format!("project/cards/{card}/assets/release.tar.gz")).is_some());
+    }
+
+    #[test]
+    fn check_hygiene_allows_clean_assets_and_scratch_zones() {
+        let card = format!("card-{:03}", 42);
+        assert!(check_hygiene_write("assets/hero.webp").is_none());
+        assert!(check_hygiene_write("project/resources/manifest.json").is_none());
+        assert!(check_hygiene_write(&format!("project/cards/{card}/work/scene.bak")).is_none());
+        assert!(check_hygiene_write("R:/forma-tmp/assets/scene.bak").is_none());
+        assert!(check_hygiene_write(".forma-lab-home/assets/test.tmp").is_none());
+    }
+
+    #[test]
+    fn check_hygiene_classifies_guard_event_id() {
+        let reason = check_hygiene_write("assets/scene.bak").expect("expected denial");
+        assert_eq!(classify_guard_id(&reason), "hygiene-write");
+        assert!(reason.contains("project/cards/<card>/work/"));
+        assert!(reason.contains("R:/forma-tmp/"));
+    }
+
+    #[test]
+    fn check_hygiene_ignores_non_asset_paths() {
+        assert!(check_hygiene_write("src/legacy_backup.ts").is_none());
+        assert!(check_hygiene_write("project/docs/notes.bak").is_none());
+        assert!(check_hygiene_write("").is_none());
     }
 }

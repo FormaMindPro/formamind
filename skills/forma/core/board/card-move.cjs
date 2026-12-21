@@ -1596,6 +1596,22 @@ try {
   releaseCardLockSafe(moveLock);
 }
 console.log(`ok: ${cardId} → ${t.status}/${assignee} · stage ${t.stage}`);
+// Fail-safe event emit to .forma/living/board-queue.jsonl
+try {
+  const bq = require('../scripts/board-queue.cjs');
+  const cardShort = (cardId.match(/^(card-\d+)/) || [])[1] || cardId;
+  const goalLabel = labelsOf(text).find(l => /^goal-/.test(l)) || null;
+  bq.appendEvent(ROOT, {
+    event: 'card.moved',
+    card: cardShort,
+    to,
+    assignee,
+    status: t.status,
+    epic: fm.epic || null,
+    goal: goalLabel,
+    engine: engine || null,
+  });
+} catch {}
 const cardNumArg = (cardId.match(/^card-(\d+)/) || [])[1] || cardId;
 if (to === 'intent') autoResources(['--no-vision']);
 else if (to === 'accept' || to === 'close') autoResources(['--card', cardNumArg]);

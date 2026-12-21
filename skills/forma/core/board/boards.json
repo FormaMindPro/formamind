@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "defaults": {
+    "archivist_interval": 25,
+    "hygiene_interval": 25,
+    "kit_batch_wave": true,
+    "parallel": 6
+  },
+  "boards": [
+    {
+      "number": 1,
+      "code": "analytics",
+      "owner": "Broker",
+      "class": "helper",
+      "triggers": [
+        "project.start",
+        "harness.change",
+        "budget.anomaly",
+        "model.research"
+      ]
+    },
+    {
+      "number": 2,
+      "code": "structure",
+      "owner": "Archivist",
+      "class": "helper",
+      "triggers": [
+        "cycle.volume_reached",
+        "goal.closed"
+      ],
+      "batch_interval_key": "archivist_interval"
+    },
+    {
+      "number": 3,
+      "code": "protocol",
+      "owner": "Kit",
+      "class": "node",
+      "triggers": [
+        "plumb.wave_misses",
+        "stack.new",
+        "card.return_kit"
+      ],
+      "batch_wave": true
+    },
+    {
+      "number": 4,
+      "code": "resources",
+      "owner": "Describer",
+      "class": "helper",
+      "triggers": [
+        "assets.unindexed",
+        "wave.closed"
+      ]
+    },
+    {
+      "number": 5,
+      "code": "balance",
+      "owner": "Core",
+      "class": "node",
+      "triggers": [
+        "cycle.accept",
+        "threshold.stop",
+        "repeat.diagnosis"
+      ]
+    },
+    {
+      "number": 6,
+      "code": "discussion",
+      "owner": "Spec",
+      "class": "node",
+      "triggers": [
+        "goal.opened",
+        "task.incoming",
+        "budget.exhausted"
+      ]
+    },
+    {
+      "number": 7,
+      "code": "channels",
+      "owner": "Run",
+      "class": "node",
+      "triggers": [
+        "plumb.matched",
+        "kit.role_ready"
+      ]
+    },
+    {
+      "number": 8,
+      "code": "competencies",
+      "owner": "Plumb",
+      "class": "helper",
+      "triggers": [
+        "spec.sliced",
+        "kit.role_created"
+      ]
+    },
+    {
+      "number": 9,
+      "code": "results",
+      "owner": "Intent",
+      "class": "node",
+      "triggers": [
+        "human.input",
+        "flag.needs_human",
+        "wave.ready_accept"
+      ]
+    },
+    {
+      "number": 10,
+      "code": "template",
+      "owner": "Executor",
+      "class": "helper",
+      "triggers": [
+        "wave.closed",
+        "hygiene.alert",
+        "template.export"
+      ],
+      "batch_interval_key": "hygiene_interval"
+    }
+  ],
+  "vectors": [
+    {
+      "id": "kit_to_plumb",
+      "pair": "Kit <-> Plumb",
+      "boards": [3, 8],
+      "target": "Displace Kit into Plumb: Kit calls per cycle -> 0, Plumb hit rate -> 100%",
+      "kpi_key": "plumb_hit_rate"
+    },
+    {
+      "id": "spec_broker_efficiency",
+      "pair": "Spec <-> Broker -> Run & Archivist",
+      "boards": [6, 1, 7, 2],
+      "target": "Lower cost and increase execution speed while preserving quality through model selection and role reuse",
+      "kpi_key": "run_cost_per_closed_card"
+    },
+    {
+      "id": "intent_describer_run_graphs",
+      "pair": "Intent <-> Describer -> Run",
+      "boards": [9, 4, 7],
+      "target": "Maximize indexed input resources so Run reads resource graphs directly with zero orphan assets",
+      "kpi_key": "resource_coverage"
+    },
+    {
+      "id": "core_constructive_ratio",
+      "pair": "Core <-> Constructive",
+      "boards": [5],
+      "target": "Shift repeatable checks from LLM reasoning into deterministic zero-token scripts and gates",
+      "kpi_key": "constructive_ratio"
+    },
+    {
+      "id": "executor_hygiene_template",
+      "pair": "Executor <-> Hygiene & Template",
+      "boards": [10],
+      "target": "Maintain zero hygiene violations on a configurable interval and keep the project exportable as a template",
+      "kpi_key": "hygiene_score"
+    }
+  ]
+}

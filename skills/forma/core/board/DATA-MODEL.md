@@ -9,12 +9,12 @@
 | `id` | имя файла без `.md` |
 | `status` | `backlog` · `todo` · `in-progress` · `review` · `done` |
 | `priority` | `low` · `medium` · `high` |
-| `assignee` | `"Spec"` · `"Kit"` · `"Run"` · `"Intent"` · `"Core"` · `null` (AGENTS.md §7) |
+| `assignee` | владелец доски по `boards.json`: 5 узлов (`"Intent"` · `"Spec"` · `"Kit"` · `"Run"` · `"Core"`) + 5 помощников (`"Broker"` · `"Archivist"` · `"Describer"` · `"Plumb"` · `"Executor"`) · `null` (AGENTS.md §7) |
 | `epic` | точное имя эпика из `project/config/PROJECT.md`, «Эпики проекта» |
 | `dueDate` | дата или `null` |
 | `created`, `modified` | ISO-время |
 | `completedAt` | ISO-время или `null` |
-| `labels` | ровно одна метка цели (`goal-NN` / `goal-<код>`) + метки маршрута (`route-N`, `over-N`, `seg-N`, `wave-N`, `after-card-NNN`, `trial`) — AGENTS.md §6 |
+| `labels` | ровно одна метка цели (`goal-NN` / `goal-<код>`) + метки маршрута (`route-N`, `over-N`, `seg-N`, `wave-N`, `after-card-NNN`, `from-card-NNN`, `trial`) — AGENTS.md §6; `from-card-NNN` фиксирует породившую карточку (совместимо с `kanban-markdown`) |
 | `order` | строка порядка в колонке |
 
 ## Тело

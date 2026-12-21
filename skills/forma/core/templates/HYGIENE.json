@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "quarantine_dir": "R:/forma-tmp/quarantine",
+  "exceptions": [],
+  "zones": {
+    "root": {
+      "forbid_patterns": [
+        "*.tmp",
+        "*.bak",
+        "*.backup",
+        "*.orig",
+        "scratch-*",
+        "tmp-*"
+      ]
+    },
+    "assets": {
+      "paths": [
+        "assets/**",
+        "project/cards/card-*/assets/**",
+        "project/resources/**"
+      ],
+      "forbid_patterns": [
+        "*.bak",
+        "*.backup",
+        "*_backup*",
+        "*_old*",
+        "*.orig",
+        "*.tmp",
+        "*.zip",
+        "*.tar",
+        "*.tar.gz",
+        "*.7z",
+        "*.rar"
+      ]
+    },
+    "scratch": {
+      "paths": [
+        "project/cards/card-*/work/**"
+      ],
+      "auto_clean_on_close": true
+    }
+  }
+}
