@@ -7,11 +7,27 @@
 //
 // Strictly ASCII (prohibition 19), zero project traces (prohibition 16).
 
+import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { sessionHeaderOf } from './root.mjs'
 import { safe } from './util.mjs'
+
+const _require = createRequire(import.meta.url)
+
+function loadCoreRuntime(root) {
+  const candidates = [
+    root ? path.join(path.resolve(root), '.forma', 'scripts', 'forma-core-runtime.cjs') : '',
+    path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../../../../../../../core/scripts/forma-core-runtime.cjs'),
+  ].filter(Boolean)
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return _require(c)
+    } catch { /* ignore */ }
+  }
+  return null
+}
 
 export const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core'
 export const DEFAULT_NATIVE_TIMEOUT_MS = 5000
@@ -82,6 +98,13 @@ export function nativeToolKind(nativeTool) {
 export function findNativeBinary(root) {
   if (process.env.FORMA_DISABLE_NATIVE === '1') return null
   if (!root) return null
+  const rt = loadCoreRuntime(root)
+  if (rt) {
+    const wasm = rt.findCoreWasm(root)
+    if (wasm) return wasm
+    const bin = rt.findCoreBinary(root)
+    if (bin) return bin
+  }
   const candidate = path.join(path.resolve(root), '.forma', 'bin', NATIVE_BIN_NAME)
   try {
     return fs.statSync(candidate).isFile() ? candidate : null
@@ -271,14 +294,22 @@ function parseLastJson(stdout) {
 export function invokeNativeGuard(binPath, payload, root, timeoutMs) {
   if (!binPath) return null
   try {
-    const result = spawnSync(binPath, ['guard', 'PreToolUse'], {
-      input: JSON.stringify(payload || {}),
-      encoding: 'utf8',
-      cwd: root,
-      timeout: timeoutMs || DEFAULT_NATIVE_TIMEOUT_MS,
-      windowsHide: true,
-    })
-    if (result.error || result.status !== 0) return null
+    const inputStr = JSON.stringify(payload || {})
+    const rt = loadCoreRuntime(root)
+    const result = (rt && String(binPath).endsWith('.wasm'))
+      ? rt.runFormaCore(root, ['guard', 'PreToolUse'], {
+        input: inputStr,
+        cwd: root,
+        timeout: timeoutMs || DEFAULT_NATIVE_TIMEOUT_MS,
+      })
+      : spawnSync(binPath, ['guard', 'PreToolUse'], {
+        input: inputStr,
+        encoding: 'utf8',
+        cwd: root,
+        timeout: timeoutMs || DEFAULT_NATIVE_TIMEOUT_MS,
+        windowsHide: true,
+      })
+    if (!result || result.error || result.status !== 0) return null
     const parsed = parseLastJson(result.stdout)
     if (
       parsed &&

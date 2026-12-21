@@ -132,6 +132,13 @@ function parseLastJson(stdout) {
 /** Resolve <root>/.forma/bin/forma-core(.exe) unless FORMA_DISABLE_NATIVE === '1'. */
 function findNativeBinary(root) {
   if (process.env.FORMA_DISABLE_NATIVE === '1') return null;
+  const rt = loadCoreRuntime(root);
+  if (rt) {
+    const wasm = rt.findCoreWasm(root);
+    if (wasm) return wasm;
+    const bin = rt.findCoreBinary(root);
+    if (bin) return bin;
+  }
   const base = root ? path.resolve(String(root)) : path.resolve(process.cwd());
   const candidate = path.join(base, '.forma', 'bin', NATIVE_BIN_NAME);
   try {
@@ -141,9 +148,23 @@ function findNativeBinary(root) {
   }
 }
 
+function loadCoreRuntime(root) {
+  const base = root ? path.resolve(String(root)) : path.resolve(process.cwd());
+  const candidates = [
+    path.join(base, '.forma', 'scripts', 'forma-core-runtime.cjs'),
+    path.resolve(__dirname, '../../../core/scripts/forma-core-runtime.cjs'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return require(c);
+    } catch { /* ignore */ }
+  }
+  return null;
+}
+
 /**
- * Run native `forma-core guard PreToolUse` on a payload (injecting workspacePaths: [root]
- * when absent so Rust resolves ZCode's cwd reliably). Returns { decision, reason? } or null.
+ * Run `forma-core guard PreToolUse` (WASM in-process first, legacy native fallback)
+ * on a payload (injecting workspacePaths: [root] when absent). Returns { decision, reason? } or null.
  */
 function invokeNativeGuard(binPath, payload, root) {
   try {
@@ -158,14 +179,25 @@ function invokeNativeGuard(binPath, payload, root) {
     if (!Array.isArray(bodyObj.workspacePaths) || !bodyObj.workspacePaths.length) {
       bodyObj.workspacePaths = [path.resolve(String(root))];
     }
-    const r = spawnSync(binPath, ['guard', 'PreToolUse'], {
-      input: JSON.stringify(bodyObj),
-      encoding: 'utf8',
-      cwd: path.resolve(String(root)),
-      timeout: NATIVE_GUARD_TIMEOUT_MS,
-      windowsHide: true,
-    });
-    if (r.error || r.status !== 0) return null;
+    const inputStr = JSON.stringify(bodyObj);
+    let r = null;
+    const rt = loadCoreRuntime(root);
+    if (rt && (!binPath || String(binPath).endsWith('.wasm'))) {
+      r = rt.runFormaCore(root, ['guard', 'PreToolUse'], {
+        input: inputStr,
+        cwd: path.resolve(String(root)),
+        timeout: NATIVE_GUARD_TIMEOUT_MS,
+      });
+    } else if (binPath) {
+      r = spawnSync(binPath, ['guard', 'PreToolUse'], {
+        input: inputStr,
+        encoding: 'utf8',
+        cwd: path.resolve(String(root)),
+        timeout: NATIVE_GUARD_TIMEOUT_MS,
+        windowsHide: true,
+      });
+    }
+    if (!r || r.error || r.status !== 0) return null;
     const parsed = parseLastJson(r.stdout);
     if (
       parsed

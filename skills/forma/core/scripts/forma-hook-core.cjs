@@ -249,8 +249,28 @@ function consumeUnlock(root) {
 
 // ---- Native guard helpers --------------------------------------------------------------------------
 
+function loadCoreRuntime(root) {
+  const candidates = [
+    path.join(__dirname, 'forma-core-runtime.cjs'),
+    path.join(root ? path.resolve(root) : path.resolve(process.cwd()), '.forma', 'scripts', 'forma-core-runtime.cjs'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return require(c);
+    } catch { /* ignore */ }
+  }
+  return null;
+}
+
 function findNativeBinary(root) {
   if (process.env.FORMA_DISABLE_NATIVE === '1') return null;
+  const rt = loadCoreRuntime(root);
+  if (rt) {
+    const wasm = rt.findCoreWasm(root);
+    if (wasm) return wasm;
+    const bin = rt.findCoreBinary(root);
+    if (bin) return bin;
+  }
   const base = root ? path.resolve(root) : path.resolve(process.cwd());
   const candidate = path.join(base, '.forma', 'bin', NATIVE_BIN_NAME);
   try {
@@ -262,14 +282,25 @@ function findNativeBinary(root) {
 
 function invokeNativeGuard(binPath, rawInput, root) {
   try {
-    const r = spawnSync(binPath, ['guard', 'PreToolUse'], {
-      input: typeof rawInput === 'string' ? rawInput : JSON.stringify(rawInput || {}),
-      encoding: 'utf8',
-      cwd: root,
-      timeout: NATIVE_GUARD_TIMEOUT_MS,
-      windowsHide: true,
-    });
-    if (r.error || r.status !== 0) return null;
+    const inputStr = typeof rawInput === 'string' ? rawInput : JSON.stringify(rawInput || {});
+    let r = null;
+    const rt = loadCoreRuntime(root);
+    if (rt && (!binPath || String(binPath).endsWith('.wasm'))) {
+      r = rt.runFormaCore(root, ['guard', 'PreToolUse'], {
+        input: inputStr,
+        cwd: root,
+        timeout: NATIVE_GUARD_TIMEOUT_MS,
+      });
+    } else if (binPath) {
+      r = spawnSync(binPath, ['guard', 'PreToolUse'], {
+        input: inputStr,
+        encoding: 'utf8',
+        cwd: root,
+        timeout: NATIVE_GUARD_TIMEOUT_MS,
+        windowsHide: true,
+      });
+    }
+    if (!r || r.error || r.status !== 0) return null;
     const parsed = parseLastJson(r.stdout);
     if (
       parsed &&

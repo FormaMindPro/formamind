@@ -143,9 +143,20 @@ function findFormaCoreBinary(root, opts = {}) {
   }
 }
 
-/** Fast fail-open host RAM/swap check via `forma-core health --json` (500 ms timeout). */
+/** Fast fail-open host RAM/swap check via in-process Node.js `os` (or injected runner). */
 function checkHostMemory(root, opts = {}) {
   try {
+    if (!(opts && opts._spawnSync)) {
+      const rt = (() => {
+        try { return require('./forma-core-runtime.cjs'); } catch { return null; }
+      })();
+      if (rt && typeof rt.runHealthJson === 'function') {
+        const parsed = rt.runHealthJson();
+        if (parsed && typeof parsed === 'object' && typeof parsed.status === 'string') {
+          return parsed;
+        }
+      }
+    }
     const binPath = findFormaCoreBinary(root, opts);
     const runFn = (opts && opts._spawnSync) || spawnSync;
     if (!binPath && !(opts && opts._spawnSync)) {

@@ -1,6 +1,6 @@
 {
   "name": "formamind",
-  "version": "0.0.93",
+  "version": "0.0.94",
   "line": 2,
   "description": "Install the Forma protocol: npx formamind@latest init",
   "license": "MIT",

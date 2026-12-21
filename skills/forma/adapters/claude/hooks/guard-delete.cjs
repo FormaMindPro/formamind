@@ -31,9 +31,29 @@ function rootOf(root) {
   return path.resolve(root || process.env.CLAUDE_PROJECT_DIR || process.cwd());
 }
 
-/** Resolve <root>/.forma/bin/forma-core(.exe) unless FORMA_DISABLE_NATIVE === '1'. */
+function loadCoreRuntime(root) {
+  const candidates = [
+    path.join(rootOf(root), '.forma', 'scripts', 'forma-core-runtime.cjs'),
+    path.resolve(__dirname, '../../../core/scripts/forma-core-runtime.cjs'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return require(c);
+    } catch { /* ignore */ }
+  }
+  return null;
+}
+
+/** Resolve <root>/.forma/bin/forma-core.wasm (or legacy .exe) unless FORMA_DISABLE_NATIVE === '1'. */
 function findNativeBinary(root) {
   if (process.env.FORMA_DISABLE_NATIVE === '1') return null;
+  const rt = loadCoreRuntime(root);
+  if (rt) {
+    const wasm = rt.findCoreWasm(root);
+    if (wasm) return wasm;
+    const bin = rt.findCoreBinary(root);
+    if (bin) return bin;
+  }
   const base = rootOf(root);
   const candidate = path.join(base, '.forma', 'bin', NATIVE_BIN_NAME);
   try {
@@ -62,19 +82,30 @@ function parseLastJson(stdout) {
 }
 
 /**
- * Run native `forma-core guard PreToolUse` with JSON payload on stdin.
+ * Run `forma-core guard PreToolUse` (WASM in-process first, legacy native fallback).
  * Returns { decision: 'allow' | 'deny', reason?: string } or null on any error.
  */
 function invokeNativeGuard(binPath, payload, root) {
   try {
-    const r = spawnSync(binPath, ['guard', 'PreToolUse'], {
-      input: typeof payload === 'string' ? payload : JSON.stringify(payload || {}),
-      encoding: 'utf8',
-      cwd: root,
-      timeout: NATIVE_GUARD_TIMEOUT_MS,
-      windowsHide: true,
-    });
-    if (r.error || r.status !== 0) return null;
+    const inputStr = typeof payload === 'string' ? payload : JSON.stringify(payload || {});
+    let r = null;
+    const rt = loadCoreRuntime(root);
+    if (rt && (!binPath || String(binPath).endsWith('.wasm'))) {
+      r = rt.runFormaCore(root, ['guard', 'PreToolUse'], {
+        input: inputStr,
+        cwd: root,
+        timeout: NATIVE_GUARD_TIMEOUT_MS,
+      });
+    } else if (binPath) {
+      r = spawnSync(binPath, ['guard', 'PreToolUse'], {
+        input: inputStr,
+        encoding: 'utf8',
+        cwd: root,
+        timeout: NATIVE_GUARD_TIMEOUT_MS,
+        windowsHide: true,
+      });
+    }
+    if (!r || r.error || r.status !== 0) return null;
     const parsed = parseLastJson(r.stdout);
     if (
       parsed &&

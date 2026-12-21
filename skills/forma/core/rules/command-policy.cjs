@@ -1500,9 +1500,23 @@ function findNativeBinary(root) {
   return null;
 }
 
+function loadCoreRuntime(root) {
+  const candidates = [
+    path.resolve(__dirname, '..', 'scripts', 'forma-core-runtime.cjs'),
+    path.join(root || process.cwd(), '.forma', 'scripts', 'forma-core-runtime.cjs'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return require(c);
+    } catch { /* ignore */ }
+  }
+  return null;
+}
+
 function tryNativeAnalyzeCommand(command, opts = {}) {
   const root = (opts && (opts.cwd || opts.root)) || process.cwd();
-  const binPath = findNativeBinary(root);
+  const rt = loadCoreRuntime(root);
+  const binPath = rt ? (rt.findCoreWasm(root) || rt.findCoreBinary(root)) : findNativeBinary(root);
   if (!binPath) return null;
   const toolName = String((opts && opts.toolName) || (inferDialect(undefined, opts) === 'powershell' ? 'powershell' : 'Bash'));
   const payload = JSON.stringify({
@@ -1511,13 +1525,19 @@ function tryNativeAnalyzeCommand(command, opts = {}) {
     cwd: root,
   });
   try {
-    const r = spawnSync(binPath, ['guard', 'PreToolUse'], {
-      input: payload,
-      encoding: 'utf8',
-      cwd: root,
-      timeout: NATIVE_GUARD_TIMEOUT_MS,
-      windowsHide: true,
-    });
+    const r = (rt && String(binPath).endsWith('.wasm'))
+      ? rt.runFormaCore(root, ['guard', 'PreToolUse'], {
+        input: payload,
+        cwd: root,
+        timeout: NATIVE_GUARD_TIMEOUT_MS,
+      })
+      : spawnSync(binPath, ['guard', 'PreToolUse'], {
+        input: payload,
+        encoding: 'utf8',
+        cwd: root,
+        timeout: NATIVE_GUARD_TIMEOUT_MS,
+        windowsHide: true,
+      });
     if (!r || r.error || r.status !== 0 || !r.stdout) return null;
     const parsed = JSON.parse(String(r.stdout).trim());
     if (!parsed || typeof parsed !== 'object') return null;

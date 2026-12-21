@@ -28,19 +28,28 @@ function findNativeBinary(projectRoot) {
   }
 }
 
-/** Fast board summary via native forma-core binary when available (~20 ms). */
+/** Fast board summary via in-process forma-core.wasm (or legacy native binary) when available. */
 function readFormaCoreStats(projectRoot) {
-  const bin = findNativeBinary(projectRoot);
-  if (!bin) return null;
   try {
-    const raw = execFileSync(bin, ['board', '--root', projectRoot, '--json'], {
-      cwd: projectRoot,
-      encoding: 'utf8',
-      maxBuffer: 1 << 22,
-      timeout: 5000,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      windowsHide: true,
-    });
+    let raw = null;
+    const rtPath = path.resolve(__dirname, '..', '..', 'scripts', 'forma-core-runtime.cjs');
+    const rt = fs.existsSync(rtPath) ? require(rtPath) : null;
+    if (rt && rt.findCoreWasm(projectRoot)) {
+      const r = rt.runFormaCore(projectRoot, ['board', '--root', projectRoot, '--json'], { cwd: projectRoot });
+      if (r && !r.error && r.status === 0) raw = r.stdout;
+    } else {
+      const bin = findNativeBinary(projectRoot);
+      if (!bin) return null;
+      raw = execFileSync(bin, ['board', '--root', projectRoot, '--json'], {
+        cwd: projectRoot,
+        encoding: 'utf8',
+        maxBuffer: 1 << 22,
+        timeout: 5000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true,
+      });
+    }
+    if (!raw) return null;
     const j = JSON.parse(raw);
     if (!j || typeof j.cards !== 'number') return null;
     return {
