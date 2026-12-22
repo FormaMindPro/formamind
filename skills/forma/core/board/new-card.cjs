@@ -187,7 +187,7 @@ if (fs.existsSync(goalsDir) && !fs.readdirSync(goalsDir).some(d => d === goal ||
 const routeLabels = [];
 let route = arg('route');
 if (route === undefined && quick) route = '0';
-if (route !== undefined) { if (!/^[0-8]$/.test(route)) die(msg('board.new-card.bad_route', { route })); routeLabels.push('route-' + route); }
+if (route !== undefined) { if (!/^[0-9]$/.test(route)) die(msg('board.new-card.bad_route', { route })); routeLabels.push('route-' + route); }
 for (const o of args('over')) { if (!/^[1-4]$/.test(o || '')) die(msg('board.new-card.bad_over', { o })); routeLabels.push('over-' + o); }
 for (const k of ['seg', 'wave']) { const v = arg(k); if (v === undefined) continue; if (!/^[1-9]\d*$/.test(v)) die(msg('board.new-card.bad_natural', { k, v })); routeLabels.push(k + '-' + v); }
 for (const a of args('after')) { const n = (a || '').replace(/^card-/, ''); if (!/^\d+$/.test(n)) die(msg('board.new-card.bad_after', { a })); routeLabels.push('after-card-' + n.padStart(3, '0')); }

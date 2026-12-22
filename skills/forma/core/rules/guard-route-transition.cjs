@@ -50,7 +50,7 @@ function normalize(value) {
  *   to 'accept'|'close' from backlog/todo on production routes (route-2, route-5, route-6, route-7)
  *     -> { allowed: false, reason: '...' }
  */
-const PROD_ROUTES = ['route-2', 'route-5', 'route-6', 'route-7'];
+const PROD_ROUTES = ['route-2', 'route-5', 'route-6', 'route-7', 'route-9'];
 
 function checkTransition({ to, status, assignee, labels, hasKit } = {}) {
   const s = normalize(status);
@@ -81,6 +81,10 @@ function checkTransition({ to, status, assignee, labels, hasKit } = {}) {
   // route-6 ("by the pattern"): `Spec` or `Intent` wrote the kit and hands straight to `Run` without `Kit`.
   if (s === 'backlog' && (a === 'Spec' || a === 'Intent') && lbls.includes('route-6') && hasKit) {
     return { allowed: true, route6: true };
+  }
+  // route-9 (v0.0.98 direct pattern): `Intent` packs one task, `Plumb` measures it, straight to `Run` without `Spec`/`Kit`.
+  if (s === 'backlog' && a === 'Intent' && lbls.includes('route-9') && hasKit) {
+    return { allowed: true, route9: true };
   }
   // The execution state: the same live call continues (the written-correction exception).
   if (s === 'in-progress' && EXECUTORS.includes(a)) return { allowed: true, continuation: a === 'Run' };

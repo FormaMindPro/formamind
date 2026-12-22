@@ -86,7 +86,7 @@ Intent (cycle presentation)
 **The Plumb** gives readings (role fit, task clarity); `Spec` decides by the thresholds in `PROJECT.md`, and the two outcomes are law:
 
 - **A fitting role is `route-6`, and `Kit` is not called.** `Spec` writes the kit into `## Kit` and hands the card straight to `Run`.
-- **No fitting role, or below the threshold, is `route-5`/`route-7`, and `Kit`'s job is the role.** `Kit` creates or extends the role, saves it in the catalog (`project/extensions/custom/<engine>/agents/run/`, the extension line `template|custom`) and re-tests it with the same Plumb call; the role has to clear the threshold, so the next card of the kind goes the kitted way.
+- **No fitting role, or below the threshold, is `route-5`/`route-7`, and `Kit`'s job is the role.** `Kit` creates or extends the role, saves it in the catalog (`project/extensions/custom/<engine>/agents/run/`, `template|custom`) and returns to the same Plumb call before `Run` (`route-9`: `Intent -> Plumb -> Run`).
 - **Every `Kit` call except a return and a `route-4` tooling card leaves a catalog delta** — a `role created: <role>` or `role extended: <role>` line in `## History`; a below-threshold reading with a `## Kit` written by anyone but `Kit` is a board finding (`kit-role-delta.cjs`).
 
 Details — `spec.md`; `Core`'s divergences — `core.md`; the external executor passes prohibition 17.

@@ -3,6 +3,17 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.98] - 2026-12-22
+### Added
+- **Constructive helper triggers & `Kit -> Plumb -> Run` loop (`skills/forma/core/rules/guard-triggers.cjs`, `test/guard-triggers.test.cjs`):** added 0-token trigger evaluation for `Broker`, `Describer`, `Archivist`, and `Executor` (rollout default `warn`, strict fail-closed `FORMA_TRIGGERS_MODE=enforce`, reusing `guard-events.cjs`), plus `checkKitPlumbLoop()` requiring a subsequent `Plumb` re-measurement after `role created:`/`role extended:` and stopping on 2 consecutive misses (C2). Wired into `.agents/hooks/guard-subagent-card.cjs` and `card-move.cjs`.
+- **Direct autonomous route `route-9` (`Intent -> Plumb -> Run`, C3):** added `route-9` support in `new-card.cjs`, `guard-route-transition.cjs`, and `card-move.cjs` (keeping `route-6` strictly unambiguous as `Spec -> Plumb -> Run`).
+- **`board-queue.cjs` idempotency, TTL & archive:** added `dedupe_key` deduplication for unacked events, `ttl_s` expiry filtering in `readEvents()`, and CLI flags `--ack <id>` and `--archive-all`.
+- **`core.cycle_closed` trigger event (`skills/forma/core/board/core-close-cycle.cjs`):** emits `core.cycle_closed` (with `dedupe_key` and 7-day `ttl_s`) into `.forma/living/board-queue.jsonl` on successful cycle closing to wake `Broker`, `Executor`, and (when due) `Archivist`.
+
+### Changed
+- **Board triggers (`skills/forma/core/board/boards.json`):** added `human.invoke`, `model.failure`, `core.cycle_closed` to `Broker`; replaced `wave.closed` with `core.cycle_closed` on `Executor`; scoped `Describer` strictly to `assets.unindexed`; added `cycle.volume_reached` to `Core` and `intent.packaged` to `Plumb` (kept strictly as a measurement projection, not a 6th node, C1).
+- **Law (`skills/forma/core/AGENTS.md` §2):** updated the role-creation clause to reflect `Kit -> Plumb -> Run` and `route-9` (`19,917` bytes, under the 20 KB rule-size threshold).
+
 ## [0.0.97] - 2026-12-22
 ### Fixed
 - **Active-engine scoping for `channels` isolation gate (`skills/forma/core/board/new-card.cjs`):** skip dormant engines listed in `.forma/engines.json` (`dormant: true`) and allow production card creation when at least one active engine has verified isolation (`available: true`), while staying fail-closed whenever a channel-promising active engine lacks a valid probe or no active engine provides isolation.

@@ -14,8 +14,11 @@
       "class": "helper",
       "triggers": [
         "project.start",
-        "harness.change",
+        "human.invoke",
+        "model.failure",
         "budget.anomaly",
+        "core.cycle_closed",
+        "harness.change",
         "model.research"
       ]
     },
@@ -48,8 +51,7 @@
       "owner": "Describer",
       "class": "helper",
       "triggers": [
-        "assets.unindexed",
-        "wave.closed"
+        "assets.unindexed"
       ]
     },
     {
@@ -58,6 +60,7 @@
       "owner": "Core",
       "class": "node",
       "triggers": [
+        "cycle.volume_reached",
         "cycle.accept",
         "threshold.stop",
         "repeat.diagnosis"
@@ -91,6 +94,7 @@
       "class": "helper",
       "triggers": [
         "spec.sliced",
+        "intent.packaged",
         "kit.role_created"
       ]
     },
@@ -111,7 +115,7 @@
       "owner": "Executor",
       "class": "helper",
       "triggers": [
-        "wave.closed",
+        "core.cycle_closed",
         "hygiene.alert",
         "template.export"
       ],

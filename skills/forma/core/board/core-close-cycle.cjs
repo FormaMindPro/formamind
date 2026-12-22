@@ -529,6 +529,31 @@ function closeCycle(opts) {
     // Non-fatal in hermetic unit fixtures with minimal board scaffolding.
   }
 
+  // Emit core.cycle_closed event to board-queue.jsonl so Broker, Executor (and Archivist on due) wake up.
+  let cycleEventId = null;
+  try {
+    const bqPath = path.join(__dirname, '..', 'scripts', 'board-queue.cjs');
+    if (fs.existsSync(bqPath)) {
+      const bq = require(bqPath);
+      if (typeof bq.appendEvent === 'function') {
+        const cardIds = cards.map((c) => c.cid);
+        const evRes = bq.appendEvent(root, {
+          event: 'core.cycle_closed',
+          board: 'balance',
+          goal,
+          status: 'closed',
+          triggered_by: 'Core',
+          dedupe_key: `core.cycle_closed:${goal}:${updated.cycleNumber}`,
+          ttl_s: 7 * 24 * 3600,
+          payload: { cycle: updated.cycleNumber, verdict, cards: cardIds },
+        });
+        if (evRes && evRes.ok) cycleEventId = evRes.id;
+      }
+    }
+  } catch {
+    // Non-fatal: event bus emit must never break atomic cycle closing.
+  }
+
   return {
     ok: true,
     dry: false,
@@ -539,6 +564,7 @@ function closeCycle(opts) {
     createdSection: updated.createdSection,
     cycleSpendLine,
     precheckPath,
+    cycleEventId,
     cardMoveStdout: (res.stdout || '').trim(),
     cardMoveStderr: (res.stderr || '').trim(),
   };

@@ -82,6 +82,7 @@ const { makeCli } = require('../dashboard/lib/cli.cjs');
 const { cardFiles, parseFrontmatter, frontmatterBlock, zoneHeadingIn, labelsOf, createdDay } = require('../dashboard/lib/card.cjs');
 const { cardProblems: routeStageProblems } = require('./checks/route-stage.cjs');
 const { checkTransition, cleanCardForRun } = require('../rules/guard-route-transition.cjs');
+const { checkKitPlumbLoop } = require('../rules/guard-triggers.cjs');
 const { checkRunRole } = require('../rules/guard-run-role.cjs');
 const { checkCycleVolume } = require('../rules/guard-cycle-volume.cjs');
 const { missingUnits, unitsOf } = require('./checks/kit-completeness-gate.cjs');
@@ -1366,12 +1367,19 @@ try {
     if (labels.includes('route-4')) assignee = 'Kit';
     else if (labels.includes('route-0') || labels.includes('route-1')) assignee = 'Intent';
 
-    // The route-5/route-6/route-7 handover to execution follows the Plumb reading (§2): the role was measured (or explicitly
+    // The route-5/route-6/route-7/route-9 handover to execution follows the Plumb reading (§2): the role was measured (or explicitly
     // marked `Plumb not called`) before Run takes it, unless `--allow-no-role` is passed.
-    const plumbRoute = labels.find((l) => l === 'route-5' || l === 'route-6' || l === 'route-7');
-    if (plumbRoute && !flag('allow-no-role') && !hasPlumbReading(zoneText(text, 'history'))) {
+    const plumbRoute = labels.find((l) => l === 'route-5' || l === 'route-6' || l === 'route-7' || l === 'route-9');
+    const histBody = zoneText(text, 'history');
+    if (plumbRoute && !flag('allow-no-role') && !hasPlumbReading(histBody)) {
       die(plumbRoute + ' -> Run is stopped - the History has no Plumb line or "Plumb not called" marker (the role measurement before execution); '
         + 'measure the role first (plumb-run.cjs --write)');
+    }
+    // C2 closed loop (Kit -> Plumb -> Run): after `role created:`/`role extended:`, require a subsequent Plumb re-measurement
+    // and stop on 2 consecutive below-threshold misses.
+    if (!flag('allow-no-role')) {
+      const loopGate = checkKitPlumbLoop(histBody);
+      if (!loopGate.allowed) die(loopGate.reason);
     }
 
     // The Run-role gate (AGENTS.md section 2, section 6; guard-run-role.cjs): the prospective

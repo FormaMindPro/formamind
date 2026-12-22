@@ -72,6 +72,22 @@ function appendEvent(root, event) {
     if (ev.mode != null) record.mode = String(ev.mode);
     if (ev.ack_id != null) record.ack_id = String(ev.ack_id);
     if (ev.note != null) record.note = String(ev.note);
+    if (ev.dedupe_key != null) record.dedupe_key = String(ev.dedupe_key);
+    if (ev.ttl_s != null && Number.isFinite(Number(ev.ttl_s))) record.ttl_s = Number(ev.ttl_s);
+    if (ev.payload && typeof ev.payload === 'object') record.payload = ev.payload;
+
+    // Idempotency: skip duplicate unacked events with matching dedupe_key.
+    if (record.dedupe_key) {
+      const existing = parseRawLines(qp);
+      const dup = existing.events.find((e) => (
+        e.event !== 'event.ack'
+        && e.dedupe_key === record.dedupe_key
+        && !(e.id && existing.ackedIds.has(String(e.id)))
+      ));
+      if (dup) {
+        return { ok: true, id: dup.id, deduped: true, path: qp };
+      }
+    }
 
     fs.appendFileSync(qp, JSON.stringify(record) + '\n', 'utf8');
     return { ok: true, id: record.id, path: qp };
@@ -129,6 +145,8 @@ function readEvents(root, opts = {}) {
   const boardFilter = options.board ? String(options.board).toLowerCase() : null;
   const unackedOnly = Boolean(options.unacked);
   const includeAcks = Boolean(options.includeAcks);
+  const includeExpired = Boolean(options.includeExpired);
+  const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
 
   return events.filter((ev) => {
     if (!includeAcks && ev.event === 'event.ack') return false;
@@ -141,6 +159,10 @@ function readEvents(root, opts = {}) {
       if (evBoard !== boardFilter) return false;
     }
     if (unackedOnly && ev.id && ackedIds.has(String(ev.id))) return false;
+    if (!includeExpired && ev.ttl_s != null && Number.isFinite(Number(ev.ttl_s)) && ev.ts) {
+      const evMs = Date.parse(String(ev.ts));
+      if (Number.isFinite(evMs) && evMs + Number(ev.ttl_s) * 1000 < nowMs) return false;
+    }
     return true;
   });
 }
@@ -230,12 +252,27 @@ function runSelftest() {
   }
 }
 
+function archiveQueue(root) {
+  const qp = queuePath(root);
+  if (!fs.existsSync(qp)) return { ok: true, archived: false, path: null, count: 0 };
+  const parsed = parseRawLines(qp);
+  const nonAck = parsed.events.filter((e) => e.event !== 'event.ack').length;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const dest = path.join(path.dirname(qp), `board-queue.archive-${stamp}.jsonl`);
+  fs.renameSync(qp, dest);
+  return { ok: true, archived: true, path: dest, count: nonAck };
+}
+
 function parseCli(argv) {
-  const out = { root: null, tail: null, stats: false, json: false, selftest: false, help: false };
+  const out = { root: null, tail: null, stats: false, json: false, ack: null, archiveAll: false, selftest: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--root' && argv[i + 1]) {
       out.root = argv[++i];
+    } else if (a === '--ack' && argv[i + 1]) {
+      out.ack = argv[++i];
+    } else if (a === '--archive-all') {
+      out.archiveAll = true;
     } else if (a === '--tail') {
       const next = argv[i + 1];
       if (next && /^\d+$/.test(next)) {
@@ -264,6 +301,8 @@ function printHelp() {
     'Usage:',
     '  node .forma/scripts/board-queue.cjs --tail [N] [--root <dir>]',
     '  node .forma/scripts/board-queue.cjs --stats --json [--root <dir>]',
+    '  node .forma/scripts/board-queue.cjs --ack <event-id> [--root <dir>]',
+    '  node .forma/scripts/board-queue.cjs --archive-all [--root <dir>]',
     '  node .forma/scripts/board-queue.cjs --selftest',
   ].join('\n'));
 }
@@ -278,6 +317,16 @@ if (require.main === module) {
     process.exit(runSelftest());
   }
   const root = args.root ? path.resolve(args.root) : path.resolve(__dirname, '..', '..');
+  if (args.archiveAll) {
+    const res = archiveQueue(root);
+    console.log(JSON.stringify(res));
+    process.exit(res.ok ? 0 : 1);
+  }
+  if (args.ack) {
+    const res = ackEvent(root, args.ack);
+    console.log(JSON.stringify(res));
+    process.exit(res.ok ? 0 : 1);
+  }
   if (args.stats) {
     const st = queueStats(root);
     if (args.json) {
@@ -306,5 +355,6 @@ module.exports = {
   appendEvent,
   readEvents,
   ackEvent,
+  archiveQueue,
   queueStats,
 };

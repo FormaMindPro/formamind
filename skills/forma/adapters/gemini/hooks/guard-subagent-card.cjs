@@ -79,6 +79,26 @@ function loadRouteTransition(root) {
   };
 }
 
+/** Load guard-triggers.cjs from workspace or protocol clone (safe null fallback). */
+function loadGuardTriggers(root) {
+  const candidates = [
+    root ? path.resolve(root, '.forma/rules/guard-triggers.cjs') : null,
+    root ? path.resolve(root, '.forma/protocol/skills/forma/core/rules/guard-triggers.cjs') : null,
+    path.resolve(__dirname, '../../.forma/rules/guard-triggers.cjs'),
+    path.resolve(__dirname, '../../.forma/protocol/skills/forma/core/rules/guard-triggers.cjs'),
+    path.resolve(__dirname, '../../../core/rules/guard-triggers.cjs'),
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      try {
+        const mod = require(candidate);
+        if (mod && typeof mod.evaluateHelperTrigger === 'function') return mod;
+      } catch { /* try next candidate */ }
+    }
+  }
+  return null;
+}
+
 /** True when TypeName or Role identifies one of the 4 delegated nodes (Spec, Kit, Run, Core, or run-*). */
 function isDelegatedNode(typeName, role) {
   const t = String(typeName || '').trim();
@@ -186,7 +206,31 @@ function normalizePayload(payload) {
 function evaluate(payload) {
   const { toolName, toolArgs } = normalizePayload(payload);
   if (toolName !== 'invoke_subagent') {
-    return { decision: 'allow' };
+    // 5. Helper trigger gate (v0.0.98): Broker, Describer, Archivist, Executor require an active trigger event.
+  //    Rollout default is `warn` (stderr notice); FORMA_TRIGGERS_MODE=enforce denies without a trigger.
+  const triggerMod = loadGuardTriggers(root);
+  if (triggerMod) {
+    const helper = triggerMod.normalizeHelper(typeName || role) || triggerMod.normalizeHelper(role);
+    if (helper) {
+      const trg = triggerMod.evaluateHelperTrigger({
+        root,
+        helper,
+        card: cardCode,
+        engine: 'gemini',
+      });
+      if (trg.decision === 'deny') {
+        return {
+          decision: 'deny',
+          reason: 'Blocked invoke_subagent (guard-triggers): ' + trg.reason,
+        };
+      }
+      if (trg.decision === 'warn') {
+        process.stderr.write('[guard-triggers warn] ' + trg.reason + '\n');
+      }
+    }
+  }
+
+  return { decision: 'allow' };
   }
 
   const prompt = String(toolArgs.Prompt || '');
@@ -246,6 +290,30 @@ function evaluate(payload) {
     if (!isCatalog && !role.toLowerCase().startsWith('run-')) {
       process.stderr.write(msg('hook.subagent_role_uncataloged', { role },
         `[guard-subagent-card warning] Role "${role}" does not follow the catalog .agents/plugins/forma/agents/run/ (expected: run-site-php, run-image, etc.).`) + '\n');
+    }
+  }
+
+  // 5. Helper trigger gate (v0.0.98): Broker, Describer, Archivist, Executor require an active trigger event.
+  //    Rollout default is `warn` (stderr notice); FORMA_TRIGGERS_MODE=enforce denies without a trigger.
+  const triggerMod = loadGuardTriggers(root);
+  if (triggerMod) {
+    const helper = triggerMod.normalizeHelper(typeName || role) || triggerMod.normalizeHelper(role);
+    if (helper) {
+      const trg = triggerMod.evaluateHelperTrigger({
+        root,
+        helper,
+        card: cardCode,
+        engine: 'gemini',
+      });
+      if (trg.decision === 'deny') {
+        return {
+          decision: 'deny',
+          reason: 'Blocked invoke_subagent (guard-triggers): ' + trg.reason,
+        };
+      }
+      if (trg.decision === 'warn') {
+        process.stderr.write('[guard-triggers warn] ' + trg.reason + '\n');
+      }
     }
   }
 
