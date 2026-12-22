@@ -738,6 +738,32 @@ function generateForAdapter({ root, canonDir, adapterId, targetKind = 'protocol'
   return { adapterId, targetKind, dstDir, count: canonFiles.length, written, removed, drift, missing, stale };
 }
 
+function findCustomCanonCollisions(root, canonDir) {
+  const canonSet = new Set(listCanonFiles(canonDir));
+  const customRoot = path.join(root, 'project', 'extensions', 'custom');
+  if (!fs.existsSync(customRoot)) return [];
+  const hits = [];
+  let extDirs = [];
+  try { extDirs = fs.readdirSync(customRoot, { withFileTypes: true }); } catch { return []; }
+  for (const entry of extDirs) {
+    if (!entry.isDirectory()) continue;
+    for (const sub of ['agents', path.join('engine', 'agents')]) {
+      const agentsDir = path.join(customRoot, entry.name, sub);
+      if (!fs.existsSync(agentsDir)) continue;
+      for (const rel of walkMd(agentsDir)) {
+        if (canonSet.has(rel)) {
+          hits.push({
+            ext: entry.name,
+            rel,
+            file: path.relative(root, path.join(agentsDir, ...rel.split('/'))).split(path.sep).join('/'),
+          });
+        }
+      }
+    }
+  }
+  return hits.sort((a, b) => a.file.localeCompare(b.file));
+}
+
 function parseArgs(argv) {
   const opts = {
     mode: 'check',
@@ -746,6 +772,7 @@ function parseArgs(argv) {
     root: null,
     canon: null,
     printPaths: false,
+    checkCustom: false,
     selfTest: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -753,6 +780,7 @@ function parseArgs(argv) {
     if (a === '--check') opts.mode = 'check';
     else if (a === '--apply') opts.mode = 'apply';
     else if (a === '--print-paths') opts.printPaths = true;
+    else if (a === '--check-custom') opts.checkCustom = true;
     else if (a === '--self-test') opts.selfTest = true;
     else if (a === '--adapter' && argv[i + 1]) opts.adapter = argv[++i];
     else if (a === '--target' && argv[i + 1]) opts.target = argv[++i];
@@ -877,6 +905,15 @@ function runSelfTest() {
     const chkDrift = generateForAdapter({ root: proj, canonDir: canon, adapterId: 'gemini', targetKind: 'protocol', check: true });
     assert.deepEqual(chkDrift.drift, ['broker.md']);
 
+    // Custom vs canon filename collision detection.
+    assert.equal(findCustomCanonCollisions(proj, canon).length, 0);
+    const colDir = path.join(proj, 'project', 'extensions', 'custom', 'claude', 'agents', 'run');
+    fs.mkdirSync(colDir, { recursive: true });
+    fs.writeFileSync(path.join(colDir, 'run-script.md'), '---\nname: run-script\n---\n');
+    const cols = findCustomCanonCollisions(proj, canon);
+    assert.equal(cols.length, 1);
+    assert.equal(cols[0].rel, 'run/run-script.md');
+
     console.log('gen-adapter-roles --self-test: OK (all assertions passed)');
     return 0;
   } finally {
@@ -893,7 +930,7 @@ function main(argv) {
     return 2;
   }
   if (opts.help) {
-    console.log('Usage: node gen-adapter-roles.cjs [--check|--apply] [--adapter <id|all>] [--target <protocol|project|both>] [--print-paths] [--root <dir>] [--canon <dir>] [--self-test]');
+    console.log('Usage: node gen-adapter-roles.cjs [--check|--apply|--check-custom] [--adapter <id|all>] [--target <protocol|project|both>] [--print-paths] [--root <dir>] [--canon <dir>] [--self-test]');
     return 0;
   }
   if (opts.selfTest) {
@@ -904,6 +941,16 @@ function main(argv) {
   if (!fs.existsSync(canonDir)) {
     console.error('gen-adapter-roles: missing canon dir:', canonDir);
     return 2;
+  }
+  if (opts.checkCustom) {
+    const cols = findCustomCanonCollisions(root, canonDir);
+    if (cols.length) {
+      console.error(`FAIL custom-canon-collisions: ${cols.length} file(s) shadow agents-canon`);
+      for (const c of cols) console.error(`  collision: ${c.file} (shadows ${c.rel})`);
+      return 1;
+    }
+    console.log('OK   custom-canon-collisions: 0 collision(s)');
+    return 0;
   }
   const adapterIds = opts.adapter === 'all' ? Object.keys(ADAPTER_SPECS) : opts.adapter.split(',').map((s) => s.trim()).filter(Boolean);
   for (const id of adapterIds) {
@@ -968,6 +1015,7 @@ module.exports = {
   listCanonFiles,
   renderFile,
   generateForAdapter,
+  findCustomCanonCollisions,
   loadNodeModelsForAdapter,
   mapToolsValue,
   transformBody,

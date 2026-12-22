@@ -295,6 +295,21 @@ function boardFindings(root) {
   return out;
 }
 
+function checkAdapterRoles(root) {
+  const script = path.join(root, '.forma', 'verify', 'gen-adapter-roles.cjs');
+  const canonCandidates = [
+    path.join(root, '.forma', 'protocol', 'skills', 'forma', 'core', 'agents-canon'),
+    path.join(root, 'skills', 'forma', 'core', 'agents-canon'),
+  ];
+  const canon = canonCandidates.find((p) => fs.existsSync(p));
+  if (!fs.existsSync(script) || !canon) return [];
+  const r = runCapture(root, [script, '--check', '--adapter', 'all', '--target', 'project', '--root', root, '--canon', canon]);
+  if (r.error || r.status === 0) return [];
+  const lines = r.text.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^(FAIL|missing:|drift:|stale:)/.test(l));
+  const detail = lines.slice(0, 12).join(' | ') || ('exit ' + r.status);
+  return [finding('gen-adapter-roles.cjs --check --adapter all --target project', 'all adapter role mirrors synced with canon', detail)];
+}
+
 /** Full verification. Returns { main, engines:[{id, role, notes, findings}], core, board, ok }. */
 function verify(root, { behavior = true } = {}) {
   root = path.resolve(root);
@@ -310,6 +325,7 @@ function verify(root, { behavior = true } = {}) {
   result.manifest = { version: manifest.version, lang: manifest.lang, template: manifest.template };
   result.core = checkCore(root, manifest);
   result.core.push(...checkEngineRows(root, manifest));
+  result.core.push(...checkAdapterRoles(root));
   // The dev clone (the source project): a manifest older than the clone means the dev cycle did not
   // refresh the install state. Named by address with the remedy (prohibition 13); a consumer project
   // has no clone and is never touched by this.
@@ -396,5 +412,5 @@ function main(argv) {
   process.exit(result.ok ? 0 : 1);
 }
 
-module.exports = { MANIFEST, sha256, skeletonOf, buildManifest, readManifest, refreshManifest, parseRelease, compareRelease, verify, format, syntaxError, colorMark, installedEngineZones, checkEngineRows };
+module.exports = { MANIFEST, sha256, skeletonOf, buildManifest, readManifest, refreshManifest, parseRelease, compareRelease, verify, format, syntaxError, colorMark, installedEngineZones, checkEngineRows, checkAdapterRoles };
 if (require.main === module) main(process.argv.slice(2));

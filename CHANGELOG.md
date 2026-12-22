@@ -3,6 +3,15 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.100] - 2026-12-22
+### Added
+- **Adapter role-mirror release gate (`scripts/check-release.cjs`):** added `adapterRolesStop()` running `skills/forma/core/verify/gen-adapter-roles.cjs --check --adapter all --target protocol` so mirror drift against `agents-canon` blocks a release.
+- **Adapter role-mirror install gate (`skills/forma/core/verify/verify-install.cjs`):** added and exported `checkAdapterRoles(root)` inside `verify()` to run `gen-adapter-roles.cjs --check --adapter all --target project` whenever `agents-canon` is present, catching drift even when already recorded in `install-manifest.json`.
+- **Custom vs canon collision checker (`skills/forma/core/verify/gen-adapter-roles.cjs`):** added `findCustomCanonCollisions(root, canonDir)` and CLI flag `--check-custom` (covered by `--self-test`) to report `project/extensions/custom/` files that shadow canonical `agents-canon/` paths.
+
+### Fixed
+- **Partial `TEMPLATE.json` metadata during pack (`skills/forma/core/extensions/template-cli.cjs`):** allow partial project `TEMPLATE.json` metadata and preserve hygiene error formatting during pack.
+
 ## [0.0.99] - 2026-12-22
 ### Added
 - **Sub-epics `9.x` & labels-first board linkage (`skills/forma/core/board/checks/epics.cjs`, `skills/forma/core/board/checks/board-links.cjs`, `skills/forma/core/board/checks/index.cjs`):** accept sub-epics matching `9.<N>. ...` and numeric `goal-NN` labels inside `9/9.x`; register advisory `board-links` rules `L1–L6` (`LINKS_SINCE = null`, project date configured in `.forma/living/checks.json`) and export `linksOf()`, `roleCardIndex()`, `findCycles()`, and `scanLinks()`.
