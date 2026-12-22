@@ -143,7 +143,21 @@ if (!flag('no-dup-check')) {
 const { readProbe, promisedChannels } = require('../dashboard/lib/capability-probe.cjs');
 let forcedZone = null;
 if (kind === 'channels') {
-  for (const a of require('../dashboard/lib/engines.cjs').loadAdapters(ROOT)) {
+  const dormantZones = new Set();
+  try {
+    const engPath = path.join(ROOT, '.forma', 'engines.json');
+    if (fs.existsSync(engPath)) {
+      const reg = JSON.parse(fs.readFileSync(engPath, 'utf8'));
+      const list = Array.isArray(reg && reg.engines) ? reg.engines : [];
+      for (const e of list) {
+        if (e && e.dormant === true && e.zone) dormantZones.add(String(e.zone));
+      }
+    }
+  } catch { /* unreadable registry keeps every adapter active (fail-closed) */ }
+  const activeAdapters = require('../dashboard/lib/engines.cjs').loadAdapters(ROOT)
+    .filter((a) => !dormantZones.has(a.dir));
+  let anyAvailable = false;
+  for (const a of activeAdapters) {
     const probe = readProbe(ROOT, a.dir);
     if (!probe) {
       if (promisedChannels(a)) {
@@ -152,11 +166,14 @@ if (kind === 'channels') {
       }
       continue;
     }
-    if (probe.isolation && probe.isolation.available === false) {
+    if (probe.isolation && probe.isolation.available === true) {
+      anyAvailable = true;
+    } else if (promisedChannels(a) && probe.isolation && probe.isolation.available === false) {
       if (!flag('force')) die(msg('board.new-card.isolation_closed'));
       forcedZone = forcedZone || a.dir;
     }
   }
+  if (!anyAvailable && !flag('force')) die(msg('board.new-card.isolation_closed'));
 }
 
 // 2. The goal label

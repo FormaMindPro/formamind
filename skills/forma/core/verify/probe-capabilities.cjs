@@ -254,7 +254,7 @@ function probeOf(adapter, existing, root) {
   const declared = isObject(adapter && adapter.isolation) ? adapter.isolation : {};
 
   const isolation = { ...priorIsolation(existing), promised, available: promised, worktree };
-  isolation.mode = worktree ? 'full' : (promised ? 'subagent' : 'degraded');
+  isolation.mode = (promised && worktree) ? 'full' : (promised ? 'subagent' : 'degraded');
   if (isolation.mode === 'subagent') {
     isolation.gap = typeof declared.gap === 'string' && declared.gap.trim() ? declared.gap.trim() : GAP_WORKTREE;
   } else if (isolation.mode === 'degraded') {

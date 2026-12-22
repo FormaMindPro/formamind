@@ -44,7 +44,7 @@ The protocol is `AGENTS.md` (imported above, sections 1-7, single source of trut
 
 ## Models per node
 
-Defaults live in `nodeModels` of `.opencode/forma-adapter.cjs`; this table mirrors them:
+Defaults live in `nodeModels` of `.opencode/forma-adapter.cjs`; this table mirrors them: <!-- k:opencode.node_defaults -->
 
 | Node | Model | Effort |
 | --- | --- | --- |
