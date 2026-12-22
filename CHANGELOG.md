@@ -3,6 +3,12 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.97] - 2026-12-22
+### Fixed
+- **Active-engine scoping for `channels` isolation gate (`skills/forma/core/board/new-card.cjs`):** skip dormant engines listed in `.forma/engines.json` (`dormant: true`) and allow production card creation when at least one active engine has verified isolation (`available: true`), while staying fail-closed whenever a channel-promising active engine lacks a valid probe or no active engine provides isolation.
+- **Consistent isolation `mode` in capability probes (`skills/forma/core/verify/probe-capabilities.cjs`):** require `promised && worktree` for `mode: "full"` so adapters without `sendMessage` (e.g. `opencode`) honestly report `mode: "degraded"` instead of a contradictory `available: false` + `mode: "full"`.
+- **OpenCode `node_defaults` marker (`skills/forma/adapters/opencode/rules/opencode-8.md`):** add `<!-- k:opencode.node_defaults -->` so `check-node-defaults.cjs` reconciles all 6/6 engine zones cleanly.
+
 ## [0.0.96] - 2026-12-22
 ### Added
 - **Template pack hygiene gate (`skills/forma/core/extensions/template-cli.cjs`, `test/template-cli.test.cjs`):** `pack` now runs `hygiene-check.cjs` before creating a template package and refuses dirty workspaces (`exit 1`) unless exempted in `project/config/HYGIENE.json` or explicitly overridden via `--allow-dirty "<reason>"` (logged to stderr and `hygiene_override` in JSON).
