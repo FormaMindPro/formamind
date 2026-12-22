@@ -339,13 +339,36 @@ function buildDispatchPlan(root) {
     byBoardEvents.set(b.key, []);
   }
 
+  const unmappedCards = [];
   for (const c of activeCards) {
     const key = matchBoardKeyForCard(c, boards);
-    if (key && byBoardActive.has(key)) byBoardActive.get(key).push(c);
+    if (key && byBoardActive.has(key)) {
+      byBoardActive.get(key).push(c);
+    } else {
+      unmappedCards.push({
+        id: c.id,
+        shortId: c.shortId,
+        done: false,
+        epic: c.epic || null,
+        assignee: c.assignee || null,
+        reason: (!c.epic && !c.assignee) ? 'no_epic_no_assignee' : 'epic_unknown',
+      });
+    }
   }
   for (const c of doneCards) {
     const key = matchBoardKeyForCard(c, boards);
-    if (key && byBoardDone.has(key)) byBoardDone.get(key).push(c);
+    if (key && byBoardDone.has(key)) {
+      byBoardDone.get(key).push(c);
+    } else {
+      unmappedCards.push({
+        id: c.id,
+        shortId: c.shortId,
+        done: true,
+        epic: c.epic || null,
+        assignee: c.assignee || null,
+        reason: (!c.epic && !c.assignee) ? 'no_epic_no_assignee' : 'epic_unknown',
+      });
+    }
   }
   for (const ev of pendingEvents) {
     const rawBoard = ev.board ? String(ev.board).toLowerCase() : '';
@@ -543,9 +566,12 @@ function buildDispatchPlan(root) {
     summary: {
       active_total: activeCards.length,
       done_total: doneCards.length,
+      unmapped_active: unmappedCards.filter((c) => !c.done).length,
+      unmapped_done: unmappedCards.filter((c) => c.done).length,
       pending_events: pendingEvents.length,
       actions_count: actions.length,
     },
+    unmapped_cards: unmappedCards,
     actions,
     warnings,
   };

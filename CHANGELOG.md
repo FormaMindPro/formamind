@@ -3,6 +3,21 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.0.99] - 2026-12-22
+### Added
+- **Sub-epics `9.x` & labels-first board linkage (`skills/forma/core/board/checks/epics.cjs`, `skills/forma/core/board/checks/board-links.cjs`, `skills/forma/core/board/checks/index.cjs`):** accept sub-epics matching `9.<N>. ...` and numeric `goal-NN` labels inside `9/9.x`; register advisory `board-links` rules `L1–L6` (`LINKS_SINCE = null`, project date configured in `.forma/living/checks.json`) and export `linksOf()`, `roleCardIndex()`, `findCycles()`, and `scanLinks()`.
+- **0-token resource chronology & goal status (`skills/forma/core/scripts/resource-timeline.cjs`, `skills/forma/core/scripts/goal-status.cjs`):** dynamically discover engine `.ledger/calls.jsonl` logs without hardcoded engine directories, deduplicate by `agent-id` / step key, preserve `unknown` counters, track `role_card` deltas, and compute goal progress, orphans, and deduplicated cost per goal.
+- **Plumb telemetry `schema: 2` & wave-miss batching (`skills/forma/core/plumb/plumb-run.cjs`):** emit `driver`, `role`, `score`, `gap`, `clarity`, `noul`, `thr`, `verdict`, `miss_reason`, `task_hash`, and `catalog_digest`; add strict `>=` verdict helper `evaluatePlumbVerdict()`, order-independent `catalogDigest()`, and deduplicated `buildWaveMissesBatch()` with `miss_n >= 2` stops.
+- **Numeric `goal-NN` closing gate (`skills/forma/core/board/card-move.cjs`):** block `accept`/`close` on epic `9/9.x` cards carrying a numeric `goal-NN` while open epic `7` cards share that label (code goals like `goal-channels` are never blocked); `--allow-partial "<reason>"` overrides and records `exception: goal-partial — <reason>` in `## History`.
+- **Asset producer lineage (`skills/forma/core/scripts/resources.cjs`, `skills/forma/core/scripts/build-kit-graphs.cjs`):** add nested `produced_by: { role, role_card, model, engine, card }` without overwriting top-level describer `model`, preserve it across `inventory`/`apply`, bump `RES_V = 5`, and emit `produced_by` graph edges while counting dangling/empty producer roles.
+- **Five non-fail-fast `Executor` export predicates (`skills/forma/core/extensions/template-cli.cjs`):** add `evaluateExport()` (`P2_structure` -> `P1_hygiene` -> `P3_privacy` -> `P4_experience` -> `P5_gate`), log checks to `.forma/living/executor-runs.jsonl`, add `check --export`, refuse `pack` without writing when red, and keep `template_export_ready: false` (`status: "draft"`) under `--allow-dirty`.
+- **Tests (`test/goal-links-and-timeline.test.cjs`):** add 11 unit and integration tests covering `9.x`, `unmapped_cards[]`, `route-9`, helper epic exemption, `L1–L6`, `resource-timeline`, `goal-status`, `plumb` v2 boundaries, `P1–P5`, `tally`, `--allow-partial`, and `produced_by`.
+
+### Changed
+- **Kit completeness & helper epics (`skills/forma/core/board/checks/kit-completeness-gate.cjs`):** enforce `## Kit` on `route-9` and exempt helper epics `1, 2, 4, 10`.
+- **Dispatcher unmapped visibility (`skills/forma/core/scripts/board-dispatcher.cjs`):** expose `unmapped_cards[]`, `summary.unmapped_active`, and `summary.unmapped_done` so board sums plus unmapped always equal totals.
+- **Cycle-close event payload (`skills/forma/core/board/core-close-cycle.cjs`):** include derived `payload.cycle_id` (`"<goal>:<cycle>"`) alongside `payload.cycle`.
+
 ## [0.0.98] - 2026-12-22
 ### Added
 - **Constructive helper triggers & `Kit -> Plumb -> Run` loop (`skills/forma/core/rules/guard-triggers.cjs`, `test/guard-triggers.test.cjs`):** added 0-token trigger evaluation for `Broker`, `Describer`, `Archivist`, and `Executor` (rollout default `warn`, strict fail-closed `FORMA_TRIGGERS_MODE=enforce`, reusing `guard-events.cjs`), plus `checkKitPlumbLoop()` requiring a subsequent `Plumb` re-measurement after `role created:`/`role extended:` and stopping on 2 consecutive misses (C2). Wired into `.agents/hooks/guard-subagent-card.cjs` and `card-move.cjs`.

@@ -693,20 +693,278 @@ function collectMcpSanitized(root, secrets, siteHosts, totals) {
   };
 }
 
-function loadHygieneChecker(root) {
-  const candidates = [
-    path.resolve(__dirname, '..', 'scripts', 'hygiene-check.cjs'),
-    path.join(root, '.forma', 'scripts', 'hygiene-check.cjs'),
-  ];
+function loadOptionalMod(candidates) {
   for (const cand of candidates) {
     try {
-      if (fs.existsSync(cand)) {
-        const mod = require(cand);
-        if (mod && typeof mod.scanRepository === 'function') return mod;
-      }
-    } catch { /* skip if absent or unloadable */ }
+      if (fs.existsSync(cand)) return require(cand);
+    } catch { /* ignore */ }
   }
   return null;
+}
+
+function loadHygieneChecker(root) {
+  const mod = loadOptionalMod([
+    path.resolve(__dirname, '..', 'scripts', 'hygiene-check.cjs'),
+    path.join(root, '.forma', 'scripts', 'hygiene-check.cjs'),
+  ]);
+  return mod && typeof mod.scanRepository === 'function' ? mod : null;
+}
+
+function loadDocsPrivacyChecker(root) {
+  const mod = loadOptionalMod([
+    path.resolve(__dirname, '..', 'board', 'checks', 'docs-privacy.cjs'),
+    path.join(root, '.forma', 'board', 'checks', 'docs-privacy.cjs'),
+  ]);
+  return mod && typeof mod.run === 'function' ? mod : null;
+}
+
+function loadBoardLinks(root) {
+  const mod = loadOptionalMod([
+    path.resolve(__dirname, '..', 'board', 'checks', 'board-links.cjs'),
+    path.join(root, '.forma', 'board', 'checks', 'board-links.cjs'),
+  ]);
+  return mod && typeof mod.roleCardIndex === 'function' ? mod : null;
+}
+
+function collectRoleFilesUnder(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of entries) {
+    if (SKIP_DIRS.has(e.name)) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      if (e.name === 'run' && path.basename(dir) === 'agents') {
+        try {
+          for (const rf of fs.readdirSync(full)) {
+            if (/\.md$/i.test(rf)) out.push({ name: rf.slice(0, -3), file: path.join(full, rf) });
+          }
+        } catch { /* ignore */ }
+      } else {
+        collectRoleFilesUnder(full, out);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Evaluate the 5 Executor export-readiness predicates (v0.0.99, non-fail-fast).
+ * Order: P2_structure -> P1_hygiene -> P3_privacy -> P4_experience -> P5_gate.
+ * `--allow-dirty` never flips `template_export_ready` to true.
+ */
+function evaluateExport(opts = {}) {
+  const root = path.resolve(opts.root || process.cwd());
+  const tplDir = opts.dir || opts.templateDir ? path.resolve(opts.dir || opts.templateDir) : null;
+  const tplCheck = checkTemplate({ root, dir: tplDir });
+
+  // P2_structure: docs _toc.json + STRUCTURE.md paths + TEMPLATE.json manifest/digest
+  const p2Findings = [];
+  const docsDir = path.join(root, 'project', 'docs');
+  if (!tplDir && fs.existsSync(docsDir)) {
+    for (const e of fs.readdirSync(docsDir, { withFileTypes: true })) {
+      if (!e.isDirectory() || !/^\d+-/.test(e.name)) continue;
+      const tocPath = path.join(docsDir, e.name, '_toc.json');
+      if (!fs.existsSync(tocPath)) {
+        p2Findings.push({
+          address: `project/docs/${e.name}/_toc.json`,
+          expected: '_toc.json present in numbered docs section',
+          found: 'file missing',
+        });
+        continue;
+      }
+      try {
+        const toc = readJson(tocPath);
+        const items = Array.isArray(toc) ? toc : (toc.items || toc.pages || []);
+        for (const it of items) {
+          const pg = typeof it === 'string' ? it : (it && (it.page || it.file || it.path));
+          if (!pg) continue;
+          const pgAbs = path.join(docsDir, e.name, pg);
+          if (!fs.existsSync(pgAbs)) {
+            p2Findings.push({
+              address: `project/docs/${e.name}/${pg}`,
+              expected: 'page referenced by _toc.json exists',
+              found: 'file missing',
+            });
+          }
+        }
+      } catch (err) {
+        p2Findings.push({
+          address: `project/docs/${e.name}/_toc.json`,
+          expected: 'valid JSON',
+          found: err.message,
+        });
+      }
+    }
+  }
+  const structurePath = path.join(root, 'project', 'config', 'STRUCTURE.md');
+  if (!tplDir && fs.existsSync(structurePath)) {
+    const structText = fs.readFileSync(structurePath, 'utf8');
+    const seen = new Set();
+    for (const m of structText.matchAll(/`(project\/[^`*{}]+)`/g)) {
+      const pRel = m[1].trim();
+      if (seen.has(pRel) || /NNN|NN|YYYY/.test(pRel)) continue;
+      seen.add(pRel);
+      if (!fs.existsSync(path.join(root, ...pRel.split('/')))) {
+        p2Findings.push({
+          address: pRel,
+          expected: 'path declared in project/config/STRUCTURE.md exists',
+          found: 'missing on disk',
+        });
+      }
+    }
+  }
+  for (const f of tplCheck.findings) {
+    if (f.address.includes('TEMPLATE.json') || f.address.includes('template.json') || f.address.endsWith('ROUTE.md')) {
+      p2Findings.push(f);
+    }
+  }
+  const P2 = { id: 'P2_structure', ok: p2Findings.length === 0, findings: p2Findings };
+
+  // P1_hygiene: repository hygiene check (ignores --allow-dirty)
+  const p1Findings = [];
+  const hygiene = loadHygieneChecker(root);
+  if (hygiene) {
+    const scan = hygiene.scanRepository(root);
+    const violations = scan && Array.isArray(scan.violations) ? scan.violations : [];
+    for (const v of violations) {
+      p1Findings.push({
+        address: posix(v.path || v.address || 'repository'),
+        expected: 'no hygiene violation',
+        found: v.reason || v.rule || 'violation',
+      });
+    }
+  }
+  const P1 = { id: 'P1_hygiene', ok: p1Findings.length === 0, findings: p1Findings };
+
+  // P3_privacy: secret/PII/MCP checks + docs-privacy + experience privacy
+  const p3Findings = tplCheck.findings.filter((f) => !f.address.includes('TEMPLATE.json') && !f.address.includes('template.json') && !f.address.endsWith('ROUTE.md'));
+  const docsPriv = loadDocsPrivacyChecker(root);
+  if (!tplDir && docsPriv) {
+    for (const msgText of docsPriv.run({ root })) {
+      p3Findings.push({
+        address: String(msgText).split(':')[0] || 'docs',
+        expected: 'no secret or sensitive pattern',
+        found: String(msgText),
+      });
+    }
+  }
+  const expDir = path.join(root, 'project', 'experience');
+  if (!tplDir && fs.existsSync(expDir)) {
+    const siteHosts = new Set();
+    const secrets = plumbScrub.loadSecrets(root, siteHosts);
+    for (const rel of walkFiles(expDir)) {
+      if (!TEXT_EXT.test(rel)) continue;
+      const text = fs.readFileSync(path.join(expDir, rel), 'utf8');
+      p3Findings.push(...scanPrivacy(text, `project/experience/${rel}`, secrets, siteHosts));
+    }
+  }
+  const P3 = { id: 'P3_privacy', ok: p3Findings.length === 0, findings: p3Findings };
+
+  // P4_experience: role_card or legacy:true for staged roles; produced_by.role valid
+  const p4Findings = [];
+  const extTplDir = path.join(root, extensions.ROOT_DIR, 'template');
+  const stagedRoles = collectRoleFilesUnder(extTplDir);
+  const allKnownRoles = new Set([
+    ...stagedRoles.map((r) => r.name),
+    ...collectRoleFilesUnder(path.join(root, extensions.ROOT_DIR, 'custom')).map((r) => r.name),
+  ]);
+  for (const ad of loadAdapters(root)) {
+    const rd = ad && ad.sources && ad.sources.runRolesDir;
+    if (!rd) continue;
+    const absRd = path.join(root, ...String(rd).split('/'));
+    if (!fs.existsSync(absRd)) continue;
+    try {
+      for (const rf of fs.readdirSync(absRd)) {
+        if (/\.md$/i.test(rf)) allKnownRoles.add(rf.slice(0, -3));
+      }
+    } catch { /* ignore */ }
+  }
+  let rcMap = {};
+  const rcFile = path.join(root, 'project', 'config', 'ROLE-CARDS.json');
+  if (fs.existsSync(rcFile)) {
+    try { rcMap = readJson(rcFile) || {}; } catch { rcMap = {}; }
+  }
+  for (const k of Object.keys(rcMap)) allKnownRoles.add(k);
+
+  const bl = loadBoardLinks(root);
+  const roleIdx = bl ? bl.roleCardIndex(root) : new Map();
+  for (const sr of stagedRoles) {
+    const info = roleIdx.get(sr.name);
+    const rcEntry = rcMap[sr.name];
+    const hasCard = Boolean((info && info.created) || (rcEntry && rcEntry.card));
+    const isLegacy = Boolean((info && info.legacy) || (rcEntry && rcEntry.legacy === true));
+    if (!hasCard && !isLegacy) {
+      p4Findings.push({
+        address: `role:${sr.name}`,
+        expected: 'role created card in History or legacy:true in project/config/ROLE-CARDS.json',
+        found: 'missing role_card and legacy marker',
+      });
+    }
+  }
+  const assetsFile = path.join(root, 'project', 'resources', '_assets.json');
+  if (!tplDir && fs.existsSync(assetsFile)) {
+    try {
+      const reg = readJson(assetsFile);
+      for (const e of Object.values((reg && reg.entries) || {})) {
+        if (!e || !e.produced_by || !Object.prototype.hasOwnProperty.call(e.produced_by, 'role')) continue;
+        const rName = typeof e.produced_by.role === 'string' ? e.produced_by.role.trim() : '';
+        if (!rName || (allKnownRoles.size > 0 && !allKnownRoles.has(rName))) {
+          p4Findings.push({
+            address: e.path || 'project/resources/_assets.json',
+            expected: 'produced_by.role references an existing role',
+            found: rName ? `unknown role "${rName}"` : 'empty produced_by.role',
+          });
+        }
+      }
+    } catch (err) {
+      p4Findings.push({
+        address: 'project/resources/_assets.json',
+        expected: 'valid JSON',
+        found: err.message,
+      });
+    }
+  }
+  const P4 = { id: 'P4_experience', ok: p4Findings.length === 0, findings: p4Findings };
+
+  const ready = P1.ok && P2.ok && P3.ok && P4.ok && tplCheck.ok;
+  const P5 = {
+    id: 'P5_gate',
+    ok: ready,
+    findings: ready ? [] : [{
+      address: 'template_export_ready',
+      expected: 'P1 && P2 && P3 && P4 && checkTemplate.ok',
+      found: [P1, P2, P3, P4].filter((p) => !p.ok).map((p) => p.id).join(', ') || 'checkTemplate failed',
+    }],
+  };
+
+  const result = {
+    ok: ready,
+    template_export_ready: ready,
+    predicates: [P2, P1, P3, P4, P5],
+    target: tplCheck.target,
+    route: tplCheck.route,
+    manifest: tplCheck.manifest,
+    scannedFiles: tplCheck.scannedFiles,
+    findings: [...P2.findings, ...P1.findings, ...P3.findings, ...P4.findings],
+    checkedAt: new Date().toISOString(),
+    cycle: opts.cycle || null,
+  };
+
+  if (opts.record !== false && fs.existsSync(path.join(root, '.forma'))) {
+    try {
+      const logDir = path.join(root, '.forma', 'living');
+      ensureDir(logDir);
+      fs.appendFileSync(path.join(logDir, 'executor-runs.jsonl'), JSON.stringify({
+        ts: result.checkedAt,
+        kind: 'export_check',
+        cycle: result.cycle,
+        template_export_ready: ready,
+        failed: result.predicates.filter((p) => !p.ok).map((p) => p.id),
+      }) + '\n', 'utf8');
+    } catch { /* telemetry must not break check */ }
+  }
+  return result;
 }
 
 function packTemplate(opts = {}) {
@@ -731,20 +989,18 @@ function packTemplate(opts = {}) {
   }
 
   let hygieneOverride = null;
-  const hygiene = loadHygieneChecker(root);
-  if (hygiene) {
-    const scan = hygiene.scanRepository(root);
-    if (scan && Array.isArray(scan.violations) && scan.violations.length > 0) {
-      if (!allowDirtyReason) {
-        const sample = scan.violations.slice(0, 5).map((v) => v.path).join(', ');
-        const more = scan.violations.length > 5 ? ` (+${scan.violations.length - 5} more)` : '';
-        throw new Error(
-          `hygiene check failed: ${scan.violations.length} violation(s) found [${sample}${more}]. ` +
-          'Fix or exempt them in project/config/HYGIENE.json, or pass --allow-dirty "<reason>"'
-        );
-      }
-      hygieneOverride = allowDirtyReason;
+  const exportEval = evaluateExport({ root, cycle: opts.cycle || null, record: opts.record !== false });
+  if (!exportEval.template_export_ready) {
+    if (!allowDirtyReason) {
+      const failedIds = exportEval.predicates.filter((p) => !p.ok).map((p) => p.id).join(', ');
+      const sample = exportEval.findings.slice(0, 5).map((f) => `${f.address}: ${f.found}`).join('; ');
+      const more = exportEval.findings.length > 5 ? ` (+${exportEval.findings.length - 5} more)` : '';
+      throw new Error(
+        `export gate failed [${failedIds}]: ${exportEval.findings.length} finding(s) [${sample}${more}]. ` +
+        'Fix them or pass --allow-dirty "<reason>" to pack a draft (template_export_ready stays false)'
+      );
     }
+    hygieneOverride = allowDirtyReason;
   }
 
   const outDir = opts.out ? path.resolve(opts.out) : path.join(root, 'project', 'templates', name);
@@ -838,6 +1094,8 @@ function packTemplate(opts = {}) {
       mcp: serverNames.length ? { file: 'mcp.json', servers: serverNames } : { servers: [] },
       requiredConsents,
       treeDigest,
+      template_export_ready: exportEval.template_export_ready,
+      ...(hygieneOverride ? { status: 'draft', hygiene_override: hygieneOverride } : {}),
       anonymize: { scrubber: 'plumb-scrub', counts: totals },
     };
     const errs = validateManifest(manifest);
@@ -852,7 +1110,7 @@ function packTemplate(opts = {}) {
       fs.copyFileSync(s, d);
     }
 
-    const result = { ok: true, outDir: posix(outDir), manifest, files: written.sort(), scrubCounts: totals };
+    const result = { ok: true, template_export_ready: exportEval.template_export_ready, outDir: posix(outDir), manifest, files: written.sort(), scrubCounts: totals };
     if (hygieneOverride) result.hygiene_override = hygieneOverride;
     return result;
   } finally {
@@ -1038,7 +1296,7 @@ function applyTemplate(target, opts = {}) {
 function parseCliArgs(argv) {
   const opts = {};
   const rest = [];
-  const flags = new Set(['json', 'yes', 'help', 'selftest']);
+  const flags = new Set(['json', 'yes', 'help', 'selftest', 'export']);
   const multi = new Set(['consent']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -1246,7 +1504,9 @@ function main(argv, envOpts = {}) {
       return 0;
     }
     if (cmd === 'check') {
-      const res = checkTemplate({ root: opts.root, dir: opts.dir });
+      const res = opts.export
+        ? evaluateExport({ root: opts.root, dir: opts.dir, cycle: opts.cycle || null })
+        : checkTemplate({ root: opts.root, dir: opts.dir });
       printResult(res, !!opts.json);
       return res.ok ? 0 : 1;
     }
@@ -1301,6 +1561,7 @@ module.exports = {
   normalizeConsents,
   listTemplates,
   checkTemplate,
+  evaluateExport,
   packTemplate,
   applyTemplate,
   selftest,

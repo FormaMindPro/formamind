@@ -12,7 +12,7 @@
 //   node .forma/scripts/resources.cjs prepare [--n N]           -> downscaled copies/frames into .forma/living/describer-work/prep
 //   node .forma/scripts/resources.cjs batch --n N [--size 512] [--from answers.json] [--out f]     -> the batch manifest for the describer
 //   node .forma/scripts/resources.cjs apply <answers.json> [--card N]  -> the describer's answers into the registry
-//   node .forma/scripts/resources.cjs register <path> --kind K [--card N] [--prompt P] [--model M] [--description D] [--type T] [--tags a,b]
+//   node .forma/scripts/resources.cjs register <path> --kind K [--card N] [--prompt P] [--model M] [--description D] [--type T] [--tags a,b] [--produced-role R] [--produced-role-card C] [--produced-model PM] [--produced-engine E]
 //   node .forma/scripts/resources.cjs describe [--redo <path regex>]  -> (--redo re-describes the entries without model)
 //       the description and tags of texts/tables/diagrams from the headings, sheets, headers (no model; images and already-described are skipped)
 //   node .forma/scripts/resources.cjs tag-batch --n N [--out f]  -> the {domain_tags, items} manifest for the entries without semantic_tags (the tags are set by the main session)
@@ -262,6 +262,38 @@ function cardMeta(card) {
 const kindOf = (rules, p) => (rules.kindRe.find(([re]) => re.test(p)) || [, 'source'])[1];
 const cardOf = (p) => (p.match(/cards\/(card-\d+)\//) || p.match(/(card-\d+)/) || [])[1] || null;
 
+function lookupRoleCard(roleName) {
+  if (!roleName) return null;
+  try {
+    const blPath = resolveCore('board/checks/board-links.cjs');
+    if (fs.existsSync(blPath)) {
+      const idx = require(blPath).roleCardIndex(ROOT);
+      const hit = idx.get(roleName);
+      if (hit && hit.created) return hit.created;
+    }
+  } catch { /* optional */ }
+  return null;
+}
+
+/** Merge nested produced_by provenance without overwriting top-level describer `model`. */
+function buildProducedBy(opt = {}, old = null, card = null) {
+  const prev = (old && old.produced_by && typeof old.produced_by === 'object') ? old.produced_by : null;
+  const role = opt['produced-role'] !== undefined ? (String(opt['produced-role']).trim() || null) : (prev ? prev.role || null : null);
+  const explicitCard = opt['produced-role-card'] !== undefined ? (String(opt['produced-role-card']).trim() || null) : (prev ? prev.role_card || null : null);
+  const model = opt['produced-model'] !== undefined ? (String(opt['produced-model']).trim() || null) : (prev ? prev.model || null : null);
+  const engine = opt['produced-engine'] !== undefined ? (String(opt['produced-engine']).trim() || null) : (prev ? prev.engine || null : null);
+  const prodCard = card || (prev ? prev.card || null : null);
+  if (!role && !explicitCard && !model && !engine && !prev) return null;
+  const role_card = explicitCard || (role ? lookupRoleCard(role) : null);
+  return {
+    role: role || null,
+    role_card: role_card || null,
+    model: model || null,
+    engine: engine || null,
+    card: prodCard || null,
+  };
+}
+
 function stateOf(e) { return e.used_in.length ? msg('resources.state_in_work') : (e.card || e.goal) ? msg('resources.state_in_stock') : msg('resources.state_orphan'); }
 
 function buildDescriberQueue(reg) {
@@ -329,6 +361,7 @@ function cmdInventory(prefetchedRows) {
       ...(old?.visual ? { visual: old.visual } : {}),
       ...(old?.ocr_text ? { ocr_text: old.ocr_text } : {}),
       ...(old?.screen_or_card ? { screen_or_card: old.screen_or_card } : {}),
+      ...(old?.produced_by && typeof old.produced_by === 'object' ? { produced_by: old.produced_by } : {}),
       added: old?.added || today(),
     };
     e.state = stateOf(e);
@@ -488,11 +521,13 @@ function cmdRegister(p, opt) {
   const reg = readJson(REG, { version: 1, entries: {} }), old = reg.entries[h];
   const card = opt.card ? (String(opt.card).startsWith('card-') ? opt.card : 'card-' + String(opt.card).padStart(3, '0')) : (old?.card || cardOf(r));
   const meta = card ? cardMeta(card) : {};
+  const producedBy = buildProducedBy(opt, old, card || null);
   const e = {
     path: old?.path || r, also: [...new Set([...(old?.also || []), ...(old && old.path !== r ? [r] : [])])], format: ext, ...dims(buf, ext), bytes: buf.length,
     kind: opt.kind || old?.kind || kindOf(rules, r), card: card || null, goal: meta.goal || old?.goal || null, used_in: old?.used_in || [],
     type: opt.type || old?.type || null, tags: opt.tags ? String(opt.tags).split(',').map(s => s.trim()).filter(t => rules.tags.includes(t)) : (old?.tags || []),
     description: opt.description || old?.description || null, prompt: opt.prompt || old?.prompt || null, model: opt.model || old?.model || null,
+    ...(producedBy ? { produced_by: producedBy } : {}),
     described: opt.description ? today() : old?.described || null, added: old?.added || today(),
   };
   e.state = stateOf(e);
@@ -1024,5 +1059,5 @@ function main() {
 if (require.main === module) main();
 module.exports = {
   loadRules, walk, classify, referenceMap, dims, stateOf, buildDescriberQueue, writeDescriberQueue,
-  isExcludedPath, describeParts, describeEntry, visionPrompt, parseVisionAnswer, cmdApply, cmdDescribe, REG, SORT, QUEUE,
+  isExcludedPath, describeParts, describeEntry, visionPrompt, parseVisionAnswer, buildProducedBy, cmdRegister, cmdApply, cmdDescribe, REG, SORT, QUEUE,
 };

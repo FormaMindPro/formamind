@@ -30,7 +30,8 @@ const KIT_KEYS = ['kit.role', 'kit.skill', 'kit.tool', 'kit.access', 'kit.data',
 // A kit is judged while the card is live: backlog/todo - not kitted yet (the zone may hold a Spec plan);
 // done - closed, its form was already judged at the check (prohibition 5: the past is not rewritten).
 const LIVE = new Set(['in-progress', 'review']);
-const REQUIRE_KIT_ROUTES = new Set(['route-2', 'route-5', 'route-6', 'route-7']);
+const REQUIRE_KIT_ROUTES = new Set(['route-2', 'route-5', 'route-6', 'route-7', 'route-9']);
+const HELPER_EPIC_NUMS = new Set([1, 2, 4, 10]);
 const KIT_EXC_RE = /exception:\s*[^\n]*\bkit-completeness(?:-gate)?\b/i;
 const SHORT = {
   'kit.role': 'Role', 'kit.skill': 'Skill', 'kit.tool': 'Tool',
@@ -91,7 +92,13 @@ function codeOf(file) {
   return (path.basename(file).match(/card-\d+/) || [path.basename(file)])[0];
 }
 
+function isHelperEpic(text) {
+  const m = String(field(text, 'epic') || '').trim().match(/^(\d+)\./);
+  return Boolean(m && HELPER_EPIC_NUMS.has(Number(m[1])));
+}
+
 function requiresKit(text) {
+  if (isHelperEpic(text)) return false;
   return labelsOf(text).some((l) => REQUIRE_KIT_ROUTES.has(l));
 }
 

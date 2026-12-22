@@ -699,11 +699,161 @@ function outcomeForFallbackReason(reason) {
   return 'fallback-local';
 }
 
+function shortHash16(text) {
+  return crypto.createHash('sha256').update(String(text || ''), 'utf8').digest('hex').slice(0, 16);
+}
+
+// Deterministic digest of the post-truncation catalog sent to Plumb (v2 telemetry).
+function catalogDigest(roles, criteriaByRole) {
+  const rows = (roles || []).map((r) => {
+    const name = typeof r === 'string' ? r : r.name;
+    const text = (criteriaByRole && criteriaByRole[name]) || (typeof r === 'object' ? (r.text || '') : '');
+    return `${name}:${crypto.createHash('sha256').update(String(text), 'utf8').digest('hex')}`;
+  }).sort();
+  return shortHash16(rows.join('\n'));
+}
+
+// Strict >= verdict against driver thresholds; boundary (noul === thr.noul) is a match.
+function evaluatePlumbVerdict({ driver, lead, gap, clarity, leadNoul, thresholds }) {
+  if (!thresholds) return { verdict: null, miss_reason: null };
+  if (typeof lead === 'number' && thresholds.leader != null && lead < thresholds.leader) {
+    return { verdict: 'miss', miss_reason: 'leader' };
+  }
+  if (typeof gap === 'number' && thresholds.gap != null && gap < thresholds.gap) {
+    return { verdict: 'miss', miss_reason: 'gap' };
+  }
+  if (thresholds.clarity != null && typeof clarity === 'number' && clarity < thresholds.clarity) {
+    return { verdict: 'miss', miss_reason: 'clarity' };
+  }
+  if (driver === 'jev' && thresholds.noul != null) {
+    const tFrac = thresholds.noul <= 1 ? thresholds.noul : thresholds.noul / 100;
+    if (typeof leadNoul !== 'number' || leadNoul < tFrac) {
+      return { verdict: 'miss', miss_reason: 'noul' };
+    }
+  }
+  return { verdict: 'match', miss_reason: null };
+}
+
+const ROLE_DELTA_BETWEEN_RE = /\brole\s+(?:created|extended):/i;
+const PLUMB_HISTORY_RE = /^\s*-\s*`Plumb`\s*,/i;
+const PLUMB_MISS_HISTORY_RE = /below threshold|miss|\u043d\u0438\u0436\u0435 \u043f\u043e\u0440\u043e\u0433\u0430/i;
+
+// Count consecutive misses for a task where a Kit role delta occurred between misses.
+function countMissesWithRoleDelta(historyText) {
+  const lines = String(historyText || '').split(/\r?\n/);
+  let count = 0;
+  let sawRoleDeltaAfterMiss = false;
+  for (const line of lines) {
+    if (ROLE_DELTA_BETWEEN_RE.test(line)) {
+      if (count > 0) sawRoleDeltaAfterMiss = true;
+      continue;
+    }
+    if (!PLUMB_HISTORY_RE.test(line)) continue;
+    if (PLUMB_MISS_HISTORY_RE.test(line)) {
+      if (count === 0 || sawRoleDeltaAfterMiss) {
+        count += 1;
+        sawRoleDeltaAfterMiss = false;
+      }
+    } else {
+      count = 0;
+      sawRoleDeltaAfterMiss = false;
+    }
+  }
+  return count;
+}
+
+// Build a deduplicated plumb.wave_misses event + threshold.stop items for miss_n >= 2.
+function buildWaveMissesBatch({ events = [], cardHistories = {}, goal = null, wave = null }) {
+  const skipped = [];
+  const byPair = new Map();
+  for (const ev of events) {
+    if (!ev || ev.schema !== 2) { skipped.push(ev && ev.card); continue; }
+    if (ev.verdict !== 'miss') continue;
+    if (!ev.task_hash || !ev.role) { skipped.push(ev.card); continue; }
+    const key = `${ev.task_hash}|${ev.role}`;
+    const prev = byPair.get(key);
+    byPair.set(key, {
+      card: ev.card || null,
+      task_hash: ev.task_hash,
+      best_role: ev.role,
+      score: ev.score ?? null,
+      noul: ev.noul ?? null,
+      driver: ev.driver || 'jev',
+      miss_reason: ev.miss_reason || null,
+      dup_n: prev ? prev.dup_n + 1 : 1,
+      ts: ev.ts || '',
+      event_id: ev.id || ev.ts || '',
+    });
+  }
+  const items = [];
+  const stops = [];
+  for (const item of byPair.values()) {
+    const hist = item.card ? (cardHistories[item.card] || '') : '';
+    const miss_n = Math.max(1, countMissesWithRoleDelta(hist));
+    const entry = {
+      card: item.card,
+      task_hash: item.task_hash,
+      best_role: item.best_role,
+      score: item.score,
+      noul: item.noul,
+      driver: item.driver,
+      miss_reason: item.miss_reason,
+      miss_n,
+      dup_n: item.dup_n,
+    };
+    if (miss_n >= 2) {
+      stops.push({
+        event: 'threshold.stop',
+        target: 'Intent',
+        card: item.card,
+        role: item.best_role,
+        score: item.score,
+        noul: item.noul,
+        miss_n,
+        miss_reason: item.miss_reason,
+      });
+    } else {
+      items.push(entry);
+    }
+  }
+  if (!items.length) return { event: null, stops, skipped };
+  const sig = crypto.createHash('sha1')
+    .update(items.map((x) => `${x.task_hash}|${x.best_role}`).sort().join('\n'))
+    .digest('hex')
+    .slice(0, 8);
+  const last = [...byPair.values()].sort((a, b) => String(a.ts).localeCompare(String(b.ts))).pop();
+  return {
+    event: {
+      event: 'plumb.wave_misses',
+      board: 'protocol',
+      goal,
+      triggered_by: last ? last.event_id : null,
+      dedupe_key: `plumb.wave_misses:${goal || 'none'}:${wave ?? 'none'}:${sig}`,
+      ttl_s: 259200,
+      payload: { wave, items },
+    },
+    stops,
+    skipped,
+  };
+}
+
 function buildTelemetryEvent(ctx, outcome, reason, alert) {
   return {
+    schema: 2,
     ts: new Date().toISOString(),
     card: safeCardLabel(ctx.card, ctx.root),
     engine: ctx.engineId || null,
+    driver: ctx.driver || 'jev',
+    role: ctx.role ?? null,
+    score: ctx.score ?? null,
+    gap: ctx.gap ?? null,
+    clarity: ctx.clarity ?? null,
+    noul: ctx.noul ?? null,
+    thr: ctx.thr ?? null,
+    verdict: ctx.verdict ?? null,
+    miss_reason: ctx.miss_reason ?? null,
+    task_hash: ctx.taskHash || null,
+    catalog_digest: ctx.catalogDigest || null,
     rolesCount: ctx.rolesCount ?? null,
     truncatedRoles: ctx.truncatedRoles ?? null,
     payloadBytes: ctx.payloadBytes ?? null,
@@ -993,6 +1143,7 @@ async function main() {
   const secrets = loadSecrets(a.root, siteHosts);
 
   const { text: scrubbedTask, counts: taskCounts } = scrub(task, secrets, siteHosts);
+  ctx.taskHash = shortHash16(scrubbedTask);
   const taskResidue = residue(scrubbedTask, secrets);
   if (taskResidue.length) {
     ctx.skipCatalog = true;
@@ -1056,6 +1207,7 @@ async function main() {
 
   ctx.truncatedRoles = truncatedRoles;
   ctx.payloadBytes = payloadBytes;
+  ctx.catalogDigest = catalogDigest(roles, (questions1 && questions1.role && questions1.role.criteria) || {});
 
   if (payloadBytes > MAX_PAYLOAD_BYTES) {
     return fallback('preflight-budget-exceeded', {
@@ -1158,6 +1310,30 @@ async function main() {
   ctx.completionTokens = completionTokens;
   ctx.durationMs = durationMs;
 
+  const probsSorted = Object.entries(choice.probabilities).sort((x, y) => y[1] - x[1]);
+  const leadScore = probsSorted[0] ? probsSorted[0][1] : 0;
+  const secondScore = probsSorted[1] ? probsSorted[1][1] : 0;
+  const leadGap = leadScore - secondScore;
+  const leadNoulVal = typeof noul[choice.role] === 'number' ? noul[choice.role] : null;
+  const thr = readThresholds(a.root, 'jev');
+  const verdictInfo = evaluatePlumbVerdict({
+    driver: 'jev',
+    lead: leadScore,
+    gap: leadGap,
+    clarity: score.clarity,
+    leadNoul: leadNoulVal,
+    thresholds: thr,
+  });
+  ctx.driver = 'jev';
+  ctx.role = choice.role;
+  ctx.score = leadScore;
+  ctx.gap = leadGap;
+  ctx.clarity = score.clarity;
+  ctx.noul = leadNoulVal;
+  ctx.thr = thr;
+  ctx.verdict = verdictInfo.verdict;
+  ctx.miss_reason = verdictInfo.miss_reason;
+
   const usedSubqFallback = Boolean(brokerAlertValue && eff1.provider === FALLBACK_PROVIDER && target.provider !== FALLBACK_PROVIDER);
   appendPlumbEvent(
     a.root,
@@ -1214,6 +1390,7 @@ module.exports = {
   FALLBACK_PROVIDER, FALLBACK_MODEL, FALLBACK_ENV_KEY,
   resolveRolesDir, resolveRolesContext, extensionRunDirs,
   writeLocalFallbackCatalog, appendPlumbEvent,
+  shortHash16, catalogDigest, evaluatePlumbVerdict, countMissesWithRoleDelta, buildWaveMissesBatch,
 };
 
 async function runSelftest() {

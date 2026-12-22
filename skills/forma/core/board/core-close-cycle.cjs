@@ -545,7 +545,7 @@ function closeCycle(opts) {
           triggered_by: 'Core',
           dedupe_key: `core.cycle_closed:${goal}:${updated.cycleNumber}`,
           ttl_s: 7 * 24 * 3600,
-          payload: { cycle: updated.cycleNumber, verdict, cards: cardIds },
+          payload: { cycle: updated.cycleNumber, cycle_id: `${goal}:${updated.cycleNumber}`, verdict, cards: cardIds },
         });
         if (evRes && evRes.ok) cycleEventId = evRes.id;
       }

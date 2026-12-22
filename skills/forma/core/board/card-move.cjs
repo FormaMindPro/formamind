@@ -202,6 +202,11 @@ Flags:
   --gate-hash <hex>      Record the readiness criterion's hash explicitly;
                          only with --stage approve or --to run. Without it
                          the hash is recorded at those moments by itself.
+  --allow-partial "<reason>"
+                         With --to accept|close only: override the numeric
+                         goal-NN closing gate on epic 9/9.x cards while open
+                         epic 7 cards remain; writes "exception: goal-partial"
+                         into ## History.
   --allow-no-role        With --to run only: the named mechanical exception to
                          the Run-role gate (a valid Role unit in the Kit zone
                          naming an existing profile is otherwise required;
@@ -753,6 +758,27 @@ function doneCoreCount(doneDir, epic) {
   }
   return count;
 }
+const NUMERIC_GOAL_RE = /^goal-\d+$/;
+function epicBoardNum(epicText) {
+  const m = String(epicText || '').trim().match(/^(\d+)\./);
+  return m ? Number(m[1]) : null;
+}
+/** Open epic 7 cards carrying the same numeric goal-NN label as the closing epic 9/9.x card. */
+function openEpic7Blockers(root, goalLabel, excludeCardId) {
+  if (!NUMERIC_GOAL_RE.test(String(goalLabel || ''))) return [];
+  const blockers = [];
+  for (const f of cardFiles(root, /^card-\d+.*\.md$/)) {
+    const cid = (path.basename(f).match(/^card-\d+/i) || [])[0];
+    if (!cid || (excludeCardId && path.basename(f, '.md') === excludeCardId)) continue;
+    let cText;
+    try { cText = fs.readFileSync(f, 'utf8'); } catch { continue; }
+    const cFm = parseFrontmatter(cText);
+    if (epicBoardNum(cFm.epic) !== 7) continue;
+    if (String(cFm.status || '').toLowerCase() === 'done') continue;
+    if (labelsOf(cText).includes(goalLabel)) blockers.push(cid.toLowerCase());
+  }
+  return [...new Set(blockers)].sort();
+}
 /** The acceptance stop at the epic's volume (§3, `k:volume`): at or over the threshold the card waits — the cycle
  *  closes first (`--to core-close`), the next acceptance goes after; below it the move goes on as before.
  *  No declared threshold — no gate: a number is never assumed here. */
@@ -860,7 +886,7 @@ if (to === 'core-close') {
   const ids = words.map(cardCode);
   if (!ids.length || ids.some((x) => !x)) die(msg('board.card-move.coreclose_need_ids'));
   if (!note || /[\n]/.test(note)) die(msg('board.card-move.need_note_reason'));
-  if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role', 'skip-broker-check', 'force-budget', 'override', 'model', 'role'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
+  if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role', 'allow-partial', 'skip-broker-check', 'force-budget', 'override', 'model', 'role'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
   const day0 = new Date().toISOString().slice(0, 10);
   const resolved = [];
   for (const cid of ids) {
@@ -962,7 +988,7 @@ if (stage != null && to != null) {
 // completedAt do not change; --node names whose line it is (the table §7 does not cover a no-move call);
 // the spend and section flags belong to the moves - not accepted; the text after the dash is mandatory.
 if (stage != null && !to) {
-  const otherFlags = ['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'allow-no-role', 'skip-broker-check', 'force-budget', 'override'].some((k) => process.argv.includes('--' + k));
+  const otherFlags = ['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'allow-no-role', 'allow-partial', 'skip-broker-check', 'force-budget', 'override'].some((k) => process.argv.includes('--' + k));
   if (otherFlags || (process.argv.includes('--gate-hash') && stage !== 'approve')) die(msg('board.card-move.stage_no_other_flags'));
   const ghArg = gateHashArg(stage === 'approve');
   if (!id) die(msg('board.card-move.need_card_stage'));
@@ -1247,6 +1273,10 @@ for (const [k, v] of [['kit', kitText], ['result', resultText]]) {
 if (kitText != null && to !== 'run') die(msg('board.card-move.kit_only_run'));
 if (resultText != null && to !== 'intent') die(msg('board.card-move.result_only_intent'));
 if (flag('allow-no-role') && !['run', 'intent', 'accept', 'close'].includes(to)) die('--allow-no-role is accepted only with --to run: it is the named mechanical exception to the Run-role gate (guard-run-role.cjs)');
+const allowPartialFlag = process.argv.includes('--allow-partial');
+const allowPartialReason = allowPartialFlag ? String(arg('allow-partial') || '').trim() : '';
+if (allowPartialFlag && !['accept', 'close'].includes(to)) die('--allow-partial is accepted only with --to accept|close');
+if (allowPartialFlag && !allowPartialReason) die('--allow-partial requires a non-empty reason (e.g. --allow-partial "remaining work moved to next cycle")');
 if (flag('skip-broker-check') && to !== 'run') die('--skip-broker-check is accepted only with --to run: it skips only the Broker trail check, for backward-compatible tests');
 if (flag('force-budget') && to !== 'kit') die('--force-budget is accepted only with --to kit');
 if (kitText === '-' && resultText === '-') die(msg('board.card-move.one_stdin'));
@@ -1349,6 +1379,25 @@ try {
     const volume = i18n.rowNumber(projectMd, 'volume') ?? 25;
     const count = doneCoreCount(path.join(BOARD, 'done'), fm.epic);
     if (acceptVolumeGate({ count, volume }) === 'block') die(msg('board.card-move.accept_volume_stop', { id: cardId, epic: fm.epic, count, vol: volume }));
+  }
+
+  // 1d-bis. Numeric goal-NN closing gate on epic 9/9.x cards (v0.0.99): refuse accept/close while open epic 7
+  // cards with the same numeric goal-NN remain, unless --allow-partial "<reason>" writes an exception line.
+  // Code goals (e.g. goal-channels) are never blocked.
+  let goalPartialException = '';
+  if ((to === 'accept' || to === 'close') && epicBoardNum(fm.epic) === 9) {
+    const goalLabel = labelsOf(text).find((l) => NUMERIC_GOAL_RE.test(l));
+    if (goalLabel) {
+      const blockers = openEpic7Blockers(ROOT, goalLabel, cardId);
+      if (blockers.length > 0) {
+        if (!allowPartialReason) {
+          die('the handover to ' + to + ' is stopped - numeric goal ' + goalLabel + ' on epic ' + JSON.stringify(fm.epic)
+            + ' still has ' + blockers.length + ' open epic 7 card(s): ' + blockers.join(', ')
+            + '; expected: close those cards first, or pass --allow-partial "<reason>" to record exception: goal-partial');
+        }
+        goalPartialException = allowPartialReason;
+      }
+    }
   }
 
   // 1e. Non-empty ## Result gate on `--to intent`: keep real existing content, accept explicit --result,
@@ -1494,7 +1543,8 @@ try {
   const body = text.slice(histAt, histEnd).replace(/\s*$/, '');
   const n = note.replace(/\.?\s*$/, '.');
   const spendDesc = spendNoteWithMeta.replace(/\.?\s*$/, '.') + (cacheRead != null || (resolvedTok && resolvedTok.cacheRead != null) || trWhy ? '' : msg('board.card-move.cache_read_unknown')) + trWhy;
-  const bypass = budgetBlocked ? `\n- \`${node}\`, ${day}: budget override — ${n}` : '';
+  const bypass = (budgetBlocked ? `\n- \`${node}\`, ${day}: budget override — ${n}` : '')
+    + (goalPartialException ? `\n- \`Intent\`, ${day}: exception: goal-partial — ${goalPartialException.replace(/[\r\n]+/g, ' ')}` : '');
   const spend = !spendGiven ? '' : formatSpendLine({
     node, date: day,
     tokens: tokens != null ? Number(tokens) : (resolvedTok ? resolvedTok.total : null),

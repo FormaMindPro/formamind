@@ -35,6 +35,7 @@ const SELFTEST_CHECKS = new Set([
 const CHECKS = [
   require('./epics.cjs'),
   require('./board-steward.cjs'),
+  require('./board-links.cjs'),
   require('./route-labels.cjs'),
   require('./route0-clean-close.cjs'),
   require('./route-stage.cjs'),

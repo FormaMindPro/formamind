@@ -655,8 +655,48 @@ function printStructure(r) {
 // edges: made_by -> card, serves -> goal, used_in -> the consumer file's zone, contains: zone -> resource.
 // No model is called; the cache - the registry file's hash and the builder's version (no changes - 0 parsed).
 
-const RES_V = 4;
+const RES_V = 5;
 const RES_FILE = path.join(ROOT, 'project/resources/_assets.json');
+
+function knownRoleNames(root) {
+  const names = new Set();
+  const dirs = [];
+  for (const a of adapters()) {
+    if (a.src && a.src.runRolesDir) dirs.push(abs(a.src.runRolesDir));
+  }
+  const extRoot = path.join(root, 'project', 'extensions');
+  const walkExt = (d, depth) => {
+    if (!fs.existsSync(d) || depth > 4) return;
+    let ents = [];
+    try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (!e.isDirectory()) continue;
+      const full = path.join(d, e.name);
+      if (e.name === 'run' && path.basename(d) === 'agents') {
+        dirs.push(full);
+        continue;
+      }
+      walkExt(full, depth + 1);
+    }
+  };
+  walkExt(extRoot, 0);
+  for (const d of dirs) {
+    if (!fs.existsSync(d)) continue;
+    try {
+      for (const f of fs.readdirSync(d)) {
+        if (f.endsWith('.md')) names.add(f.slice(0, -3));
+      }
+    } catch { /* ignore */ }
+  }
+  try {
+    const rcPath = path.join(root, 'project', 'config', 'ROLE-CARDS.json');
+    if (fs.existsSync(rcPath)) {
+      const rc = JSON.parse(fs.readFileSync(rcPath, 'utf8')) || {};
+      for (const k of Object.keys(rc)) names.add(k);
+    }
+  } catch { /* ignore */ }
+  return names;
+}
 
 function buildResources(cache, goalIds) {
   const file = path.join(OUT, 'resources', 'graph.json');
@@ -674,7 +714,8 @@ function buildResources(cache, goalIds) {
   const zoneOf = p => { const a = p.split('/'); for (let n = Math.min(3, a.length - 1); n >= 1; n--) { const z = a.slice(0, n).join('/'); if (zones.has(z)) return z; } return null; };
   const nodes = new Map(), edges = new Map();
   const addEdge = (s, t, r, sf) => edges.set(`${s}|${t}|${r}`, { source: s, target: t, relation: r, source_file: sf });
-  const report = { assets: 0, by_state: {}, without_description: 0, without_file: [], without_entry: [], unclear: 0, orphan: [] };
+  const report = { assets: 0, by_state: {}, without_description: 0, without_file: [], without_entry: [], unclear: 0, orphan: [], dangling_producer_roles: 0, producer_edges: 0 };
+  const validRoles = knownRoleNames(ROOT);
   const adapterDirs = adapters().map(a => a.dir + '/');
   for (const [sha, e] of Object.entries(reg.entries)) {
     if (!e || !e.path || e.path.startsWith('.forma/') || adapterDirs.some(d => e.path.startsWith(d))) continue;   // protocol scripts do not count as resources
@@ -685,7 +726,18 @@ function buildResources(cache, goalIds) {
     if (!fs.existsSync(path.join(ROOT, e.path))) report.without_file.push(e.path);
     if (e.state === '\u0431\u0435\u0441\u0445\u043e\u0437\u043d\u044b\u0439') report.orphan.push(e.path);
     nodes.set(id, { id, label: e.description ? e.description.slice(0, 70) : path.posix.basename(e.path), type: 'asset', source_file: 'project/resources/_assets.json',
-      path: e.path, also: e.also, format: e.format, width: e.width, height: e.height, bytes: e.bytes, kind: e.kind, state: e.state, class: e.class, card: e.card, card_note: e.card_note, goal: e.goal, description: e.description, tags: e.tags, semantic_tags: e.semantic_tags, asset_type: e.type, used_in: e.used_in, described: !!e.description });
+      path: e.path, also: e.also, format: e.format, width: e.width, height: e.height, bytes: e.bytes, kind: e.kind, state: e.state, class: e.class, card: e.card, card_note: e.card_note, goal: e.goal, description: e.description, tags: e.tags, semantic_tags: e.semantic_tags, asset_type: e.type, used_in: e.used_in, produced_by: e.produced_by || null, described: !!e.description });
+    const pbRole = e.produced_by && typeof e.produced_by.role === 'string' ? e.produced_by.role.trim() : '';
+    if (e.produced_by && Object.prototype.hasOwnProperty.call(e.produced_by, 'role')) {
+      if (!pbRole || (validRoles.size > 0 && !validRoles.has(pbRole))) {
+        report.dangling_producer_roles++;
+      } else {
+        const rid = 'role:' + pbRole;
+        if (!nodes.has(rid)) nodes.set(rid, { id: rid, label: pbRole, type: 'role', stub: true, source_file: '.forma/living/graphs/arsenal/graph.json' });
+        addEdge(id, rid, 'produced_by', e.path);
+        report.producer_edges++;
+      }
+    }
     const z = zoneOf(e.path);
     if (z) { if (!nodes.has('zone:' + z)) nodes.set('zone:' + z, { id: 'zone:' + z, label: z, type: 'zone', stub: true, source_file: '.forma/living/graphs/structure/graph.json' }); addEdge('zone:' + z, id, 'contains', e.path); }
     if (!e.description) { const rid = 'report:resource-without-description'; if (!nodes.has(rid)) nodes.set(rid, { id: rid, label: msg('kgraphs.no_description_label'), type: 'report', stub: true, source_file: 'project/resources/_assets.json' }); addEdge(id, rid, 'report', e.path); }
