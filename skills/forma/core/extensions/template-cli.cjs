@@ -493,7 +493,7 @@ function checkMcpFile(file, rel, findings) {
   }
 }
 
-function checkManifestAndDigest({ tplDir, root, manifestPath, hasSymlinks, findings }) {
+function checkManifestAndDigest({ tplDir, root, manifestPath, hasSymlinks, findings, allowProjectMetaOnly = false }) {
   if (!manifestPath) return null;
   const relMf = posix(path.relative(tplDir || root, manifestPath));
   if (isSymlinkPath(manifestPath)) {
@@ -503,8 +503,11 @@ function checkManifestAndDigest({ tplDir, root, manifestPath, hasSymlinks, findi
   let manifest = null;
   try {
     manifest = readJson(manifestPath);
-    for (const err of validateManifest(manifest)) {
-      findings.push({ address: relMf, expected: 'valid template.json manifest', found: err });
+    const isPartialProjectMeta = allowProjectMetaOnly && !tplDir && manifest && typeof manifest === 'object' && manifest.schema === undefined;
+    if (!isPartialProjectMeta) {
+      for (const err of validateManifest(manifest)) {
+        findings.push({ address: relMf, expected: 'valid template.json manifest', found: err });
+      }
     }
   } catch (e) {
     findings.push({ address: relMf, expected: 'valid JSON', found: e.message });
@@ -594,7 +597,7 @@ function checkTemplate(opts = {}) {
 
   const scanFiles = collectCheckScanFiles({ tplDir, root, routeFile, routeRel, manifestPath, findings });
   const hasSymlinks = findings.some((f) => f.found === 'symbolic link');
-  const manifest = checkManifestAndDigest({ tplDir, root, manifestPath, hasSymlinks, findings });
+  const manifest = checkManifestAndDigest({ tplDir, root, manifestPath, hasSymlinks, findings, allowProjectMetaOnly: !!opts.allowProjectMetaOnly });
 
   const siteHosts = new Set();
   const secrets = plumbScrub.loadSecrets(root, siteHosts);
@@ -756,7 +759,7 @@ function collectRoleFilesUnder(dir, out = []) {
 function evaluateExport(opts = {}) {
   const root = path.resolve(opts.root || process.cwd());
   const tplDir = opts.dir || opts.templateDir ? path.resolve(opts.dir || opts.templateDir) : null;
-  const tplCheck = checkTemplate({ root, dir: tplDir });
+  const tplCheck = checkTemplate({ root, dir: tplDir, allowProjectMetaOnly: !!opts.allowProjectMetaOnly });
 
   // P2_structure: docs _toc.json + STRUCTURE.md paths + TEMPLATE.json manifest/digest
   const p2Findings = [];
@@ -989,9 +992,19 @@ function packTemplate(opts = {}) {
   }
 
   let hygieneOverride = null;
-  const exportEval = evaluateExport({ root, cycle: opts.cycle || null, record: opts.record !== false });
+  const exportEval = evaluateExport({ root, cycle: opts.cycle || null, record: opts.record !== false, allowProjectMetaOnly: true });
   if (!exportEval.template_export_ready) {
     if (!allowDirtyReason) {
+      const nonGateFailed = exportEval.predicates.filter((p) => p.id !== 'P5_gate' && !p.ok);
+      if (nonGateFailed.length === 1 && nonGateFailed[0].id === 'P1_hygiene') {
+        const hv = nonGateFailed[0].findings;
+        const sample = hv.slice(0, 5).map((v) => v.address).join(', ');
+        const more = hv.length > 5 ? ` (+${hv.length - 5} more)` : '';
+        throw new Error(
+          `hygiene check failed: ${hv.length} violation(s) found [${sample}${more}]. ` +
+          'Fix or exempt them in project/config/HYGIENE.json, or pass --allow-dirty "<reason>"'
+        );
+      }
       const failedIds = exportEval.predicates.filter((p) => !p.ok).map((p) => p.id).join(', ');
       const sample = exportEval.findings.slice(0, 5).map((f) => `${f.address}: ${f.found}`).join('; ');
       const more = exportEval.findings.length > 5 ? ` (+${exportEval.findings.length - 5} more)` : '';
