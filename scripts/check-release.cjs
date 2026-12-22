@@ -180,6 +180,23 @@ function docAudiencesStop(dir) {
   console.log(`doc-audiences: OK (${res.totalFiles} files; word-budget max ${wb.maxObserved}/${wb.limit})`);
 }
 
+function adapterRolesStop(dir) {
+  const script = path.join(dir, 'skills', 'forma', 'core', 'verify', 'gen-adapter-roles.cjs');
+  if (!fs.existsSync(script)) return;
+  const r = spawnSync(process.execPath, [script, '--check', '--adapter', 'all', '--target', 'protocol', '--root', dir], {
+    cwd: dir,
+    encoding: 'utf8',
+    maxBuffer: 16 << 20,
+  });
+  if (r.status !== 0) {
+    const out = ((r.stdout || '') + '\n' + (r.stderr || '')).split(/\r?\n/).filter(Boolean);
+    console.error('adapter-roles: FAIL (protocol role mirrors out of sync with agents-canon)');
+    for (const line of out.slice(0, 40)) console.error(`  ${line}`);
+    process.exit(1);
+  }
+  console.log('adapter-roles: OK (all protocol adapters synced)');
+}
+
 function parseParallelFlag(argv) {
   const serial = argv.includes('--serial');
   const allSuites = !argv.includes('--no-all-suites');
@@ -252,6 +269,7 @@ function main() {
   }
   console.log(tr('rel.no_corruption'));
   docAudiencesStop(dir);
+  adapterRolesStop(dir);
   const em = updateEngineMapSnapshot(dir);
   if (!em.skipped) console.log(`engine-map: ${em.totalFiles} file(s), +${em.added.length} added, -${em.removed.length} removed`);
   if (argv.includes('--no-tests')) return;
