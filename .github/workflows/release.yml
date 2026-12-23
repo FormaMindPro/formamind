@@ -8,7 +8,8 @@ name: release
 # Publishing uses npm trusted publishing (OIDC): the workflow requests an id-token, and npm verifies the
 # run against the publisher configured for the package on npmjs.com. No long-lived NPM_TOKEN is used.
 # The GitHub release carries the offline channel: formamind-<version>.tgz and SHA256SUMS.
-# Nothing is published when the release already exists.
+# npm publication and GitHub release completeness are checked independently so a manual or
+# asset-less GitHub release can never silently suppress npm publishing or offline asset upload.
 
 on:
   push:
@@ -67,20 +68,62 @@ jobs:
             fi
           fi
 
-      - name: Skip if release already exists
+      - name: Check npm package and GitHub release state
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+          VERSION="${{ steps.v.outputs.version }}"
+          TAG="v${VERSION}"
+          TARBALL="formamind-${VERSION}.tgz"
+
+          if NPM_OUT=$(npm view "formamind@${VERSION}" version 2>&1); then
+            NPM_EXISTS=true
+          elif printf '%s\n' "$NPM_OUT" | grep -qE 'E404|404 Not Found'; then
+            NPM_EXISTS=false
           else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "failed to query npm for formamind@${VERSION}: $NPM_OUT" >&2
+            exit 1
           fi
+
+          if ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>&1); then
+            GH_EXISTS=true
+            HAS_TARBALL=false
+            HAS_SUMS=false
+            printf '%s\n' "$ASSETS" | grep -Fxq "$TARBALL" && HAS_TARBALL=true
+            printf '%s\n' "$ASSETS" | grep -Fxq "SHA256SUMS" && HAS_SUMS=true
+            if [ "$HAS_TARBALL" = "true" ] && [ "$HAS_SUMS" = "true" ]; then
+              GH_COMPLETE=true
+            else
+              GH_COMPLETE=false
+              echo "GitHub release $TAG exists but is missing assets (tarball=$HAS_TARBALL, SHA256SUMS=$HAS_SUMS)"
+            fi
+          elif printf '%s\n' "$ASSETS" | grep -qi 'release not found'; then
+            GH_EXISTS=false
+            GH_COMPLETE=false
+          else
+            echo "failed to query GitHub release $TAG: $ASSETS" >&2
+            exit 1
+          fi
+
+          if [ "$NPM_EXISTS" != "true" ] || [ "$GH_COMPLETE" != "true" ]; then
+            NEEDS_WORK=true
+          else
+            NEEDS_WORK=false
+            echo "formamind@${VERSION} and GitHub release $TAG (with $TARBALL and SHA256SUMS) are already complete"
+          fi
+
+          {
+            echo "npm_exists=$NPM_EXISTS"
+            echo "gh_exists=$GH_EXISTS"
+            echo "gh_complete=$GH_COMPLETE"
+            echo "needs_work=$NEEDS_WORK"
+          } >> "$GITHUB_OUTPUT"
+          echo "check: npm_exists=$NPM_EXISTS gh_exists=$GH_EXISTS gh_complete=$GH_COMPLETE needs_work=$NEEDS_WORK"
 
       - name: Extract changelog section
         id: notes
-        if: steps.check.outputs.exists == 'false'
+        if: steps.check.outputs.needs_work == 'true'
         run: |
           VERSION="${{ steps.v.outputs.version }}"
           if ! awk -v ver="$VERSION" '
@@ -93,38 +136,32 @@ jobs:
           fi
 
       - name: Install dependencies
-        if: steps.check.outputs.exists == 'false'
+        if: steps.check.outputs.needs_work == 'true'
         run: npm ci
 
       - name: Test
-        if: steps.check.outputs.exists == 'false'
+        if: steps.check.outputs.needs_work == 'true'
         run: npm test
 
       - name: Release check
-        if: steps.check.outputs.exists == 'false'
+        if: steps.check.outputs.needs_work == 'true'
         run: npm run check:release
 
       - name: Publish to npm with provenance
-        if: steps.check.outputs.exists == 'false'
-        run: |
-          VERSION="${{ steps.v.outputs.version }}"
-          if npm view "formamind@${VERSION}" version >/dev/null 2>&1; then
-            echo "formamind@${VERSION} is already published on npm; skipping publish"
-          else
-            npm publish --provenance --access public
-          fi
+        if: steps.check.outputs.npm_exists == 'false'
+        run: npm publish --provenance --access public
 
       - name: Pack the offline tarball and checksum
         id: pack
-        if: steps.check.outputs.exists == 'false'
+        if: steps.check.outputs.gh_complete == 'false'
         run: |
           npm pack
           TARBALL=$(ls formamind-*.tgz)
           sha256sum "$TARBALL" > SHA256SUMS
           echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
 
-      - name: Create release with changelog, tarball and checksum
-        if: steps.check.outputs.exists == 'false'
+      - name: Create or update release with changelog, tarball and checksum
+        if: steps.check.outputs.gh_complete == 'false'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
