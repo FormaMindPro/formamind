@@ -212,6 +212,69 @@
       "summary": "Engine-agnostic motion direction skill (emotional intent, visual narrative, Disney UI principles, personalities, timing/easing tables, choreography, 8-step checklist; MIT, upstream LottieFiles/motion-design-skill)."
     },
     {
+      "id": "hyperframes",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "HyperFrames HTML/CSS/JS/GSAP deterministic code-to-video engine skill with frame presets and fonts (Apache-2.0, upstream heygen-com/hyperframes)."
+    },
+    {
+      "id": "hyperframes-cli",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "HyperFrames CLI workflows for preview, deterministic rendering, and video export (Apache-2.0, upstream heygen-com/hyperframes)."
+    },
+    {
+      "id": "hyperframes-registry",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "HyperFrames component, title, chart, and transition registry lookup and usage (Apache-2.0, upstream heygen-com/hyperframes)."
+    },
+    {
+      "id": "reverse-any-video",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "Deconstruct and rebuild reference videos into editable HyperFrames HTML compositions (Apache-2.0, upstream heygen-com/hyperframes)."
+    },
+    {
+      "id": "style-sampling",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "Extract palette, typography, and motion style guides from video references for consistent production (Apache-2.0, upstream heygen-com/hyperframes)."
+    },
+    {
+      "id": "slideshow",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "Build fast slideshows and story sequences from image sets in HyperFrames (Apache-2.0, upstream heygen-com/hyperframes)."
+    },
+    {
+      "id": "media-use",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "Media handling inside HyperFrames compositions plus 19 bundled Apache-2.0 SFX audio assets (upstream heygen-com/hyperframes)."
+    },
+    {
+      "id": "remotion-to-hyperframes",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "Convert Remotion React video compositions to Apache-2.0 HyperFrames HTML projects (upstream heygen-com/hyperframes)."
+    },
+    {
+      "id": "figma",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "Import Figma layouts and design tokens into HyperFrames compositions (Apache-2.0, upstream heygen-com/hyperframes)."
+    },
+    {
       "id": "ui-verify",
       "category": "quality-engineering",
       "origin": "core",
