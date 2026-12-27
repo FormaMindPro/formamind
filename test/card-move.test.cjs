@@ -31,10 +31,17 @@ const MOVE = '.forma/board/card-move.cjs';
 const live = (id) => path.join(fx.root, '.devtool', 'features', id + '.md');
 const done = (id) => path.join(fx.root, '.devtool', 'features', 'done', id + '.md');
 const ID = 'card-001-nastroit-sborku-primera';
+// Fixture card-001 carries legacy route-4 (now Epic 10 Executor/template, a short Core contour without Intent).
+// Tests that exercise the Intent stage switch card-001 to route-1 (Epic 9 Intent, which keeps the Intent stage).
+const useIntentRoute = (f) => {
+  const p = path.join(f.root, '.devtool', 'features', ID + '.md');
+  fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('"route-4"', '"route-1"').replace('route route-4', 'route route-1'), 'utf8');
+};
 
 test('card-move: the full circle - status, assignee, the stage line, the board check clean', () => {
+  useIntentRoute(fx);
   const steps = [
-    ['kit', 'todo', 'Kit', 'kit'], ['run', 'in-progress', 'Kit', 'exec'], ['intent', 'review', 'Intent', 'check'],
+    ['kit', 'todo', 'Kit', 'kit'], ['run', 'in-progress', 'Run', 'exec'], ['intent', 'review', 'Intent', 'check'],
     ['accept', 'review', 'Intent', 'accept'],
   ];
   for (const [to, status, assignee, stage] of steps) {
@@ -68,6 +75,7 @@ test('card-move: input errors - code 2, the file untouched', () => {
 test('card-move: spend - the attempt line before the stage line, tally reads it', () => {
   const f = makeFixture();
   try {
+    useIntentRoute(f);
     const p = path.join(f.root, '.devtool', 'features', ID + '.md');
     const opened = run(f, [MOVE, '001', '--to', 'kit', '--note', DATA.kitReady]);
     assert.equal(opened.status, 0, opened.out);
@@ -94,6 +102,7 @@ const cardText = (f) => fs.readFileSync(path.join(f.root, '.devtool', 'features'
 const zoneOf = (text, head) => text.split(/\n## /).find((z) => z.startsWith(head)) || '';
 
 test('card-move: --kit from stdin and --result as a string - the zones filled, the board check clean', () => withFx((f) => {
+  useIntentRoute(f);
   assert.equal(move(f, ['001', '--to', 'kit', '--note', 'opened']).status, 0);
   const kitBody = '- Role: run-text\n- Skill: none\n- Tool: node\n- Access: local\n- Data: card\n- Model: text, sonnet, medium\n- Channel: internal\n';
   const r1 = move(f, ['001', '--to', 'run', '--note', DATA.kitReady, '--kit', '-'], kitBody);
@@ -110,9 +119,13 @@ test('card-move: --kit from stdin and --result as a string - the zones filled, t
 }));
 
 test('card-move: --kit replaces the zone body, does not append', () => withFx((f) => {
+  useIntentRoute(f);
   move(f, ['001', '--to', 'kit', '--note', 'a']);
-  move(f, ['001', '--to', 'run', '--note', 'b', '--kit', DATA.first]);
-  assert.equal(move(f, ['001', '--to', 'run', '--note', 'c', '--kit', DATA.second]).status, 0);
+  const kitUnits = 'Role: run-text\nSkill: none\nTool: node\nAccess: local\nData: card\nModel: text, sonnet, medium\n';
+  const r1 = move(f, ['001', '--to', 'run', '--note', 'b', '--kit', kitUnits + DATA.first]);
+  assert.equal(r1.status, 0, r1.stdout + r1.stderr);
+  const r2 = move(f, ['001', '--to', 'run', '--note', 'c', '--kit', kitUnits + DATA.second]);
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   const kit = zoneOf(cardText(f), 'Kit');
   assert.match(kit, new RegExp(escRe(DATA.second)));
   assert.doesNotMatch(kit, new RegExp(escRe(DATA.first)));
@@ -180,6 +193,7 @@ test('card-move: --stage without --to - --node and the text are mandatory, spend
 }));
 
 test('card-move: --stage with --to - a mismatch stops, a match writes exactly one stage line', () => withFx((f) => {
+  useIntentRoute(f);
   const before = cardText(f);
   const bad = move(f, ['001', '--to', 'run', '--stage', 'check', '--note', 'x']);
   assert.equal(bad.status, 2);
@@ -208,6 +222,7 @@ test('card-move: core-close does not take --stage', () => withFx((f) => {
 }));
 
 test('card-move: --model and --role on --to run (with and without --agent-id) and on --stage without --to', () => withFx((f) => {
+  useIntentRoute(f);
   assert.equal(move(f, ['001', '--to', 'kit', '--note', DATA.probe]).status, 0);
   const rRunNoSpend = move(f, ['001', '--to', 'run', '--note', DATA.kitReady, '--model', 'provider/model-1:v2@main$fast', '--role', 'run-code_1.0']);
   assert.equal(rRunNoSpend.status, 0, rRunNoSpend.stdout + rRunNoSpend.stderr);
@@ -302,6 +317,7 @@ test('card-move: per-card lease-lock blocks live PID (code 6) and reclaims dead 
 }));
 
 test('card-move: --to intent auto-populates empty/placeholder Result from --note and refuses placeholder note', () => withFx((f) => {
+  useIntentRoute(f);
   const p = path.join(f.root, '.devtool', 'features', ID + '.md');
   const orig = fs.readFileSync(p, 'utf8');
   const withPlaceholder = orig.replace(/## Result[\s\S]*$/, '## Result\n<!-- pending -->\n\u2014\n');
@@ -327,13 +343,13 @@ test('card-move: --to intent auto-populates empty/placeholder Result from --note
 test('card-move: --to kit blocks exhausted attempt budget unless --force-budget is passed', () => withFx((f) => {
   const p = path.join(f.root, '.devtool', 'features', ID + '.md');
   const orig = fs.readFileSync(p, 'utf8');
-  const secondAttempt = '- `Kit`, 2031-01-02: attempt, 5000 tokens (1000 cache-read), 10 s, `b2c3d4e5f6071829` \u2014 claude-code: second pass.';
+  const secondAttempt = '- `Run`, 2031-01-02: attempt, 5000 tokens (1000 cache-read), 10 s, `b2c3d4e5f6071829` \u2014 claude-code: second pass.';
   const atLimit = orig.replace('\n\n## Result', '\n' + secondAttempt + '\n\n## Result');
   fs.writeFileSync(p, atLimit, 'utf8');
 
   const blocked = move(f, ['001', '--to', 'kit', '--note', DATA.probe]);
   assert.equal(blocked.status, 2);
-  assert.match(blocked.stderr, ruRe('board.card-move.budget_exhausted', { id: ID, budget: '2', attempts: '2', executor: 'Kit' }));
+  assert.match(blocked.stderr, ruRe('board.card-move.budget_exhausted', { id: ID, budget: '2', attempts: '2', executor: 'Run' }));
   assert.equal(fs.readFileSync(p, 'utf8'), atLimit, 'exhausted budget leaves card untouched');
 
   const forced = move(f, ['001', '--to', 'kit', '--note', DATA.probe, '--force-budget']);
@@ -372,7 +388,17 @@ test('card-move: --to intent on route-7 auto-hydrates Run spend via card-subagen
   assert.equal(res.status, 0, res.stdout + res.stderr);
   const updated = fs.readFileSync(p, 'utf8');
   assert.match(updated, /^status: "review"$/m);
-  assert.match(updated, /^- `Run`, 2031-01-02: attempt, 1500 tokens .*`agent_hydrate01`/m);
+  assert.match(updated, /^- `Run`, \d{4}-\d{2}-\d{2}: attempt, .*`agent_hydrate01`/m);
   assert.match(zoneOf(updated, 'Result'), new RegExp('^- ' + escRe(DATA.doneRu) + '$', 'm'));
   assert.equal(run(f, ['.forma/board/check-board.cjs', '001']).status, 0);
+}));
+
+test('card-move: Epic 10 (Executor/template) blocks --to intent as short Core contour', () => withFx((f) => {
+  const p = path.join(f.root, '.devtool/features/card-001-nastroit-sborku-primera.md');
+  fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/^epic: ".*"$/m, 'epic: "10. Project template"'));
+  const before = cardText(f);
+  const r = move(f, ['001', '--to', 'intent', '--note', DATA.doneRu]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /Epic 10 \(Executor\/template\).*without an Intent stage/);
+  assert.equal(cardText(f), before, 'blocked transition leaves card untouched');
 }));

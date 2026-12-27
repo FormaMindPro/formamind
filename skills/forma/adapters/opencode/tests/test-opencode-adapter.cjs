@@ -262,6 +262,24 @@ async function check(name, fn) {
         }, { root: process.cwd() });
         assert.equal(nativeRes.output.decision, 'deny');
       }
+
+      // Stop (session.idle) records factual session metrics to .opencode/.ledger/calls.jsonl
+      const stopRes = mod.dispatch('Stop', {
+        cwd: tmp,
+        sessionId: 'ses_hook_probe_1',
+        model: 'opencode-go/test-model',
+        tokens: { input: 120, output: 30, cache: { read: 450, write: 0 } },
+        duration_s: 7,
+      }, { root: tmp });
+      assert.equal(stopRes.exitCode, 0);
+      const ledgerPath = path.join(tmp, '.opencode', '.ledger', 'calls.jsonl');
+      assert.ok(fs.existsSync(ledgerPath), 'Stop must create .opencode/.ledger/calls.jsonl');
+      const ledgerRows = fs.readFileSync(ledgerPath, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      assert.equal(ledgerRows.length, 1);
+      assert.equal(ledgerRows[0].conversationId, 'ses_hook_probe_1');
+      assert.equal(ledgerRows[0].input_tokens, 120);
+      assert.equal(ledgerRows[0].cache_read_tokens, 450);
+      assert.equal(ledgerRows[0].output_tokens, 30);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

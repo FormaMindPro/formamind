@@ -187,12 +187,289 @@ function formatLine(rec) {
   return nStr + ' tokens (' + rStr + ' cache-read), ' + oStr + ' out, ' + tStr + ', `' + idTag + '`';
 }
 
+function normalizeDirPath(p) {
+  return String(p || '').replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+}
+
+/**
+ * Sums all assistant messages for a given sessionId in opencode.db (v2 or v1).
+ * Absent counters remain null (never 0).
+ */
+function readSessionAggregate(dbPath, sessionId) {
+  const sqlite = tryLoadSqlite();
+  if (!sqlite || !sqlite.DatabaseSync || !dbPath || !sessionId || !fs.existsSync(dbPath)) return null;
+  let db = null;
+  try {
+    db = new sqlite.DatabaseSync(dbPath, { readOnly: true });
+    let rows = [];
+    let isV2 = false;
+    try {
+      rows = db.prepare("SELECT id, session_id, time_created, time_updated, data FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY time_created ASC").all(sessionId);
+      if (rows.length > 0) isV2 = true;
+    } catch { /* table may not exist */ }
+    if (rows.length === 0) {
+      try {
+        rows = db.prepare("SELECT id, session_id, time_created, time_updated, data FROM message WHERE session_id = ? AND json_extract(data, '$.role') = 'assistant' ORDER BY time_created ASC").all(sessionId);
+      } catch { /* table may not exist */ }
+    }
+    if (!rows.length) return null;
+
+    let inSum = 0; let hasIn = false;
+    let outSum = 0; let hasOut = false;
+    let crSum = 0; let hasCr = false;
+    let cwSum = 0; let hasCw = false;
+    let reasSum = 0; let hasReas = false;
+    let minCreated = null;
+    let maxCompleted = null;
+    let model = null;
+    let provider = null;
+    let lastId = null;
+
+    for (const row of rows) {
+      lastId = row.id || lastId;
+      let data;
+      try { data = JSON.parse(row.data); } catch { continue; }
+      const t = extractTokensFromData(data);
+      if (t.tokens_in != null) { inSum += t.tokens_in; hasIn = true; }
+      if (t.tokens_out != null) { outSum += t.tokens_out; hasOut = true; }
+      if (t.cache_read != null) { crSum += t.cache_read; hasCr = true; }
+      if (t.cache_write != null) { cwSum += t.cache_write; hasCw = true; }
+      if (t.reasoning != null) { reasSum += t.reasoning; hasReas = true; }
+      const timeObj = data.time && typeof data.time === 'object' ? data.time : null;
+      const c = asNumber(timeObj ? timeObj.created : row.time_created);
+      const done = asNumber(timeObj ? timeObj.completed : row.time_updated);
+      if (c != null && (minCreated == null || c < minCreated)) minCreated = c;
+      if (done != null && (maxCompleted == null || done > maxCompleted)) maxCompleted = done;
+      if (isV2 && data.model && typeof data.model === 'object') {
+        provider = data.model.providerID || provider;
+        model = data.model.providerID ? data.model.providerID + '/' + data.model.id : (data.model.id || model);
+      } else if (data.modelID) {
+        provider = data.providerID || provider;
+        model = data.providerID ? data.providerID + '/' + data.modelID : data.modelID;
+      }
+    }
+
+    const durationS = (minCreated != null && maxCompleted != null && maxCompleted >= minCreated)
+      ? Math.round((maxCompleted - minCreated) / 1000)
+      : null;
+    const tsMs = maxCompleted || minCreated || null;
+
+    return {
+      source: isV2 ? 'opencode.db:session_message' : 'opencode.db:message',
+      session: sessionId,
+      id: lastId || sessionId,
+      timestamp: tsMs ? new Date(tsMs).toISOString() : new Date().toISOString(),
+      provider,
+      model,
+      duration_s: durationS,
+      tokens_in: hasIn ? inSum : null,
+      tokens_out: hasOut ? outSum : null,
+      cache_read: hasCr ? crSum : null,
+      cache_write: hasCw ? cwSum : null,
+      reasoning: hasReas ? reasSum : null,
+      messages: rows.length,
+    };
+  } catch {
+    return null;
+  } finally {
+    if (db) {
+      try { db.close(); } catch { /* ignore */ }
+    }
+  }
+}
+
+/**
+ * Appends a canonical OpenCode record to .opencode/.ledger/calls.jsonl (deduplicated by session/id).
+ * Never turns absent counters into 0 (keeps null). Returns true if written.
+ */
+function appendLedgerRecord(ledgerPath, rec) {
+  if (!ledgerPath || !rec || typeof rec !== 'object') return false;
+  const sessionId = rec.session || rec.conversationId || rec.id || null;
+  if (!sessionId || String(sessionId) === 'unknown') return false;
+
+  const entry = {
+    timestamp: rec.timestamp || new Date().toISOString(),
+    conversationId: String(sessionId),
+    id: rec.id ? String(rec.id) : String(sessionId),
+    session: String(sessionId),
+    engine: 'opencode',
+    card: rec.card || null,
+    provider: rec.provider || null,
+    model: rec.model || null,
+    input_tokens: asNumber(rec.input_tokens != null ? rec.input_tokens : rec.tokens_in),
+    cache_read_tokens: asNumber(rec.cache_read_tokens != null ? rec.cache_read_tokens : rec.cache_read),
+    cache_write_tokens: asNumber(rec.cache_write_tokens != null ? rec.cache_write_tokens : rec.cache_write),
+    output_tokens: asNumber(rec.output_tokens != null ? rec.output_tokens : rec.tokens_out),
+    tokens_in: asNumber(rec.tokens_in != null ? rec.tokens_in : rec.input_tokens),
+    tokens_out: asNumber(rec.tokens_out != null ? rec.tokens_out : rec.output_tokens),
+    cache_read: asNumber(rec.cache_read != null ? rec.cache_read : rec.cache_read_tokens),
+    cache_write: asNumber(rec.cache_write != null ? rec.cache_write : rec.cache_write_tokens),
+    reasoning: asNumber(rec.reasoning),
+    duration_s: asNumber(rec.duration_s),
+    source: rec.source || 'opencode-hook',
+  };
+
+  try {
+    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+    let existingLines = [];
+    if (fs.existsSync(ledgerPath)) {
+      existingLines = fs.readFileSync(ledgerPath, 'utf8').split(/\r?\n/).filter(Boolean);
+    }
+    let replaced = false;
+    const outLines = [];
+    for (const line of existingLines) {
+      try {
+        const prev = JSON.parse(line);
+        const same = (prev.conversationId && prev.conversationId === entry.conversationId)
+          || (prev.session && prev.session === entry.session);
+        if (same) {
+          // Skip identical duplicate; update if new entry has newer/richer metrics.
+          if (
+            prev.input_tokens === entry.input_tokens
+            && prev.output_tokens === entry.output_tokens
+            && prev.cache_read_tokens === entry.cache_read_tokens
+            && prev.duration_s === entry.duration_s
+          ) {
+            return false;
+          }
+          outLines.push(JSON.stringify(entry));
+          replaced = true;
+          continue;
+        }
+      } catch { /* preserve malformed line */ }
+      outLines.push(line);
+    }
+    if (replaced) {
+      const tmp = ledgerPath + '.tmp.' + process.pid + '.' + Date.now();
+      fs.writeFileSync(tmp, outLines.join('\n') + '\n', 'utf8');
+      fs.renameSync(tmp, ledgerPath);
+    } else {
+      fs.appendFileSync(ledgerPath, JSON.stringify(entry) + '\n', 'utf8');
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Records an OpenCode session into <root>/.opencode/.ledger/calls.jsonl on Stop / session.idle.
+ * Prefers opencode.db factual aggregate; falls back to payload token counters if present.
+ */
+function recordSessionToLedger(root, payload, opts) {
+  try {
+    const baseRoot = path.resolve(root || ROOT);
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const ledgerPath = o.ledger || path.join(baseRoot, '.opencode', '.ledger', 'calls.jsonl');
+    const dbPath = o.db || defaultDbPath();
+    const sessionId = p.sessionId || p.session_id || p.session || p.conversationId
+      || (p.properties && (p.properties.sessionID || p.properties.sessionId || p.properties.session_id))
+      || null;
+
+    let rec = null;
+    if (sessionId) {
+      rec = readSessionAggregate(dbPath, String(sessionId)) || readDbSpend(dbPath, String(sessionId));
+    }
+    if (!rec && (p.tokens || p.usage || p.tokens_in != null || p.input_tokens != null)) {
+      const t = extractTokensFromData(p.usage || p);
+      rec = {
+        source: 'opencode-hook-payload',
+        session: sessionId || p.id || null,
+        id: p.id || sessionId || null,
+        timestamp: p.timestamp || new Date().toISOString(),
+        provider: p.provider || null,
+        model: p.model || null,
+        duration_s: asNumber(p.duration_s),
+        ...t,
+      };
+    }
+    if (!rec && !sessionId) {
+      // Best-effort lookup of latest session for this workspace directory in opencode.db.
+      const sqlite = tryLoadSqlite();
+      if (sqlite && sqlite.DatabaseSync && dbPath && fs.existsSync(dbPath)) {
+        let db = null;
+        try {
+          db = new sqlite.DatabaseSync(dbPath, { readOnly: true });
+          const targetDir = normalizeDirPath(baseRoot);
+          const rows = db.prepare('SELECT id, directory FROM session ORDER BY time_updated DESC LIMIT 50').all();
+          const match = rows.find((r) => normalizeDirPath(r.directory) === targetDir);
+          if (match && match.id) rec = readSessionAggregate(dbPath, match.id);
+        } catch { /* ignore */ } finally {
+          if (db) { try { db.close(); } catch { /* ignore */ } }
+        }
+      }
+    }
+    if (!rec) return { recorded: false, reason: 'no-session-metrics' };
+    const written = appendLedgerRecord(ledgerPath, rec);
+    return { recorded: written, session: rec.session || null };
+  } catch {
+    return { recorded: false, reason: 'error' };
+  }
+}
+
+/**
+ * Syncs workspace sessions from opencode.db into <root>/.opencode/.ledger/calls.jsonl.
+ * When opts.onlyCardIds is true, only sessions referenced in board cards are synced
+ * (preserving 1:1 ledger-parity with cards).
+ */
+function syncWorkspaceLedger(root, opts) {
+  const baseRoot = path.resolve(root || ROOT);
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const dbPath = o.db || defaultDbPath();
+  const ledgerPath = o.ledger || path.join(baseRoot, '.opencode', '.ledger', 'calls.jsonl');
+  const sqlite = tryLoadSqlite();
+  if (!sqlite || !sqlite.DatabaseSync || !dbPath || !fs.existsSync(dbPath)) {
+    return { scanned: 0, written: 0 };
+  }
+
+  let cardIds = null;
+  if (o.onlyCardIds) {
+    cardIds = new Set();
+    try {
+      const cardLib = path.join(baseRoot, '.forma', 'dashboard', 'lib', 'card.cjs');
+      if (fs.existsSync(cardLib)) {
+        const { cardFiles } = require(cardLib);
+        for (const f of cardFiles(baseRoot)) {
+          const txt = fs.readFileSync(f, 'utf8');
+          const matches = txt.match(/ses_[A-Za-z0-9]+/g) || [];
+          for (const m of matches) cardIds.add(m);
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
+  let db = null;
+  let sessions = [];
+  try {
+    db = new sqlite.DatabaseSync(dbPath, { readOnly: true });
+    const targetDir = normalizeDirPath(baseRoot);
+    sessions = db.prepare('SELECT id, directory FROM session ORDER BY time_created ASC').all()
+      .filter((r) => normalizeDirPath(r.directory) === targetDir)
+      .filter((r) => !cardIds || cardIds.has(r.id));
+  } catch {
+    return { scanned: 0, written: 0 };
+  } finally {
+    if (db) { try { db.close(); } catch { /* ignore */ } }
+  }
+
+  let written = 0;
+  for (const s of sessions) {
+    const agg = readSessionAggregate(dbPath, s.id);
+    if (!agg) continue;
+    if (appendLedgerRecord(ledgerPath, agg)) written += 1;
+  }
+  return { scanned: sessions.length, written };
+}
+
 function parseArgs(argv) {
-  const out = { json: false, selftest: false, session: null, db: null, ledger: DEFAULT_LEDGER };
+  const out = { json: false, selftest: false, syncLedger: false, onlyCardIds: false, session: null, db: null, ledger: DEFAULT_LEDGER };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--json') out.json = true;
     else if (a === '--selftest') out.selftest = true;
+    else if (a === '--sync-ledger') out.syncLedger = true;
+    else if (a === '--only-card-ids') out.onlyCardIds = true;
     else if (a === '--last') continue;
     else if (a === '--session' && argv[i + 1]) out.session = argv[++i];
     else if (a === '--db' && argv[i + 1]) out.db = path.resolve(argv[++i]);
@@ -273,6 +550,12 @@ function main(argv) {
     return 1;
   }
   if (opts.selftest) return runSelftest();
+  if (opts.syncLedger) {
+    const res = syncWorkspaceLedger(ROOT, { db: opts.db, ledger: opts.ledger, onlyCardIds: opts.onlyCardIds });
+    if (opts.json) process.stdout.write(JSON.stringify({ ok: true, ...res }, null, 2) + '\n');
+    else process.stdout.write('opencode ledger sync: scanned=' + res.scanned + ' written=' + res.written + '\n');
+    return 0;
+  }
   const dbPath = opts.db || defaultDbPath();
   const rec = readDbSpend(dbPath, opts.session) || readLedgerLast(opts.ledger, opts.session);
   const line = formatLine(rec);
@@ -284,7 +567,20 @@ function main(argv) {
   return 0;
 }
 
-module.exports = { readDbSpend, readLedgerLast, formatLine, extractTokensFromData, durationFromTime, runSelftest, main };
+module.exports = {
+  defaultDbPath,
+  readDbSpend,
+  readSessionAggregate,
+  readLedgerLast,
+  appendLedgerRecord,
+  recordSessionToLedger,
+  syncWorkspaceLedger,
+  formatLine,
+  extractTokensFromData,
+  durationFromTime,
+  runSelftest,
+  main,
+};
 
 if (require.main === module) {
   process.exitCode = main(process.argv.slice(2));

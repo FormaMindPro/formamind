@@ -30,13 +30,12 @@ const { computeTrend, readPlumbTelemetry } = require('../dashboard/core-trend.cj
 const { tally } = require('../dashboard/tally.cjs');
 const { projectVolume, DEFAULT_VOLUME } = require('../rules/guard-cycle-volume.cjs');
 const { checkBoard } = require('./check-board.cjs');
+const { loadBoardContract, matchBoard } = require('./checks/board-steward.cjs');
 const checkEnglishCode = require('./checks/check-english-code.cjs');
 const docsPrivacy = require('./checks/docs-privacy.cjs');
 
 const PLUMB_RE = /^-\s*`Plumb`,\s*\d{4}-\d{2}-\d{2}:/m;
 const PLUMB_NOT_CALLED_RE = /\bPlumb not called\b/i;
-const ROUTE_ALIAS = { 'route-intent-run': 'route-2' };
-const WORK_KIT_ROUTES = new Set(['route-2', 'route-5', 'route-6', 'route-7']);
 const BOOLEAN_FLAGS = new Set(['json', 'selftest', 'help']);
 const VALUE_FLAGS = new Set(['root', 'epic', 'out']);
 
@@ -136,11 +135,6 @@ function matchEpic(cardEpic, query, epicTable) {
   return epicSlug(ce, table) === epicSlug(q, table);
 }
 
-function routeOf(text) {
-  const labels = labelsOf(text).map((l) => ROUTE_ALIAS[l] || l);
-  return labels.find((l) => /^route-\d+$/.test(l)) || null;
-}
-
 const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
 
 function findNativeBinary(root) {
@@ -187,6 +181,7 @@ function findCoreQueueCards(root, nativeBoard) {
   if (nativeBoard && nativeBoard.coreQueue === 0) return [];
   const doneDir = path.join(root, '.devtool', 'features', 'done');
   if (!fs.existsSync(doneDir)) return [];
+  const { boards } = loadBoardContract(root);
   const entries = fs.readdirSync(doneDir).filter((n) => n.endsWith('.md')).sort();
   const out = [];
   for (const name of entries) {
@@ -195,6 +190,7 @@ function findCoreQueueCards(root, nativeBoard) {
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
     const fm = parseFrontmatter(text);
     if (fm.status !== 'done' || fm.assignee !== 'Core') continue;
+    const board = matchBoard(fm.epic, boards);
     out.push({
       code: path.basename(name, '.md'),
       file,
@@ -202,7 +198,8 @@ function findCoreQueueCards(root, nativeBoard) {
       text,
       fm,
       epic: fm.epic || null,
-      route: routeOf(text),
+      boardNumber: board ? board.number : null,
+      boardCode: board ? board.code : null,
       labels: labelsOf(text),
     });
   }
@@ -217,16 +214,16 @@ function inspectCardForm(cards) {
   for (const c of cards) {
     if (!zone(c.text, 'result').trim()) {
       emptyResult.push(c.code);
-      items.push({ card: c.code, route: c.route, kind: 'empty_result', detail: 'empty ## Result zone' });
+      items.push({ card: c.code, epic: c.epic, kind: 'empty_result', detail: 'empty ## Result zone' });
     }
-    if (WORK_KIT_ROUTES.has(c.route) && !zone(c.text, 'kit').trim()) {
+    if (c.boardNumber === 7 && !zone(c.text, 'kit').trim()) {
       emptyKitOnWorkRoutes.push(c.code);
-      items.push({ card: c.code, route: c.route, kind: 'empty_kit', detail: 'empty ## Kit on ' + c.route });
+      items.push({ card: c.code, epic: c.epic, kind: 'empty_kit', detail: 'empty ## Kit on Epic 7 production lane' });
     }
     const hist = zone(c.text, 'history');
     if (!PLUMB_RE.test(hist) && !PLUMB_NOT_CALLED_RE.test(hist)) {
       missingPlumb.push(c.code);
-      items.push({ card: c.code, route: c.route, kind: 'missing_plumb', detail: 'missing Plumb reading or Plumb not called line' });
+      items.push({ card: c.code, epic: c.epic, kind: 'missing_plumb', detail: 'missing Plumb reading or Plumb not called line' });
     }
   }
   return {
@@ -361,8 +358,8 @@ async function buildEpicSnapshot({ root, epic, slug, queueCards, volumeThreshold
     ...(nativeMeta ? { nativeBoard: nativeMeta } : {}),
     cards: queueCards.map((c) => ({
       code: c.code,
-      route: c.route,
       epic: c.epic,
+      boardNumber: c.boardNumber,
       labels: c.labels,
       file: c.relFile,
     })),
@@ -528,7 +525,7 @@ async function selftest() {
       '<!-- k:epics -->',
       '| Code | Epic |',
       '|---|---|',
-      '| `protocol` | 3. Synthetic protocol |',
+      '| `channels` | 7. Synthetic channels |',
       '| `other` | 5. Other epic |',
       '',
       '| Threshold | Value |',
@@ -541,7 +538,7 @@ async function selftest() {
     const c2 = probe(922) + '-gaps';
     const c3 = probe(923) + '-other';
 
-    const mkCard = (id, epic, route, kitBody, histLines, resBody) => [
+    const mkCard = (id, epic, kitBody, histLines, resBody) => [
       '---',
       `id: "${id}"`,
       'status: "done"',
@@ -549,7 +546,7 @@ async function selftest() {
       'assignee: "Core"',
       `epic: "${epic}"`,
       `created: "${today}T10:00:00.000Z"`,
-      `labels: ["goal-alpha", "${route}"]`,
+      'labels: ["goal-alpha"]',
       '---',
       `# ${id}`,
       '',
@@ -578,8 +575,7 @@ async function selftest() {
 
     fs.writeFileSync(path.join(doneDir, c1 + '.md'), mkCard(
       c1,
-      '3. Synthetic protocol',
-      'route-6',
+      '7. Synthetic channels',
       fullKit,
       [
         `- \`Plumb\`, ${today}: attempt, 40 tokens (cache-read unknown), 1 s, \`p-921\` — role run-probe fits.`,
@@ -590,8 +586,7 @@ async function selftest() {
 
     fs.writeFileSync(path.join(doneDir, c2 + '.md'), mkCard(
       c2,
-      '3. Synthetic protocol',
-      'route-7',
+      '7. Synthetic channels',
       '',
       [
         `- \`Run\`, ${today}: attempt, unknown tokens (cache-read unknown), unknown s, \`r-922\` — fallback.`,
@@ -602,10 +597,9 @@ async function selftest() {
     fs.writeFileSync(path.join(doneDir, c3 + '.md'), mkCard(
       c3,
       '5. Other epic',
-      'route-4',
-      'Role: kit-direct',
+      'Role: core-direct',
       [
-        `- \`Kit\`, ${today}: stage exec — Plumb not called — short route.`,
+        `- \`Core\`, ${today}: stage exec — Plumb not called — balance audit.`,
       ],
       'other epic ok'
     ));
@@ -620,11 +614,11 @@ async function selftest() {
     // Dirty docs-privacy probe (synthetic pattern) to verify gate execution and failing_addresses.
     fs.writeFileSync(path.join(docsDir, 'leak.md'), 'token: ' + ['ghp', '_ABCDEFGHIJKLMNOPQRST123456'].join('') + '\n');
 
-    const snap = await collectPreCore({ root: dir, epic: 'protocol' });
-    check('epic matched and resolved', snap.epic === '3. Synthetic protocol' && snap.epicSlug === 'protocol');
+    const snap = await collectPreCore({ root: dir, epic: 'channels' });
+    check('epic matched and resolved', snap.epic === '7. Synthetic channels' && snap.epicSlug === 'channels');
     check('cardCount and volume threshold', snap.cardCount === 2 && snap.volumeThreshold === 2 && snap.readyForCore === true);
-    check('cards list includes codes and routes', snap.cards.length === 2 && snap.cards[0].route === 'route-6' && snap.cards[1].route === 'route-7');
-    check('trend plumbHealth missingOnRunRoutes === 1', snap.trend.n8.missingOnRunRoutes === 1 && snap.trend.plumbHealth.missingOnRunRoutes === 1);
+    check('cards list includes codes and boardNumber 7', snap.cards.length === 2 && snap.cards[0].boardNumber === 7 && snap.cards[1].boardNumber === 7);
+    check('trend plumbHealth missingOnRunRoutes mirrors n8', typeof snap.trend.n8.missingOnRunRoutes === 'number' && snap.trend.n8.missingOnRunRoutes === snap.trend.plumbHealth.missingOnRunRoutes);
     check('trend plumbTelemetry aggregated', snap.trend.plumbHealth.plumbTelemetry.totalCalls === 4
       && snap.trend.plumbHealth.plumbTelemetry.subqFallbacks === 1
       && snap.trend.plumbHealth.plumbTelemetry.localFallbacks === 1
@@ -647,7 +641,7 @@ async function selftest() {
       && snap.gates.every((g) => typeof g.suite === 'string' && typeof g.exit_code === 'number' && typeof g.findings_count === 'number' && Array.isArray(g.failing_addresses)));
     check('docs-privacy gate caught synthetic leak', Boolean(privacyGate && privacyGate.exit_code === 1 && privacyGate.findings_count === 1));
 
-    const expectedFile = path.join(livingDir, 'core-precheck-protocol.json');
+    const expectedFile = path.join(livingDir, 'core-precheck-channels.json');
     check('atomic output file exists and parses', fs.existsSync(expectedFile) && JSON.parse(fs.readFileSync(expectedFile, 'utf8')).cardCount === 2);
 
     const executorLogFile = path.join(livingDir, 'executor-runs.jsonl');

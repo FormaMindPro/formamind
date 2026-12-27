@@ -12,8 +12,8 @@ Reading order of a node: the law, then the engine's §8, then its own role file,
 
 | File | About | Size |
 |---|---|---|
-| `AGENTS.md` | sections 1–7: five pairs, route, thresholds, position marker, prohibitions 1–18, card, board. Whatever one node alone applies is cut out and left as a pointer «gist + file» | ~14 KB |
-| `.claude/rules/claude-8.md` (and `.agents/rules/gemini-8.md`, `.codex/CODEX-8.md`) | §8 — the engine's own architecture: how roles are delivered, the Plumb executors, automatic recording, hooks, permission levels | ~9 KB |
+| `AGENTS.md` | sections 1–7: five pairs, 10-epic `stage:executor` contours, thresholds, position marker, prohibitions 1–20, card, board. Whatever one node alone applies is cut out and left as a pointer «gist + file» | ~14 KB |
+| `.claude/rules/claude-8.md` (and `.agents/rules/gemini-8.md`) | §8 — the engine's own architecture: how roles are delivered, the Plumb executors, automatic recording, hooks, permission levels | ~9 KB |
 
 ### Level 2 — roles (the node that works)
 
@@ -35,8 +35,8 @@ Every rule moved out of the law into a role or on-demand file begins with the ma
 |---|---|---|
 | Common | `card-and-board.md`, `route-choice.md`, `spend-line.md`, `degraded-mode.md`, `citing-schema-to-human.md` | card fields and stages, board moves, human-row trace, credentials; route choice; the spend line; an engine without separate agents; quoting a schema |
 | `Intent` | `intent-goal-opening.md`, `intent-housekeeping.md`, `intent-session-start.md`, `intent-demo.md`, `intent-cycle-closing.md`, `intent-visual-check.md`, `intent-documentation.md`, `intent-emergency.md` | goal interview and epics; delete-guard, clean zones, narrow exception; start gate; demo; cycle closing; visual check; documentation; emergency |
-| `Spec` | `spec-slicing-details.md`, `spec-trial-pilot.md`, `spec-route8.md`, `spec-unattainable-value.md`, `spec-statistics.md`, `spec-cycle-boundary.md` | slicing detail; trial pilot; route-8; unattainable value; statistics; cycle boundary |
-| `Kit` | `kit-project-kitting.md`, `kit-recon.md`, `kit-arsenal.md`, `kit-limits.md`, `kit-graphs.md`, `kit-route8.md`, `kit-experience.md` | kitting a project; reconnaissance; arsenal; limits; graphs; route-8; experience |
+| `Spec` | `spec-slicing-details.md`, `spec-trial-pilot.md`, `spec-route8.md`, `spec-unattainable-value.md`, `spec-statistics.md`, `spec-cycle-boundary.md` | slicing detail; trial pilot; wave pipelines (Epic 6 -> Epic 7); unattainable value; statistics; cycle boundary |
+| `Kit` | `kit-project-kitting.md`, `kit-recon.md`, `kit-arsenal.md`, `kit-limits.md`, `kit-graphs.md`, `kit-route8.md`, `kit-experience.md` | kitting a project; reconnaissance; arsenal; limits; graphs; wave pipelines (Epic 6 -> Epic 7); experience |
 | `Run` | `run-external-model.md` | the external channel |
 
 Together ~26 files, ~130 KB. The node-to-file links are in the «Every request» table of `intent.md` and in the list at the end of each role.
@@ -50,9 +50,9 @@ Not law, but a node reads or obeys them, so they are part of the engine.
 | Source | Where | What it holds |
 |---|---|---|
 | Run profiles | `.claude/agents/run/*.md` | the catalog of executors: a «takes / does not take» line each; read by the Plumb and by `Kit`. Template profiles ship with the protocol; a project's own profiles come from `project/extensions/` |
-| Service agents | `plumb.md`, `extractor.md`, `asset-describer-haiku.md` | the built-in Plumb executor, a text extractor, an image describer |
+| Service agents | `plumb.md`, `executor.md`, `asset-describer.md`, `archivist.md`, `broker.md` | the built-in Plumb executor, service executor, asset describer, archivist, model broker |
 | Skills | `.claude/skills/` | `human-register`, `skill-authoring`, `graph-build`, `grilling`, `forma-grill-with-ui`, `project-knowledge` and product skills; the roles name them |
-| Project profile | `project/config/PROJECT.md` | thresholds, routes, Plumb executor and its thresholds, external services, project epics — settings, not rules |
+| Project profile | `project/config/PROJECT.md` | thresholds, contours, Plumb executor and its thresholds, external services, project epics — settings, not rules |
 | Credentials | `project/VARS/credentials.md`, `.env` | access, by prohibition 15 |
 | Permissions | `.claude/permission-levels.json`, `.claude/settings.json` | access levels and hook registration |
 | Protected paths | `.forma/rules/protected-paths.json`, `guard-delete.cjs`, `guard-core-cycle.cjs` | what the delete-guard blocks |
@@ -82,9 +82,8 @@ Not law, but a node reads or obeys them, so they are part of the engine.
 |---|---|
 | `PreToolUse` | `guard-delete.sh`, `tool-usage.sh` |
 | `UserPromptSubmit` | `unlock-delete.sh` |
-| `SessionStart` | `check-ready.sh`, `check-plugin-update.sh`, `check-dashboard.sh`, `intent-start.sh`, `card-assets-sweep.cjs` |
+| `SessionStart` | `check-ready.sh`, `check-plugin-update.sh`, `check-dashboard.sh`, `intent-start.sh` |
 | `PostToolUse` (Write, Edit) | `check-card.sh`, `sync-extensions.sh`, `auto-graphs.sh` |
-| `PostToolUse` (Bash, MCP) | `card-assets-sweep.cjs` |
 | `SubagentStop`, `SessionEnd` | `ledger-recorder.cjs`, `card-session-spend.cjs --auto` — described in `claude-8.md`, **not found in `.claude/settings.json`** (section 5, item 1) |
 
 ---

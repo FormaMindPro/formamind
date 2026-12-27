@@ -7,20 +7,15 @@
 
 const fs = require('fs');
 const path = require('path');
-const { cardFiles, createdDay, zone } = require('../../dashboard/lib/card.cjs');
+const { cardFiles, createdDay, field, zone } = require('../../dashboard/lib/card.cjs');
 const i18n = require('../../i18n/index.cjs');
 
 const HEAVY_TIERS = new Set(['heavy', 'pro']);
 const TIER_OVERRIDE_RE = /\btier\s*:\s*(heavy|pro)\b/i;
 const OVERRIDE_LINE_RE = new RegExp(i18n.alt('hist.override'), 'i');
-// The short routes (`route-0`, `route-4`): the card is executed by `Intent`/`Kit` itself, `Run` is not called - the model in
-// `## Kit` there is the node's own model (frontmatter), not an override of `Run`'s model.
-const NO_RUN_ROUTE_RE = /\broute-[04]\b/;
-
-function frontmatter(text) {
-  const end = text.indexOf('\n---', 4);
-  return end < 0 ? '' : text.slice(0, end);
-}
+// Contract v2.0: only Epic 7 (`channels`, owner `Run`) executes through `Run`.
+// Other epics (`Intent` solo in Epic 9, `Kit` in Epic 3, `Executor` in Epic 10, etc.) use their own node model.
+const RUN_EPIC_RE = /^7\./;
 
 function escapeRe(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -67,9 +62,15 @@ function modelUnitLine(kitZone) {
   return m ? m[0] : '';
 }
 
+/** Strip fallback clause(s) (e.g. "fallback: model", "fallback `model`") so only the primary model is checked. */
+function stripFallback(line) {
+  return String(line || '').replace(/(?:[;,(]\s*|\s+)fallback(?:\s*[:=]\s*|\s+)[^;)]*/gi, (m) => (m[0] === '(' ? '(' : ''));
+}
+
 function detectStrongerModel(kitZone, strongerModels) {
-  const line = modelUnitLine(kitZone);
-  if (!line) return null;
+  const rawLine = modelUnitLine(kitZone);
+  if (!rawLine) return null;
+  const line = stripFallback(rawLine);
   const tm = line.match(TIER_OVERRIDE_RE);
   if (tm) return 'tier: ' + tm[1].toLowerCase();
   for (const entry of strongerModels || []) {
@@ -79,7 +80,8 @@ function detectStrongerModel(kitZone, strongerModels) {
 }
 
 function cardProblem(f, text, strongerModels) {
-  if (NO_RUN_ROUTE_RE.test(frontmatter(text))) return null;
+  const epic = String(field(text, 'epic') || '').trim();
+  if (!RUN_EPIC_RE.test(epic)) return null;
   const kitZone = zone(text, 'kit');
   const model = detectStrongerModel(kitZone, strongerModels);
   if (!model) return null;
@@ -100,4 +102,4 @@ function run({ root, since }) {
   return problems;
 }
 
-module.exports = { id: 'run-model-override', since: 'run-model-override', run, loadStrongerModels, detectStrongerModel };
+module.exports = { id: 'run-model-override', since: 'run-model-override', run, loadStrongerModels, detectStrongerModel, stripFallback, cardProblem };

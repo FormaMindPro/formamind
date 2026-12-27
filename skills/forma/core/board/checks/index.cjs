@@ -67,6 +67,7 @@ const CHECKS = [
   require('./kit-completeness-gate.cjs'),
   require('./kit-diff-gate.cjs'),
   require('./kit-role-delta.cjs'),
+  require('./role-quality-gate.cjs'),
   require('./plumb-reading.cjs'),
   require('./plumb-name-gate.cjs'),
   require('./graph-refs.cjs'),

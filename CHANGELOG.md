@@ -3,6 +3,19 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.0] - 2026-12-27
+### Added
+- **Pure 10-epic routing contract (`boards.json`, `route-labels`, `guard-route-transition`, `card-move`):** retired legacy `route-0..9` and `over-1..4` labels in favor of the 10-epic lane architecture (2 production lanes, 2 short gateways, 6 specialized workshops) with constructive exit gates and full test-suite alignment (85/85 suites green).
+- **FormaMind Web Dashboard v3 (`skills/forma/core/dashboard/`):** interactive parchment Wu-Xing City HUD with live dynamic Summer/Winter telemetry panels, Global Goals + Umbrella goals & Interviews split, redesigned Forma tab (`Overview` with custom Wu-Xing illustration & 14 architectural cards, `10 Epics` with working contour-class filters, `Roles` cleaned of ghosts/duplicates, `Laws` with per-engine §8 discovery, `3-Layer Skills`, `Models` unified 5-nodes + 5-helpers matrix, `Scripts` & `Hooks` split), Engine vs Project Docs separation, full on-demand Card Markdown modal reader, and `POST /api/v3/model-preset` interactive preset switcher with inline `custom` editor.
+- **Multi-harness 4-mode model presets & constructive guard (`scripts/active-engine.cjs`, `adapters/gemini/hooks/guard-subagent-model.cjs`):** automatic active-harness detection wired across Gemini, OpenCode, ZCode, and Claude; 4 clean presets (`Mode 1 (default)`, `Mode 2`, `Mode 3`, `Custom`) × 5 separate nodes + 5 helpers across all 5 active harnesses; Priority 1 task override (`## Kit -> - Model:`) > Priority 2 `active_preset` enforcement; economy breakdown by model source (`preset` vs `override`); and Step 4b preset selection in `project-setup/SKILL.md`.
+- **3-layer Skills Standard & Libraries (`templates/skills-catalog.json`, `scripts/catalog-sync.cjs`, `skills/skill-authoring/SKILL.md`):** explicit separation of `core` (`.forma/skills/`), `project` (`project/skills/`), and read-only `harness` skills with `~/` home-path masking, protected-core shadowing guard, plus Connectors Library (`connectors-catalog.json`, 19 connectors) and Video Formats (`video-formats.json`).
+- **Constructive §8 compression:** compressed engine §8 rules across all adapters while preserving all mandatory markers and hooks, and exposed installed-engine §8 paragraphs directly in the dashboard Forma tab.
+
+### Fixed
+- **DeepSeek Harness `0.4.0-rc.1` compatibility (`adapters/dsh/plugins/forma-dashboard/package.json`, `cordis.patch.yml`):** widened `engines.dsh` to `>=0.3.0-rc.2 <1.0.0` and synced the `forma-mind-mcp` service definition into the canonical adapter.
+- **OpenCode & ZCode adapter parity:** synced OpenCode v1/v2 `opencode.db` + `.ledger/calls.jsonl` spend tracking (`plugins/forma-hooks.mjs`, `scripts/spend.cjs`, `tests/test-opencode-adapter.cjs`), ZCode `scripts/qwen-model-snapshot.cjs`, cleaned runtime tmp paths in dashboard plugin `config.json`, and fixed `check-release.cjs` `prose` regex false positive on `.forma/templates/connectors-catalog.json`.
+- **Dashboard `/data.json` & clean-zone hygiene:** restored `GET /data.json` in `serve.js`, removed all `v2.0` suffixes and model-name leaks from UI labels, removed hardcoded model pills from role cards, and replaced non-stub test card IDs with clean-zone stubs.
+
 ## [0.0.100] - 2026-12-22
 ### Added
 - **Adapter role-mirror release gate (`scripts/check-release.cjs`):** added `adapterRolesStop()` running `skills/forma/core/verify/gen-adapter-roles.cjs --check --adapter all --target protocol` so mirror drift against `agents-canon` blocks a release.

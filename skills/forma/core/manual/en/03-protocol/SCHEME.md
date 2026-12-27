@@ -26,6 +26,7 @@ Inside the **Engine** layer there is its own split by portability into the proto
 | `.forma/manual/en/03-protocol/SCHEME.md` | Engine | the structure of the schema — this file | no |
 | `.forma/living/CHANGELOG.md` | Engine | protocol journal: what changed and what it fixes | with version |
 | `.forma/protocol/skills/forma/SKILL.md` | Engine | installation procedure step by step | no |
+| `.forma/board/boards.json` | Engine | 10-epic `stage:executor` contract (`contract_version: "2.0"`), approval modes, legacy route map, optimization vectors | with version |
 | `.forma/protocol/skills/forma/template/AGENTS.md` | Engine | common rules (§1–7) — to all nodes, in any environment | no |
 | `.forma/protocol/skills/forma/template/rules/claude-8.md` | Engine | Claude Code wrapper: import of `@AGENTS.md` + §8 of the engine | no |
 | `.forma/protocol/skills/forma/templates-gemini/rules/gemini-8.md` | Engine | Antigravity wrapper: import of `@AGENTS.md` + §8 of the engine | no |
@@ -51,9 +52,15 @@ In the rest of the text, files are referenced by their short name: the names are
 
 ## 1. Composition
 
-Five nodes, five separate agents. **None of them has memory.** None confirms its own work by itself. The five nodes form **a single body of the Form (`forma`)**, protected by the emotional compass of five sentinel feelings (the awe of intent, the joy of simplicity, the naturalness of mastery, the disgust at substitution, the anger at the limit).
+Five core nodes (`Intent`, `Spec`, `Kit`, `Run`, `Core`), five separate agents — **none of them has memory**, none confirms its own work by itself. Together they form **a single body of the Form (`forma`)**, protected by the emotional compass of five sentinel feelings (the awe of intent, the joy of simplicity, the naturalness of mastery, the disgust at substitution, the anger at the limit).
 
-On this deployment, all five nodes run on one tier (`sonnet`) — the regulator is not the tier but the effort. The table holds the actual values of `.claude/agents/*.md`, not an example:
+Alongside the five core nodes, the operational board (`.forma/board/boards.json`, `contract_version: "2.0"`) defines **five specialized helpers** (`Broker`, `Archivist`, `Describer`, `Plumb`, `Executor`) — **ten stewards in total**, where each of the **10 epics** acts as a route template over the universal spine `intent -> spec -> kit -> run -> intent -> human -> core`:
+
+- **Production lanes (2):** Epic 9 `Intent` (`results` — solo production, umbrella checklists, human decisions; `human_required`) and Epic 7 `Run` (`channels` — mass production with dual entry `spec:spec/intent` and conditional `kit:plumb/kit?` skipped when `Plumb` matches; `human_on_accept`).
+- **Short gateways (2, no `intent`/`human`/`core`):** Epic 8 `Plumb` (`competencies` — *only matches tasks to catalog roles*) and Epic 3 `Kit` (`protocol` — *only creates and extends `Run` roles*, passing the mandatory constructive `role_quality_gate` before returning to Epic 8 `Plumb`). Protocol/infra edits route outside Epic 3: hygiene/config -> Epic 10 `Executor`, protocol engineering -> Epic 6 `Spec` -> Epic 7 `Run`, micro-edits -> Epic 9 `Intent`.
+- **Specialized workshops (6):** Epic 6 `Spec` (`discussion`, slices goals/waves; `core_only`), Epic 1 `Broker` (`analytics`, models/presets; `human_required`), Epic 5 `Core` (`balance`, cycle audit using internal `core` slots `spec:core -> kit:core -> run:core -> human:human -> core:core`, never `intent`; `human_on_verdict`), Epic 4 `Describer` (`resources`, asset indexing; `core_auto_human_on_alert`), Epic 2 `Archivist` (`structure`, documentation collection; `core_auto_human_on_alert`), and Epic 10 `Executor` (`template`, hygiene/config/template export; `core_only`, no `intent`/`human`).
+
+On this deployment, all five core nodes run on one tier (`sonnet`) — the regulator is not the tier but the effort. The table holds the actual values of `.claude/agents/*.md`, not an example:
 
 | Node | Code | Tier | Effort | Tool | Invoked |
 |---|---|---|---|---|---|
@@ -75,7 +82,7 @@ On this deployment, all five nodes run on one tier (`sonnet`) — the regulator 
 | Effort | how expanded the judgment is | `effort` in the agent's frontmatter |
 | Qualification | about what, and at what level | its own source for each node |
 
-Qualification — a slice of the subject matter, its own for each node; the level is read in place from what stands before the node (the brief — for `Intent`, `ROADMAP.md`/`GOAL.md` — for `Spec`, its own search of the arsenal — for `Kit`, the card — for `Run`; `Core` is not varied), not a separate field filled in advance (`CLAUDE.md`, `PROJECT.md`). It sets a vector, not a method.
+Qualification — a slice of the subject matter, its own for each node; the level is read in place from what stands before the node (the brief — for `Intent`, `ROADMAP.md`/`GOAL.md` — for `Spec`, its own search of the arsenal — for `Kit`, the card — for `Run`; `Core` is not varied), not a separate field filled in advance (`AGENTS.md`, `PROJECT.md`). It sets a vector, not a method.
 
 What each node works with, the human declares in `PROJECT.md`. `Kit` at the opening of a cycle **checks the declared against the arsenal and names the gap**, but does not choose tools for other nodes. **Only `Run` is kitted for a task** — tasks exist only for it.
 
@@ -204,6 +211,7 @@ project/              the project itself — the only thing here specific to a p
   features/           the Kanban Markdown extension board: card — file, status — in frontmatter (`status:`), not in a subfolder
     done/             closed cards — the only physical move (`AGENTS.md` §7)
 
+.forma/board/         10-epic stage:executor contract (`boards.json`, contract_version 2.0) and board tools (`card-move.cjs`, `new-card.cjs`)
 .forma/dashboard/            part of the forma core (not a separate plugin) — live visualization of the board (generate.js/serve.js/index.html), `node .forma/dashboard/serve.js` → localhost:5050, updated via SSE when a card is edited; watch.js/ensure-running.js — self-recovery
   graphify.config.json  trigger for graph rebuild (based on accumulated history) + doer (external-model/subagent/manual) — configured together with the human when installing the core
   graphify-trigger.cjs  accumulation counter, called from serve.js on every slice rebuild
@@ -274,6 +282,7 @@ Three doors, depending on the subject of the conversation. Open while a cycle is
 - `Kit` — speaks outward only when necessary: when a task requires a key, access or authorization from the human (the "human" line in the route); otherwise it kits the doer in silence.
 - `Core` — speaks outward only on a threshold violation of a cycle or on a stop of an unachieved cycle.
 - `Spec` and `Run` — have no external voice to the human: Spec's clarity is expressed in clean cards for Kit, and Run's truth is proven exclusively by fact in the "Result" zone.
+- **Helpers under the Law of the Outer Voice:** Epic 1 `Broker` routes model/preset decisions to the human through `Intent` (`human_required`); Epics 2 and 4 (`Archivist`, `Describer`) run as short service contours under `Core` (`core_auto_human_on_alert` — the human is involved only on alert/exception); Epic 10 `Executor` runs `core_only` (no `intent`, no `human`); Epics 8 and 3 (`Plumb`, `Kit`) are short internal gateways (`gateway_no_human`).
 
 **`Spec` and `Run` do not talk to the human.**
 

@@ -76,8 +76,8 @@ Initial setup of a fresh project in the Forma protocol is automated via the `pro
 
 ```mermaid
 flowchart LR
-    S1["1. RAM disk<br/>(vdisk-setup)"] --> S2["2. Thresholds<br/>(volume=25, attempts=3)"]
-    S2 --> S3["3. Plumb<br/>(executor and thresholds in PROJECT.md)"]
+    S1["1. RAM disk<br/>(vdisk-setup)"] --> S2["2. Thresholds<br/>(volume=25 per epic, attempts=3)"]
+    S2 --> S3["3. Plumb<br/>(Epic 8 gateway in PROJECT.md)"]
     S3 --> S4["4. Localization<br/>(ru/en or translation)"]
     S4 --> S5["5. Gate cleared<br/>(proceed to brief)"]
 ```
@@ -85,7 +85,32 @@ flowchart LR
 ### Five Steps of Initial Setup
 
 1. **Virtual RAM Disk (`vdisk-setup`):** Checks `R:\forma-tmp` availability and offers to provision the disk, ensuring all subsequent tests and builds run in high-speed RAM from day one.
-2. **Protocol Thresholds:** Sets canonical baseline values — 25 cards per cycle (`volume`) and at most 3 attempts per task (`attempts`). Token spend and elapsed time remain metrics and are never capped in advance.
-3. **Plumb Decision Model:** The external executor is named in the project layer — `project/config/PROJECT.md` (`k:routes.plumb_model`) — and called via OpenRouter Decisions API; the built-in fallback is the engine zone's weakest and cheapest executor. Calibration thresholds live in `project/config/PROJECT.md`, the limit is 100 calls per cycle; `.env` secret availability is verified safely (prohibition 15).
+2. **Protocol Thresholds:** Sets canonical baseline values — 25 cards per cycle (`volume`, counted **per epic**, `guard-cycle-volume.cjs`) and at most 3 attempts per task (`attempts`). Token spend and elapsed time remain metrics and are never capped in advance.
+3. **Plumb Decision Model (Epic 8 gateway):** The external executor is named in the project layer — `project/config/PROJECT.md` (`k:routes.plumb_model`) — and called via OpenRouter Decisions API; the built-in fallback is the engine zone's local `plumb` executor. Calibration thresholds live in `project/config/PROJECT.md`, the limit is 100 calls per cycle; `.env` secret availability is verified safely (prohibition 15).
 4. **Localization (i18n):** Checks the project document language. If a non-bundled language is chosen (beyond built-in `ru` and `en`), creates `.forma/translation-pending.json` and launches scaffold translation.
 5. **Start Gate Clearance:** Runs `check-ready.cjs`, confirms the removal of "STOP START", and hands off cleanly to the goal briefing interview (`grilling` / `forma-grill-with-ui`).
+
+---
+
+## 3. 10-Epic Board Engine (`stage:executor`, `boards.json`)
+
+The operational engine executes the `contract_version: "2.0"` board contract defined in `.forma/board/boards.json` and enforced by `card-move.cjs`, `check-ready.cjs`, and deterministic guard hooks (`guard-route-transition.cjs`, `guard-run-boundaries.cjs`, `guard-kit-scope.cjs`, `guard-cycle-volume.cjs`, `kit-role-delta.cjs`).
+
+### Universal Spine and Three Contour Classes
+
+Every card follows the universal 7-stage spine (`intent -> spec -> kit -> run -> intent -> human -> core`), instantiated per epic as `stage:executor` steps:
+
+| Contour class | Epics | Operational mechanics |
+|---|---|---|
+| **Production (2)** | Epic 9 `Intent` (`results`), Epic 7 `Run` (`channels`) | Epic 9 runs solo production, umbrella checklists, and human decisions (`human_required`). Epic 7 runs mass production with dual entry `spec:spec/intent` and conditional `kit:plumb/kit?` (skipped when `Plumb` matches); returns route role defects to Epic 8 `Plumb` -> Epic 3 `Kit` and slicing/budget defects to Epic 6 `Spec`. |
+| **Short gateways (2)** | Epic 8 `Plumb` (`competencies`), Epic 3 `Kit` (`protocol`) | Fast internal gateways (`gateway_no_human`, no `intent`/`human`/`core`). Epic 8 matches roles (`matched` -> Epic 7, `missing` -> Epic 3, `unclear` -> Epic 6). Epic 3 *only creates and extends `Run` roles* (`spec:plumb -> kit:kit -> run:kit`) and must pass the constructive `role_quality_gate` before returning to Epic 8. Protocol/infra edits route outside Epic 3 (hygiene/config -> Epic 10 `Executor`, protocol engineering -> Epic 6 -> Epic 7 `Run`, micro-edits -> Epic 9 `Intent`). |
+| **Specialized workshops (6)** | Epic 6 `Spec` (`discussion`), Epic 1 `Broker` (`analytics`), Epic 5 `Core` (`balance`), Epic 4 `Describer` (`resources`), Epic 2 `Archivist` (`structure`), Epic 10 `Executor` (`template`) | Epic 6 slices goals/waves (`core_only`). Epic 1 configures models/presets (`human_required`). Epic 5 audits cycle balance using internal `core` slots (`spec:core -> kit:core -> run:core -> human:human -> core:core`, never `intent`). Epics 2 and 4 run as short service contours under `Core` (`core_auto_human_on_alert`, `human` only on alert/exception). Epic 10 runs `core_only` (no `intent`, no `human`). |
+
+### Five Constructive Optimization Vectors
+
+The engine tracks five structural KPIs (`boards.json` `vectors`) to shift repeatable overhead out of LLM reasoning and into deterministic zero-token checks:
+1. `kit_to_plumb` (Epics 3, 8) — `plumb_hit_rate` -> 100%, `Kit` calls -> 0.
+2. `spec_broker_efficiency` (Epics 6, 1, 7, 2) — lower `run_cost_per_closed_card` via model selection and role reuse.
+3. `intent_describer_run_graphs` (Epics 9, 4, 7) — maximize `resource_coverage` with zero orphan assets.
+4. `core_constructive_ratio` (Epic 5) — raise `constructive_ratio` by replacing repeatable LLM checks with scripts and gates.
+5. `executor_hygiene_template` (Epic 10) — maintain `hygiene_score` at zero violations and keep the project exportable as a template.

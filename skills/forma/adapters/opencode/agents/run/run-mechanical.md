@@ -1,7 +1,7 @@
 ---
 name: run-mechanical
 description: Run — a purely mechanical step repeated over a list, by a kit-issued script
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: light
 effort: medium
 tools:

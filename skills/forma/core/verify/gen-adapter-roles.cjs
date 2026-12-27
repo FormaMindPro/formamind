@@ -301,11 +301,11 @@ const ADAPTER_SPECS = {
     onDemandFrontmatter: false,
     rolesDirWord: 'agents',
     defaultNodeModels: {
-      intent: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'high' },
-      spec: { model: 'opencode-go/deepseek-v4-pro', effort: 'high' },
-      kit: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'high' },
-      run: { model: 'opencode-go/deepseek-v4.1-flash-fast', effort: 'medium' },
-      core: { model: 'opencode-go/deepseek-v4-pro', effort: 'high' },
+      intent: { model: 'opencode-go/muse-ember-1.1', effort: 'high' },
+      spec: { model: 'opencode-go/muse-ember-1.1', effort: 'high' },
+      kit: { model: 'opencode-go/muse-ember-1.1', effort: 'high' },
+      run: { model: 'opencode-go/muse-ember-1.1', effort: 'medium' },
+      core: { model: 'opencode-go/muse-ember-1.1', effort: 'high' },
     },
     helperModels: {
       plumb: { model: 'opencode-go/deepseek-v4.1-flash-fast', effort: 'low' },

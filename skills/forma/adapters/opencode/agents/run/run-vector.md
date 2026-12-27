@@ -1,7 +1,7 @@
 ---
 name: run-vector
 description: Run — hand-authors one vector asset (SVG markup), no prompt-based generation
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: light
 effort: medium
 tools:

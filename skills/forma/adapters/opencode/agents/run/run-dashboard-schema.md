@@ -1,7 +1,7 @@
 ---
 name: run-dashboard-schema
 description: Run — builds and tests the interactive engine-schema tab of the dashboard (block manifest, data builder from real files, block rendering, arrows and link filters, settings tab with RU/EN locales, ENGINE-MAP reconciliation test) in .forma/dashboard/, template copy in the protocol clone (dev), commit without push
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: standard
 effort: medium
 tools:

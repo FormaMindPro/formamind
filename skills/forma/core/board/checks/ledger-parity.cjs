@@ -31,6 +31,7 @@ const LINE_DATE_RE = /(\d{4}-\d{2}-\d{2}):\s*attempt,/;
 const LINE_ID_RE = /,\s*`([^`\s]+)`\s*—/;
 const LINE_TAG_RE = /—\s*([a-z][a-z0-9-]*):/;
 const SPEND_ROW_RE = new RegExp(SPEND_SOURCE); // SPEND_SOURCE - the segment template of a spend line
+const SUBAGENT_SPEND_STEPS_RE = /\(card-subagent-spend\)\s*:\s*(?:\u0448\u0430\u0433\u043e\u0432|steps?)\s+(\d+)/i;
 
 /** Format at most MAX_SHOWN pre-rendered items while reporting the exact total overflow count. */
 function formatPreviewList(preview, total) {
@@ -85,9 +86,11 @@ function spendRow(file, line) {
   const id = idm && !idm[1].includes('unknown') ? idm[1].trim() : null;
   const tag = LINE_TAG_RE.exec(t);
   const m = SPEND_ROW_RE.exec(t);
+  const sm = SUBAGENT_SPEND_STEPS_RE.exec(t);
   return {
     file, date: d[1], id, tag: tag ? tag[1] : null,
     session: /card-session-spend/.test(t),
+    subagentSteps: sm ? parseInt(sm[1], 10) : null,
     tokens: m && m[3] && m[3] !== 'unknown' ? toInt(m[3]) : null,
     cache: m && m[4] != null ? toInt(m[4]) : null,
     out: outTokens(t),
@@ -157,10 +160,16 @@ function run({ root, since, info, extraRows }) {
     for (const c of calls) {
       const known = [c.input_tokens, c.output_tokens, c.cache_read_tokens, c.cache_write_tokens].every((x) => x == null || Number.isFinite(Number(x)));
       if (!known) continue;
+      const stepsVal = c.steps != null && Number.isFinite(Number(c.steps)) ? Number(c.steps) : null;
+      const partialSingleStep = (stepsVal == null || stepsVal <= 1)
+        && (c.cache_read_tokens == null || Number(c.cache_read_tokens) === 0);
       totals.set(c.conversationId, {
         tokens: [c.input_tokens, c.output_tokens, c.cache_read_tokens, c.cache_write_tokens].every((x) => x == null) ? null
           : [c.input_tokens, c.output_tokens, c.cache_read_tokens, c.cache_write_tokens].reduce((a, x) => a + (Number(x) || 0), 0),
-        cache: c.cache_read_tokens, out: c.output_tokens,
+        cache: c.cache_read_tokens,
+        out: c.output_tokens,
+        steps: stepsVal,
+        partialSingleStep,
       });
     }
     // Per-card sums: batches (fractions) and continuations (deltas) summed over all lines of an id give the journal's total.
@@ -175,10 +184,16 @@ function run({ root, since, info, extraRows }) {
         continue;
       }
       if (r.tokens == null) continue; // "unknown tokens" - nothing to reconcile, this is not zero
-      const s = sums.get(r.id) || { tokens: 0, cache: 0, out: 0, cacheKnown: true, outKnown: true, files: new Set() };
+      const s = sums.get(r.id) || {
+        tokens: 0, cache: 0, out: 0,
+        cacheKnown: true, outKnown: true,
+        allSubagentMultiStep: true,
+        files: new Set(),
+      };
       s.tokens += r.tokens;
       if (r.cache != null) s.cache += r.cache; else s.cacheKnown = false;
       if (r.out != null) s.out += r.out; else s.outKnown = false;
+      if (!(r.subagentSteps && r.subagentSteps > 1)) s.allSubagentMultiStep = false;
       s.files.add(r.file);
       sums.set(r.id, s);
     }
@@ -188,6 +203,15 @@ function run({ root, since, info, extraRows }) {
       const diffCache = t.cache != null && s.cacheKnown && t.cache !== s.cache;
       const diffOut = t.out != null && s.outKnown && t.out !== s.out;
       if (!diffTokens && !diffCache && !diffOut) continue;
+      // A multi-step live transcript recorded by card-subagent-spend legitimately exceeds
+      // a 1-step partial snapshot captured by post-invocation while the subagent was still running.
+      // Monotonic bounds ensure under-reporting below the ledger snapshot still fails.
+      const coversPartialLedger = s.allSubagentMultiStep
+        && t.partialSingleStep
+        && (t.tokens == null || s.tokens >= t.tokens)
+        && (t.cache == null || !s.cacheKnown || s.cache >= t.cache)
+        && (t.out == null || !s.outKnown || s.out >= t.out);
+      if (coversPartialLedger) continue;
       mismatchCount += 1;
       if (mismatchPreview.length < MAX_PREVIEW) {
         const parts = [];

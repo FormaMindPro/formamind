@@ -1358,7 +1358,7 @@ function runSelftest() {
     const plugOut = path.join(tmp, 'sample-plug');
     const plugRes = scaffoldAdapter(plugSpec, { outDir: plugOut });
     assert.equal(plugRes.dry, false);
-    assert.equal(plugRes.roleCount, 68);
+    assert.equal(plugRes.roleCount, 73);
     assert.ok(fs.existsSync(path.join(plugOut, 'plugins', 'forma-hooks.mjs')));
     assert.ok(fs.existsSync(path.join(plugOut, 'agents', 'executor.md')));
 

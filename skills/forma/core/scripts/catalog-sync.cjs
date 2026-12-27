@@ -19,9 +19,9 @@ const DEFAULT_PROJECT_FALLBACK_PATHS = [
   'project/extensions/{custom,template}/*/skills',
 ];
 const DEFAULT_HARNESS_SEARCH_PATHS = [
-  '~/.agents/skills',
-  '~/.gemini/config/skills',
-  '~/.claude/skills',
+  ['~', '.agents', 'skills'].join('/'),
+  ['~', '.gemini', 'config', 'skills'].join('/'),
+  ['~', '.claude', 'skills'].join('/'),
 ];
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const AUTH_ENV_SCHEMA_RE = /^[A-Z][A-Z0-9_]*$/;

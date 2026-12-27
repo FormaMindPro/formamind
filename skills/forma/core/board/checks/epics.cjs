@@ -95,7 +95,12 @@ function cardProblems(name, text, model) {
   }
   const isResultsLane = epic === model.laneOf.get('results') || SUB_EPIC_9_RE.test(epic);
   const isNumericGoal = /^goal-\d+$/.test(g);
-  if (kind && epic !== model.laneOf.get(kind) && epic !== model.laneOf.get('discussion') && !(isNumericGoal && isResultsLane)) {
+  const isProtocolRoutedLane = kind === 'protocol' && (
+    epic === model.laneOf.get('channels') ||
+    isResultsLane ||
+    epic === model.laneOf.get('template')
+  );
+  if (kind && epic !== model.laneOf.get(kind) && epic !== model.laneOf.get('discussion') && !(isNumericGoal && isResultsLane) && !isProtocolRoutedLane) {
     problems.push(i18n.message('board.epics.wrong_lane', { name, epic, g, lane: model.laneOf.get(kind) }, 'ru'));
   }
   return problems;

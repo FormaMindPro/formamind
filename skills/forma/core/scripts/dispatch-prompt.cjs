@@ -87,12 +87,89 @@ function findCorePrechecks(root) {
   }
 }
 
-function build({ node, card, marker, note, withTask, root, engine }) {
+function loadBoardsContract(root) {
+  const base = root ? path.resolve(root) : process.cwd();
+  const candidates = [
+    path.join(base, '.forma', 'board', 'boards.json'),
+    path.join(base, '.forma', 'protocol', 'skills', 'forma', 'core', 'board', 'boards.json'),
+    path.resolve(__dirname, '../board/boards.json'),
+  ];
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (raw && Array.isArray(raw.boards) && raw.boards.length) {
+        return {
+          boards: raw.boards,
+          legacy_route_map: (raw.legacy_route_map && typeof raw.legacy_route_map === 'object') ? raw.legacy_route_map : {},
+        };
+      }
+    } catch { /* try next */ }
+  }
+  return null;
+}
+
+function resolveBoardForCard(cardPath, contract, explicitEpic) {
+  if (!contract || !Array.isArray(contract.boards)) return null;
+  const findByHint = (hint) => {
+    if (hint == null) return null;
+    const s = String(hint).trim();
+    if (!s) return null;
+    const numM = /^(\d+)(?:\b|\.)/.exec(s);
+    if (numM) {
+      const n = Number(numM[1]);
+      return contract.boards.find((b) => Number(b.number) === n) || null;
+    }
+    const low = s.toLowerCase();
+    return contract.boards.find((b) => String(b.code || '').toLowerCase() === low
+      || String(b.owner || '').toLowerCase() === low) || null;
+  };
+  if (explicitEpic != null) {
+    const byExplicit = findByHint(explicitEpic);
+    if (byExplicit) return byExplicit;
+  }
+  if (!cardPath) return null;
+  try {
+    if (!fs.existsSync(cardPath)) return null;
+    const md = fs.readFileSync(cardPath, 'utf8');
+    const epM = /^\s*epic\s*:\s*"?([^"\n]*)"?\s*$/m.exec(md);
+    if (epM) {
+      const byEpic = findByHint(epM[1]);
+      if (byEpic) return byEpic;
+    }
+    const lblM = /^\s*labels\s*:\s*\[([^\]\n]*)\]/m.exec(md);
+    if (lblM && contract.legacy_route_map) {
+      const labels = lblM[1].split(',').map((x) => x.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+      for (const l of labels) {
+        const mapped = contract.legacy_route_map[l];
+        if (mapped && mapped.epic != null) {
+          const byRoute = findByHint(mapped.epic);
+          if (byRoute) return byRoute;
+        }
+      }
+    }
+  } catch { /* ignore unreadable card */ }
+  return null;
+}
+
+function build({ node, card, marker, note, withTask, root, engine, epic }) {
   const problems = [];
   if (!NODES.includes(node)) problems.push('node "' + node + '" is not one of ' + NODES.join('|'));
   if (!MARKERS.includes(marker)) problems.push('marker "' + marker + '" is not one of ' + MARKERS.join('|'));
   if (!card) problems.push('card path is required');
   if (problems.length) return { problems };
+
+  const contract = loadBoardsContract(root);
+  const board = resolveBoardForCard(card, contract, epic);
+  if (board && Number(board.number) === 5 && node === 'Intent') {
+    return {
+      problems: [
+        'Epic 5 (Core/balance) internal slots belong to Core, never Intent (stage_chain: '
+        + (Array.isArray(board.stage_chain) ? board.stage_chain.join(' -> ') : 'spec:core -> kit:core -> run:core -> human:human -> core:core')
+        + ')',
+      ],
+    };
+  }
 
   const siteHosts = new Set();
   const secrets = loadSecrets(root, siteHosts);
@@ -116,6 +193,13 @@ function build({ node, card, marker, note, withTask, root, engine }) {
   let prompt = (TEMPLATES[node] || '')
     .replace('{marker}', marker)
     .replace('{card}', card);
+  if (board) {
+    const chain = Array.isArray(board.stage_chain) ? board.stage_chain.join(' -> ') : '';
+    prompt += '\nEpic contract: #' + board.number + ' ' + board.code + '/' + board.owner
+      + ' | lane=' + (board.lane_class || 'workshop')
+      + ' | approval=' + (board.approval_mode || 'human_required')
+      + (chain ? ' | chain=' + chain : '');
+  }
   if (node === 'Spec' || node === 'Kit') {
     const activeEngine = String(engine || process.env.FORMA_ENGINE || '').trim();
     if (activeEngine) prompt += '\nActive engine: ' + activeEngine;
@@ -207,6 +291,15 @@ function selfTest() {
     const coreWithPre = build({ node: 'Core', card: probe, marker: 'holding course', root: tmp });
     ok('Core prompt lists existing core-precheck-*.json files', coreWithPre.prompt
       && coreWithPre.prompt.includes('.forma/living/core-precheck-epic1.json'));
+
+    const epic7 = build({ node: 'Run', card: probe, marker: 'holding course', root: tmp, epic: 7 });
+    ok('Epic 7 prompt carries stage_chain, approval_mode, and lane_class from boards.json', epic7.prompt
+      && epic7.prompt.includes('lane=production')
+      && epic7.prompt.includes('approval=human_on_accept')
+      && epic7.prompt.includes('kit:plumb/kit?'));
+
+    const epic5Intent = build({ node: 'Intent', card: probe, marker: 'holding course', root: tmp, epic: 5 });
+    ok('Epic 5 rejects Intent node (Core internal slots only)', (epic5Intent.problems || []).some((p) => p.includes('Epic 5')));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -217,7 +310,7 @@ function selfTest() {
 function main() {
   const argv = process.argv.slice(2);
   if (argv.includes('--self-test')) selfTest();
-  const a = { node: null, card: null, marker: null, note: null, withTask: false, root: process.cwd(), engine: null };
+  const a = { node: null, card: null, marker: null, note: null, withTask: false, root: process.cwd(), engine: null, epic: null };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
     if (v === '--node') a.node = argv[++i];
@@ -227,6 +320,7 @@ function main() {
     else if (v === '--with-task') a.withTask = true;
     else if (v === '--root') a.root = path.resolve(argv[++i]);
     else if (v === '--engine') a.engine = argv[++i];
+    else if (v === '--epic') a.epic = argv[++i];
     else { console.error('unknown argument: ' + v); process.exit(1); }
   }
   const r = build(a);
@@ -236,4 +330,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { MARKERS, NODES, TEMPLATES, build };
+module.exports = { MARKERS, NODES, TEMPLATES, loadBoardsContract, resolveBoardForCard, build };

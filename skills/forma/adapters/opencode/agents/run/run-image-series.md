@@ -1,7 +1,7 @@
 ---
 name: run-image-series
 description: Run — generates a series or package of images in one consistent style via Magnific
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: light
 effort: medium
 tools:

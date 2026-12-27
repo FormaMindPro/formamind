@@ -2,16 +2,16 @@
 'use strict';
 
 /**
- * slice-batch.cjs - Spec batch wave slicer (route-6 fast-path vs route-7 Kit split).
+ * slice-batch.cjs - Spec batch wave slicer (boards.json v2.0: direct Run vs Kit split).
  *
  * Reads a wave specification JSON (`{ epic, goal, wave, engine, cards }`), creates each
  * card via new-card.cjs in `backlog/Spec`, runs Plumb + Broker, and routes each card:
  *   - above threshold (leader >= 80, gap >= 40, noul >= 0.75, clarity >= 3) with a valid
  *     catalog role: fills all 6 canonical ## Kit units + Constraints + Verification,
- *     keeps route-6, and hands off via card-move.cjs --to run --node Spec (or sets
+ *     skips conditional Kit, and hands off via card-move.cjs --to run --node Spec (or sets
  *     todo/Run when an `after` dependency is still pending).
- *   - below threshold (or fallback / missing role profile): leaves ## Kit empty,
- *     switches to route-7 (why: plumb), and moves --to kit --node Spec (todo/Kit).
+ *   - below threshold (or fallback / missing role profile): leaves ## Kit empty and moves
+ *     --to kit --node Spec (todo/Kit).
  *
  * Usage:
  *   node slice-batch.cjs --spec <wave.json> [--root <dir>] [--engine gemini] [--dry] [--self-test] [--help]
@@ -25,11 +25,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+const { loadBoardContract } = require('./checks/board-steward.cjs');
+
 const NL = String.fromCharCode(10);
 const DEFAULT_THRESHOLDS = { leader: 80, gap: 40, noul: 0.75, clarity: 3 };
 
 const HELP = [
-  'slice-batch.cjs - batch wave slicer for Spec (route-6 vs route-7).',
+  'slice-batch.cjs - batch wave slicer for Spec (v2.0 direct Run vs Kit split).',
   '',
   'Usage:',
   '  node slice-batch.cjs --spec <wave.json> [--root <dir>] [--engine gemini] [--dry] [--self-test] [--help]',
@@ -103,17 +105,22 @@ function readEpicLanes(root) {
   return lanes;
 }
 
-function resolveKindAndType(spec, card, lanes) {
+function resolveKindAndType(spec, card, lanes, boards = []) {
   const cardTypes = new Set(['work', 'tooling', 'decision']);
   let kind = null;
   let type = card.type && cardTypes.has(card.type) ? card.type : null;
   if (card.kind && lanes.has(card.kind)) kind = card.kind;
   else if (card.kind && cardTypes.has(card.kind)) type = type || card.kind;
-  if (!kind && spec.epic) {
-    if (lanes.has(spec.epic)) kind = spec.epic;
-    else {
+  if (!kind && spec.epic != null) {
+    const epicKey = String(spec.epic).trim();
+    if (lanes.has(epicKey)) kind = epicKey;
+    else if (/^\d+$/.test(epicKey) && Array.isArray(boards)) {
+      const byNum = boards.find((b) => b.number === Number(epicKey));
+      if (byNum && lanes.has(byNum.code)) kind = byNum.code;
+    }
+    if (!kind) {
       for (const [k, v] of lanes.entries()) {
-        if (v === spec.epic) { kind = k; break; }
+        if (v === epicKey) { kind = k; break; }
       }
     }
   }
@@ -153,8 +160,6 @@ function buildNewCardArgs(ctx) {
     '--status', 'backlog',
     '--assignee', 'Spec',
     '--node', 'Spec',
-    '--route', '6',
-    '--why', 'ready',
     '--stage', 'card',
     '--priority', String(card.priority || spec.priority || 'medium'),
     '--no-graph',
@@ -344,18 +349,17 @@ function stageTodoRunPending(ctx) {
   if (chk.status !== 0) throw new Error('board check failed for todo/Run: ' + (chk.stdout + chk.stderr).trim());
 }
 
-function switchToRoute7(cardFile) {
+function prepareForKit(cardFile) {
   const day = new Date().toISOString().slice(0, 10);
   let md = fs.readFileSync(cardFile, 'utf8');
-  md = md.replace(/^(labels:\s*\[[^\]]*)"route-6"/m, '$1"route-7"');
   md = setCardZone(md, /^##\s+(?:Kit|\u0421\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0435)\b/i, '');
   fs.writeFileSync(cardFile, md, 'utf8');
-  appendHistoryLine(cardFile, '- `Spec`, ' + day + ': route route-7 (why: plumb) \u2014 below Plumb threshold; routed to Kit.');
+  appendHistoryLine(cardFile, '- `Spec`, ' + day + ': below Plumb threshold \u2014 routed to Kit.');
 }
 
 function processSingleCard(ctx) {
-  const { root, spec, card, lanes, paths, engine, plumbRunner, brokerRunner, plumbMod, guardRole, cardLib } = ctx;
-  const { kind, type } = resolveKindAndType(spec, card, lanes);
+  const { root, spec, card, lanes, boards, paths, engine, plumbRunner, brokerRunner, plumbMod, guardRole, cardLib } = ctx;
+  const { kind, type } = resolveKindAndType(spec, card, lanes, boards);
   const newRes = runNodeScript(paths.newCard, buildNewCardArgs({ root, spec, card, kind, type, dry: false }), { cwd: root });
   if (newRes.status !== 0) {
     throw new Error('new-card failed: ' + (newRes.stderr || newRes.stdout).trim());
@@ -378,50 +382,50 @@ function processSingleCard(ctx) {
     if (pendingAfter) {
       stageTodoRunPending({ cardFile, cardId: code.id, kitBody, afterNums, paths, root });
       return {
-        route: 'route-6', status: 'todo', assignee: 'Run', pendingAfter: true,
+        lane: 'direct-run', status: 'todo', assignee: 'Run', pendingAfter: true,
         id: code.id, num: code.num, file: rel, title: card.title, role: roleName, model: brokerRes && brokerRes.address || null,
       };
     }
     const mv = runNodeScript(
       paths.cardMove,
-      [code.id, '--to', 'run', '--node', 'Spec', '--note', 'route-6 direct to Run (plumb passed)', '--kit', '-'],
+      [code.id, '--to', 'run', '--node', 'Spec', '--note', 'Spec direct to Run (plumb passed)', '--kit', '-'],
       { cwd: root, input: kitBody }
     );
     if (mv.status !== 0) throw new Error('card-move --to run failed: ' + (mv.stderr || mv.stdout).trim());
     return {
-      route: 'route-6', status: 'in-progress', assignee: 'Run', pendingAfter: false,
+      lane: 'direct-run', status: 'in-progress', assignee: 'Run', pendingAfter: false,
       id: code.id, num: code.num, file: rel, title: card.title, role: roleName, model: brokerRes && brokerRes.address || null,
     };
   }
-  const r7Reason = evalRes.passed ? ('role profile missing: ' + roleName) : evalRes.reason;
-  switchToRoute7(cardFile);
+  const kitReason = evalRes.passed ? ('role profile missing: ' + roleName) : evalRes.reason;
+  prepareForKit(cardFile);
   const mvKit = runNodeScript(
     paths.cardMove,
-    [code.id, '--to', 'kit', '--node', 'Spec', '--note', 'below Plumb threshold (why: plumb)'],
+    [code.id, '--to', 'kit', '--node', 'Spec', '--note', 'below Plumb threshold (routed to Kit)'],
     { cwd: root }
   );
   if (mvKit.status !== 0) throw new Error('card-move --to kit failed: ' + (mvKit.stderr || mvKit.stdout).trim());
   return {
-    route: 'route-7', status: 'todo', assignee: 'Kit', pendingAfter: false,
-    id: code.id, num: code.num, file: rel, title: card.title, reason: r7Reason,
+    lane: 'kit', status: 'todo', assignee: 'Kit', pendingAfter: false,
+    id: code.id, num: code.num, file: rel, title: card.title, reason: kitReason,
   };
 }
 
-function dryRunBatch(spec, lanes, root, paths) {
+function dryRunBatch(spec, lanes, boards, root, paths) {
   const created = [];
   const errors = [];
   for (let i = 0; i < spec.cards.length; i += 1) {
     const card = spec.cards[i];
     try {
-      const { kind, type } = resolveKindAndType(spec, card, lanes);
+      const { kind, type } = resolveKindAndType(spec, card, lanes, boards);
       const r = runNodeScript(paths.newCard, buildNewCardArgs({ root, spec, card, kind, type, dry: true }), { cwd: root });
       if (r.status !== 0) throw new Error((r.stderr || r.stdout).trim());
-      created.push({ title: card.title, route: 'route-6', status: 'backlog', assignee: 'Spec', dry: true });
+      created.push({ title: card.title, lane: 'direct-run', status: 'backlog', assignee: 'Spec', dry: true });
     } catch (e) {
       errors.push({ index: i, title: card.title || '', error: e.message });
     }
   }
-  return { dry: true, created, route6: [], route7: [], errors };
+  return { dry: true, created, directRun: [], toKit: [], errors };
 }
 
 function sliceBatch(spec, opts = {}) {
@@ -430,28 +434,29 @@ function sliceBatch(spec, opts = {}) {
   const engine = opts.engine || spec.engine || 'gemini';
   const paths = resolveCorePaths(root);
   const lanes = readEpicLanes(root);
-  if (opts.dry) return dryRunBatch(spec, lanes, root, paths);
+  const { boards } = loadBoardContract(root);
+  if (opts.dry) return dryRunBatch(spec, lanes, boards, root, paths);
   const plumbMod = require(paths.plumbRun);
   const guardRole = require(paths.guardRunRole);
   const cardLib = require(paths.cardLib);
   const plumbRunner = opts.plumbRunner || defaultPlumbRunner(paths);
   const brokerRunner = opts.brokerRunner || defaultBrokerRunner(paths);
   const created = [];
-  const route6 = [];
-  const route7 = [];
+  const directRun = [];
+  const toKit = [];
   const errors = [];
   for (let i = 0; i < spec.cards.length; i += 1) {
     const card = spec.cards[i];
     try {
-      const res = processSingleCard({ root, spec, card, lanes, paths, engine, plumbRunner, brokerRunner, plumbMod, guardRole, cardLib });
-      created.push({ id: res.id, num: res.num, file: res.file, title: res.title, route: res.route, status: res.status, assignee: res.assignee });
-      if (res.route === 'route-6') route6.push(res);
-      else route7.push(res);
+      const res = processSingleCard({ root, spec, card, lanes, boards, paths, engine, plumbRunner, brokerRunner, plumbMod, guardRole, cardLib });
+      created.push({ id: res.id, num: res.num, file: res.file, title: res.title, lane: res.lane, status: res.status, assignee: res.assignee });
+      if (res.lane === 'direct-run') directRun.push(res);
+      else toKit.push(res);
     } catch (e) {
       errors.push({ index: i, title: card && card.title ? card.title : '', error: e.message });
     }
   }
-  return { created, route6, route7, errors };
+  return { created, directRun, toKit, errors };
 }
 
 // ---- --self-test ----------------------------------------------------------------------------------
@@ -478,16 +483,20 @@ function setupSelfTestProject(root) {
     engines: [{ id: 'gemini', zone: '.gemini', adapter: 'gemini', dormant: false, dispatch: ['gemini'] }],
   }, null, 2), 'utf8');
   fs.mkdirSync(path.join(root, '.gemini', 'agents', 'run'), { recursive: true });
+  fs.mkdirSync(path.join(root, '.gemini', '.state'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.gemini', '.state', 'capabilities.json'), JSON.stringify({
+    isolation: { available: true },
+  }, null, 2), 'utf8');
   fs.writeFileSync(path.join(root, '.gemini', 'forma-adapter.cjs'),
     "module.exports = { id: 'gemini', engine: 'gemini', spendTag: 'gemini', capabilities: { subagents: true, sendMessage: true } };\n", 'utf8');
   fs.writeFileSync(path.join(root, '.gemini', 'agents', 'run', 'run-protocol-script.md'),
     '---\nname: run-protocol-script\ndescription: Protocol script executor\n---\n# run-protocol-script\n', 'utf8');
-  fs.mkdirSync(path.join(root, 'project', 'goals', 'goal-protocol'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'project', 'goals', 'goal-protocol', 'GOAL.md'), '# Goal Protocol\n', 'utf8');
+  fs.mkdirSync(path.join(root, 'project', 'goals', 'goal-channels'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'project', 'goals', 'goal-channels', 'GOAL.md'), '# Goal Channels\n', 'utf8');
   fs.mkdirSync(path.join(root, 'project', 'config'), { recursive: true });
   fs.writeFileSync(path.join(root, 'project', 'config', 'PROJECT.md'), [
     '# Fixture Project', '',
-    '| Kind | Epic | Purpose |', '| --- | --- | --- |', '| `protocol` | 3. Project protocol | Protocol |', '',
+    '| Kind | Epic | Purpose |', '| --- | --- | --- |', '| `channels` | 7. Production channels | Channels |', '',
     '| Parameter | Value |', '| --- | --- |',
     '| Language <!-- k:language --> | en |',
     '| Attempts per task <!-- k:attempts --> | 3 |',
@@ -517,13 +526,13 @@ function selfTest() {
   try {
     setupSelfTestProject(root);
     const spec = {
-      epic: 'protocol',
-      goal: 'goal-protocol',
+      epic: 'channels',
+      goal: 'goal-channels',
       wave: 2,
       engine: 'gemini',
       cards: [
-        { kind: 'protocol', type: 'tooling', title: 'High confidence route6 card', delivers: 'tool A', criterion: 'check: true ; verdict: ok', budget: 3, next: 'Intent check', priority: 'high' },
-        { kind: 'protocol', type: 'tooling', title: 'Low confidence route7 card', delivers: 'tool B', criterion: 'check: true ; verdict: ok', budget: 3, next: 'Intent check', priority: 'medium' },
+        { kind: 'channels', type: 'tooling', title: 'High confidence direct card', delivers: 'tool A', criterion: 'check: true ; verdict: ok', budget: 3, next: 'Intent check', priority: 'high' },
+        { kind: 'channels', type: 'tooling', title: 'Low confidence kit card', delivers: 'tool B', criterion: 'check: true ; verdict: ok', budget: 3, next: 'Intent check', priority: 'medium' },
       ],
     };
     const stubPlumb = ({ card }) => {
@@ -545,18 +554,18 @@ function selfTest() {
     const summary = sliceBatch(spec, { root, engine: 'gemini', plumbRunner: stubPlumb });
     assertSelfTest(summary.errors.length === 0, 'errors: ' + JSON.stringify(summary.errors));
     assertSelfTest(summary.created.length === 2, 'expected 2 created cards');
-    assertSelfTest(summary.route6.length === 1, 'expected 1 route-6 card');
-    assertSelfTest(summary.route7.length === 1, 'expected 1 route-7 card');
-    const c6 = fs.readFileSync(path.join(root, summary.route6[0].file), 'utf8');
-    const c7 = fs.readFileSync(path.join(root, summary.route7[0].file), 'utf8');
+    assertSelfTest(summary.directRun.length === 1, 'expected 1 direct-run card');
+    assertSelfTest(summary.toKit.length === 1, 'expected 1 to-kit card');
+    const cDirect = fs.readFileSync(path.join(root, summary.directRun[0].file), 'utf8');
+    const cKit = fs.readFileSync(path.join(root, summary.toKit[0].file), 'utf8');
     const { zone } = require(path.join(root, '.forma', 'dashboard', 'lib', 'card.cjs'));
     const { missingUnits } = require(path.join(root, '.forma', 'board', 'checks', 'kit-completeness-gate.cjs'));
-    assertSelfTest(/^status:\s*"in-progress"/m.test(c6) && /^assignee:\s*"Run"/m.test(c6), 'route-6 card must be in-progress/Run');
-    assertSelfTest(c6.includes('"route-6"'), 'route-6 label kept');
-    assertSelfTest(missingUnits(zone(c6, 'kit')).length === 0, 'route-6 Kit has all 6 units');
-    assertSelfTest(/^status:\s*"todo"/m.test(c7) && /^assignee:\s*"Kit"/m.test(c7), 'route-7 card must be todo/Kit');
-    assertSelfTest(c7.includes('"route-7"') && c7.includes('why: plumb'), 'route-7 label and why: plumb recorded');
-    assertSelfTest(zone(c7, 'kit').trim() === '', 'route-7 Kit must remain empty');
+    assertSelfTest(/^status:\s*"in-progress"/m.test(cDirect) && /^assignee:\s*"Run"/m.test(cDirect), 'direct card must be in-progress/Run');
+    assertSelfTest(!/route-\d+/.test(cDirect), 'direct card carries no legacy route label');
+    assertSelfTest(missingUnits(zone(cDirect, 'kit')).length === 0, 'direct card Kit has all 6 units');
+    assertSelfTest(/^status:\s*"todo"/m.test(cKit) && /^assignee:\s*"Kit"/m.test(cKit), 'kit card must be todo/Kit');
+    assertSelfTest(!/route-\d+/.test(cKit) && cKit.includes('below Plumb threshold'), 'kit card carries no legacy route label and records Plumb miss');
+    assertSelfTest(zone(cKit, 'kit').trim() === '', 'kit card Kit must remain empty');
     console.log('PASS: slice-batch self-test');
     return 0;
   } finally {

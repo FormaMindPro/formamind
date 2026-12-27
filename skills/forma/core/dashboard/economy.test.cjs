@@ -169,8 +169,8 @@ it('buildSpend separates cycle-scoped spend into economy.cycleSpend and keeps le
     id: 'fixture-a',
     title: 'Fixture A',
     status: 'done',
-    epic: 'protocol',
-    labels: ['route-6'],
+    epic: '7. Channels',
+    labels: [],
     attempts,
     tokensTotal: attempts.reduce((s, z) => s + (z.tokens || 0), 0),
     costUsdTotal: 0,
@@ -192,11 +192,70 @@ it('buildSpend separates cycle-scoped spend into economy.cycleSpend and keeps le
   assert.equal(eng.totals.tokens, 800);
   assert.equal(eng.topCards[0].tokens, 800);
   assert.equal(eng.topCards[0].attempts, 2);
-  const routeRow = eng.byRoute.route.find((r) => r.key === 'route-6');
+  const contourRow = eng.byRoute.contour.find((r) => r.key === 'epic-7');
+  assert.equal(contourRow.tokens, 800);
+  assert.equal(contourRow.attempts, 2);
+  const classRow = eng.byRoute.contourClass.find((r) => r.key === 'production_run');
+  assert.equal(classRow.tokens, 800);
+  assert.equal(classRow.attempts, 2);
+  const routeRow = eng.byRoute.route.find((r) => r.key === 'epic-7');
   assert.equal(routeRow.tokens, 800);
-  assert.equal(routeRow.attempts, 2);
+  assert.equal(eng.byRoute.over, undefined);
   const coreNode = res.byNode.find((n) => n.node === 'Core');
   assert.equal(coreNode.attemptCount, 1);
+});
+
+it('backfillTokensByCallId restores matched call IDs and keeps unmatched as honest unknown (never 0)', () => {
+  const attempts = [
+    { call_id: 'call-snake-1', tokens: null, cache_read: null, duration_s: null },
+    { call_id: 'call-camel-2', tokens: null, cache_read: null, duration_s: null },
+    { call_id: 'ses_opencode_3', tokens: null, cache_read: null, duration_s: null },
+    { call_id: 'call-null-ledger-4', tokens: null, cache_read: null, duration_s: null },
+    { call_id: 'call-unmatched-5', tokens: null, cache_read: null, duration_s: null },
+    { call_id: 'call-known-6', tokens: 900, cache_read: 400, duration_s: 12 },
+    { call_id: null, tokens: null, cache_read: null, duration_s: null },
+  ];
+  const ledgerRows = [
+    { conversationId: 'call-snake-1', input_tokens: 100, cache_read_tokens: 500, output_tokens: 50, duration_s: 9 },
+    { id: 'call-camel-2', usage: { inputTokens: 200, cacheReadTokens: 800, outputTokens: 40, totalTokens: 1040 }, duration_ms: 4200 },
+    { session: 'ses_opencode_3', tokens_in: 300, cache_read: 700, tokens_out: 60, reasoning: 40, duration_s: 15 },
+    { conversationId: 'call-null-ledger-4', input_tokens: null, cache_read_tokens: null, output_tokens: null },
+    { conversationId: 'call-known-6', input_tokens: 1, cache_read_tokens: 1, output_tokens: 1, duration_s: 1 },
+  ];
+
+  const res = economy.backfillTokensByCallId(attempts, ledgerRows);
+  assert.equal(res.matched, 4);
+  assert.equal(res.backfilled, 3);
+  assert.equal(res.stillUnknown, 3);
+
+  // Matched call IDs restored across snake_case, camelCase, and opencode schemas
+  assert.equal(res.records[0].tokens, 650);
+  assert.equal(res.records[0].cache_read, 500);
+  assert.equal(res.records[0].duration_s, 9);
+  assert.equal(res.records[0].backfilled, true);
+
+  assert.equal(res.records[1].tokens, 1040);
+  assert.equal(res.records[1].cache_read, 800);
+  assert.equal(res.records[1].duration_s, 4);
+  assert.equal(res.records[1].backfilled, true);
+
+  assert.equal(res.records[2].tokens, 1100);
+  assert.equal(res.records[2].cache_read, 700);
+  assert.equal(res.records[2].duration_s, 15);
+  assert.equal(res.records[2].backfilled, true);
+
+  // Null-token ledger row & unmatched call ID & null call_id stay strictly null (never 0)
+  assert.strictEqual(res.records[3].tokens, null);
+  assert.strictEqual(res.records[3].cache_read, null);
+  assert.strictEqual(res.records[4].tokens, null);
+  assert.strictEqual(res.records[4].cache_read, null);
+  assert.strictEqual(res.records[6].tokens, null);
+
+  // Already-known attempt values are never overwritten
+  assert.equal(res.records[5].tokens, 900);
+  assert.equal(res.records[5].cache_read, 400);
+  assert.equal(res.records[5].duration_s, 12);
+  assert.equal(res.records[5].backfilled, undefined);
 });
 
 console.log(`\n${passed} checks passed`);

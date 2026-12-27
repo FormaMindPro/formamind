@@ -22,6 +22,7 @@
  */
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
@@ -440,11 +441,31 @@ function formatOutput(dialect, eventName, internal) {
 
 // ---- Tool usage logger (replaces tool-usage.sh without bash/jq) ------------------------------------
 
+function resolveToolUsageLogPath(root) {
+  const override = String(process.env.FORMA_TOOL_USAGE_LOG || '').trim();
+  if (override === '0' || override.toLowerCase() === 'none') return null;
+  if (override) return path.resolve(override);
+  if (process.env.NODE_TEST_CONTEXT) {
+    const tmpBases = [os.tmpdir()];
+    if (process.env.FORMA_TEST_TMP) tmpBases.push(process.env.FORMA_TEST_TMP);
+    const normRoot = path.resolve(root).toLowerCase();
+    const inTmp = tmpBases.some((b) => normRoot.startsWith(path.resolve(b).toLowerCase()));
+    if (!inTmp) {
+      const testBase = process.env.FORMA_TEST_TMP && fs.existsSync(process.env.FORMA_TEST_TMP)
+        ? process.env.FORMA_TEST_TMP
+        : os.tmpdir();
+      return path.join(testBase, 'forma-test-tool-usage.log');
+    }
+  }
+  return path.join(root, '.forma', 'dashboard', 'tool-usage.log');
+}
+
 function appendToolUsage(payload, root) {
   try {
-    const dashDir = path.join(root, '.forma', 'dashboard');
+    const logPath = resolveToolUsageLogPath(root);
+    if (!logPath) return;
+    const dashDir = path.dirname(logPath);
     if (!fs.existsSync(dashDir)) fs.mkdirSync(dashDir, { recursive: true });
-    const logPath = path.join(dashDir, 'tool-usage.log');
     if (!fs.existsSync(logPath)) {
       fs.appendFileSync(logPath, [
         '# Tool log by node - written by forma-hook-core.cjs',
@@ -658,6 +679,8 @@ function handlePreToolUse(payload, rawInput, opts) {
   if (dialect === 'claude') {
     return handleClaudePreToolUse(payload, inputJson, root, hooksDir);
   }
+
+  appendToolUsage(payload, root);
 
   // Native guard fast-path for gemini / zcode / qoder / opencode
   if (SHELL_TOOLS.has(tool) || FILE_TOOLS.has(tool) || READ_TOOLS.has(tool)) {

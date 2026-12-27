@@ -294,8 +294,54 @@ test('--run-safe previews in --dry mode and executes only existing deterministic
     assert.equal(liveRes.status, 0);
     const liveJson = JSON.parse(liveRes.stdout);
     assert.equal(fs.existsSync(markerFile), true);
-    assert.ok(liveJson.executed.some((e) => e.action === 'broker.routine' && e.exit_code === 0 && e.ok === true));
-    assert.ok(liveJson.skipped.some((s) => s.action === 'describer.scan' && s.reason === 'script_not_found'));
+    assert.equal(liveJson.executed.some((e) => e.action === 'broker.routine' && e.exit_code === 0 && e.ok === true), true);
+    assert.equal(liveJson.skipped.some((s) => s.action === 'describer.scan' && s.reason === 'script_not_found'), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('10-epic contract fields (stage_chain, approval_mode, lane_class) propagate from boards.json', () => {
+  const root = makeTmp();
+  try {
+    const boardCfgDir = path.join(root, '.forma', 'board');
+    fs.mkdirSync(boardCfgDir, { recursive: true });
+    fs.copyFileSync(
+      path.join(__dirname, '..', 'board', 'boards.json'),
+      path.join(boardCfgDir, 'boards.json'),
+    );
+    const featDir = path.join(root, '.devtool', 'features');
+    fs.mkdirSync(featDir, { recursive: true });
+    writeCard(featDir, 901, { status: 'todo', assignee: 'Run', epic: '7. Channels', labels: ['goal-channels'] });
+    writeCard(featDir, 902, { status: 'todo', assignee: 'Kit', epic: '3. Protocol', labels: ['goal-protocol'] });
+
+    const plan = bd.buildDispatchPlan(root);
+    assert.equal(plan.contract_version, '2.0');
+    assert.equal(plan.stage_model, 'stage:executor');
+
+    const b7 = plan.boards.find((b) => b.number === 7);
+    assert.equal(b7.lane_class, 'production');
+    assert.equal(b7.approval_mode, 'human_on_accept');
+    assert.ok(Array.isArray(b7.stage_chain) && b7.stage_chain.includes('kit:plumb/kit?'));
+
+    const b3 = plan.boards.find((b) => b.number === 3);
+    assert.equal(b3.lane_class, 'gateway');
+    assert.equal(b3.approval_mode, 'gateway_no_human');
+
+    const b5 = plan.boards.find((b) => b.number === 5);
+    assert.equal(b5.lane_class, 'workshop');
+    assert.equal(b5.approval_mode, 'human_on_verdict');
+    assert.equal(b5.stage_chain.includes('intent:intent'), false);
+
+    const b10 = plan.boards.find((b) => b.number === 10);
+    assert.equal(b10.approval_mode, 'core_only');
+
+    const runAction = plan.actions.find((a) => a.action === 'run.ready');
+    assert.equal(runAction.lane_class, 'production');
+    assert.equal(runAction.approval_mode, 'human_on_accept');
+    const kitAction = plan.actions.find((a) => a.action === 'kit.batch_wave');
+    assert.equal(kitAction.lane_class, 'gateway');
+    assert.equal(kitAction.approval_mode, 'gateway_no_human');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

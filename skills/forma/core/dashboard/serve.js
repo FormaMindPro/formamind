@@ -62,6 +62,10 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
 };
 
@@ -73,6 +77,7 @@ const MIME = {
 function loadLive() {
   return {
     buildData: require('./generate.js').buildData,
+    v3State: require('./data/v3-state.cjs'),
     sessions: require('./lib/interview-sessions.cjs'),
     graphifyTrigger: require('./graphify-trigger.cjs'),
   };
@@ -85,6 +90,9 @@ const sseClients = new Set();
 function rebuild(reason) {
   try {
     latestData = live.buildData(PROJECT_ROOT);
+    if (live.v3State && typeof live.v3State.invalidateV3State === 'function') {
+      live.v3State.invalidateV3State(PROJECT_ROOT);
+    }
     // The disk cache is kept in sync - compatibility with a manual read/build.
     fs.writeFileSync(DATA_CACHE_FILE, JSON.stringify(latestData, null, 2), 'utf8');
     console.log(logMsg('serve.rebuilt', { time: new Date().toLocaleTimeString('en-GB'), reason, cards: latestData.totals.cardCount, tokens: JSON.stringify(latestData.totals.tokensByEngine) }));
@@ -520,6 +528,14 @@ function replyGrillUrl(res, session, o = {}) {
   }).catch((err) => sendJson(res, 500, { ok: false, error: o.failMessage || err.message }));
 }
 
+function handleDataJson(req, res) {
+  res.writeHead(200, {
+    'Content-Type': MIME['.json'],
+    'Cache-Control': 'no-store, must-revalidate',
+  });
+  res.end(JSON.stringify(latestData));
+}
+
 function handleEvents(req, res) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -531,9 +547,273 @@ function handleEvents(req, res) {
   req.on('close', () => sseClients.delete(res));
 }
 
-function handleData(req, res) {
-  res.writeHead(200, { 'Content-Type': MIME['.json'] });
-  res.end(JSON.stringify(latestData, null, 2));
+function handleV3State(req, res) {
+  try {
+    const fresh = queryOf(req).get('fresh') === '1';
+    const state = live.v3State.buildV3State(PROJECT_ROOT, { force: fresh });
+    res.writeHead(200, {
+      'Content-Type': MIME['.json'],
+      'Cache-Control': 'no-store, must-revalidate',
+    });
+    res.end(JSON.stringify(state));
+  } catch (err) {
+    sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+  }
+}
+
+function resolveRamDrive(projectRoot) {
+  const envDrive = process.env.FORMA_RAM_DRIVE || process.env.FORMA_VDISK || '';
+  if (envDrive && String(envDrive).trim()) return String(envDrive).trim();
+
+  try {
+    const raw = fs.readFileSync(path.join(projectRoot, 'project', 'config', 'HYGIENE.json'), 'utf8');
+    const cfg = JSON.parse(raw);
+    const qDir = cfg && typeof cfg.quarantine_dir === 'string' ? cfg.quarantine_dir.trim() : '';
+    const winM = qDir.match(/^([A-Za-z]:)[\\/]/);
+    if (winM) return winM[1] + '\\';
+    if (process.platform !== 'win32' && qDir.startsWith('/')) {
+      const parts = qDir.split('/').filter(Boolean);
+      if (parts.length >= 2 && (parts[0] === 'dev' || parts[0] === 'Volumes' || parts[0] === 'mnt')) {
+        return '/' + parts[0] + '/' + parts[1];
+      }
+      if (parts.length >= 1) return '/' + parts[0];
+    }
+  } catch { /* HYGIENE.json optional */ }
+
+  const tmpEnv = process.env.FORMA_TEST_TMP || '';
+  const tmpWinM = String(tmpEnv).trim().match(/^([A-Za-z]:)[\\/]/);
+  if (tmpWinM) return tmpWinM[1] + '\\';
+
+  if (process.platform === 'win32') return 'R:\\';
+  if (process.platform === 'linux') return '/dev/shm';
+  return null;
+}
+
+function readRamStatus(projectRoot) {
+  const drive = resolveRamDrive(projectRoot);
+  if (!drive) {
+    return { mounted: false, usedGiB: 0, totalGiB: 0, pct: 0, drive: null, error: null };
+  }
+  if (!fs.existsSync(drive)) {
+    return { mounted: false, usedGiB: 0, totalGiB: 0, pct: 0, drive, error: null };
+  }
+  if (typeof fs.statfsSync !== 'function') {
+    return { mounted: true, usedGiB: 0, totalGiB: 0, pct: 0, drive, error: 'statfsSync unavailable' };
+  }
+  try {
+    const st = fs.statfsSync(drive);
+    const bsize = Number(st.bsize || st.frsize || 0);
+    const blocks = Number(st.blocks || 0);
+    const bfree = Number(st.bfree || 0);
+    const totalBytes = blocks * bsize;
+    const freeBytes = bfree * bsize;
+    const usedBytes = Math.max(0, totalBytes - freeBytes);
+    const gib = 1024 * 1024 * 1024;
+    const totalGiB = Number((totalBytes / gib).toFixed(2));
+    const usedGiB = Number((usedBytes / gib).toFixed(2));
+    const pct = totalBytes > 0 ? Math.round((usedBytes / totalBytes) * 100) : 0;
+    return { mounted: true, usedGiB, totalGiB, pct, drive, error: null };
+  } catch (err) {
+    const code = err && err.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return { mounted: false, usedGiB: 0, totalGiB: 0, pct: 0, drive, error: null };
+    }
+    return {
+      mounted: false,
+      usedGiB: 0,
+      totalGiB: 0,
+      pct: 0,
+      drive,
+      error: err && err.message ? err.message : String(err),
+    };
+  }
+}
+
+const DOC_ALLOWLIST = [
+  path.join(PROJECT_ROOT, 'project', 'docs'),
+  path.join(PROJECT_ROOT, 'project', 'experience'),
+  path.join(PROJECT_ROOT, 'project', 'adr'),
+  path.join(PROJECT_ROOT, 'project', 'brief'),
+  path.join(PROJECT_ROOT, '.forma', 'manual'),
+];
+
+const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+  + '<rect width="32" height="32" rx="7" fill="#18202c"/>'
+  + '<text x="16" y="22" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="15" fill="#e8eef7">FM</text>'
+  + '</svg>';
+
+function handleFavicon(req, res) {
+  res.writeHead(200, {
+    'Content-Type': MIME['.svg'],
+    'Cache-Control': 'public, max-age=86400',
+  });
+  res.end(FAVICON_SVG);
+}
+
+function handleApiDoc(req, res) {
+  const rawPath = queryOf(req).get('path');
+  if (!rawPath || typeof rawPath !== 'string') {
+    return sendJson(res, 400, { ok: false, error: 'path parameter required' });
+  }
+  const normalized = rawPath.replace(/\\/g, '/').trim();
+  if (!normalized || normalized.includes('\0') || normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) {
+    return sendJson(res, 403, { ok: false, error: 'forbidden path' });
+  }
+  const segments = normalized.split('/');
+  if (segments.some((s) => s === '..' || s === '.env' || s.startsWith('.env.'))) {
+    return sendJson(res, 403, { ok: false, error: 'forbidden path' });
+  }
+  const resolved = path.resolve(PROJECT_ROOT, normalized);
+  if (!guards.pathUnder(PROJECT_ROOT, resolved)) {
+    return sendJson(res, 403, { ok: false, error: 'forbidden path' });
+  }
+  const allowedBase = DOC_ALLOWLIST.find((base) => guards.pathUnder(base, resolved) && resolved !== base);
+  if (!allowedBase) {
+    return sendJson(res, 403, { ok: false, error: 'path outside allowlist' });
+  }
+  if (path.extname(resolved).toLowerCase() !== '.md') {
+    return sendJson(res, 403, { ok: false, error: 'only markdown files are allowed' });
+  }
+  let realBase;
+  let realTarget;
+  try {
+    realBase = fs.realpathSync(allowedBase);
+    realTarget = fs.realpathSync(resolved);
+  } catch (err) {
+    if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) {
+      return sendJson(res, 404, { ok: false, error: 'document not found' });
+    }
+    return sendJson(res, 500, { ok: false, error: 'cannot read document' });
+  }
+  if (!guards.pathUnder(realBase, realTarget) || path.extname(realTarget).toLowerCase() !== '.md') {
+    return sendJson(res, 403, { ok: false, error: 'forbidden path' });
+  }
+  fs.stat(realTarget, (stErr, st) => {
+    if (stErr || !st || !st.isFile()) {
+      return sendJson(res, 404, { ok: false, error: 'document not found' });
+    }
+    fs.readFile(realTarget, 'utf8', (err, data) => {
+      if (err) return sendJson(res, 404, { ok: false, error: 'document not found' });
+      res.writeHead(200, {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Cache-Control': 'no-store, must-revalidate',
+      });
+      res.end(data);
+    });
+  });
+}
+
+const TELEMETRY_STALE_SEC = 7 * 24 * 3600;
+const MAX_TAIL_BYTES = 64 * 1024;
+
+function statFreshness(absPath, nowMs) {
+  try {
+    const st = fs.statSync(absPath);
+    if (!st.isFile()) return { exists: false, bytes: 0, mtime: null, ageSec: null, stale: true };
+    const ageSec = Math.max(0, Math.round((nowMs - st.mtimeMs) / 1000));
+    const stale = st.size === 0 || ageSec > TELEMETRY_STALE_SEC;
+    return {
+      exists: true,
+      bytes: st.size,
+      mtime: new Date(st.mtimeMs).toISOString(),
+      ageSec,
+      stale,
+    };
+  } catch {
+    return { exists: false, bytes: 0, mtime: null, ageSec: null, stale: true };
+  }
+}
+
+function readTailText(absPath, maxBytes) {
+  let fd;
+  try {
+    const st = fs.statSync(absPath);
+    if (!st.isFile() || st.size === 0) return '';
+    const len = Math.min(st.size, maxBytes);
+    const start = st.size - len;
+    const buf = Buffer.alloc(len);
+    fd = fs.openSync(absPath, 'r');
+    fs.readSync(fd, buf, 0, len, start);
+    return buf.toString('utf8');
+  } catch {
+    return '';
+  } finally {
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch { /* ignore */ } }
+  }
+}
+
+function readTelemetryStatus(projectRoot, nowMs) {
+  return {
+    toolUsage: statFreshness(path.join(projectRoot, '.forma', 'dashboard', 'tool-usage.log'), nowMs),
+    plumbEvents: statFreshness(path.join(projectRoot, '.forma', 'living', 'plumb-events.jsonl'), nowMs),
+    guardEvents: statFreshness(path.join(projectRoot, '.forma', 'living', 'guard-events.jsonl'), nowMs),
+  };
+}
+
+function readGatesHealth(projectRoot, nowMs) {
+  const livingDir = path.join(projectRoot, '.forma', 'living');
+  let guardBlocks24h = 0;
+  let guardBlocksTotal = 0;
+  let findingsCount = 0;
+  let failedRuns = 0;
+
+  const dayAgoMs = nowMs - 24 * 3600 * 1000;
+  const guardTail = readTailText(path.join(livingDir, 'guard-events.jsonl'), MAX_TAIL_BYTES);
+  if (guardTail) {
+    for (const line of guardTail.split(/\r?\n/)) {
+      const t = line.trim();
+      if (!t || t[0] !== '{') continue;
+      let ev;
+      try { ev = JSON.parse(t); } catch { continue; }
+      const act = String(ev.action || '').toLowerCase();
+      if (act === 'block' || act === 'deny') {
+        guardBlocksTotal += 1;
+        const tsMs = ev.ts ? Date.parse(ev.ts) : NaN;
+        if (!Number.isNaN(tsMs) && tsMs >= dayAgoMs) guardBlocks24h += 1;
+      }
+    }
+  }
+
+  try {
+    const entries = fs.readdirSync(livingDir);
+    for (const name of entries) {
+      if (!name.startsWith('core-precheck-') || !name.endsWith('.json')) continue;
+      try {
+        const obj = JSON.parse(fs.readFileSync(path.join(livingDir, name), 'utf8'));
+        const nb = obj && obj.nativeBoard && Number(obj.nativeBoard.findingsCount);
+        if (Number.isFinite(nb) && nb > 0) findingsCount += nb;
+      } catch { /* ignore malformed precheck */ }
+    }
+  } catch { /* livingDir optional */ }
+
+  for (const logName of ['verifier-runs.jsonl', 'executor-runs.jsonl']) {
+    const tail = readTailText(path.join(livingDir, logName), MAX_TAIL_BYTES);
+    if (!tail) continue;
+    const lines = tail.split(/\r?\n/).filter((l) => l.trim().startsWith('{')).slice(-20);
+    for (const line of lines) {
+      let ev;
+      try { ev = JSON.parse(line); } catch { continue; }
+      if (ev.ok === false || ev.status === 'fail' || ev.status === 'error') failedRuns += 1;
+    }
+  }
+
+  const redCount = findingsCount + failedRuns;
+  const status = redCount > 0 ? 'red' : (guardBlocks24h > 0 ? 'warn' : 'ok');
+  return { redCount, guardBlocks24h, guardBlocksTotal, findingsCount, failedRuns, status };
+}
+
+function handleApiStatus(req, res) {
+  const nowMs = Date.now();
+  res.writeHead(200, {
+    'Content-Type': MIME['.json'],
+    'Cache-Control': 'no-store, must-revalidate',
+  });
+  res.end(JSON.stringify({
+    ram: readRamStatus(PROJECT_ROOT),
+    telemetry: readTelemetryStatus(PROJECT_ROOT, nowMs),
+    gates: readGatesHealth(PROJECT_ROOT, nowMs),
+    checkedAt: new Date(nowMs).toISOString(),
+  }));
 }
 
 // How many expansions the position's current round already has.
@@ -682,7 +962,7 @@ function handleStatic(req, res, urlPath) {
     // yesterday's copy as long as it likes: the server has already rebuilt the data and served
     // fresh HTML, while the human looks at the old and cannot tell it from a breakdown.
     res.writeHead(200, {
-      'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
+      'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
       'Cache-Control': 'no-store, must-revalidate',
     });
     res.end(data);
@@ -697,13 +977,142 @@ function handleLocales(req, res) { sendJson(res, 200, { default: i18n.FALLBACK, 
 // `state: true` - the row changes this machine's state (sessions, the brief): POST only, and the
 // Origin guard applies, so that a foreign page cannot make the browser exercise it. Read-only rows stay ANY.
 const ANY = '*';
+function handleApiCard(req, res) {
+  const urlObj = new URL(req.url, 'http://localhost');
+  const rawId = String(urlObj.searchParams.get('id') || '').trim().toLowerCase();
+  if (!/^card-\d+$/.test(rawId)) {
+    return sendJson(res, 400, { ok: false, error: 'invalid card id' });
+  }
+  const boardBase = path.join(PROJECT_ROOT, '.devtool', 'features');
+  const dirs = [
+    { dir: boardBase, loc: 'active' },
+    { dir: path.join(boardBase, 'done'), loc: 'done' },
+  ];
+  const prefix = rawId + '-';
+  const exact = rawId + '.md';
+  for (const entry of dirs) {
+    if (!fs.existsSync(entry.dir)) continue;
+    let names;
+    try { names = fs.readdirSync(entry.dir); } catch { continue; }
+    const found = names.find((n) => {
+      const low = n.toLowerCase();
+      return low.endsWith('.md') && (low === exact || low.startsWith(prefix));
+    });
+    if (!found) continue;
+    const full = path.join(entry.dir, found);
+    if (!guards.pathUnder(boardBase, full)) {
+      return sendJson(res, 403, { ok: false, error: 'forbidden path' });
+    }
+    try {
+      const realBase = fs.realpathSync(boardBase);
+      const realTarget = fs.realpathSync(full);
+      if (!guards.pathUnder(realBase, realTarget)) {
+        return sendJson(res, 403, { ok: false, error: 'symlink outside board' });
+      }
+      const markdown = fs.readFileSync(realTarget, 'utf8');
+      const rel = path.relative(PROJECT_ROOT, realTarget).replace(/\\/g, '/');
+      return sendJson(res, 200, { ok: true, id: rawId, file: rel, location: entry.loc, markdown });
+    } catch {
+      return sendJson(res, 500, { ok: false, error: 'read failed' });
+    }
+  }
+  return sendJson(res, 404, { ok: false, error: 'card not found' });
+}
+
+const VALID_PRESET_KEYS = new Set(['default', 'tier2', 'tier3', 'custom']);
+
+function handleModelPreset(req, res) {
+  let body = '';
+  let aborted = false;
+  req.on('data', (chunk) => {
+    if (aborted) return;
+    body += chunk;
+    if (body.length > MAX_ANSWER_BYTES) {
+      aborted = true;
+      sendJson(res, 413, { ok: false, error: 'payload too large' });
+      req.destroy();
+    }
+  });
+  req.on('end', () => {
+    if (aborted) return;
+    let payload;
+    try {
+      payload = JSON.parse(body || '{}');
+    } catch {
+      return sendJson(res, 400, { ok: false, error: 'invalid json' });
+    }
+    const engine = payload && typeof payload.engine === 'string' ? payload.engine.trim() : '';
+    const presetKey = payload && typeof payload.presetKey === 'string' ? payload.presetKey.trim() : '';
+    if (!engine) {
+      return sendJson(res, 400, { ok: false, error: 'engine required' });
+    }
+    if (!VALID_PRESET_KEYS.has(presetKey)) {
+      return sendJson(res, 400, { ok: false, error: 'invalid presetKey' });
+    }
+    const modelsPath = path.join(PROJECT_ROOT, 'project', 'config', 'models.json');
+    let modelsCfg;
+    try {
+      modelsCfg = JSON.parse(fs.readFileSync(modelsPath, 'utf8'));
+    } catch {
+      return sendJson(res, 500, { ok: false, error: 'models.json unreadable' });
+    }
+    if (!modelsCfg || typeof modelsCfg !== 'object' || !modelsCfg.harness_presets || !modelsCfg.harness_presets[engine]) {
+      return sendJson(res, 400, { ok: false, error: 'unknown engine' });
+    }
+    const engSpec = modelsCfg.harness_presets[engine];
+    if (!engSpec.presets || typeof engSpec.presets !== 'object') {
+      engSpec.presets = {};
+    }
+    engSpec.active_preset = presetKey;
+    if (presetKey === 'custom') {
+      if (!engSpec.presets.custom || typeof engSpec.presets.custom !== 'object') {
+        engSpec.presets.custom = { label: 'Custom', nodes: {}, helpers: {} };
+      }
+      if (payload.nodes && typeof payload.nodes === 'object' && !Array.isArray(payload.nodes)) {
+        engSpec.presets.custom.nodes = { ...(engSpec.presets.custom.nodes || {}) };
+        for (const [k, v] of Object.entries(payload.nodes)) {
+          if (typeof v === 'string') engSpec.presets.custom.nodes[k] = v.trim();
+        }
+      }
+      if (payload.helpers && typeof payload.helpers === 'object' && !Array.isArray(payload.helpers)) {
+        engSpec.presets.custom.helpers = { ...(engSpec.presets.custom.helpers || {}) };
+        for (const [k, v] of Object.entries(payload.helpers)) {
+          if (typeof v === 'string') engSpec.presets.custom.helpers[k] = v.trim();
+        }
+      }
+    }
+    try {
+      writeJsonAtomic(modelsPath, modelsCfg);
+    } catch {
+      return sendJson(res, 500, { ok: false, error: 'failed to write models.json' });
+    }
+    if (live.v3State && typeof live.v3State.invalidateV3State === 'function') {
+      live.v3State.invalidateV3State(PROJECT_ROOT);
+    }
+    let activePreset = null;
+    try {
+      const fp = require('./data/v3-forma-project.cjs');
+      if (typeof fp.buildActivePreset === 'function') {
+        activePreset = fp.buildActivePreset(modelsCfg, PROJECT_ROOT);
+      }
+    } catch { /* optional */ }
+    return sendJson(res, 200, { ok: true, engine, presetKey, activePreset });
+  });
+}
+
 const ROUTES = [
   { method: ANY, path: '/events', handle: handleEvents },
+  { method: 'GET', path: '/data.json', handle: handleDataJson },
   { method: 'POST', state: true, path: '/interview/expand', handle: handleExpand },
   { method: 'POST', state: true, path: '/interview/open', handle: handleOpen },
   { method: 'POST', state: true, path: '/interview/answer', handle: handleAnswer },
-  { method: ANY, path: '/data.json', handle: handleData },
   { method: ANY, path: '/locales.json', handle: handleLocales },
+  { method: 'GET', path: '/favicon.ico', handle: handleFavicon },
+  { method: 'GET', path: '/api/doc', handle: handleApiDoc },
+  { method: 'GET', path: '/api/card', handle: handleApiCard },
+  { method: 'GET', path: '/api/v3/state', handle: handleV3State },
+  { method: 'POST', state: true, path: '/api/v3/model-preset', handle: handleModelPreset },
+  { method: 'GET', path: '/api/status', handle: handleApiStatus },
 ];
 
 const findRoute = (method, urlPath) => ROUTES.find((r) => r.path === urlPath && (r.method === ANY || r.method === method));

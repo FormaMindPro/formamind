@@ -3,19 +3,29 @@
 /**
  * guard-route-transition.cjs - the route gate of the handover and the cleanliness of the `Run` prompt.
  *
+ * Aligned with the 10-epic `stage:executor` model (boards.json contract_version 2.0, AGENTS.md section 2):
  * 1. No direct return to `Run` bypassing `Kit` (AGENTS.md section 2; the route table and prohibition 12).
- *    A move to `run` is legal from the kitting state (the card held by `Kit`) and from the execution
- *    state (`in-progress` - the same live call, the continuation exception). A card that already left
- *    execution (`review`, `done`) or was never kitted (`backlog`) is a direct return: `Kit` reassembles
- *    the assignment first. A card without frontmatter state is a legacy card - the gate stays neutral.
+ *    Role defects return via Epic 8 (`Plumb`) -> Epic 3 (`Kit`); slicing/budget defects via Epic 6 (`Spec`).
+ *    A move to `run` is legal from kitting (`Kit`), from direct `spec:intent` / conditional `kit:plumb/kit?`
+ *    entry when `Plumb` matched (`hasKit` filled), or from execution (`in-progress` continuation exception).
+ *    A card without frontmatter state is a legacy card - the gate stays neutral.
  *
- * 2. Dispatching the `Run` node follows the same rule: only a card in execution (`in-progress`) may be
+ * 2. 10-epic stage/lane invariants:
+ *    - Epic 5 (`Core` / `balance`): internal slots belong to `core` (`spec:core -> kit:core -> run:core ->
+ *      human:human -> core:core`), never `intent`.
+ *    - Epic 3 (`Kit` / `protocol`) & Epic 8 (`Plumb` / `competencies`): short gateways (`gateway_no_human`),
+ *      no `intent`/`human`/`core` stages; Epic 3 exits to Epic 8 after `role_quality_gate`.
+ *    - Epics 2 (`Archivist`), 4 (`Describer`), 10 (`Executor`): short service contours under `Core`
+ *      (`core_auto_human_on_alert` / `core_only`), no `intent` stage and no routine `human` on Epic 10.
+ *    - Clean 10-epic v2.0 contract: resolved strictly by `epic` and `boards.json` (`stage:executor`).
+ *
+ * 3. Dispatching the `Run` node follows the same rule: only a card in execution (`in-progress`) may be
  *    dispatched, otherwise `Kit` hands the reassembled card over first.
  *
- * 3. The position marker (AGENTS.md section 4): the first line of every handoff, one of the four, with
+ * 4. The position marker (AGENTS.md section 4): the first line of every handoff, one of the four, with
  *    no default. A prompt whose first line is not a marker is refused.
  *
- * 4. The clean card of `Run` (prohibition 7): the `## History` zone is cut before the card reaches the
+ * 5. The clean card of `Run` (prohibition 7): the `## History` zone is cut before the card reaches the
  *    doer, so the history of past failures never travels with the task.
  *
  * Pure functions over card/prompt text: no file system, no engine paths, no network.
@@ -24,6 +34,105 @@
 const POSITION_MARKERS = ['holding course', 'counting cost', 'assembling', 'preserving'];
 // The nodes that may hold an executing card (`in-progress`): Run, and Kit/Intent on the short routes.
 const EXECUTORS = ['Run', 'Kit', 'Intent'];
+
+// Canonical 10-epic `stage:executor` registry mirror (boards.json contract_version 2.0).
+const EPIC_LANES = {
+  1: {
+    number: 1, code: 'analytics', owner: 'Broker', laneClass: 'workshop',
+    approvalMode: 'human_required',
+    stageChain: ['spec:broker', 'kit:broker', 'run:broker', 'intent:intent', 'human:human', 'core:core'],
+    conditionalStages: [],
+    returnTarget: 1,
+  },
+  2: {
+    number: 2, code: 'structure', owner: 'Archivist', laneClass: 'workshop',
+    approvalMode: 'core_auto_human_on_alert',
+    stageChain: ['spec:archivist', 'kit:archivist', 'run:archivist', 'core:core'],
+    conditionalStages: [],
+    returnTarget: 5,
+  },
+  3: {
+    number: 3, code: 'protocol', owner: 'Kit', laneClass: 'gateway',
+    approvalMode: 'gateway_no_human',
+    stageChain: ['spec:plumb', 'kit:kit', 'run:kit'],
+    conditionalStages: [],
+    returnTarget: 8,
+  },
+  4: {
+    number: 4, code: 'resources', owner: 'Describer', laneClass: 'workshop',
+    approvalMode: 'core_auto_human_on_alert',
+    stageChain: ['spec:cards', 'kit:describer', 'run:describer', 'core:core'],
+    conditionalStages: [],
+    returnTarget: 5,
+  },
+  5: {
+    number: 5, code: 'balance', owner: 'Core', laneClass: 'workshop',
+    approvalMode: 'human_on_verdict',
+    stageChain: ['spec:core', 'kit:core', 'run:core', 'human:human', 'core:core'],
+    conditionalStages: [],
+    returnTarget: null,
+  },
+  6: {
+    number: 6, code: 'discussion', owner: 'Spec', laneClass: 'workshop',
+    approvalMode: 'core_only',
+    stageChain: ['intent:intent', 'spec:spec', 'kit:spec', 'run:spec', 'core:core'],
+    conditionalStages: [],
+    returnTarget: 9,
+  },
+  7: {
+    number: 7, code: 'channels', owner: 'Run', laneClass: 'production',
+    approvalMode: 'human_on_accept',
+    stageChain: ['spec:spec/intent', 'kit:plumb/kit?', 'run:run', 'intent:intent', 'human:human', 'core:core'],
+    conditionalStages: ['kit'],
+    returnTarget: { role_defect: 8, slicing_or_budget: 6 },
+  },
+  8: {
+    number: 8, code: 'competencies', owner: 'Plumb', laneClass: 'gateway',
+    approvalMode: 'gateway_no_human',
+    stageChain: ['spec:spec/kit', 'kit:plumb', 'run:plumb'],
+    conditionalStages: [],
+    returnTarget: { matched: 7, missing: 3, unclear: 6 },
+  },
+  9: {
+    number: 9, code: 'results', owner: 'Intent', laneClass: 'production',
+    approvalMode: 'human_required',
+    stageChain: ['intent:intent', 'spec:intent', 'kit:intent', 'run:intent', 'intent:intent', 'human:human', 'core:core'],
+    conditionalStages: [],
+    returnTarget: 6,
+  },
+  10: {
+    number: 10, code: 'template', owner: 'Executor', laneClass: 'workshop',
+    approvalMode: 'core_only',
+    stageChain: ['spec:core', 'kit:executor', 'run:executor', 'core:core'],
+    conditionalStages: [],
+    returnTarget: 5,
+  },
+};
+
+const CODE_TO_EPIC = Object.values(EPIC_LANES).reduce((acc, lane) => {
+  acc[lane.code] = lane.number;
+  acc[lane.owner.toLowerCase()] = lane.number;
+  return acc;
+}, {});
+
+const CORE_SERVICE_EPICS = [2, 4, 10];
+const GATEWAY_EPICS = [3, 8];
+
+/** Resolve a 10-epic lane object from an epic string or number (1..10, code, or owner). */
+function resolveEpicLane(epic) {
+  if (typeof epic === 'number' && EPIC_LANES[epic]) return EPIC_LANES[epic];
+  const ep = normalize(epic);
+  if (ep) {
+    const numM = /^(\d+)(?:\b|\.)/.exec(ep);
+    if (numM && EPIC_LANES[Number(numM[1])]) return EPIC_LANES[Number(numM[1])];
+    const low = ep.toLowerCase();
+    if (CODE_TO_EPIC[low]) return EPIC_LANES[CODE_TO_EPIC[low]];
+    for (const key of Object.keys(CODE_TO_EPIC)) {
+      if (low.includes(key)) return EPIC_LANES[CODE_TO_EPIC[key]];
+    }
+  }
+  return null;
+}
 
 /** One frontmatter scalar by key, without quotes; null when the field is absent. */
 function frontmatterField(md, key) {
@@ -44,25 +153,69 @@ function normalize(value) {
 }
 
 /**
- * The route gate for a handover to execution (and stage-skip prevention on production routes).
- *   checkTransition({ to: 'run', status: 'review', assignee: 'Intent' })
+ * The route gate for a handover to execution (and 10-epic stage/lane invariants).
+ *   checkTransition({ to: 'run', status: 'review', assignee: 'Intent', epic: '7. Channels' })
  *     -> { allowed: false, reason: '...' }
- *   to 'accept'|'close' from backlog/todo on production routes (route-2, route-5, route-6, route-7)
+ *   to 'accept'|'close' from backlog/todo on Epic 7 (production)
  *     -> { allowed: false, reason: '...' }
  */
-const PROD_ROUTES = ['route-2', 'route-5', 'route-6', 'route-7', 'route-9'];
-
-function checkTransition({ to, status, assignee, labels, hasKit } = {}) {
+function checkTransition({ to, status, assignee, hasKit, epic, plumbMatched, roleQualityGatePassed } = {}) {
   const s = normalize(status);
   const a = normalize(assignee);
-  const lbls = Array.isArray(labels) ? labels : [];
-  // Forbid jumping straight to accept/close from backlog/todo on production routes.
-  if ((to === 'accept' || to === 'close') && (s === 'backlog' || s === 'todo')) {
-    const prod = lbls.find((l) => PROD_ROUTES.includes(l));
-    if (prod) {
+  const lane = resolveEpicLane(epic);
+
+  // Epic 5 (Core / balance): internal slots belong to Core, never Intent.
+  if (lane && lane.number === 5 && to === 'intent') {
+    return {
+      allowed: false,
+      reason: 'Epic 5 (Core/balance) internal slots belong to Core, never Intent (stage_chain: '
+        + lane.stageChain.join(' -> ') + '; AGENTS.md section 2)',
+    };
+  }
+
+  // Short gateways (Epic 3 Kit, Epic 8 Plumb): no intent/human/accept stage.
+  if (lane && GATEWAY_EPICS.includes(lane.number)) {
+    if (to === 'intent' || to === 'human' || to === 'accept') {
       return {
         allowed: false,
-        reason: 'stage skip on ' + prod + ': cannot move directly to ' + to
+        reason: 'Epic ' + lane.number + ' (' + lane.owner + '/' + lane.code
+          + ') is a short gateway (approval_mode: gateway_no_human) without an ' + to
+          + ' stage; Epic 3 (Kit) returns to Epic 8 (Plumb), Epic 8 routes to Epic 7/3/6 (AGENTS.md section 2)',
+      };
+    }
+    if (lane.number === 3 && to === 'plumb' && roleQualityGatePassed === false) {
+      return {
+        allowed: false,
+        reason: 'Epic 3 (Kit/protocol) requires role_quality_gate pass before returning to Epic 8 (Plumb) (AGENTS.md section 2)',
+      };
+    }
+  }
+
+  // Short service contours under Core (Epics 2 Archivist, 4 Describer, 10 Executor): no intent stage;
+  // Epic 10 (core_only) also has no routine human stage.
+  if (lane && CORE_SERVICE_EPICS.includes(lane.number)) {
+    if (to === 'intent') {
+      return {
+        allowed: false,
+        reason: 'Epic ' + lane.number + ' (' + lane.owner + '/' + lane.code
+          + ') is a short service contour under Core without an Intent stage (stage_chain: '
+          + lane.stageChain.join(' -> ') + ')',
+      };
+    }
+    if (lane.number === 10 && to === 'human') {
+      return {
+        allowed: false,
+        reason: 'Epic 10 (Executor/template) has approval_mode core_only without a routine human stage (AGENTS.md section 2)',
+      };
+    }
+  }
+
+  // Forbid jumping straight to accept/close from backlog/todo on production Epic 7.
+  if ((to === 'accept' || to === 'close') && (s === 'backlog' || s === 'todo')) {
+    if (lane && lane.number === 7) {
+      return {
+        allowed: false,
+        reason: 'stage skip on Epic 7 (' + lane.code + '): cannot move directly to ' + to
           + ' from ' + s + '/' + (a || 'unknown')
           + '; complete execution and review first (AGENTS.md section 2)',
       };
@@ -73,27 +226,98 @@ function checkTransition({ to, status, assignee, labels, hasKit } = {}) {
   if (!s && !a) return { allowed: true, legacy: true };
   // The kitting state: `Kit` holds the reassembled card and hands it to execution.
   if (a === 'Kit') return { allowed: true };
-  // route-0/route-1 (Intent executes) and route-2 (with a filled Kit) hand off straight from backlog without `Kit`.
-  if (s === 'backlog'
-    && (lbls.includes('route-0') || lbls.includes('route-1') || (lbls.includes('route-2') && hasKit === true))) {
+  // 10-epic Epic 7 conditional `kit:plumb/kit?`: Spec or Intent enters directly with filled Kit when Plumb matched.
+  if (lane && lane.number === 7 && s === 'backlog'
+    && (a === 'Spec' || a === 'Intent') && hasKit === true && plumbMatched !== false) {
+    return { allowed: true, conditionalKitSkipped: true };
+  }
+  // 10-epic Epic 9 solo production: Intent owns spec/kit/run directly.
+  if (lane && lane.number === 9 && (s === 'backlog' || s === 'todo') && a === 'Intent') {
     return { allowed: true, directRoute: true };
   }
-  // route-6 ("by the pattern"): `Spec` or `Intent` wrote the kit and hands straight to `Run` without `Kit`.
-  if (s === 'backlog' && (a === 'Spec' || a === 'Intent') && lbls.includes('route-6') && hasKit) {
-    return { allowed: true, route6: true };
-  }
-  // route-9 (v0.0.98 direct pattern): `Intent` packs one task, `Plumb` measures it, straight to `Run` without `Spec`/`Kit`.
-  if (s === 'backlog' && a === 'Intent' && lbls.includes('route-9') && hasKit) {
-    return { allowed: true, route9: true };
+  // Non-Epic-7 workshop/gateway lanes: the epic's own owner (or Core/Spec entry) may start execution directly.
+  if (lane && lane.number !== 7 && (s === 'backlog' || s === 'todo')
+    && (a === lane.owner || (lane.number === 10 && a === 'Core') || (lane.number === 8 && a === 'Spec'))) {
+    return { allowed: true, directRoute: true };
   }
   // The execution state: the same live call continues (the written-correction exception).
-  if (s === 'in-progress' && EXECUTORS.includes(a)) return { allowed: true, continuation: a === 'Run' };
+  if (s === 'in-progress' && (EXECUTORS.includes(a) || (lane && a === lane.owner))) {
+    return { allowed: true, continuation: a === 'Run' };
+  }
   return {
     allowed: false,
     reason: 'direct return to Run bypassing Kit: card is ' + (s || 'unknown') + '/' + (a || 'unknown')
+      + '; role defects return via Epic 8 (Plumb) -> Epic 3 (Kit), slicing/budget defects via Epic 6 (Spec)'
       + '; expected Kit (kitting) or in-progress holders ' + EXECUTORS.join('|')
       + ' - Kit reassembles the assignment first (AGENTS.md section 2)',
   };
+}
+
+/**
+ * Validate an explicit return transition between two epics under the 10-epic contract.
+ *   checkReturnRoute({ fromEpic: 7, toEpic: 7 }) -> denied (no direct return to Run)
+ *   checkReturnRoute({ fromEpic: 7, toEpic: 8, reasonKind: 'role_defect' }) -> allowed
+ *   checkReturnRoute({ fromEpic: 7, toEpic: 6, reasonKind: 'slicing_or_budget' }) -> allowed
+ */
+function checkReturnRoute({ fromEpic, toEpic, reasonKind } = {}) {
+  const from = resolveEpicLane(fromEpic);
+  const to = resolveEpicLane(toEpic);
+  if (!from || !to) {
+    return { allowed: false, reason: 'unknown epic in return route check' };
+  }
+  if (from.number === 7) {
+    if (to.number === 7) {
+      return {
+        allowed: false,
+        reason: 'no direct return to Epic 7 (Run): route role_defect via Epic 8 (Plumb) -> Epic 3 (Kit), or slicing_or_budget via Epic 6 (Spec)',
+      };
+    }
+    if (reasonKind === 'role_defect' && to.number !== 8) {
+      return {
+        allowed: false,
+        reason: 'Epic 7 role_defect must return to Epic 8 (Plumb), not Epic ' + to.number,
+      };
+    }
+    if (reasonKind === 'slicing_or_budget' && to.number !== 6) {
+      return {
+        allowed: false,
+        reason: 'Epic 7 slicing_or_budget must return to Epic 6 (Spec), not Epic ' + to.number,
+      };
+    }
+    if (to.number === 8 || to.number === 6) return { allowed: true };
+    return {
+      allowed: false,
+      reason: 'Epic 7 (Run) returns only to Epic 8 (Plumb) or Epic 6 (Spec), not Epic ' + to.number,
+    };
+  }
+  if (from.number === 3) {
+    if (to.number !== 8) {
+      return {
+        allowed: false,
+        reason: 'Epic 3 (Kit) gateway must return to Epic 8 (Plumb), not Epic ' + to.number,
+      };
+    }
+    return { allowed: true };
+  }
+  if (from.number === 8) {
+    if (![7, 3, 6].includes(to.number)) {
+      return {
+        allowed: false,
+        reason: 'Epic 8 (Plumb) gateway routes only to Epic 7 (matched), Epic 3 (missing), or Epic 6 (unclear), not Epic ' + to.number,
+      };
+    }
+    return { allowed: true };
+  }
+  if (CORE_SERVICE_EPICS.includes(from.number)) {
+    if (to.number !== 5) {
+      return {
+        allowed: false,
+        reason: 'Epic ' + from.number + ' (' + from.owner + ') service contour returns to Epic 5 (Core), not Epic ' + to.number,
+      };
+    }
+    return { allowed: true };
+  }
+  return { allowed: true };
 }
 
 /**
@@ -148,9 +372,14 @@ function cleanCardForRun(md) {
 module.exports = {
   POSITION_MARKERS,
   EXECUTORS,
+  EPIC_LANES,
+  CORE_SERVICE_EPICS,
+  GATEWAY_EPICS,
+  resolveEpicLane,
   frontmatterField,
   readCardState,
   checkTransition,
+  checkReturnRoute,
   checkRunDispatch,
   checkPositionMarker,
   stripHistory,

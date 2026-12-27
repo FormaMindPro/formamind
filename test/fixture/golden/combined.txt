@@ -1,17 +1,17 @@
 # check-board
 exit 1
+    · board-links: L2_run_no_parent: card-001 (epic 7) has no from-card link to epic 6 or epic 9/9.x
+    · board-links: L2_run_no_parent: card-003 (epic 7) has no from-card link to epic 6 or epic 9/9.x
     ·   очередь Core: 1 карточек ждут закрытия цикла — штатно, не нарушение
     — card-002-vopros-po-primeru.md: эпик "99. Чужой" не из девяти видов (PROJECT.md, «Эпики проекта»)
-    — card-001-nastroit-sborku-primera.md: метка route-9 — нет такого маршрута (route-0…route-8)
-    — card-001-nastroit-sborku-primera.md: меток маршрута 2, нужна ровно одна (route-0…route-8)
-    — card-001-nastroit-sborku-primera.md: нет строки причины маршрута «route route-N (why: <код>)» в истории
+    — card-002-vopros-po-primeru.md: missing or unknown v2.0 epic lane "99. Чужой" (expected numbered epic 1..10 from boards.json)
     — card-001-nastroit-sborku-primera.md: status "in_progress" — допустимо только backlog/todo/in-progress/review/done
     — project/cards/card-099/: карточки с таким кодом на доске нет — папка осталась от удалённой или код перепутан
     — ключевая часть строки расхода не по-английски у 2 записей после 2030-01-01 (§3: attempt, N tokens (R cache-read), T s, `<id>` — описание на языке карточки):
       card-001-nastroit-sborku-primera.md: `Kit`, 2031-01-05: заход, 100 токенов (10 кэш-чтение), 5 с, `a1b2c3d4e5f60718` — claude-co
       card-001-nastroit-sborku-primera.md: `Kit`, 2031-01-05: attempt, много токенов.
     — ключи карточки не по-английски у 1 карточек (§6; исправить: node .forma/board/migrate-keys.cjs --apply):
-      card-001-nastroit-sborku-primera.md:28: «- `Kit`, 2031-01-05: заход, 100 токенов (10 кэш-чт» → «- `Kit`, 2031-01-05: attempt, 100 токенов (10 кэш-» (заголовки 0, вид 0, снаряжение 0, история 1)
+      card-001-nastroit-sborku-primera.md:29: «- `Kit`, 2031-01-05: заход, 100 токенов (10 кэш-чт» → «- `Kit`, 2031-01-05: attempt, 100 токенов (10 кэш-» (заголовки 0, вид 0, снаряжение 0, история 1)
     — 1 записей расхода не разбираются и в счёт не попадают (форма «ДАТА: attempt,» есть, формат §3 не соблюдён):
       card-001-nastroit-sborku-primera.md: `Kit`, 2031-01-05: attempt, много токенов.
     — строка захода неполна у 1 записей с 2030-01-01 (формат §3: N tokens (R cache-read), T s):
@@ -28,15 +28,13 @@ exit 1
     — .claude/skills/grilling/SKILL.md:72: правка в копии
 # check-board card-001
 exit 1
-    — card-001-nastroit-sborku-primera.md: метка route-9 — нет такого маршрута (route-0…route-8)
-    — card-001-nastroit-sborku-primera.md: меток маршрута 2, нужна ровно одна (route-0…route-8)
-    — card-001-nastroit-sborku-primera.md: нет строки причины маршрута «route route-N (why: <код>)» в истории
+    · board-links: L2_run_no_parent: card-001 (epic 7) has no from-card link to epic 6 or epic 9/9.x
     — card-001-nastroit-sborku-primera.md: status "in_progress" — допустимо только backlog/todo/in-progress/review/done
     — ключевая часть строки расхода не по-английски у 2 записей после 2030-01-01 (§3: attempt, N tokens (R cache-read), T s, `<id>` — описание на языке карточки):
       card-001-nastroit-sborku-primera.md: `Kit`, 2031-01-05: заход, 100 токенов (10 кэш-чтение), 5 с, `a1b2c3d4e5f60718` — claude-co
       card-001-nastroit-sborku-primera.md: `Kit`, 2031-01-05: attempt, много токенов.
     — ключи карточки не по-английски у 1 карточек (§6; исправить: node .forma/board/migrate-keys.cjs --apply):
-      card-001-nastroit-sborku-primera.md:28: «- `Kit`, 2031-01-05: заход, 100 токенов (10 кэш-чт» → «- `Kit`, 2031-01-05: attempt, 100 токенов (10 кэш-» (заголовки 0, вид 0, снаряжение 0, история 1)
+      card-001-nastroit-sborku-primera.md:29: «- `Kit`, 2031-01-05: заход, 100 токенов (10 кэш-чт» → «- `Kit`, 2031-01-05: attempt, 100 токенов (10 кэш-» (заголовки 0, вид 0, снаряжение 0, история 1)
     — 1 записей расхода не разбираются и в счёт не попадают (форма «ДАТА: attempt,» есть, формат §3 не соблюдён):
       card-001-nastroit-sborku-primera.md: `Kit`, 2031-01-05: attempt, много токенов.
     — строка захода неполна у 1 записей с 2030-01-01 (формат §3: N tokens (R cache-read), T s):
@@ -59,16 +57,14 @@ exit 1
     — CLAUDE.md: нет §8 «Engine architecture»
     — .forma/manual/en/03-protocol/SCHEME.md: нет копии в .forma/manual/ru/
     — card-002-vopros-po-primeru.md: эпик "99. Чужой" не из девяти видов (PROJECT.md, «Эпики проекта»)
-    — card-001-nastroit-sborku-primera.md: метка route-9 — нет такого маршрута (route-0…route-8)
-    — card-001-nastroit-sborku-primera.md: меток маршрута 2, нужна ровно одна (route-0…route-8)
-    — card-001-nastroit-sborku-primera.md: нет строки причины маршрута «route route-N (why: <код>)» в истории
+    — card-002-vopros-po-primeru.md: missing or unknown v2.0 epic lane "99. Чужой" (expected numbered epic 1..10 from boards.json)
     — card-001-nastroit-sborku-primera.md: status "in_progress" — допустимо только backlog/todo/in-progress/review/done
     — project/cards/card-099/: карточки с таким кодом на доске нет — папка осталась от удалённой или код перепутан
     — ключевая часть строки расхода не по-английски у 2 записей после 2030-01-01 (§3: attempt, N tokens (R cache-read), T s, `<id>` — описание на языке карточки):
       card-001-nastroit-sborku-primera.md: `Kit`, 2031-01-05: заход, 100 токенов (10 кэш-чтение), 5 с, `a1b2c3d4e5f60718` — claude-co
       card-001-nastroit-sborku-primera.md: `Kit`, 2031-01-05: attempt, много токенов.
     — ключи карточки не по-английски у 1 карточек (§6; исправить: node .forma/board/migrate-keys.cjs --apply):
-      card-001-nastroit-sborku-primera.md:28: «- `Kit`, 2031-01-05: заход, 100 токенов (10 кэш-чт» → «- `Kit`, 2031-01-05: attempt, 100 токенов (10 кэш-» (заголовки 0, вид 0, снаряжение 0, история 1)
+      card-001-nastroit-sborku-primera.md:29: «- `Kit`, 2031-01-05: заход, 100 токенов (10 кэш-чт» → «- `Kit`, 2031-01-05: attempt, 100 токенов (10 кэш-» (заголовки 0, вид 0, снаряжение 0, история 1)
     — 1 записей расхода не разбираются и в счёт не попадают (форма «ДАТА: attempt,» есть, формат §3 не соблюдён):
       card-001-nastroit-sborku-primera.md: `Kit`, 2031-01-05: attempt, много токенов.
     — строка захода неполна у 1 записей с 2030-01-01 (формат §3: N tokens (R cache-read), T s):
@@ -120,6 +116,8 @@ exit 1
     — .forma/rules/guard-matrix.json: evidence path does not exist: .agents/tests/test-guard-write-boundaries.cjs (gemini x clean-zone)
 
 Ядро и адаптеры:
+board-links: L2_run_no_parent: card-001 (epic 7) has no from-card link to epic 6 or epic 9/9.x
+board-links: L2_run_no_parent: card-003 (epic 7) has no from-card link to epic 6 or epic 9/9.x
   очередь Core: 1 карточек ждут закрытия цикла — штатно, не нарушение
     · Codex (сведение, не нарушение): .codex/agents/intent.toml: нет определения субагента
     · Codex (сведение, не нарушение): .codex/roles/intent.md: нет адаптера роли

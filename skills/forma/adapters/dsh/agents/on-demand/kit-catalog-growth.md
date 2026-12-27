@@ -2,11 +2,11 @@
 model: opencode-go/deepseek-v4.1-flash$high
 effort: high
 ---
-# `Kit` — growing the run-role catalog
+# `Kit` — growing the run-role catalog (Epic 3 `Kit` gateway)
 
-Read this file on every `Kit` call before closing it — every assembly leaves the catalog something — and on a startup pass over a goal's freshly sliced batch. Shared rules — `.claude/agents/kit.md`.
+Read this file on every **Epic 3 `Kit`** call before closing it — creating and extending `Run` roles is Epic 3 `Kit`'s sole function (`spec:plumb -> kit:kit -> run:kit -> role_quality_gate -> Epic 8 Plumb`, `boards.json`). Shared rules — `.claude/agents/kit.md`.
 
-`Kit` is called rarely on purpose; every one of those calls, including a return, an infrastructure card on the short route, and a batch of routine matrix cards, is also a chance to grow `.claude/agents/run/` so the next card like it needs no `Kit` call at all. Before closing any call, name the task's shape (subject + example) and check it against the catalog, and leave the delta: the `## History` line `role created: <role>` or `role extended: <role>` and the profile's extension line `template|custom` (`AGENTS.md` §2, `kit-role-delta.cjs`). A return and a `route-4` tooling card are the only calls that may close without a delta.
+`Kit` is called rarely on purpose; the target vector (`kit_to_plumb` in `boards.json`) drives `Kit` calls per cycle toward 0 and `Plumb` hit rate toward 100%. Every non-return Epic 3 call grows `.claude/agents/run/` (or `project/extensions/<template|custom>/<engine>/agents/run/`) so the next card like it clears **Epic 8 `Plumb`** and goes straight to **Epic 7 `Run`** without calling `Kit`. Before returning to **Epic 8 `Plumb`**, name the task's shape (subject + example), check it against the catalog, pass the constructive **`role_quality_gate`** (valid role format, clean zone / prohibition 16, no duplicate), and leave the delta: the `## History` line `role created: <role>` or `role extended: <role>` and the profile's extension line `template|custom` (`AGENTS.md` §2, `kit-role-delta.cjs`). Only a return that did not alter a role may close without a delta.
 
 ## Dup-check — four steps
 
@@ -17,4 +17,4 @@ Read this file on every `Kit` call before closing it — every assembly leaves t
 
 ## Startup pass
 
-**A startup pass, on a goal's freshly sliced cards.** Once `Spec` finishes slicing a goal (or a wave of `route-8`), `Kit` may run one pass over the batch's cards — dup-check and leave-a-role only, no kitting and no execution — before any of them is taken into work. This front-loads the catalog for the whole batch so later per-card `Kit` calls, one at a time as `Run` reaches them, mostly find a fit already there. Not mandatory on every batch; worth it when the batch is large or the subject is new to the catalog.
+**A startup pass, on a goal's freshly sliced cards.** Once `Spec` finishes slicing a goal (or a multi-wave segment in **Epic 6 `Spec` -> Epic 7 `Run`**), `Kit` may run one pass over the batch's cards — dup-check and leave-a-role only, no kitting and no execution — before any of them is taken into work. This front-loads the catalog for the whole batch so later per-card `Kit` calls, one at a time as `Run` reaches them, mostly find a fit already there. Not mandatory on every batch; worth it when the batch is large or the subject is new to the catalog.

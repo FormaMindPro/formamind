@@ -1,7 +1,7 @@
 ---
 name: run-script
 description: Run — executes a card's own pre-written script (project/cards/card-NNN/scripts/), no site write
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: light
 effort: medium
 tools:

@@ -1,7 +1,7 @@
 ---
 name: run-visual-check
 description: Run — compares a live page or screenshot against a reference or criterion, before/after
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: light
 effort: medium
 tools:

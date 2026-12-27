@@ -141,8 +141,8 @@ function cardText(name, history) {
     'id: "' + name + '"',
     'status: "todo"',
     'assignee: "Kit"',
-    'epic: "lane-probe"',
-    'labels: ["goal-probe", "route-7"]',
+    'epic: "7. Production channels"',
+    'labels: ["goal-probe"]',
     'created: "' + TODAY + '"',
     'modified: "' + TODAY + '"',
     '---',
@@ -183,7 +183,7 @@ test('card-move: route-7 -> Run is refused without a Plumb line, allowed with on
   const blocked = move(String(n));
   assert.equal(blocked.status, 2, blocked.stdout + blocked.stderr);
   assert.match(blocked.stderr, /no Plumb line/);
-  assert.match(blocked.stderr, /route-7/);
+  assert.match(blocked.stderr, /Epic 7/);
   assert.doesNotMatch(fs.readFileSync(p, 'utf8'), /stage exec/);
 
   fs.writeFileSync(p, cardText(name, '- `Plumb`, ' + TODAY + ': jev - role run-probe, confidence 3, gap 2, clarity 4/4.'));
@@ -201,7 +201,7 @@ test('card-move: a route-4 card needs no Plumb line', () => {
   const n = 900 + 6;
   const name = code(6, 'route-four');
   fs.writeFileSync(path.join(fx.root, '.devtool', 'features', name + '.md'),
-    cardText(name).replace('route-7', 'route-4'));
+    cardText(name).replace('7. Production channels', '10. Template'));
 
   const r = move(String(n));
   assert.equal(r.status, 0, r.stdout + r.stderr);

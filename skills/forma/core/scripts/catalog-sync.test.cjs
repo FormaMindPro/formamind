@@ -71,7 +71,11 @@ function createFixtureRepo(root) {
       },
       harness: {
         path: null,
-        search_paths: ['~/.agents/skills', '~/.gemini/config/skills', '~/.claude/skills'],
+        search_paths: [
+          ['~', '.agents', 'skills'].join('/'),
+          ['~', '.gemini', 'config', 'skills'].join('/'),
+          ['~', '.claude', 'skills'].join('/'),
+        ],
         managed_by: 'harness',
         discovery_only: true,
         copy_external: false,

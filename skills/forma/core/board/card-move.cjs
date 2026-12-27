@@ -18,8 +18,9 @@
 //                                         refused before any write while the epic holds `k:volume` cards in done/Core -
 //                                         the cycle closes first (`--to core-close`), the next acceptance goes after
 //             close   done        Core     stage close    Intent writes: the human accepted; the file goes to done/
-//           Who holds `run` is set by the card's `route-N` label (§6–7): `route-4` (the short route) - Kit executes, `run`
-//           holds "Kit"; `route-0` and `route-1` - Intent executes, `run` holds "Intent"; the other routes - Run.
+//           Who holds `run` is set by the card's `epic` and `boards.json` v2.0 (`stage_chain` / `owner`):
+//           Epic 9 -> "Intent", Epic 7 -> "Run", Epic 3 -> "Kit", Epic 8 -> "Plumb", Epic 10 -> "Executor",
+//           other workshops -> their `owner` (Broker/Archivist/Describer/Core/Spec).
 // --note  - the "what" in the stage line; without it - an error: an empty stage line says nothing.
 // --node  - whose line; by default the node making this handover (see the table; for `intent` - the previous executor).
 // --engine - optional engine/harness tag (e.g. claude, gemini, opencode, zcode, dsh); appended as "engine: <tag>"
@@ -54,7 +55,7 @@
 //           Legal from the kitting state (Kit holds the card) and from in-progress (the same live call).
 // Run-role gate: a handover to `run` is also refused when the prospective `## Kit` carries no valid
 //           `Role:` unit naming an existing role profile (guard-run-role.cjs; AGENTS.md section 2, section 6).
-//           `route-0`/`route-4` are exempt (no Run); `--allow-no-role` is the named mechanical exception,
+//           Non-Epic-7 owner lanes are exempt (no Run); `--allow-no-role` is the named mechanical exception,
 //           accepted only with `--to run`.
 // Kit-completeness + Broker gates: a handover to `run` (same exemptions, plus `--skip-broker-check`
 //           for the Broker check alone) is refused when the prospective `## Kit` misses any of the six
@@ -86,6 +87,14 @@ const { checkKitPlumbLoop } = require('../rules/guard-triggers.cjs');
 const { checkRunRole } = require('../rules/guard-run-role.cjs');
 const { checkCycleVolume } = require('../rules/guard-cycle-volume.cjs');
 const { missingUnits, unitsOf } = require('./checks/kit-completeness-gate.cjs');
+const roleQualityGate = require('./checks/role-quality-gate.cjs');
+const {
+  loadBoardContract,
+  matchBoard,
+  parseStageSlot,
+  isGatewayBoard,
+  isCoreContourBoard,
+} = require('./checks/board-steward.cjs');
 const { normalize } = require('./run-in-card.cjs');
 const { checkBoard } = require('./check-board.cjs');
 const i18n = require('../i18n/index.cjs');
@@ -151,9 +160,9 @@ Usage:
 Flags:
   --to <target>          Where the card goes: kit (todo, Kit; blocked at used-up
                          attempt budget unless --force-budget), run (in-progress,
-                         Run - or Kit/Intent by the route-N label), intent (review,
+                         resolved by epic and boards.json v2.0), intent (review,
                          Intent; requires non-empty ## Result or populates "- <note>"
-                         when empty, and auto-hydrates Run spend on route-5/6/7/8
+                         when empty, and auto-hydrates Run spend on Epic 7
                          via --agent-id or card-subagent-spend.cjs), accept
                          (review, Intent), close (done, Core), core-close (the
                          cycle closing: several done cards, "closed" lines, the
@@ -186,7 +195,7 @@ Flags:
                          note (and spend tail if written); not allowed on
                          core-close.
   --agent-id <id>        The spend line (AGENTS.md §3): call id is required;
-                         also used on --to intent (route-5/6/7/8) to auto-hydrate
+                         also used on --to intent (Epic 7) to auto-hydrate
                          Run spend via card-subagent-spend.cjs if absent.
   --duration-ms MS       duration is optional with --agent-id (computed from transcript
   --tokens N             timestamps or cache/ledger fallback, else "unknown s").
@@ -209,8 +218,8 @@ Flags:
                          into ## History.
   --allow-no-role        With --to run only: the named mechanical exception to
                          the Run-role gate (a valid Role unit in the Kit zone
-                         naming an existing profile is otherwise required;
-                         route-0/route-4 are exempt without it; it also
+                         naming an existing profile is otherwise required on Epic 7;
+                         non-Epic-7 owner lanes are exempt without it; it also
                          exempts the kit-completeness and Broker gates).
   --skip-broker-check    With --to run only: skip the Broker trail check (an
                          explicit/external Model override otherwise needs a
@@ -431,21 +440,20 @@ function selftest() {
     // (e) an unknown number - an empty sampling (the call dies "not on the board")
     const rd = resolveCardFiles(dir, probe(500));
     check('(e) an unknown number - no candidates', !rd.file && !rd.ambiguous);
-    // (f) the five-field approval (§6, route-labels.cjs): route-0…5 without the Intent line is flagged,
-    // with the line passes; route-6…8 carry no approval condition.
-    const { run: routeRun } = require('./checks/route-labels.cjs');
-    const rroot = path.join(dir, 'routes');
-    const rboard = path.join(rroot, '.devtool', 'features');
-    fs.mkdirSync(rboard, { recursive: true });
+    // (f) the five-field approval (boards.json v2.0 approval_mode & direct spec:intent entry into Epic 7).
+    const { boards: fBoards } = loadBoardContract(dir);
+    const fByNum = (n) => fBoards.find((b) => b.number === n);
     const day = new Date().toISOString().slice(0, 10);
-    const mkRoute = (name, route, approved) => '---\nid: "' + name + '"\nstatus: "in-progress"\ncreated: "' + new Date().toISOString() + '"\nlabels: ["goal-x", "' + route + '"]\n---\n\n# ' + name + '\n\n## Task\na sampling probe.\n\n## History\n' + (approved ? '- `Intent`, ' + day + ': the human approved the five fields - the route is unlocked.\n' : '') + '\n## Result\n';
-    fs.writeFileSync(path.join(rboard, probe(911) + '-r2-no.md'), mkRoute(probe(911) + '-r2-no', 'route-2', false));
-    fs.writeFileSync(path.join(rboard, probe(912) + '-r2-ok.md'), mkRoute(probe(912) + '-r2-ok', 'route-2', true));
-    fs.writeFileSync(path.join(rboard, probe(913) + '-r7-no.md'), mkRoute(probe(913) + '-r7-no', 'route-7', false));
-    const rp = (num) => routeRun({ root: rroot, since: new Date(Date.now() - 864e5 * 365).toISOString().slice(0, 10) }).filter((p) => p.includes(probe(num)));
-    check('(f) route-2 without the approval line - flagged', rp(911).length > 0);
-    check('(f) route-2 with the approval line - green', rp(912).length === 0);
-    check('(f) route-7 without the approval - untouched', rp(913).length === 0);
+    const apprHist = '- `Intent`, ' + day + ': the human approved the five fields - the route is unlocked.\n';
+    check('(f) Epic 9 (human_required) requires five-field approval', requiresFiveFieldApproval({ board: fByNum(9), status: 'backlog', assignee: 'Intent', to: 'run' }) === true);
+    check('(f) Epic 1 (human_required) requires five-field approval', requiresFiveFieldApproval({ board: fByNum(1), status: 'backlog', assignee: 'Intent', to: 'kit' }) === true);
+    check('(f) Epic 7 direct spec:intent (backlog/Intent) requires five-field approval', requiresFiveFieldApproval({ board: fByNum(7), status: 'backlog', assignee: 'Intent', to: 'run' }) === true);
+    check('(f) Epic 7 Spec entry (backlog/Spec) does not require five-field approval', requiresFiveFieldApproval({ board: fByNum(7), status: 'backlog', assignee: 'Spec', to: 'run' }) === false);
+    check('(f) Epic 7 Kit handover (todo/Kit) does not require five-field approval', requiresFiveFieldApproval({ board: fByNum(7), status: 'todo', assignee: 'Kit', to: 'run' }) === false);
+    check('(f) Epic 10 (core_only) and Epic 3 (gateway_no_human) do not require five-field approval',
+      requiresFiveFieldApproval({ board: fByNum(10), status: 'backlog', assignee: 'Core', to: 'run' }) === false
+      && requiresFiveFieldApproval({ board: fByNum(3), status: 'backlog', assignee: 'Plumb', to: 'run' }) === false);
+    check('(f) hasFiveFieldApproval detects approval line and rejects empty history', hasFiveFieldApproval(apprHist) === true && hasFiveFieldApproval('') === false);
     // (g) the attempt budget (§3): only the executor's lines count, the Task field parses, the gate blocks and lets through
     const mkHist = (m) => Array.from({ length: m }, (_, i) => '- `Run`, ' + day + ': attempt, 100 tokens (10 cache-read), 5 s, "id-' + i + '" - a pass.').join('\n');
     const mixed = mkHist(2) + '\n- `Kit`, ' + day + ': attempt, 100 tokens (10 cache-read), 5 s, "id-k" - a pass.'
@@ -454,8 +462,8 @@ function selftest() {
     check('(g) the executor attempts are counted', attemptsIn(mixed, 'Run') === 2);
     check('(g) another node\'s passes are not the executor\'s attempts', attemptsIn(mixed, 'Kit') === 1);
     check('(g) the fixture holds four attempt lines in all', attemptsIn(mixed) === 4);
-    check('(g) the executor follows the route-4 label', executorOf(['goal-x', 'route-4']) === 'Kit');
-    check('(g) the executor follows the route-2 label', executorOf(['goal-x', 'route-2']) === 'Run');
+    check('(g) the executor follows boards.json v2.0 epic (Epic 3 -> Kit, Epic 7 -> Run, Epic 9 -> Intent, Epic 10 -> Executor)',
+      executorOf(fByNum(3)) === 'Kit' && executorOf(fByNum(7)) === 'Run' && executorOf(fByNum(9)) === 'Intent' && executorOf(fByNum(10)) === 'Executor');
     check('(g) the budget is parsed from the Task row', budgetOf('901 · tooling | a probe | check: true | 2 | core') === 2);
     check('(g) no number in the budget field - no gate', budgetOf('901 · tooling | a probe | check: true | core') === null);
     check('(g) the gate blocks at the budget', budgetGate({ attempts: 2, budget: 2 }) === 'block');
@@ -469,7 +477,7 @@ function selftest() {
     check('(h) no five fields - no gate hash', gateHashOf('901 · tooling | a probe') === null);
     check('(h) the last recorded hash wins', lastGateHash('- `Kit`, ' + day + ': x (gate-hash: aaaaaaaa)\n- `Intent`, ' + day + ': y (gate-hash: bbbbbbbb)') === 'bbbbbbbb');
     // (i) the pre-write gate: the prospective stage must fit the prospective status
-    const probeText = (status, st) => '---\nstatus: "' + status + '"\n---\n- `Intent`, ' + day + ': route route-2 (why: tooling).\n- `Intent`, ' + day + ': stage ' + st + '.';
+    const probeText = (status, st) => '---\nstatus: "' + status + '"\nepic: "7. Production channels"\n---\n- `Intent`, ' + day + ': stage ' + st + '.';
     check('(i) the pre-write gate catches a stage/status mismatch', routeStageProblems('probe.md', probeText('review', 'approve')).length === 1);
     check('(i) the pre-write gate passes a matching stage', routeStageProblems('probe.md', probeText('review', 'accept')).length === 0);
     // (j) the epic volume at acceptance (§3, `k:volume`): the done/Core counter per epic and the acceptance stop
@@ -492,7 +500,7 @@ function selftest() {
     check('(j) over the threshold the acceptance is blocked', acceptVolumeGate({ count: 26, volume: 25 }) === 'block');
     check('(j) under the threshold the acceptance passes', acceptVolumeGate({ count: 24, volume: 25 }) === 'pass');
     check('(j) no declared threshold - no gate', acceptVolumeGate({ count: 99, volume: null }) === 'pass');
-    // (k) the kit-completeness + Broker gates on `--to run` (route-0/route-4/--allow-no-role exempt at the call site)
+    // (k) the kit-completeness + Broker gates on `--to run` (non-Epic-7 lanes and --allow-no-role exempt at the call site)
     const fullKit = ['Role: `run-probe`', 'Skill: probe', 'Tool: node', 'Access: local', 'Data: card', 'Model: internal, standard'].join('\n');
     check('(k) a full kit has no missing units', kitGateProblems(fullKit).length === 0);
     check('(k) a missing Model unit is named', kitGateProblems(fullKit.split('\n').filter((l) => !/^Model:/.test(l)).join('\n')).join() === 'Model');
@@ -507,17 +515,17 @@ function selftest() {
     //     time still parses - the time is optional for route-stage.cjs and cycle-report.cjs.
     const sl = stageLine('Kit', day + 'T08:30:45.123Z', 'exec', 'the kit is ready');
     check('(l) a new stage line carries HH:MM', sl === `- \`Kit\`, ${day} 08:30: stage exec — the kit is ready.`);
-    const rsCard = (ln) => '---\nstatus: "in-progress"\n---\n- `Intent`, ' + day + ': route route-2 (why: tooling).\n' + ln;
+    const rsCard = (ln) => '---\nstatus: "in-progress"\nepic: "7. Production channels"\n---\n' + ln;
     check('(l) route-stage reads a timed stage line', routeStageProblems('probe.md', rsCard(sl)).length === 0);
     check('(l) route-stage reads an untimed stage line', routeStageProblems('probe.md', rsCard('- `Kit`, ' + day + ': stage exec — the kit is ready.')).length === 0);
     const { lastStage } = require('./cycle-report.cjs');
     check('(l) cycle-report reads a timed stage line', /: stage exec — the kit is ready\.$/.test(lastStage('## History\n' + sl + '\n') || ''));
     check('(l) cycle-report reads an untimed stage line', /: stage exec — the kit is ready\.$/.test(lastStage('## History\n- `Kit`, ' + day + ': stage exec — the kit is ready.\n') || ''));
-    // (m) route-6 from Intent/Spec, stage-skip prevention on route-2/5/6/7, and Plumb not called marker
-    check('(m) route-6 from Intent with kit is allowed', checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', labels: ['route-6'], hasKit: true }).allowed === true);
-    check('(m) route-6 from Intent without kit is blocked', checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', labels: ['route-6'], hasKit: false }).allowed === false);
-    check('(m) stage skip accept from backlog on route-6 is blocked', checkTransition({ to: 'accept', status: 'backlog', assignee: 'Spec', labels: ['route-6'] }).allowed === false);
-    check('(m) stage skip close from todo on route-7 is blocked', checkTransition({ to: 'close', status: 'todo', assignee: 'Kit', labels: ['route-7'] }).allowed === false);
+    // (m) Epic 7 direct entry from Intent/Spec with kit, stage-skip prevention on Epic 7, and Plumb not called marker
+    check('(m) Epic 7 from Intent with kit is allowed', checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', epic: '7. Production channels', hasKit: true }).allowed === true);
+    check('(m) Epic 7 from Intent without kit is blocked', checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', epic: '7. Production channels', hasKit: false }).allowed === false);
+    check('(m) stage skip accept from backlog on Epic 7 is blocked', checkTransition({ to: 'accept', status: 'backlog', assignee: 'Spec', epic: '7. Production channels' }).allowed === false);
+    check('(m) stage skip close from todo on Epic 7 is blocked', checkTransition({ to: 'close', status: 'todo', assignee: 'Kit', epic: '7. Production channels' }).allowed === false);
     check('(m) Plumb with HH:MM satisfies hasPlumbReading', hasPlumbReading('- `Plumb`, ' + day + ' 10:00: jev — role x.'));
     check('(m) Plumb not called satisfies hasPlumbReading', hasPlumbReading('- `Spec`, ' + day + ' 10:00: stage card — Plumb not called.'));
     // (n) per-card lease-lock: live PID blocks, dead PID is reclaimed immediately
@@ -578,10 +586,60 @@ function selftest() {
     check('(p) MODEL_RE and ROLE_RE validate allowed and disallowed characters',
       MODEL_RE.test('provider/model-1:latest@v2$fast') && !MODEL_RE.test('bad model') && !MODEL_RE.test('bad`model') && !MODEL_RE.test('a\u2014b')
       && ROLE_RE.test('run-code_v1.2') && !ROLE_RE.test('provider/role') && !ROLE_RE.test('bad role'));
+    // (q) boards.json v2.0 contract: 10-epic executor resolution, Epic 3 role-quality exit gate,
+    //     short gateways (Epics 3 & 8), Core service contours (Epics 2, 4, 10), Epic 5 Core slots, Epic 7 Run.
+    const { boards: v2Boards } = loadBoardContract(dir);
+    const bByNum = (n) => v2Boards.find((b) => b.number === n);
+    check('(q) resolveBoardExecutor maps native 10-epic boards to their run:<executor>',
+      resolveBoardExecutor(bByNum(1)) === 'Broker'
+      && resolveBoardExecutor(bByNum(2)) === 'Archivist'
+      && resolveBoardExecutor(bByNum(3)) === 'Kit'
+      && resolveBoardExecutor(bByNum(4)) === 'Describer'
+      && resolveBoardExecutor(bByNum(5)) === 'Core'
+      && resolveBoardExecutor(bByNum(6)) === 'Spec'
+      && resolveBoardExecutor(bByNum(7)) === 'Run'
+      && resolveBoardExecutor(bByNum(8)) === 'Plumb'
+      && resolveBoardExecutor(bByNum(9)) === 'Intent'
+      && resolveBoardExecutor(bByNum(10)) === 'Executor');
+    const qRoot = path.join(dir, 'v2-contract');
+    const qCanon = path.join(qRoot, '.forma', 'protocol', 'skills', 'forma', 'core', 'agents-canon', 'run');
+    fs.mkdirSync(qCanon, { recursive: true });
+    fs.writeFileSync(path.join(qCanon, 'run-v2-good.md'), [
+      '---', 'name: run-v2-good', 'description: Valid v2 test role', 'model: claude-sonnet-5-5',
+      'effort: medium', 'tier: standard', 'tools: Read, Edit', '---', '# run-v2-good', '',
+      'Handles deterministic v2 contract probes in the isolated temp workspace.', '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(qCanon, 'run-v2-bad.md'), '---\nname: run-v2-bad\n---\n# bad\n', 'utf8');
+    const qGood = checkBoardContractMove({
+      board: bByNum(3), to: 'run', status: 'todo', assignee: 'Kit',
+      history: '- `Kit`, ' + day + ': role created: run-v2-good - agents-canon/run/run-v2-good.md',
+      root: qRoot, allowNoRole: false,
+    });
+    const qBad = checkBoardContractMove({
+      board: bByNum(3), to: 'run', status: 'todo', assignee: 'Kit',
+      history: '- `Kit`, ' + day + ': role created: run-v2-bad - agents-canon/run/run-v2-bad.md',
+      root: qRoot, allowNoRole: false,
+    });
+    const qGwAccept = checkBoardContractMove({
+      board: bByNum(8), to: 'accept', status: 'in-progress', assignee: 'Plumb',
+      history: '', root: qRoot, allowNoRole: false,
+    });
+    const qCoreOnlyAccept = checkBoardContractMove({
+      board: bByNum(10), to: 'accept', status: 'in-progress', assignee: 'Executor',
+      history: '', root: qRoot, allowNoRole: false,
+    });
+    const qCoreOnlyClose = checkBoardContractMove({
+      board: bByNum(10), to: 'close', status: 'in-progress', assignee: 'Executor',
+      history: '', root: qRoot, allowNoRole: false,
+    });
+    check('(q) Epic 3 role-quality exit gate allows valid role', qGood.allowed === true);
+    check('(q) Epic 3 role-quality exit gate blocks malformed role', qBad.allowed === false && /role-quality-gate/.test(qBad.reason));
+    check('(q) short gateway Epic 8 denies --to accept (no intent/human/core)', qGwAccept.allowed === false);
+    check('(q) core_only Epic 10 denies --to accept and allows --to close under Core', qCoreOnlyAccept.allowed === false && qCoreOnlyClose.allowed === true);
     const failed = results.filter((r) => !r.ok);
     console.log((failed.length ? '✗ ' : '✓ ') + (failed.length
       ? 'mismatch: ' + failed.map((r) => r.name).join('; ')
-      : 'the gauges green, ' + results.length + ' probes: the exact sampling, the five-field approval over route-0…5, the executor-only attempt budget, the gate hash, the pre-write gate, the acceptance volume, the kit-completeness and Broker gates'));
+      : 'the gauges green, ' + results.length + ' probes: the exact sampling, the five-field approval by boards.json v2.0, the executor-only attempt budget, the gate hash, the pre-write gate, the acceptance volume, the kit-completeness and Broker gates'));
     return failed.length === 0;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -626,12 +684,97 @@ function stageLine(node, iso, key, note) {
   const when = `${m[1]} ${m[2]}`;
   return `- \`${node}\`, ${when}: stage ${key} — ${note.replace(/\.?\s*$/, '.')}`;
 }
-/** The executor by the route label (§2): route-4 - Kit, route-0/1 - Intent, the rest - Run. */
-function executorOf(labels) {
-  const l = Array.isArray(labels) ? labels : [];
-  if (l.includes('route-4')) return 'Kit';
-  if (l.includes('route-0') || l.includes('route-1')) return 'Intent';
+const EXEC_NAME_MAP = {
+  intent: 'Intent', spec: 'Spec', kit: 'Kit', run: 'Run', core: 'Core',
+  broker: 'Broker', archivist: 'Archivist', describer: 'Describer', plumb: 'Plumb', executor: 'Executor',
+};
+/** Resolve the run-stage executor strictly from boards.json v2.0 (stage_chain / owner). */
+function resolveBoardExecutor(board) {
+  if (board && Array.isArray(board.stage_chain)) {
+    for (const slot of board.stage_chain) {
+      const parsed = parseStageSlot(slot);
+      if (parsed.stage === 'run' && parsed.executors.length) {
+        const key = parsed.executors[0];
+        if (EXEC_NAME_MAP[key]) return EXEC_NAME_MAP[key];
+      }
+    }
+  }
+  if (board && board.owner) return String(board.owner);
   return 'Run';
+}
+/** True when five-field human approval is required by boards.json v2.0 approval_mode or direct spec:intent entry into Epic 7. */
+function requiresFiveFieldApproval({ board, status, assignee, to } = {}) {
+  if (!board) return false;
+  if (board.approval_mode === 'human_required') return true;
+  if (board.number === 7 && String(assignee || '') === 'Intent' && (to === 'run' || to === 'kit') && status === 'backlog') {
+    return true;
+  }
+  return false;
+}
+function hasFiveFieldApproval(histBody) {
+  const approvalRe = new RegExp('(?:stage\\s+approve\\b|' + i18n.alt('hist.approved') + ')', 'i');
+  return approvalRe.test(String(histBody || ''));
+}
+/** Enforce boards.json v2.0 contract rules (Epic 3 role-quality exit gate, short gateways, Core contours). */
+function checkBoardContractMove({ board, to, history, root, allowNoRole } = {}) {
+  // 1. Constructive role-quality exit gate on Epic 3 Kit exit (and any card carrying role created/extended markers).
+  if (!allowNoRole && ['run', 'intent', 'accept', 'close'].includes(to)) {
+    const markers = roleQualityGate.extractRoleDeltaMarkers(history || '');
+    if (markers.length && root) {
+      const catalogEntries = roleQualityGate.collectCatalogRoles(root);
+      const checked = new Set();
+      for (const mk of markers) {
+        if (checked.has(mk.role)) continue;
+        checked.add(mk.role);
+        const roleFile = roleQualityGate.findRoleFileInCatalog(root, mk.role);
+        if (!roleFile) {
+          return {
+            allowed: false,
+            reason: 'role-quality-gate blocked handover to ' + to + ': role ' + mk.action + ' "' + mk.role
+              + '" has no profile ' + mk.role + '.md in catalog',
+          };
+        }
+        const verdict = roleQualityGate.validateRoleFile(roleFile, {
+          root,
+          expectedName: mk.role,
+          catalogEntries,
+          strictNoShadow: mk.action === 'created',
+        });
+        if (!verdict.ok) {
+          return {
+            allowed: false,
+            reason: 'role-quality-gate blocked handover to ' + to + ' for role "' + mk.role + '": '
+              + verdict.findings.join('; '),
+          };
+        }
+      }
+    }
+  }
+  // 2. Native v2.0 contour rules by boards.json.
+  if (board) {
+    if (isGatewayBoard(board) && to === 'accept') {
+      return {
+        allowed: false,
+        reason: 'gateway epic ' + board.number + ' (' + board.owner + ', ' + board.approval_mode
+          + ') has no intent/human/core stages; --to accept is not allowed (return_target: '
+          + JSON.stringify(board.return_target) + ')',
+      };
+    }
+    if (board.approval_mode === 'core_only' && to === 'accept') {
+      return {
+        allowed: false,
+        reason: 'service contour epic ' + board.number + ' (' + board.owner + ', core_only) runs under Core without human accept; use --to close',
+      };
+    }
+  }
+  return { allowed: true };
+}
+/** The executor by boards.json v2.0 contract (Epic 9 -> Intent, Epic 7 -> Run, Epic 3 -> Kit, Epic 8 -> Plumb, Epic 10 -> Executor, else owner). */
+function executorOf(boardOrLabels, maybeBoard = null) {
+  const board = (maybeBoard && typeof maybeBoard === 'object')
+    ? maybeBoard
+    : (boardOrLabels && typeof boardOrLabels === 'object' && !Array.isArray(boardOrLabels) ? boardOrLabels : null);
+  return resolveBoardExecutor(board);
 }
 /** The attempt lines of a History zone: `- ` + "Node" + `, YYYY-MM-DD: attempt, ...` - one pass of a task each (§3).
  *  With a node - only that executor's passes; Plumb readings and other nodes' lines are not the card's attempts. */
@@ -673,7 +816,6 @@ function resolveResultOnIntent({ existingResult, resultBody, note }) {
   if (!hasRealResultContent(cleanNote)) return { ok: false, reason: msg('board.card-move.result_empty_on_intent') };
   return { ok: true, resultBody: '- ' + cleanNote.replace(/^-\s+/, ''), autoFilled: true };
 }
-const RUN_AUTO_SPEND_ROUTES = new Set(['route-5', 'route-6', 'route-7', 'route-8']);
 /** True when ## History already carries at least one `Run` attempt spend line. */
 function hasRunSpendLine(hist) {
   const re = new RegExp('^\\s*-\\s*`Run`,\\s*\\d{4}-\\d{2}-\\d{2}(?:\\s+\\d{2}:\\d{2})?:\\s*(?:' + i18n.alt('hist.attempt') + ')', 'm');
@@ -730,7 +872,7 @@ function tryCardSubagentSpend({ root, target, agentId, engineTag, noteText }) {
   }
 }
 /** A Plumb reading in History: `- `Plumb`, YYYY-MM-DD[ HH:MM]: ...` or explicit `Plumb not called` marker.
- *  Precedes the handover to execution on route-5/route-6/route-7 (AGENTS.md §2); no marker - role was not measured. */
+ *  Precedes the handover to execution on Epic 7 (AGENTS.md §2); no marker - role was not measured. */
 function hasPlumbReading(hist) {
   const s = String(hist || '');
   return /^\s*-\s*`Plumb`\s*,\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?:/m.test(s)
@@ -1330,12 +1472,25 @@ try {
   fm = parseFrontmatter(text);
 
   // 1a. The route gate (AGENTS.md section 2, prohibition 12): no direct return to `run` bypassing `Kit`.
-  // Legal from the kitting state (Kit holds the card), from `Spec` or `Intent` on `route-6` with a filled Kit, and from execution (in-progress, the same live call);
-  // also blocks stage skips from backlog/todo to accept/close on production routes (route-2, route-5, route-6, route-7).
+  // Legal from kitting (`Kit`), from `Spec` or `Intent` on Epic 7 with a filled Kit (`kit:plumb/kit?`),
+  // from non-Epic-7 owner lanes, and from execution (`in-progress`, the same live call);
+  // also blocks stage skips from backlog/todo to accept/close on Epic 7.
   const existingKitNonEmpty = Boolean((zoneText(text, 'kit') || '').trim());
   const hasKit = Boolean((kitText && kitText.trim()) || existingKitNonEmpty);
-  const routeGate = checkTransition({ to, status: fm.status, assignee: fm.assignee, labels: labelsOf(text), hasKit });
+  const boardContract = loadBoardContract(ROOT);
+  const currentBoard = matchBoard(fm.epic, boardContract.boards);
+  const routeGate = checkTransition({ to, status: fm.status, assignee: fm.assignee, hasKit, epic: fm.epic });
   if (!routeGate.allowed) die(routeGate.reason);
+  const contractGate = checkBoardContractMove({
+    board: currentBoard,
+    to,
+    status: fm.status,
+    assignee: fm.assignee,
+    history: zoneText(text, 'history'),
+    root: ROOT,
+    allowNoRole: flag('allow-no-role'),
+  });
+  if (!contractGate.allowed) die(contractGate.reason);
 
   // 1a-bis. The epic's cycle volume at the handover to execution (§3, `k:volume`): while the epic already holds
   // the threshold of accepted (done/Core) cards the cycle closes first (`--to core-close`); the card is untouched.
@@ -1352,16 +1507,14 @@ try {
   const override = flag('override') || flag('force-budget');
   let budgetBlocked = false;
   if (to === 'kit') {
-    const labels = labelsOf(text);
-    const approvalRoute = labels.find((l) => l === 'route-4' || l === 'route-5');
-    if (approvalRoute) {
+    if (requiresFiveFieldApproval({ board: currentBoard, status: fm.status, assignee: fm.assignee, to })) {
       const histBody = zoneText(text, 'history') || '';
-      const approvalRe = new RegExp('(?:stage\\s+approve\\b|' + i18n.alt('hist.approved') + ')', 'i');
-      if (!approvalRe.test(histBody)) {
-        die(approvalRoute + ' -> Kit is stopped - ## History has no five-field approval line (stage approve / human approved)');
+      if (!hasFiveFieldApproval(histBody)) {
+        const epTag = currentBoard ? ('Epic ' + currentBoard.number + ' (' + currentBoard.approval_mode + ')') : 'card';
+        die(epTag + ' -> Kit is stopped - ## History has no five-field approval line (stage approve / human approved)');
       }
     }
-    const executor = executorOf(labels);
+    const executor = executorOf(currentBoard);
     const attempts = attemptsIn(zoneText(text, 'history'), executor);
     const budget = budgetOf(zoneText(text, 'task'));
     const exhausted = budgetGate({ attempts, budget }) === 'block';
@@ -1409,19 +1562,24 @@ try {
     effectiveResultBody = resCheck.resultBody;
   }
 
-  // 2. Who holds `run` (§7): by the route-N label - the short route (route-4) is executed by Kit, route-0/1 - by Intent
+  // 2. Who holds `run` (§7): boards.json v2.0 stage_chain / owner
   assignee = t.assignee;
   if (to === 'run') {
-    const labels = labelsOf(text);
-    if (labels.includes('route-4')) assignee = 'Kit';
-    else if (labels.includes('route-0') || labels.includes('route-1')) assignee = 'Intent';
-
-    // The route-5/route-6/route-7/route-9 handover to execution follows the Plumb reading (§2): the role was measured (or explicitly
-    // marked `Plumb not called`) before Run takes it, unless `--allow-no-role` is passed.
-    const plumbRoute = labels.find((l) => l === 'route-5' || l === 'route-6' || l === 'route-7' || l === 'route-9');
+    assignee = resolveBoardExecutor(currentBoard);
+    const isRunLane = !currentBoard || currentBoard.number === 7;
     const histBody = zoneText(text, 'history');
-    if (plumbRoute && !flag('allow-no-role') && !hasPlumbReading(histBody)) {
-      die(plumbRoute + ' -> Run is stopped - the History has no Plumb line or "Plumb not called" marker (the role measurement before execution); '
+
+    // Five-field approval gate by boards.json approval_mode (human_required) or direct spec:intent entry into Epic 7.
+    if (requiresFiveFieldApproval({ board: currentBoard, status: fm.status, assignee: fm.assignee, to })
+      && !hasFiveFieldApproval(histBody)) {
+      const epTag = currentBoard ? ('Epic ' + currentBoard.number + ' (' + currentBoard.approval_mode + ')') : 'card';
+      die(epTag + ' -> Run is stopped - ## History has no five-field approval line (stage approve / human approved)');
+    }
+
+    // Epic 7 handover to Run follows the Plumb reading (§2): the role was measured (or explicitly
+    // marked `Plumb not called`) before Run takes it, unless `--allow-no-role` is passed.
+    if (isRunLane && !flag('allow-no-role') && !hasPlumbReading(histBody)) {
+      die('Epic 7 -> Run is stopped - the History has no Plumb line or "Plumb not called" marker (the role measurement before execution); '
         + 'measure the role first (plumb-run.cjs --write)');
     }
     // C2 closed loop (Kit -> Plumb -> Run): after `role created:`/`role extended:`, require a subsequent Plumb re-measurement
@@ -1433,22 +1591,22 @@ try {
 
     // The Run-role gate (AGENTS.md section 2, section 6; guard-run-role.cjs): the prospective
     // `## Kit` - the `--kit` body when this call writes it, else the card's zone - must name a
-    // Role whose profile exists, unless the route is `route-0`/`route-4` or `--allow-no-role`
-    // was passed explicitly. A deny stops before any write.
+    // Role whose profile exists on Epic 7, unless `--allow-no-role` was passed explicitly.
+    // Non-Epic-7 owner lanes are exempt. A deny stops before any write.
     const roleGate = checkRunRole({
-      root: ROOT, cardText: text, labels,
+      root: ROOT, cardText: text, epic: fm.epic,
       kitText: kitBody != null ? kitBody : undefined,
       allowNoRole: flag('allow-no-role'),
     });
     if (roleGate.decision === 'deny') die(roleGate.reason);
 
-    // The kit-completeness + Broker gates (kit-completeness-gate.cjs): the prospective kit - the `--kit`
-    // body when this call writes it, else the card's zone - must carry all six units, and an explicit,
-    // external or paid Model must carry a resource-verification trail. `route-0`/`route-4` and
-    // `--allow-no-role` are exempt from both; `--skip-broker-check` exempts only the Broker check.
+    // The kit-completeness + Broker gates (kit-completeness-gate.cjs): on Epic 7 the prospective kit -
+    // the `--kit` body when this call writes it, else the card's zone - must carry all six units, and
+    // an explicit, external or paid Model must carry a resource-verification trail. Non-Epic-7 owner lanes
+    // and `--allow-no-role` are exempt from both; `--skip-broker-check` exempts only the Broker check.
     // A deny stops before any write - no incomplete start in Run.
     const prospectiveKit = kitBody != null ? kitBody : zoneText(text, 'kit');
-    const kitGateExempt = labels.includes('route-0') || labels.includes('route-4') || flag('allow-no-role');
+    const kitGateExempt = !isRunLane || flag('allow-no-role');
     if (!kitGateExempt) {
       const missing = kitGateProblems(prospectiveKit);
       if (missing.length) die('the handover to Run is stopped - the prospective ## Kit misses unit(s): '
@@ -1468,18 +1626,16 @@ try {
     }
   }
 
-  // Kit-completeness gate on --to intent|accept|close for production routes (route-2, route-5, route-6, route-7),
+  // Kit-completeness gate on --to intent|accept|close for Epic 7 (production channels),
   // unless History carries an `exception:` entry or `--allow-no-role` is passed.
   if (['intent', 'accept', 'close'].includes(to)) {
-    const labels = labelsOf(text);
-    const prodRoute = labels.find((l) => l === 'route-2' || l === 'route-5' || l === 'route-6' || l === 'route-7');
-    if (prodRoute) {
+    if (currentBoard && currentBoard.number === 7) {
       const histBody = zoneText(text, 'history') || '';
       const hasException = /\bexception:/i.test(histBody);
       if (!hasException && !flag('allow-no-role')) {
         const missing = kitGateProblems(zoneText(text, 'kit'));
         if (missing.length) {
-          die('the handover to ' + to + ' is stopped - ## Kit on ' + prodRoute + ' misses unit(s): '
+          die('the handover to ' + to + ' is stopped - ## Kit on Epic 7 misses unit(s): '
             + missing.join(', ') + ' (' + missing.length + ' of 6); expected: all six kit units filled '
             + '(Role, Skill, Tool, Access, Data, Model), or an exception: line in ## History, or --allow-no-role');
         }
@@ -1555,9 +1711,8 @@ try {
     call_id: agentId, engine,
     desc: spendDesc,
   }).replace(/^/, '- ') + '\n';
-  const cardLabels = labelsOf(text);
   const needsAutoHydrate = to === 'intent'
-    && cardLabels.some((l) => RUN_AUTO_SPEND_ROUTES.has(l))
+    && Boolean(currentBoard && currentBoard.number === 7)
     && !hasRunSpendLine(zoneText(text, 'history'));
   const subagentScriptAvailable = needsAutoHydrate && !flag('dry') && Boolean(resolveScript('card-subagent-spend.cjs'));
   const deferSpendForSubagent = Boolean(

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Guard matrix: engine x guard function (D9). platform = held by the platform (a live hook or the host tool guard); ready = the guard exists but its live wiring is not registered yet (the note names the address); discipline = the engine law holds it by awareness only; absent = not held at all; dormant = the engine is dormant in .forma/engines.json.",
+  "description": "Guard matrix: engine x guard function (D9), aligned with the 10-epic stage:executor routing guards (guard-route-transition.cjs, guard-triggers.cjs, guard-run-role.cjs, guard-core-cycle.cjs). platform = held by the platform (a live hook or the host tool guard); ready = the guard exists but its live wiring is not registered yet (the note names the address); discipline = the engine law holds it by awareness only; absent = not held at all; dormant = the engine is dormant in .forma/engines.json.",
   "functions": [
     { "id": "deletion", "required": true },
     { "id": "write-law" },
@@ -43,7 +43,10 @@
           "state": "platform",
           "evidence": [
             ".claude/hooks/guard-run-boundaries.cjs",
-            ".claude/settings.json"
+            ".claude/settings.json",
+            ".forma/rules/guard-route-transition.cjs",
+            ".forma/rules/guard-run-role.cjs",
+            ".forma/rules/guard-core-cycle.cjs"
           ]
         },
         "kit-scope": {
@@ -51,7 +54,8 @@
           "evidence": [
             ".claude/hooks/guard-kit-scope.cjs",
             ".claude/settings.json",
-            ".claude/rules/claude-8.md"
+            ".claude/rules/claude-8.md",
+            ".forma/rules/guard-triggers.cjs"
           ]
         },
         "credentials": {
@@ -106,7 +110,10 @@
             ".agents/hooks.json",
             ".agents/hooks/guard-write-boundaries.cjs",
             ".agents/hooks/guard-subagent-card.cjs",
-            ".agents/rules/gemini-8.md"
+            ".agents/rules/gemini-8.md",
+            ".forma/rules/guard-route-transition.cjs",
+            ".forma/rules/guard-run-role.cjs",
+            ".forma/rules/guard-core-cycle.cjs"
           ]
         },
         "kit-scope": {
@@ -114,7 +121,8 @@
           "evidence": [
             ".agents/hooks.json",
             ".agents/hooks/guard-write-boundaries.cjs",
-            ".agents/rules/gemini-8.md"
+            ".agents/rules/gemini-8.md",
+            ".forma/rules/guard-triggers.cjs"
           ]
         },
         "credentials": {
@@ -170,7 +178,10 @@
           "evidence": [
             ".zcode/config.json",
             ".zcode/hooks/guard-write-boundaries.cjs",
-            ".zcode/rules/zcode-8.md"
+            ".zcode/rules/zcode-8.md",
+            ".forma/rules/guard-route-transition.cjs",
+            ".forma/rules/guard-run-role.cjs",
+            ".forma/rules/guard-core-cycle.cjs"
           ]
         },
         "kit-scope": {
@@ -178,7 +189,8 @@
           "evidence": [
             ".zcode/config.json",
             ".zcode/hooks/guard-write-boundaries.cjs",
-            ".zcode/rules/zcode-8.md"
+            ".zcode/rules/zcode-8.md",
+            ".forma/rules/guard-triggers.cjs"
           ]
         },
         "credentials": {
@@ -232,7 +244,10 @@
           "evidence": [
             ".dsh/plugins/forma-dashboard/lib/engine/lib/run-bounds.mjs",
             ".dsh/plugins/forma-dashboard/lib/engine/lib/guard.mjs",
-            ".dsh/rules/dsh-8.md"
+            ".dsh/rules/dsh-8.md",
+            ".forma/rules/guard-route-transition.cjs",
+            ".forma/rules/guard-run-role.cjs",
+            ".forma/rules/guard-core-cycle.cjs"
           ]
         },
         "kit-scope": {
@@ -240,7 +255,8 @@
           "evidence": [
             ".dsh/plugins/forma-dashboard/lib/engine/lib/native-guard.mjs",
             ".dsh/plugins/forma-dashboard/lib/engine/lib/guard.mjs",
-            ".dsh/rules/dsh-8.md"
+            ".dsh/rules/dsh-8.md",
+            ".forma/rules/guard-triggers.cjs"
           ]
         },
         "credentials": {
@@ -295,7 +311,10 @@
           "note": "delegated to forma-core guard PreToolUse and JS fallback (blocks direct opencode run); plugin registered in project opencode.json (single local origin, verified by opencode debug config).",
           "evidence": [
             ".opencode/plugins/forma-hooks.mjs",
-            ".opencode/rules/opencode-8.md"
+            ".opencode/rules/opencode-8.md",
+            ".forma/rules/guard-route-transition.cjs",
+            ".forma/rules/guard-run-role.cjs",
+            ".forma/rules/guard-core-cycle.cjs"
           ]
         },
         "kit-scope": {
@@ -303,7 +322,8 @@
           "note": "delegated to forma-core guard PreToolUse and JS fallback; plugin registered in project opencode.json (single local origin, verified by opencode debug config).",
           "evidence": [
             ".opencode/plugins/forma-hooks.mjs",
-            ".opencode/rules/opencode-8.md"
+            ".opencode/rules/opencode-8.md",
+            ".forma/rules/guard-triggers.cjs"
           ]
         },
         "credentials": {

@@ -47,8 +47,27 @@ const DEFAULT_TRIGGERS = {
 };
 
 const ROLE_DELTA_RE = /\brole\s+(?:created|extended)\s*:/i;
+const ROLE_QUALITY_GATE_RE = /\brole_quality_gate\s*(?::|\s)\s*(?:pass|ok|green)\b/i;
 const PLUMB_LINE_RE = /^\s*-\s*`Plumb`\s*,\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?:/i;
 const PLUMB_MISS_RE = /\b(?:below threshold|miss|returned|not fit|no fitting role)\b/i;
+
+function loadBoardContracts(root) {
+  const candidates = [];
+  if (root) {
+    candidates.push(path.join(root, '.forma', 'board', 'boards.json'));
+    candidates.push(path.join(root, '.forma', 'protocol', 'skills', 'forma', 'core', 'board', 'boards.json'));
+  }
+  candidates.push(path.join(__dirname, '..', 'board', 'boards.json'));
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const list = Array.isArray(raw && raw.boards) ? raw.boards : [];
+      if (list.length) return { contract_version: raw.contract_version || '2.0', boards: list };
+    } catch { /* try next */ }
+  }
+  return { contract_version: '2.0', boards: [] };
+}
 
 function normalizeHelper(name) {
   const s = String(name || '').trim().toLowerCase();
@@ -202,16 +221,19 @@ function findMatchingEvent(events, triggers, nowMs) {
  * Returns:
  *   { allowed: boolean, reason: string, needsRetest: boolean, consecutiveMisses: number, stop: boolean }
  */
-function checkKitPlumbLoop(historyText) {
+function checkKitPlumbLoop(historyText, opts = {}) {
   const lines = String(historyText || '').split(/\r?\n/);
   let lastDeltaIdx = -1;
   let lastPlumbIdx = -1;
+  let lastQualityGateIdx = -1;
   let consecutiveMisses = 0;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (ROLE_DELTA_RE.test(line)) {
       lastDeltaIdx = i;
+    } else if (ROLE_QUALITY_GATE_RE.test(line)) {
+      lastQualityGateIdx = i;
     } else if (PLUMB_LINE_RE.test(line)) {
       lastPlumbIdx = i;
       if (PLUMB_MISS_RE.test(line)) {
@@ -220,6 +242,17 @@ function checkKitPlumbLoop(historyText) {
         consecutiveMisses = 0;
       }
     }
+  }
+
+  if (opts && opts.requireRoleQualityGate === true && lastDeltaIdx >= 0
+    && opts.roleQualityGatePassed !== true && lastQualityGateIdx < lastDeltaIdx) {
+    return {
+      allowed: false,
+      needsRetest: true,
+      consecutiveMisses,
+      stop: false,
+      reason: 'Epic 3 (Kit) exit gate required: History records "role created/extended" without a passing role_quality_gate before returning to Epic 8 (Plumb)',
+    };
   }
 
   if (lastDeltaIdx >= 0 && lastPlumbIdx < lastDeltaIdx) {
@@ -251,12 +284,55 @@ function checkKitPlumbLoop(historyText) {
   };
 }
 
+/**
+ * Validate gateway transitions between Epic 8 (Plumb) and Epic 3 (Kit) (boards.json contract_version 2.0).
+ *   - Epic 3 (Kit) returns ONLY to Epic 8 (Plumb) after role_quality_gate; never directly to Epic 7 (Run).
+ *   - Epic 8 (Plumb) routes ONLY to Epic 7 (matched), Epic 3 (missing), or Epic 6 (unclear).
+ */
+function checkGatewayReturn({ fromEpic, toEpic, historyText, roleQualityGatePassed } = {}) {
+  const from = Number(fromEpic);
+  const to = Number(toEpic);
+  if (from === 3) {
+    if (to !== 8) {
+      return {
+        allowed: false,
+        reason: 'Epic 3 (Kit/protocol) gateway must return to Epic 8 (Plumb), never directly to Epic ' + to,
+      };
+    }
+    if (roleQualityGatePassed === false) {
+      return {
+        allowed: false,
+        reason: 'Epic 3 (Kit/protocol) exit requires role_quality_gate pass before returning to Epic 8 (Plumb)',
+      };
+    }
+    if (historyText && !ROLE_DELTA_RE.test(String(historyText)) && roleQualityGatePassed !== true) {
+      return {
+        allowed: false,
+        reason: 'Epic 3 (Kit/protocol) return to Epic 8 (Plumb) requires a recorded "role created:" or "role extended:" delta',
+      };
+    }
+    return { allowed: true, reason: '' };
+  }
+  if (from === 8) {
+    if (![7, 3, 6].includes(to)) {
+      return {
+        allowed: false,
+        reason: 'Epic 8 (Plumb/competencies) gateway routes only to Epic 7 (matched), Epic 3 (missing), or Epic 6 (unclear), not Epic ' + to,
+      };
+    }
+    return { allowed: true, reason: '' };
+  }
+  return { allowed: true, reason: '' };
+}
+
 module.exports = {
   HELPER_OWNERS,
   DEFAULT_TRIGGERS,
   normalizeHelper,
+  loadBoardContracts,
   loadTriggersMap,
   evaluateHelperTrigger,
   checkKitPlumbLoop,
+  checkGatewayReturn,
   findMatchingEvent,
 };

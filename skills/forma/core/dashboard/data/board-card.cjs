@@ -8,6 +8,7 @@
 
 const { parseFrontmatterJson, zone } = require('../lib/card.cjs');
 const i18n = require('../../i18n/index.cjs');
+const { epicNumFromString, contourClassOf, contourIdOf } = require('./routes.cjs');
 const APPROVAL_RE = new RegExp(i18n.alt('hist.approved'), 'i');
 
 // Kit units are English keys (kit.role ...); per-language labels live in i18n/keys.json.
@@ -87,20 +88,21 @@ const dateOfLine = (history, key) => {
 const routeDatesOf = (history) => ({
   approve: dateOfLine(history, 'hist.approved'), check: dateOfLine(history, 'hist.check'), accept: dateOfLine(history, 'hist.accepted'),
 });
-const routeLinesOf = (history) => history.filter((l) => /route-\d/i.test(l) || new RegExp(i18n.alt('hist.route'), 'i').test(l));
+const routeLinesOf = (history) => history.filter((l) => /\bepic-\d+\b/i.test(l) || /\bstage\s+(?:approve|check|accept|exec)\b/i.test(l) || new RegExp(i18n.alt('hist.route'), 'i').test(l));
 
-/** Launch readiness: the goal, five fields, kit, route, approval, access, budget remainder, dependencies. */
-function readiness({ labels, fields, kit, history }, kitParts) {
-  const route = labels.find((l) => /^route-\d$/.test(l)) || null;
+/** Launch readiness: the goal, five fields, kit, v2.0 contour (epic), approval, access, budget remainder, dependencies. */
+function readiness({ labels, fields, kit, history, epicNum }, kitParts) {
   const kitUnits = KIT_UNITS.filter((n) => kitParts[n]);
   const spent = history.filter((l) => ATTEMPT_LINE.test(l)).length;
   const budgetN = parseInt(fields[3], 10);
+  const needsHumanApproval = epicNum === 9 || epicNum === 1;
   return {
     goal: labels.filter((l) => l.startsWith('goal-')).length === 1,
     task: fields.length >= 5 && fields.slice(0, 5).every(Boolean),
     kitUnits,
-    route: !!route,
-    approval: /^route-[0-5]$/.test(route || '') ? history.some((l) => APPROVAL_RE.test(l)) : null,
+    route: Boolean(epicNum),
+    contour: Boolean(epicNum),
+    approval: needsHumanApproval ? history.some((l) => APPROVAL_RE.test(l)) : null,
     kit: kitUnits.length === 6,
     access: accessStatus(kit),
     budgetLeft: Number.isFinite(budgetN) ? budgetN - spent : null,
@@ -121,7 +123,11 @@ function parseBoardCard(f, text, skills) {
   const kitParts = kitPartsOf(kit);
   const skillText = kitParts.skill || '';
   const spendLines = history.filter((l) => ATTEMPT_LINE.test(l));
-  const ready = readiness({ labels, fields, kit, history }, kitParts);
+  const epicStr = fm.epic || '\u2014';
+  const epicNum = epicNumFromString(fm.epic) || epicNumFromString(labels.find((l) => /^(?:goal|lane)-[a-z]+$/.test(l)));
+  const contour = epicNum ? contourIdOf(epicNum) : null;
+  const contourClass = epicNum ? contourClassOf(epicNum) : null;
+  const ready = readiness({ labels, fields, kit, history, epicNum }, kitParts);
   return {
     ready,
     routeDates: routeDatesOf(history),
@@ -131,16 +137,19 @@ function parseBoardCard(f, text, skills) {
     spend: spendOf(history),
     historySpend: spendLines.map((l) => l.slice(2)),
     code: (f.match(/^card-\d+/) || [''])[0],
-    title: (text.match(/^# (.+)$/m) || [null, f])[1].replace(/^card-\d+\s*·\s*/, ''),
+    title: (text.match(/^# (.+)$/m) || [null, f])[1].replace(/^card-\d+\s*\u00b7\s*/, ''),
     status: fm.status || 'backlog',
     assignee: fm.assignee ?? null,
-    epic: fm.epic || '—',
+    epic: epicStr,
+    epicNum,
+    contour,
+    contourClass,
     priority: fm.priority || 'medium',
     modified: fm.modified || fm.created || null,
     labels,
     goal: labels.find((l) => l.startsWith('goal-')) || null,
-    route: labels.find((l) => /^route-\d$/.test(l)) || null,
-    kind: (fields[0] || '').split('·')[1]?.trim() || '',
+    route: contour,
+    kind: (fields[0] || '').split('\u00b7')[1]?.trim() || '',
     delivers: fields[1] || '',
     criterion: fields[2] || '',
     budget: fields[3] || '',

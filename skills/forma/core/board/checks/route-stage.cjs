@@ -17,7 +17,11 @@ function cardProblems(f, text) {
   const problems = [];
   const lines = text.split('\n').filter((l) => /^-\s*`\w+`,\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?:/.test(l));
   const whys = lines.map((l) => l.match(/:\s*route route-\d[^(—]*\(why:\s*([^)]*)\)/)).filter(Boolean);
-  if (!whys.length) problems.push(i18n.message('board.route-stage.no_reason', { f }, 'ru'));
+  const hasLegacyRouteLabel = /^labels:\s*\[[^\]]*"route-\d+"/m.test(text);
+  const hasNumberedEpic = /^epic:\s*"\d+\./m.test(text);
+  if (!whys.length && (hasLegacyRouteLabel || !hasNumberedEpic)) {
+    problems.push(i18n.message('board.route-stage.no_reason', { f }, 'ru'));
+  }
   for (const m of whys) {
     if (!WHY_CODES.includes(m[1].trim())) problems.push(i18n.message('board.route-stage.bad_why', { f, why: m[1].trim(), codes: WHY_CODES.join('|') }, 'ru'));
   }

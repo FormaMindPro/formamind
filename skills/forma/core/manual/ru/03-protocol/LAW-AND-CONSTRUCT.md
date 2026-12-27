@@ -12,7 +12,7 @@
 | Раздел / Запрет | Суть требования | Статус | Привязанный скрипт / хук |
 | --- | --- | --- | --- |
 | §1 Пять пар и brief | Не переписывать `project/brief` после 1-й цели; говорить голосом `Intent` | Конструктив | `hooks/stop-names.cjs`, `guard-brief-freeze.cjs` |
-| §2 Маршрут | Возврат в `Run` только через `Kit`; выбор роли через `Plumb`; одобрение 5 полей для `route-0..5` | Конструктив | `card-move.cjs`, `plumb-run.cjs`, `dispatch-node.cjs`, `guard-route-transition.cjs` |
+| §2 Маршрут | 10-эпиковые контуры `стадия:исполнитель`; без прямого возврата в `Run` (через Эпик 8 `Plumb` -> Эпик 3 `Kit` или Эпик 6 `Spec`); одобрение 5 полей для сольного/прямого входа `Intent` | Конструктив | `card-move.cjs`, `plumb-run.cjs`, `dispatch-node.cjs`, `guard-route-transition.cjs` |
 | §3 Пороги и траты | Пороги `attempts` и `volume` объявлены; траты по факту, не оценкой | Конструктив | `hooks/check-thresholds-gate.sh`, `checks/thresholds-declared.cjs`, `checks/ledger-parity.cjs`, `checks/spend-language.cjs`, `guard-cycle-volume.cjs` |
 | §4 Маркер позиции | Первая строка каждого хендоффа — маркер (`holding course` и др.) | Конструктив | проверка 1-й строки в `dispatch-prompt.cjs` |
 | §5 Запрет 1 | Подтверждает работу только принимающий узел, не исполнитель | Конструктив | проверка актора в `card-move.cjs` / `guard-run-boundaries.cjs` |
@@ -80,8 +80,8 @@
 
 | Узел | Что переводим в код | Целевой хук / скрипт |
 | --- | --- | --- |
-| **Intent** | Заморозка `project/brief/*` после 1-й цели; одобрение 5 полей до старта `route-0..5` | `guard-brief-freeze.cjs`, `card-move.cjs` |
-| **Spec** | Лимит объёма цикла на эпик; наличие показания `Plumb` перед `route-7` → `Run` | `guard-cycle-volume.cjs`, `dispatch-node.cjs` |
+| **Intent** | Заморозка `project/brief/*` после 1-й цели; одобрение 5 полей до сольного (Эпик 9) или прямого `spec:intent` (Эпик 7) старта | `guard-brief-freeze.cjs`, `card-move.cjs` |
+| **Spec** | Лимит объёма цикла на эпик; наличие показания `Plumb` (Эпик 8) перед входом в Эпик 7 `Run` | `guard-cycle-volume.cjs`, `dispatch-node.cjs` |
 | **Kit** | Полнота 6 единиц `## Kit`; запрет правки продуктового кода; diff комплекта при возврате | `kit-completeness-gate.cjs`, `guard-kit-scope.cjs`, `kit-diff-gate.cjs` |
 | **Run** | Запрет менять статус в `done`, править `GOAL.md` и писать мимо `card-NNN/` | `guard-run-boundaries.cjs` (`PreToolUse`) |
 | **Core** | Автостоп при повторе диагноза (Запрет 14); проверка «Чего не хватило» в `JOURNAL.md` (Запрет 5) | `core-repeat-diagnosis.cjs`, `checks/core-closing.cjs` |

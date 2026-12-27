@@ -14,38 +14,24 @@ Sections 6 and 7 of the law, verbatim; numbers kept, so "§6" and "§7" elsewher
 
 All five fields are mandatory. **Every card also carries exactly one goal label** in `labels` — `goal-NN` (a subgoal) or `goal-<code>` (a kind's main goal): the true link between the card and its goal; the epic is only its kind's lane (`intent-goal-opening.md`, "Epic"). Required of cards created from the day the rule entered the project (`.forma/living/checks.json`) on; `sync-engines --check` reports a missing or second label and an epic that doesn't match the goal's kind.
 
-**Route labels sit beside the goal label** — labels, because the board rewrites the frontmatter to a fixed set of keys and erases any other (`ROUTES.md`, §9):
+**Wave and dependency labels sit beside the goal label** — labels, because the board rewrites the frontmatter to a fixed set of keys and erases any other (`ROUTES.md`, §9). Under contract v2.0 (`boards.json`), routing is defined solely by `epic` — legacy `route-0..8` and `over-1..4` labels are retired from active use:
 
 | Label | How many | Meaning |
 | --- | --- | --- |
-| `route-N` | exactly one | the card's route, `route-0`…`route-8` |
-| `over-N` | zero or more | overlays, `over-1`…`over-4` |
-| `seg-N` | one, `route-8` only | the goal segment |
-| `wave-N` | one, `route-8` only | the wave inside the segment |
+| `seg-N` | zero or one | the goal segment (multi-wave slicing in Epic 6 -> Epic 7) |
+| `wave-N` | zero or one | the wave inside the segment |
 | `after-card-NNN` | zero or more | starts only after card-NNN is accepted |
 | `trial` | zero or one | the trial card of its kind |
 
-**Two different "segments".** `seg-N` and `route-8` slice **a goal** into segments of work (a unit of slicing, lives in the goal's `GOAL.md`); the epic "8. Competence segments" is **the store of experience and roles** (`project/experience/`) — a kind of goal. They share a word and nothing else: a `seg-N` label never places a card in epic 8, and a card of epic 8 carries no `seg-N` unless it runs `route-8` itself.
-
-The reason for the route — and for any change of it — is a line in `## History` by whoever chose or changed it, with a reason code from a closed list: `` `Node`, YYYY-MM-DD: route route-N (why: <code>) — <detail>. `` A change reads `route route-2 → route-5 (why: <code>)`.
-
-| Code | When |
-| --- | --- |
-| `human` | the human chose it — it looks faster to them |
-| `ready` | the card is complete — five fields and kit already set, `Intent` wrote it all → straight to the executor |
-| `scale` | a volume where the economics decide (`route-8`) |
-| `risk` | an expensive error or a new stack (`route-7`) |
-| `decision` | a question, not a delivery (`route-3`) |
-| `tooling` | tooling or recon (`route-4`) |
-| `plumb` | the Plumb confirmed a catalog role and `Spec` wrote it into `## Kit` — straight to `Run` |
+**Two different "segments".** `seg-N` slices **a goal** into multi-wave segments of work (a unit of slicing, lives in the goal's `GOAL.md`); the epic "8. Competence segments" is **the role-matching gateway** (`Plumb`) and store of experience/roles (`project/experience/`). They share a word and nothing else: a `seg-N` label never places a card in epic 8, and a card of epic 8 carries no `seg-N`.
 
 **A Plumb reading is a line in `## History`**, written by `Spec` right after the call, never estimated: the §3 spend line of the call, whose description carries the reading: `` `Plumb`, YYYY-MM-DD: attempt, N tokens (R cache-read), T s, `<call id>` — <engine>: role <name>, N % (gap G, clarity C), <executor>, <fits / below threshold / returned>. `` An external executor is charged in its own unit before the dash (§3, "External service"); scrubbing is recorded as what and how many, never the values. The call is tied to the card like any subagent reach (below).
 
-**When the Plumb does not decide, that is recorded too.** A card whose role was chosen by another node or by the human (the human named the role, `Kit` overrode it by its profile, a route that skips slicing) carries one line instead of a reading: `` `Node`, YYYY-MM-DD: Plumb not called — decided by <node or human>: <reason>. `` The deciding party is the grounds; the line only keeps `Core`'s count of Plumb readings honest (a card with neither a reading nor this line is a gap). **Constructive gates on `card-move.cjs --to run`:** on `route-5`, `route-6`, and `route-7`, handover to `Run` is refused without a `Plumb` reading or `Plumb not called` line in `## History` (unless `--allow-no-role`), and on production routes (`route-2`, `route-5`, `route-6`, `route-7`) `## Kit` must carry all six units (`kit-completeness-gate.cjs`, enforced both at `--to run` and at `--to intent|accept|close`). On every `--to run`, `card-move.cjs` automatically writes the history-stripped clean card (`cleanCardForRun`, prohibition 7) to `.forma/living/task-clean/<card-NNN>.md` (and `project/cards/<card-NNN>/work/task-clean.md` when the card folder exists).
+**When the Plumb does not decide, that is recorded too.** A card whose role was chosen by another node or by the human (the human named the role, `Kit` overrode it by its profile, or a direct entry that skips slicing) carries one line instead of a reading: `` `Node`, YYYY-MM-DD: Plumb not called — decided by <node or human>: <reason>. `` The deciding party is the grounds; the line only keeps `Core`'s count of Plumb readings honest (a card with neither a reading nor this line is a gap). **Constructive gates on `card-move.cjs --to run`:** on **Epic 7 `Run`** (`channels`), handover to `Run` is refused without a `Plumb` reading or `Plumb not called` line in `## History` (unless `--allow-no-role`), and `## Kit` must carry all six units (`kit-completeness-gate.cjs`, enforced both at `--to run` and at `--to intent|accept|close`). On every `--to run`, `card-move.cjs` automatically writes the history-stripped clean card (`cleanCardForRun`, prohibition 7) to `.forma/living/task-clean/<card-NNN>.md` (and `project/cards/<card-NNN>/work/task-clean.md` when the card folder exists).
 
-**The stage of the route is written, not guessed.** Whoever moves the card along its route — the same moment §7 has it sync `status` and `assignee` — appends `` `Node`, YYYY-MM-DD: stage <key> — <what>. ``, key from a closed list: `card` (the task is being written) · `approve` (awaits the human's "yes") · `kit` (kitting) · `exec` (execution) · `check` (`Intent`'s check) · `accept` (awaits the human's acceptance) · `close` (awaits `Core`). On `accept` and `close` the caller may add `--session-spend <NNN>` to `card-move.cjs`: the same call then appends `Intent`'s own spend line (`card-session-spend.cjs <NNN>`, `spend-line.md`) before the stage line — one call instead of two. The last stage line is where the card stands; a stage the route lacks is not written. The key part (`route`, `why`, `stage` and the codes) is English in every language, like a spend line (§3). `sync-engines --check` reports a missing reason, an unknown code or key, and a last stage that contradicts the status.
+**The stage of the epic chain is written, not guessed.** Whoever moves the card along its epic's `stage:executor` chain — the same moment §7 has it sync `status` and `assignee` — appends `` `Node`, YYYY-MM-DD: stage <key> — <what>. ``, key from a closed list: `card` (the task is being written) · `approve` (awaits the human's "yes") · `kit` (kitting) · `exec` (execution) · `check` (`Intent`'s check) · `accept` (awaits the human's acceptance) · `close` (awaits `Core`). On `accept` and `close` the caller may add `--session-spend <NNN>` to `card-move.cjs`: the same call then appends `Intent`'s own spend line (`card-session-spend.cjs <NNN>`, `spend-line.md`) before the stage line — one call instead of two. The last stage line is where the card stands; a stage the epic lacks is not written. The key part (`stage` and the codes) is English in every language, like a spend line (§3). `sync-engines --check` reports an unknown key or a last stage that contradicts the status.
 
-**A role delta is a line in `## History`** — the mandatory part of a below-threshold kit and of every `Kit` call except a return and a `route-4` tooling card: `` `Kit`, YYYY-MM-DD: role created: <role> — <profile path>. `` or `` `Kit`, YYYY-MM-DD: role extended: <role> — <what changed>, <profile path>. `` The `<role>` is the profile name in the run-role catalog (`<zone>/agents/run/<role>.md`, or `project/extensions/<template|custom>/<engine>/agents/run/<role>.md`); the `Role:` unit of the kit names it. A `Kit` call that left no such line, a marker whose `<role>.md` is absent from the catalog, and a below-threshold `## Kit` written by `Spec` are board findings (`kit-role-delta.cjs`). The line is `Kit`'s, never `Spec`'s — on `route-6` `Spec` writes the kit without a delta, `Kit` is not called.
+**A role delta is a line in `## History`** — the mandatory part of a below-threshold kit and of every **Epic 3 `Kit`** call except a return that did not alter a role: `` `Kit`, YYYY-MM-DD: role created: <role> — <profile path>. `` or `` `Kit`, YYYY-MM-DD: role extended: <role> — <what changed>, <profile path>. `` The `<role>` is the profile name in the run-role catalog (`<zone>/agents/run/<role>.md`, or `project/extensions/<template|custom>/<engine>/agents/run/<role>.md`); the `Role:` unit of the kit names it. A `Kit` call that left no such line, a marker whose `<role>.md` is absent from the catalog, and a below-threshold `## Kit` written by `Spec` are board findings (`kit-role-delta.cjs`). The line is `Kit`'s, never `Spec`'s — when `Plumb` matches, `Spec` writes the kit without a delta and `Kit` is not called.
 
 Required of cards created from the day the rule entered the project (`.forma/living/checks.json`) on.
 
@@ -105,7 +91,7 @@ Prohibition 16 names the clean zones this keeps clean; the release check (`check
 | Zone | Written by | Note |
 | --- | --- | --- |
 | `## Task` | `Spec` | the five fields, nothing added beyond them |
-| `## Kit` | `Kit`, or `Spec` on `route-6` when a fitting catalog role exists | details — `kit.md`, "Task kitting"; the fitting-role route — `route-choice.md`; the below-threshold delta — `kit-role-delta.cjs` |
+| `## Kit` | `Kit`, or `Spec` when `Plumb` matches a catalog role | details — `kit.md`, "Task kitting"; the direct Epic 7 `Run` path — `route-choice.md`; the below-threshold delta — `kit-role-delta.cjs` |
 | `## History` | `Spec`, `Kit`, `Intent`; for an external-model attempt, the calling node | each appends a line on their own event — **never overwrites someone else's, only adds** |
 | `## Result` | `Run`, once done | what actually came out: what was created or changed, how it was confirmed — not a timeline |
 
@@ -143,44 +129,71 @@ There is no separate file for history or result — the task's whole life is in 
 | `review` | `Intent` checks against the criterion and presents the result to the human | `"Intent"` |
 | `done` | the human accepted; the cycle is not closed until `Core` has closed it | `"Core"`, then `null` |
 
-- **The short route — the card's label `route-4`:** `Intent → human → Kit → Intent`. `Spec` is **replaced**, not skipped: its function — a readiness criterion written by someone other than the one who accepts by it — passes to the human, who approves the card's five fields before `Kit` is handed it. **Condition of validity:** that approval is a **reply in the session, not a call**, written into `## History` as an event line without `attempt` (`ECONOMY.md`, "`Intent` in the shared session"); until that "yes" the card stays in `backlog`. `Kit` kits and executes as one node: `in-progress` is held by `"Kit"`, not `"Run"` (`kit.md`, "Infrastructure"). **The route belongs to the card, not to the epic:** an epic is only a lane of its kind of goal, it carries no route; who holds `in-progress` is read from the card's `route-N` label (§6) — `route-4` `"Kit"`, `route-0` and `route-1` `"Intent"`, the rest `"Run"`. A card without the short-route label is sliced by `Spec` or runs the route its own label names; skipping `Spec` on a route that needs it is a breach, not a route. Choosing the route is `route-choice.md`'s, not the epic's. This is not the code phrase (§1): nothing is stepped outside the route, so prohibition 11 does not apply.
-- **Cards `Intent` executes itself (`route-0`, `route-1`):** `in-progress` is held by `"Intent"` — typically documentation for the human (epic "2. Project structure") and a discussion card `Intent` resolves itself (epic "6. Discussion of affairs"); the confirmer is the human, never `Intent` (prohibition 1). A discussion card holding a list of tasks, and documentation for the human — `intent.md`, `intent-goal-opening.md`.
-- **Clean-close telemetry for `route-0` and overlays (`over-1..4`):** the advisory board check `route0-clean-close.cjs` warns (never blocks legacy `done` cards) when a closed `route-0` card has an empty `## Result` or no spend line without an explicit `exception:` line, and flags malformed `over-*` labels outside `over-1..4`. Guard block/warn telemetry is appended out-of-band to `.forma/living/guard-events.jsonl` (`guard-events.cjs` and `native/forma-core/src/guard.rs`, storing only `{ ts, engine, guard_id, action, card, reason_code }` — never secrets or command bodies).
-- **The wave gate.** A card of wave N+1 is not taken into work until every card named in its `after-card-*` labels is accepted — not the whole previous wave. A card that fails acceptance returns to `Kit` and reruns in the same wave; cards depending on it wait, independent ones go on.
-- **`route-6` direct handover & stage-skip guards (`guard-route-transition.cjs`):** on `route-6`, `card-move.cjs --to run` is allowed directly from `backlog` (`assignee: "Spec"` or `"Intent"`) when all 6 units of `## Kit` are filled (via `--kit` or already on the card) and `## History` holds a `Plumb` or `Plumb not called` line. Stage skips from `backlog`/`todo` directly to `--to accept|close` are blocked on production routes (`route-2`, `route-5`, `route-6`, `route-7`), and `route-4`/`route-5` require `approve` before `--to kit`.
+### 10-Epic `stage:executor` Contract (`boards.json`)
+
+Every card follows the universal 7-stage spine (`intent -> spec -> kit -> run -> intent -> human -> core`), instantiated by its epic template in `boards.json`:
+
+| Epic | Owner | Class | Mono-function | `stage:executor` chain | Approval | Exit gate / Return |
+|---|---|---|---|---|---|---|
+| 1 `analytics` | `Broker` | workshop | only configures models, presets, and routing economics | `spec:broker -> kit:broker -> run:broker -> intent:intent -> human -> core:core` | `human_required` | `model_registry_valid` / feeds 6, 7 |
+| 2 `structure` | `Archivist` | workshop | only collects and maintains project documentation | `spec:archivist -> kit:archivist -> run:archivist -> core:core` | `core_auto_human_on_alert` | `archivist_auto_gate` / return -> 5 |
+| 3 `protocol` | `Kit` | gateway | only creates and extends Run roles | `spec:plumb -> kit:kit -> run:kit` | `gateway_no_human` | `role_quality_gate` -> return to 8 |
+| 4 `resources` | `Describer` | workshop | only describes and indexes project assets | `spec:cards -> kit:describer -> run:describer -> core:core` | `core_auto_human_on_alert` | `describer_auto_gate` / return -> 5 |
+| 5 `balance` | `Core` | workshop | only audits cycle balance and systemic order | `spec:core -> kit:core -> run:core -> human -> core:core` | `human_on_verdict` | `core_cycle_verdict` / prescribes node |
+| 6 `discussion` | `Spec` | workshop | only slices goals into executable tasks and waves | `intent:intent -> spec:spec -> kit:spec -> run:spec -> core:core` | `core_only` | `spec_slice_ready` / feeds 8, 7; unfit -> 9 |
+| 7 `channels` | `Run` | production | only executes production work by card and kit | `spec:spec/intent -> [kit:plumb/kit?] -> run:run -> intent:intent -> human -> core:core` | `human_on_accept` | `check_ready_green` / role -> 8->3, spec -> 6 |
+| 8 `competencies` | `Plumb` | gateway | only matches tasks to catalog roles | `spec:spec/kit -> kit:plumb -> run:plumb` | `gateway_no_human` | `plumb_reading_recorded` / hit->7, miss->3, unclear->6 |
+| 9 `results` | `Intent` | production | only runs solo production, umbrella checklists, and human decisions | `intent:intent -> spec:intent -> kit:intent -> run:intent -> intent:intent -> human -> core:core` | `human_required` | `human_confirmed` / escalate -> 6 |
+| 10 `template` | `Executor` | workshop | only maintains project hygiene, config order, and template export | `spec:core -> kit:executor -> run:executor -> core:core` | `core_only` | `hygiene_check_green` / return -> 5 |
+
+**Five confirmed rules of the 10-epic model:**
+1. **Epic 9 `Intent`** holds solo production, umbrella checklists, and human decisions.
+2. **Epic 7 `Run`** has two entries (`spec:spec/intent`, supporting both full `Spec` slicing and direct `Intent` dispatch) and a conditional `kit:plumb/kit?` stage (skipped when `Plumb` matches). Returns never go directly to `Run`: role defects go to Epic 8 `Plumb` -> Epic 3 `Kit`, slicing/budget defects to Epic 6 `Spec`.
+3. **Epic 8 `Plumb` and Epic 3 `Kit`** are short gateways without `intent`/`human`/`core`. Epic 3 `Kit` *only creates or extends roles* and requires a constructive `role_quality_gate` (valid format, clean zone, no duplicate) before returning to Epic 8 `Plumb`. Protocol/infra edits route outside Epic 3: project hygiene/config -> Epic 10 `Executor`, protocol engineering -> Epic 6 -> Epic 7 `Run`, micro-edits -> Epic 9 `Intent`.
+4. **Epic 5 `Core`** owns all of its internal slots (`spec:core -> kit:core -> run:core -> human -> core:core`), never `intent`.
+5. **Epic 4 `Describer` and Epic 2 `Archivist`** run as short service contours under `Core` without routine `human` approval (`human` only on alert/exception). **Epic 1 `Broker`** keeps `human` approval for model/budget choices. **Epic 10 `Executor`** stays short under `Core`.
+
+**Pure 10-epic contract (v2.0):** routing is defined solely by `epic` and `boards.json` (`stage:executor`). Legacy `route-0..8` and `over-1..4` labels are retired from active use.
+
+- **Protocol, hygiene, and infrastructure routing:** under `boards.json` v2.0, **the epic defines the `stage:executor` template**. Epic 3 `Kit` *only creates or extends `Run` roles* (short gateway `spec:plumb -> kit:kit -> run:kit` + `role_quality_gate` -> return to Epic 8 `Plumb`). Other non-role work routes by domain: project hygiene/config/template -> **Epic 10 `Executor`** (`core_only`, short contour under `Core`), protocol engineering -> **Epic 6 `Spec` -> Epic 7 `Run`**, micro-edits -> **Epic 9 `Intent`**.
+- **Cards `Intent` executes itself (Epic 9 `Intent`):** `in-progress` is held by `"Intent"` in **Epic 9 `Intent` (`results`)** — solo production within threshold, umbrella checklists, and human decisions; the confirmer is the human, never `Intent` (prohibition 1). See `intent.md`, `intent-goal-opening.md`.
+- **Clean-close & guard telemetry:** guard block/warn telemetry is appended out-of-band to `.forma/living/guard-events.jsonl` (`guard-events.cjs` and `native/forma-core/src/guard.rs`, storing only `{ ts, engine, guard_id, action, card, reason_code }` — never secrets or command bodies).
+- **The wave gate.** A card of wave N+1 is not taken into work until every card named in its `after-card-*` labels is accepted — not the whole previous wave. A card that fails acceptance returns via **Epic 8 `Plumb` -> Epic 3 `Kit`** and reruns in the same wave; cards depending on it wait, independent ones go on.
+- **Direct handover & stage-skip guards (`guard-route-transition.cjs`):** on **Epic 7 `Run`**, `card-move.cjs --to run` is allowed directly from `backlog` (`assignee: "Spec"` or `"Intent"`) when all 6 units of `## Kit` are filled (via `--kit` or already on the card) and `## History` holds a `Plumb` or `Plumb not called` line. Stage skips from `backlog`/`todo` directly to `--to accept|close` are blocked on **Epic 7 `Run`**, and direct `spec:intent` entries require `approve` before execution.
 - **A "didn't get there" return goes to `todo`+`"Kit"`, never a drop into `review`** (§2; `guard-route-transition.cjs`); it reopens in `in-progress` after reassembly. Or it goes to `backlog` for fresh slicing, or the process stops outside the kanban.
 - **`backlog`+`assignee: null` on a card `Spec` didn't create is a signal, not an error**: it never went through slicing — ask the human (`intent-session-start.md`).
 - **`done` is two states in one column, told apart by `assignee`:** `"Core"` — the human accepted, the cycle is not closed; `null` — `Core` closed it. The file moves (`{id}.md` ↔ `done/{id}.md`) when the status becomes `done`; the board extension does it itself — no node holds it, nothing can be gated on it. **A queue of `"Core"` cards is the normal state, not a violation:** cards accumulate until the volume threshold or the human's call; checks show it as an informational line, never as a failure, and no rule treats its length as an alarm.
 - **`Core` closes a cycle's cards together, not one at a time** — a verdict on a single card would be `Intent`'s check done twice. A cycle lives inside one epic: accepted cards (`done`, `assignee: "Core"`) are counted per epic; at the volume threshold `Intent` hands them to `Core`, earlier only on the human's command; the count is reported at session start and after each commit (§8, start hook). **The human's acceptance comes before `Core`:** the human judges the outward thing, `Core` what is not visible from there — whether the cycle reached the end-image. Two judgments in a fixed order, neither replacing the other. **Closing is one call for the whole cycle:** `node .forma/board/card-move.cjs --to core-close <NNN…> --note "<grounds>"` writes the `закрыто —` history line and sets `assignee: null` on each named card (status and other fields untouched); an unknown number stops it before any write.
 
 <!-- moved-from-law: human-row-trace -->
-**Reaching the "human" row of the route table leaves a visible trace, not just a record.** Any node that reaches it (stop or request) opens or updates a `.devtool/features/` card — epic "3. Project protocol", `backlog`, flagged as awaiting a decision. The normal record stays where it is; the epic card only keeps the finding from vanishing if its goal closes first. Once decided (or found unnecessary), it is carried out by the card's domain:
+**Reaching the "human" row of the route table leaves a visible trace, not just a record.** Any node that reaches it (stop or request) opens or updates a `.devtool/features/` decision card — in Epic 9 (`results`, `Intent`), `backlog`, flagged as awaiting a decision. Once decided (or found unnecessary), it is carried out by the card's domain:
 
 | Domain of the decision | Who carries it out |
 | --- | --- |
-| Resource or tool | `Kit` — directly, or via `Run` when site access is needed that `Kit` lacks (`kit.md`, "Infrastructure") |
-| Schema or reference file | `Intent` — directly, outside the production route (`intent-housekeeping.md`) |
+| Missing or defective Run role | Epic 3 `Kit` (returns to Epic 8 `Plumb` after `role_quality_gate`) |
+| Project hygiene, config, or template order | Epic 10 `Executor` (under `Core`) |
+| Protocol/engine engineering | Epic 6 `Spec` -> Epic 7 `Run` (or Epic 9 `Intent` for micro-edits within the small-task limit) |
+| Model registry or budget preset | Epic 1 `Broker` (human-approved) |
+| Schema or reference file | Epic 9 `Intent` (`intent-housekeeping.md`) |
 
 <!-- moved-from-law: epic-3-requirements -->
-**Epic "3. Project protocol" (`kind: protocol`) — scope, requirements, and mandatory skills:**
-- **Tasks in Epic 3:**
-  1. Engine tooling: scripts (`.cjs`, `.js`, `.sh`, `.ps1`), dashboard, board tools, hooks, installers.
-  2. Skills and roles: creating, modifying, or testing agent skills (`SKILL.md`) and role definitions.
-  3. Engine adapters: configuring or reconciling `.claude/`, `.agents/`, `.codex/`, and `.forma/engines.json`.
-  4. Scaffold templates: managing and syncing canonical packages (`templates/_scaffold/`).
-  5. Human row decisions: tasks arriving from the route table's "human" row (`human-row-trace`).
-  6. Protocol releases: upstream transfers and releases to `.forma/protocol`.
-- **Requirements for Epic 3:**
-  - **Language: English only.** All code, scripts, tools, tests, and agent skills (`SKILL.md`, role files) created or modified in Epic 3 must be authored strictly in English. Localized text is permitted only in user manuals (`manual/<lang>/`) and i18n message catalogs (`.forma/i18n/`).
+**Epic 3 `Kit` (`protocol`) & Protocol Engineering Requirements:**
+- **Epic 3 `Kit` gateway scope (strict mono-function):** Epic 3 *only creates and extends Run roles* (`spec:plumb -> kit:kit -> run:kit -> role_quality_gate -> Epic 8 Plumb`), without `intent`, `human`, or `core`.
+- **Protocol/infra engineering routing:**
+  - Project hygiene, config order, and template export -> **Epic 10 `Executor`**.
+  - Engine tooling, scripts, hooks, adapters, scaffold templates, and protocol releases -> **Epic 6 `Spec` -> Epic 7 `Run`** (carrying `goal-protocol`).
+  - Micro-edits within the small-task threshold -> **Epic 9 `Intent`**.
+- **Requirements for any protocol/role change (Epic 3 `Kit` or `goal-protocol` cards in Epic 7 `Run` / Epic 10 `Executor`):**
+  - **Language: English only.** All code, scripts, tools, tests, and agent skills (`SKILL.md`, role files) must be authored strictly in English. Localized text is permitted only in user manuals (`manual/<lang>/`) and i18n message catalogs (`.forma/i18n/`).
   - **Clean zone compliance (prohibition 16):** zero project traces in files that ship with the protocol.
-  - **Verification gates:** must pass `node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs` and `node .claude/scripts/sync-engines.cjs --check` before closing the card.
-- **Mandatory skills for Epic 3:**
-  - `skill-authoring`: mandatory when creating or modifying skills in the arsenal.
+  - **Verification gates:** must pass `node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs` and `node .claude/scripts/sync-engines.cjs --check` before closing (and `role_quality_gate` on Epic 3 exit).
+- **Mandatory skills for protocol changes:**
+  - `skill-authoring`: mandatory when creating or modifying skills or role definitions.
   - `vdisk-setup`: mandatory when running test suites, web page builds, or batch file I/O operations.
   - `scaffold-sync`: mandatory when touching scaffold templates or verifying localized parity.
   - `engine-switch`: mandatory when changing engine adapter configurations.
 
-Full registry of process epics (eight, plus the `channels` lane for the product — nine kinds of goal, a closed list) — `intent-goal-opening.md`, "Epic".
+Full registry of all 10 epics (`boards.json`) — `intent-goal-opening.md`, "Epic".
 
 <!-- moved-from-law: credentials-reference -->
 **Access credentials (prohibition 15).** Two places only, by kind: site/project access (test accounts and the like) only in `VARS/credentials.md`; environment access (deploy, MCP servers, model APIs) only in `.env` at the project root (outside git, not `.md`), one file, no per-engine copies. A card or any other project file references a credential by name — `[[name]]` for `VARS/`, `VARIABLE_NAME` (`.env`) for environment — and by status ("confirmed"/"unconfirmed"). The value is never copied into a card, in any zone, including "Result" and "History."

@@ -15,7 +15,6 @@ const ROOT = path.resolve(__dirname, '..');
 const SKILL = path.join(ROOT, 'skills', 'forma', 'core', 'skills', 'forma-grill-with-ui');
 const REMOVED_DUPLICATES = [
   path.join(ROOT, 'skills', 'forma', 'adapters', 'claude', 'skills', 'forma-grill-with-ui', 'page.html'),
-  path.join(ROOT, 'skills', 'forma', 'adapters', 'codex', '.agents', 'skills', 'forma-grill-with-ui', 'page.html'),
 ];
 const CYR = /[\u0410-\u044f\u0401\u0451]/;
 

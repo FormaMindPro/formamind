@@ -27,9 +27,9 @@ it('every key t(\'…\') in board.js and common.js exists in en and ru', () => {
   assert.deepEqual(lost, []);
 });
 
-it('routes, statuses and kit units: the dictionaries are complete', () => {
+it('contours, statuses and kit units: the dictionaries are complete', () => {
   const need = [];
-  for (let i = 0; i < 9; i++) need.push('board.rt.route' + i);
+  for (let i = 1; i <= 10; i++) need.push('board.rt.epic' + i, 'board.rn.epic' + i);
   for (const s of ['backlog', 'todo', 'in-progress', 'review', 'done']) need.push('board.col.' + s, 'board.status.' + s);
   for (const u of ['role', 'skill', 'tool', 'access', 'data', 'model']) need.push('board.unit.' + u, 'board.unit.' + u + '.hint');
   for (const k of need) assert.ok(k in dicts.en && k in dicts.ru, k);
@@ -52,8 +52,8 @@ function load(lang) {
 }
 
 const card = {
-  code: 'card-x1', title: 'Title', status: 'in-progress', assignee: 'Kit', epic: 'Epic', goal: 'goal-x', route: 'route-4', kind: 'tooling',
-  labels: ['route-4', 'goal-x', 'over-1', 'trial'], criterion: 'c', delivers: 'd', budget: '2', attempts: 3, next: 'n', humanFlag: false,
+  code: 'card-x1', title: 'Title', status: 'in-progress', assignee: 'Kit', epic: '3. Protocol', goal: 'goal-x', route: 'epic-3', kind: 'tooling',
+  labels: ['goal-x', 'trial'], criterion: 'c', delivers: 'd', budget: '2', attempts: 3, next: 'n', humanFlag: false,
   history: ['`Intent`, ' + D(3) + ': stage exec — go.'], historySpend: [], mentions: [], adrs: [], commits: [], materials: [],
   kitParts: {}, kitSkills: [], spend: { lines: 2, unknown: 0, sec: 4000, byEngine: { 'claude-code': { tokens: 1500000, cache: 1000, lines: 2, unknown: 0, mixed: false } } },
   ready: { goal: true, task: true, kit: false, kitUnits: ['role'], route: true, approval: false, access: 'unknown', budgetLeft: -1, deps: ['card-x0'], depsOpen: ['card-x0'] },

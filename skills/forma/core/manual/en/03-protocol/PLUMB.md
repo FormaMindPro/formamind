@@ -1,10 +1,23 @@
 # The Plumb
 
-The measure between slicing and execution. One language for the five nodes; not a sixth node. Law — `AGENTS.md` §2 "The Plumb", prohibition 17.
+The role-fit measure and fast gateway (**Epic 8 `Plumb`**, `competencies`) between slicing and execution. One language for the five nodes; a measure/gateway, not a sixth node. Law — `AGENTS.md` §1–2, `boards.json`, prohibition 17.
 
 ## Why
 
-`Spec`, `Kit` and `Run` read the same card in three dialects. The gap is paid for by `Run` (redone work) and by `Kit` (a kitting pass on every card). The Plumb reads the card once, against the catalog of `Run` roles, and says how well they fit — a number, not an opinion — so a fitting card goes straight to `Run` (`route-6`), and `Kit` is called only to create or extend the role that is missing and to leave the catalog delta.
+`Spec`, `Kit` and `Run` read the same card in three dialects. The gap is paid for by `Run` (redone work) and by `Kit` (a kitting pass on every card). The Plumb reads the card once against the catalog of `Run` roles and returns a numerical fit reading — not an opinion — so a fitting card enters **Epic 7 `Run`** (`channels`) with the conditional `kit:plumb/kit?` stage skipped (both from Epic 6 `Spec` and on direct `spec:intent` entry), and **Epic 3 `Kit`** (`protocol`) is called only to create or extend a missing role and leave a verified catalog delta.
+
+## Place in the 10-epic model
+
+Epic 8 `Plumb` (`competencies`) and Epic 3 `Kit` (`protocol`) form the **two short gateways** (`approval_mode: gateway_no_human` — no `intent`, no `human`, no `core`):
+
+- **Epic 8 `Plumb` (`competencies`) — *only matches tasks to catalog roles*:**
+  `spec:spec/kit -> kit:plumb -> run:plumb`
+  Inputs: sliced cards from Epic 6 `Spec`, direct-entry cards from `Intent` (`spec:intent`), or newly created/extended roles returning from Epic 3 `Kit`.
+- **Epic 3 `Kit` (`protocol`) — *only creates and extends `Run` roles*:**
+  `spec:plumb -> kit:kit -> run:kit` -> mandatory constructive **`role_quality_gate`** (valid role format, clean zone, no duplicate) -> return to **Epic 8 `Plumb`**.
+  Protocol and infrastructure edits route outside Epic 3: project hygiene/config -> Epic 10 `Executor` (`template`); protocol engineering -> Epic 6 `Spec` -> Epic 7 `Run`; micro-edits -> Epic 9 `Intent` (`results`).
+
+The optimization vector `kit_to_plumb` (`boards.json`) drives `Kit` calls per cycle toward `0` and `Plumb` hit rate (`plumb_hit_rate`) toward `100%`.
 
 ## What it answers
 
@@ -18,13 +31,13 @@ A decision model that writes no text and explains nothing. Three typed readings,
 
 ## Who decides
 
-`Spec`, by thresholds in `PROJECT.md` (leading probability, gap to the second, noul, clarity — separate per executor). The Plumb advises; it never confirms work (prohibition 1) and never replaces `Intent`'s check of the result.
+`Spec` (or `Intent` on direct `spec:intent` entry into Epic 7), by thresholds in `PROJECT.md` (leading probability, gap to the second, noul, clarity — separate per executor). The Plumb advises and routes; it never confirms work (prohibition 1) and never replaces `Intent`'s check of the result.
 
-| Reading | Goes to |
-|---|---|
-| fits | `Run`, role written into `## Kit` (`why: plumb`) |
-| below threshold / small gap | `Kit` — creates or extends the exact role, leaves the `role created: <role>` / `role extended: <role>` marker, re-tested by the same call |
-| low clarity | `Spec`, once — restate, never split to raise a percentage |
+| Reading | Exit from Epic 8 `Plumb` | Action |
+|---|---|---|
+| `matched` (fits) | Epic 7 `Run` (`channels`) | Role written into `## Kit` (`why: plumb`); conditional `kit` stage skipped |
+| `missing` (below threshold / small gap) | Epic 3 `Kit` (`protocol`) | `Kit` creates or extends the exact role, leaves `role created: <role>` / `role extended: <role>` in `## History`, passes `role_quality_gate`, and returns to Epic 8 `Plumb` |
+| `unclear` (low clarity) | Epic 6 `Spec` (`discussion`) | Restate once — never split just to raise a percentage |
 
 ## Executors
 
@@ -38,11 +51,11 @@ A script, not a model, fail-closed: only the five `## Task` fields; values from 
 
 ## How a card travels
 
-1. `Spec` slices; the card has its five `## Task` fields.
-2. The scrubbing script builds the input from those fields only. Refused → in-family executor; secret-like residue → the card goes to the human.
-3. The executor reads the scrubbed task and the role catalog (each profile's «takes / does not take») and returns `choice`, `score`, `noul`.
-4. `Spec` compares with the thresholds, writes the role into `## Kit` or leaves it empty, and the call's spend line (with the reading) into `## History`.
-5. Fits → `Run`. Below → `Kit` creates or corrects the role, leaves the `role created: <role>` / `role extended: <role>` marker in `## History`, and re-tests it with the same call. Low clarity → `Spec` restates once.
+1. `Spec` slices (Epic 6) — or `Intent` packages a direct-entry card (`spec:intent`); the card has its five `## Task` fields.
+2. The scrubbing script builds the input from those fields only. Refused → in-family executor; secret-like residue → the card goes to the human (Epic 9 `Intent`).
+3. Epic 8 `Plumb` reads the scrubbed task and the role catalog (each profile's «takes / does not take») and returns `choice`, `score`, `noul`.
+4. The caller compares with the thresholds, writes the role into `## Kit` (if matched) or leaves it empty (if missing), and records the call's spend line (with the reading) into `## History`.
+5. `matched` → Epic 7 `Run` (conditional `kit` skipped). `missing` → Epic 3 `Kit` creates or extends the role, writes `role created: <role>` / `role extended: <role>` in `## History`, passes the constructive `role_quality_gate`, and returns to Epic 8 `Plumb` for re-test. `unclear` → Epic 6 `Spec` restates once.
 
 ## Measuring an executor
 
@@ -53,7 +66,7 @@ The script only prepares and scores; the engine's own executor does the reading,
 3. `node .claude/scripts/plumb-measure.cjs score <outDir> results.json --executor <name>` — strict match, match at confidence ≥ 80, the misses.
 4. Whoever measured reports the numbers to the human; thresholds per executor are set in `PROJECT.md` only on the human's decision.
 
-## Settings (`PROJECT.md`, «Routes»)
+## Settings (`PROJECT.md`, «Contours»)
 
 | Setting | Meaning |
 |---|---|
@@ -75,8 +88,8 @@ An executor earns the right to decide alone only after a measurement on closed c
 
 ## For `Core`
 
-Every reading is a line in the card's history. `Core` reads, per row, the share accepted first time: low clarity → `Spec`; role confidently named but kitted otherwise → `Kit`; role confirmed but the profile falls short → `Kit` corrects the profile; thresholds drifting → a stop with a report. The point is accuracy and less spend on misunderstanding between nodes — the share of spend on `Kit` should fall while the first-time share holds.
+Every reading is a line in the card's history. `Core` (Epic 5 `balance`) reads, per row, the share accepted first time: low clarity → Epic 6 `Spec`; role confidently named but kitted otherwise → Epic 3 `Kit`; role confirmed but the profile falls short → Epic 8 `Plumb` -> Epic 3 `Kit` corrects the profile; thresholds drifting → a stop with a report. The point is accuracy and less spend on misunderstanding between nodes — the share of spend on `Kit` should fall while the first-time share holds (`kit_to_plumb` vector).
 
-**The Plumb also runs a dup-check, not only the card.** Before `Kit` writes a new role, it runs the candidate shape (its «takes» line and 1–2 examples) through the same call against the catalog: at or above the executor's threshold on an existing role, that role is extended, not duplicated; below threshold, a new profile is written with an explicit «does not take» line naming the nearest neighbor (`kit.md`, "Every assembly leaves the catalog something"). This is also why `Kit` is now called inline on a missing role, never by opening a separate tooling card and making the task wait.
+**The Plumb also runs a dup-check, not only the card.** Before `Kit` writes a new role in Epic 3, it runs the candidate shape (its «takes» line and 1–2 examples) through the same call against the catalog: at or above the executor's threshold on an existing role, that role is extended, not duplicated; below threshold, a new profile is written with an explicit «does not take» line naming the nearest neighbor (`kit.md`, "Every assembly leaves the catalog something") and verified by `role_quality_gate` before returning to Epic 8 `Plumb`.
 
 **Second metric: share of cards through `Kit`.** `node .forma/dashboard/tally.cjs .devtool/features` → `byNode.Kit.files` (cards carrying a `Kit` attempt) against `cardsWithAttempt` (every card with any recorded attempt). This share should fall as the catalog grows — a rising share with a flat catalog points at the dup-check being skipped, not at more work existing.

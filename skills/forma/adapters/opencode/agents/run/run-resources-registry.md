@@ -1,7 +1,7 @@
 ---
 name: run-resources-registry
 description: Run — edits the resources registry tooling: project/config/resources.rules.json (classes by path, extensions, draft/skip rules) and the scanner/describer script .forma/scripts/resources.cjs (sort, inventory, describe; no model, no network), verifies by the script's own run
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: standard
 effort: medium
 tools:

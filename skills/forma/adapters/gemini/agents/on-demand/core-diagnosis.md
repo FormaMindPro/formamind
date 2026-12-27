@@ -1,6 +1,6 @@
 # Core — diagnosis: the node map of a "not reached" verdict, and the signatures
 
-Read this file only when a cycle's verdict is **not reached** and a node must be named, or when a node's tooling is being diagnosed (`core.md`, "Cycle verdict" / "Discrepancy signatures"); nothing else triggers it. Two projections of one node map: what the records show when the cycle fell short, and what a node kitted with the wrong thing looks like in the numbers.
+Read this file only when a cycle's verdict in **Epic 5 `Core`** (`spec:core -> kit:core -> run:core -> human -> core:core`, never `intent`) is **not reached** and a node must be named, or when a node's tooling is being diagnosed (`core.md`, "Cycle verdict" / "Discrepancy signatures"); nothing else triggers it. Two projections of one node map: what the records show when the cycle fell short, and what a node kitted with the wrong thing looks like in the numbers. Affected cards return by defect domain — role/kit defects via **Epic 8 `Plumb` -> Epic 3 `Kit`**, slicing/budget defects via **Epic 6 `Spec`** (never directly to `Run`).
 
 **The verdict table — not reached, name the node by the record signatures** (`core.md`, "Cycle verdict"). The `Node` and `Loss` columns are the law's address — `AGENTS.md` §1, the five pairs:
 

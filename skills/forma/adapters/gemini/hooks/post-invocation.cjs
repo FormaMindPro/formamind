@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 
 const BROKER_PRESET_TTL_MS = 6 * 3600 * 1000;
+const RECONCILE_WINDOW_MS = 24 * 3600 * 1000;
 const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
 const NATIVE_INDEX_TIMEOUT_MS = 5000;
 
@@ -225,13 +226,188 @@ function extractCardId(prompt) {
   return seen.size === 1 ? [...seen][0] : null;
 }
 
+/** Loads the local Gemini adapter best-effort for transcript resolution. */
+function loadGeminiAdapter(root) {
+  const candidates = [
+    path.resolve(__dirname, '..', 'forma-adapter.cjs'),
+    root ? path.join(root, '.agents', 'forma-adapter.cjs') : null,
+  ].filter(Boolean);
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      try { return require(p); } catch { /* ignore */ }
+    }
+  }
+  return null;
+}
+
+/**
+ * Reads a subagent's own transcript (when available on disk) and sums its factual
+ * token counters and wall-clock span. Absent counters stay null (never 0).
+ */
+function readSubagentMetrics(subConvId, root) {
+  if (!subConvId || typeof subConvId !== 'string') return null;
+  const adapter = loadGeminiAdapter(root);
+  if (!adapter || typeof adapter.findSubagent !== 'function' || typeof adapter.stepOf !== 'function') {
+    return null;
+  }
+  const found = adapter.findSubagent(subConvId, root || process.cwd());
+  if (!found || !found.file || !fs.existsSync(found.file)) return null;
+
+  let raw = '';
+  try { raw = fs.readFileSync(found.file, 'utf8'); } catch { return null; }
+  if (!raw.trim()) return null;
+
+  const byReq = new Map();
+  let seq = 0;
+  let firstTs = null;
+  let lastTs = null;
+  let lastModel = null;
+
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let obj;
+    try { obj = JSON.parse(line); } catch { continue; }
+    const ts = obj.created_at || obj.completedAt || obj.timestamp || null;
+    if (typeof ts === 'string' && ts) {
+      if (!firstTs || ts < firstTs) firstTs = ts;
+      if (!lastTs || ts > lastTs) lastTs = ts;
+    }
+    const step = adapter.stepOf(obj);
+    if (!step || !step.usage) continue;
+    const reqKey = step.requestId != null ? String(step.requestId) : ('seq:' + (++seq));
+    byReq.set(reqKey, step);
+    if (step.model) lastModel = step.model;
+  }
+
+  if (byReq.size === 0) return null;
+
+  let inSum = 0; let hasIn = false;
+  let crSum = 0; let hasCr = false;
+  let cwSum = 0; let hasCw = false;
+  let outSum = 0; let hasOut = false;
+
+  for (const step of byReq.values()) {
+    const u = step.usage || {};
+    const vIn = numberOf(u.input_tokens);
+    const vCr = numberOf(u.cache_read_tokens);
+    const vCw = numberOf(u.cache_write_tokens);
+    const vOut = numberOf(u.output_tokens);
+    if (vIn != null) { inSum += vIn; hasIn = true; }
+    if (vCr != null) { crSum += vCr; hasCr = true; }
+    if (vCw != null) { cwSum += vCw; hasCw = true; }
+    if (vOut != null) { outSum += vOut; hasOut = true; }
+  }
+
+  if (!hasIn && !hasCr && !hasOut) return null;
+
+  let durationS = null;
+  if (firstTs && lastTs) {
+    const a = Date.parse(firstTs);
+    const b = Date.parse(lastTs);
+    if (Number.isFinite(a) && Number.isFinite(b) && b >= a) {
+      durationS = Math.round((b - a) / 1000);
+    }
+  }
+
+  return {
+    input_tokens: hasIn ? inSum : null,
+    cache_read_tokens: hasCr ? crSum : null,
+    cache_write_tokens: hasCw ? cwSum : null,
+    output_tokens: hasOut ? outSum : null,
+    duration_s: durationS,
+    model: lastModel,
+    steps: byReq.size,
+    transcriptMtimeMs: Number.isFinite(found.mtimeMs) ? Math.trunc(found.mtimeMs) : null,
+    reconciledFromTranscript: true,
+  };
+}
+
+/** Sum of known token counters on a ledger/metrics object, or null when all are absent. */
+function totalTokensOf(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  const vals = [obj.input_tokens, obj.cache_read_tokens, obj.cache_write_tokens, obj.output_tokens];
+  if (vals.every((v) => v == null)) return null;
+  return vals.reduce((acc, v) => acc + (numberOf(v) || 0), 0);
+}
+
+/**
+ * Reconciles null-token subagent entries and still-growing multi-turn subagent entries
+ * (those stamped with transcriptMtimeMs/steps) in calls.jsonl when their transcripts
+ * advance on disk. Returns count of updated records.
+ */
+function reconcileNullLedgerEntries(ledgerFile, root) {
+  if (!ledgerFile || !fs.existsSync(ledgerFile)) return 0;
+  let raw = '';
+  try { raw = fs.readFileSync(ledgerFile, 'utf8'); } catch { return 0; }
+  const lines = raw.split(/\r?\n/).filter(Boolean);
+  if (lines.length === 0) return 0;
+
+  const adapter = loadGeminiAdapter(root);
+  const nowMs = Date.now();
+  let updated = 0;
+  const outLines = [];
+  for (const line of lines) {
+    let obj;
+    try { obj = JSON.parse(line); } catch { outLines.push(line); continue; }
+    if (obj && typeof obj === 'object' && obj.conversationId) {
+      const isNull = obj.input_tokens == null && obj.output_tokens == null;
+      const isTrackable = obj.transcriptMtimeMs != null || obj.steps != null;
+      let shouldCheck = isNull;
+      if (!isNull && isTrackable) {
+        const tsMs = obj.timestamp ? Date.parse(obj.timestamp) : NaN;
+        const recent = !Number.isFinite(tsMs) || (nowMs - tsMs) <= RECONCILE_WINDOW_MS;
+        if (recent && adapter && typeof adapter.findSubagent === 'function') {
+          const found = adapter.findSubagent(obj.conversationId, root || process.cwd());
+          const diskMtime = found && Number.isFinite(found.mtimeMs) ? Math.trunc(found.mtimeMs) : null;
+          if (found && (obj.transcriptMtimeMs == null || diskMtime == null || diskMtime !== obj.transcriptMtimeMs)) {
+            shouldCheck = true;
+          }
+        }
+      }
+      if (shouldCheck) {
+        const m = readSubagentMetrics(obj.conversationId, root);
+        const oldTotal = totalTokensOf(obj);
+        const newTotal = totalTokensOf(m);
+        const grew = isNull
+          || (m && m.steps != null && m.steps > (obj.steps || 0))
+          || (newTotal != null && (oldTotal == null || newTotal > oldTotal));
+        if (m && grew) {
+          obj.input_tokens = m.input_tokens;
+          obj.cache_read_tokens = m.cache_read_tokens;
+          if (m.cache_write_tokens != null) obj.cache_write_tokens = m.cache_write_tokens;
+          obj.output_tokens = m.output_tokens;
+          if (m.duration_s != null && (obj.duration_s == null || m.duration_s > obj.duration_s)) {
+            obj.duration_s = m.duration_s;
+          }
+          if (!obj.model && m.model) obj.model = m.model;
+          if (m.steps != null) obj.steps = m.steps;
+          if (m.transcriptMtimeMs != null) obj.transcriptMtimeMs = m.transcriptMtimeMs;
+          obj.reconciledFromTranscript = true;
+          updated += 1;
+          outLines.push(JSON.stringify(obj));
+          continue;
+        }
+      }
+    }
+    outLines.push(line);
+  }
+
+  if (updated > 0) {
+    const tmp = ledgerFile + '.tmp.' + process.pid + '.' + Date.now();
+    fs.writeFileSync(tmp, outLines.join('\n') + '\n', 'utf8');
+    fs.renameSync(tmp, ledgerFile);
+  }
+  return updated;
+}
+
 function recordFromTranscript(transcriptPath, ledgerFile, conversationId, opts) {
   // Fast-path: incremental byte-offset scan via native forma-core index transcript.
   // Skips loading full transcript + ledger when no new invoke_subagent steps arrived.
   const root = (opts && opts.root) || rootFromLedgerFile(ledgerFile);
   const nativeSummary = tryNativeIndexTranscript(transcriptPath, ledgerFile, root);
   if (nativeSummary && nativeSummary.subagents_found === 0) {
-    return { skipped: true, via: 'native', summary: nativeSummary };
+    const reconciled = reconcileNullLedgerEntries(ledgerFile, root);
+    return { skipped: true, via: 'native', summary: nativeSummary, reconciled };
   }
 
   const content = fs.readFileSync(transcriptPath, 'utf8');
@@ -255,60 +431,67 @@ function recordFromTranscript(transcriptPath, ledgerFile, conversationId, opts) 
     try {
       const step = JSON.parse(lines[i]);
 
-      // Of interest: invoke_subagent calls, or model answers carrying token metrics
-      let hasSubagent = false;
-      let subagentCall = null;
-
+      // Of interest: invoke_subagent calls (including parallel spawns in one turn)
+      const subagentCalls = [];
       if (step.tool_calls && Array.isArray(step.tool_calls)) {
         for (const tc of step.tool_calls) {
-          if (tc.name === 'invoke_subagent') {
-            hasSubagent = true;
-            subagentCall = tc;
-            break;
+          if (tc && tc.name === 'invoke_subagent') {
+            subagentCalls.push(tc);
           }
         }
       }
 
-      if (hasSubagent) {
-        let subConvId = null;
-        for (let j = i + 1; j < Math.min(lines.length, i + 5); j++) {
+      if (subagentCalls.length > 0) {
+        const subConvIds = [];
+        const lookahead = Math.min(lines.length, i + 1 + subagentCalls.length * 4);
+        for (let j = i + 1; j < lookahead && subConvIds.length < subagentCalls.length; j++) {
           try {
             const nextStep = JSON.parse(lines[j]);
             if (nextStep.content && typeof nextStep.content === 'string') {
               const m = nextStep.content.match(/"conversationId":\s*"([a-f0-9-]+)"/);
-              if (m) { subConvId = m[1]; break; }
+              if (m && !subConvIds.includes(m[1])) {
+                subConvIds.push(m[1]);
+              }
             }
           } catch {}
         }
-        if (!subConvId) continue; // no successfully spawned subagent - no record
+        for (let idx = 0; idx < subConvIds.length; idx++) {
+          const subConvId = subConvIds[idx];
+          const subagentCall = subagentCalls[idx] || subagentCalls[0];
+          const key = `${subConvId}:${step.step_index}`;
+          if (seenKeys.has(key)) continue;
 
-        const key = `${subConvId}:${step.step_index}`;
-        if (seenKeys.has(key)) continue;
+          // Populate real subagent metrics from its own transcript when available;
+          // otherwise keep null (honest unknown, never 0) until reconciled on a later turn.
+          const subMetrics = readSubagentMetrics(subConvId, root);
+          const record = {
+            timestamp: step.created_at || new Date().toISOString(),
+            conversationId: subConvId,
+            step_index: step.step_index,
+            type: step.type,
+            engine: 'gemini',
+            card: extractCardId(subagentCall && subagentCall.args ? subagentCall.args.Prompt : null),
+            input_tokens: subMetrics ? subMetrics.input_tokens : null,
+            cache_read_tokens: subMetrics ? subMetrics.cache_read_tokens : null,
+            output_tokens: subMetrics ? subMetrics.output_tokens : null,
+            provider: providerOf(step),
+            model: (subMetrics && subMetrics.model) || modelOf(step),
+            duration_s: subMetrics ? subMetrics.duration_s : null,
+            subagentCall: subagentCall ? {
+              name: subagentCall.args?.TypeName || subagentCall.args?.Role,
+              role: subagentCall.args?.Role,
+              promptSnippet: (subagentCall.args?.Prompt || '').slice(0, 200),
+            } : null,
+          };
+          if (subMetrics && subMetrics.steps != null) record.steps = subMetrics.steps;
+          if (subMetrics && subMetrics.transcriptMtimeMs != null) record.transcriptMtimeMs = subMetrics.transcriptMtimeMs;
+          if (subMetrics && subMetrics.reconciledFromTranscript) {
+            record.reconciledFromTranscript = true;
+          }
 
-        // Parent step metrics belong to the caller turn, not the subagent's full run;
-        // leave token/duration counters null so ledger-parity.cjs reconciles against card-subagent-spend.cjs.
-        const record = {
-          timestamp: step.created_at || new Date().toISOString(),
-          conversationId: subConvId,
-          step_index: step.step_index,
-          type: step.type,
-          engine: 'gemini',
-          card: extractCardId(subagentCall && subagentCall.args ? subagentCall.args.Prompt : null),
-          input_tokens: null,
-          cache_read_tokens: null,
-          output_tokens: null,
-          provider: providerOf(step),
-          model: modelOf(step),
-          duration_s: null,
-          subagentCall: subagentCall ? {
-            name: subagentCall.args?.TypeName || subagentCall.args?.Role,
-            role: subagentCall.args?.Role,
-            promptSnippet: (subagentCall.args?.Prompt || '').slice(0, 200),
-          } : null,
-        };
-
-        newRecords.push(JSON.stringify(record));
-        seenKeys.add(key);
+          newRecords.push(JSON.stringify(record));
+          seenKeys.add(key);
+        }
       }
     } catch {}
   }
@@ -316,6 +499,14 @@ function recordFromTranscript(transcriptPath, ledgerFile, conversationId, opts) 
   if (newRecords.length > 0) {
     fs.appendFileSync(ledgerFile, newRecords.join('\n') + '\n', 'utf8');
   }
+  reconcileNullLedgerEntries(ledgerFile, root);
 }
 
-module.exports = { recordFromTranscript, extractCardId, findNativeBinary, tryNativeIndexTranscript };
+module.exports = {
+  recordFromTranscript,
+  extractCardId,
+  findNativeBinary,
+  tryNativeIndexTranscript,
+  readSubagentMetrics,
+  reconcileNullLedgerEntries,
+};

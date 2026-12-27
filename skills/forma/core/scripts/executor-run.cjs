@@ -95,9 +95,55 @@ function normalizeGateId(raw) {
   if (k === 'check-ready' || k === 'check-ready.cjs' || k === 'ready') return 'check-ready';
   if (k === 'check-english-code' || k === 'check-english-code.cjs' || k === 'english') return 'check-english-code';
   if (k === 'docs-privacy' || k === 'docs-privacy.cjs' || k === 'privacy') return 'docs-privacy';
+  if (k === 'guard-matrix' || k === 'guard-matrix.cjs') return 'guard-matrix';
   if (k === 'node-test' || k === 'node --test' || k === 'node_test') return 'node-test';
   if (k === 'cargo-test' || k === 'cargo test' || k === 'cargo_test') return 'cargo-test';
   return k;
+}
+
+function loadBoardContract(root, epicHint) {
+  const base = root ? path.resolve(root) : process.cwd();
+  const candidates = [
+    path.join(base, '.forma', 'board', 'boards.json'),
+    path.join(base, '.forma', 'protocol', 'skills', 'forma', 'core', 'board', 'boards.json'),
+    path.resolve(__dirname, '../board/boards.json'),
+  ];
+  let boards = [];
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (raw && Array.isArray(raw.boards) && raw.boards.length) {
+        boards = raw.boards;
+        break;
+      }
+    } catch { /* try next */ }
+  }
+  if (!boards.length) return null;
+  const pick = (b) => ({
+    number: b.number,
+    code: b.code,
+    owner: b.owner,
+    lane_class: b.lane_class || 'workshop',
+    approval_mode: b.approval_mode || 'core_only',
+    stage_chain: Array.isArray(b.stage_chain) ? b.stage_chain.slice() : [],
+  });
+  if (epicHint != null && String(epicHint).trim()) {
+    const s = String(epicHint).trim();
+    const numM = /^(\d+)(?:\b|\.)/.exec(s);
+    if (numM) {
+      const byNum = boards.find((b) => Number(b.number) === Number(numM[1]));
+      if (byNum) return pick(byNum);
+    }
+    const low = s.toLowerCase();
+    const byCode = boards.find((b) => String(b.code || '').toLowerCase() === low
+      || String(b.owner || '').toLowerCase() === low
+      || low.includes(String(b.code || '').toLowerCase()));
+    if (byCode) return pick(byCode);
+  }
+  // Default to Epic 10 (Executor / template) when no specific epic matches.
+  const execBoard = boards.find((b) => Number(b.number) === 10 || String(b.code || '').toLowerCase() === 'template');
+  return execBoard ? pick(execBoard) : null;
 }
 
 function parseCountsFromOutput(gateId, output, exitCode) {
@@ -180,6 +226,15 @@ function resolveGateCommand(gateId, root, opts = {}) {
     const script = boardCheck(path.join('checks', 'docs-privacy.cjs'));
     if (!fs.existsSync(script)) return { skip: true, reason: 'docs-privacy.cjs missing' };
     return { cmd: process.execPath, args: [script], label: 'docs-privacy' };
+  }
+  if (gateId === 'guard-matrix') {
+    const candidates = [
+      path.join(root, '.forma', 'verify', 'guard-matrix.cjs'),
+      path.join(root, '.forma', 'protocol', 'skills', 'forma', 'core', 'verify', 'guard-matrix.cjs'),
+    ];
+    const script = candidates.find((p) => fs.existsSync(p));
+    if (!script) return { skip: true, reason: 'guard-matrix.cjs missing' };
+    return { cmd: process.execPath, args: [script], label: 'guard-matrix' };
   }
   if (gateId === 'node-test') {
     const args = ['--test'];
@@ -294,6 +349,7 @@ function runExecutorSuite(opts = {}) {
     failingAddresses.push('executor-run: non-zero failure count without extracted address');
   }
 
+  const boardContract = loadBoardContract(root, opts.epic);
   const record = {
     run_id: opts.runId || `exec-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
     ts: new Date().toISOString(),
@@ -310,6 +366,11 @@ function runExecutorSuite(opts = {}) {
     failing_addresses: failingAddresses,
     stdout_tail: tailText(tailChunks.join('\n---\n')),
   };
+  if (boardContract) {
+    record.lane_class = boardContract.lane_class;
+    record.approval_mode = boardContract.approval_mode;
+    record.stage_chain = boardContract.stage_chain;
+  }
   if (suiteEmpty) record.suite_empty = true;
 
   if (!opts.noLog) {
@@ -365,6 +426,9 @@ function selftest() {
     assert.equal(rPass.passed, 2);
     assert.equal(rPass.failed, 0);
     assert.equal(rPass.failing_addresses.length, 0);
+    assert.equal(rPass.lane_class, 'gateway');
+    assert.equal(rPass.approval_mode, 'gateway_no_human');
+    assert.ok(Array.isArray(rPass.stage_chain) && rPass.stage_chain.length === 3);
     const logPath = path.join(dir, '.forma', 'living', 'executor-runs.jsonl');
     assert.ok(fs.existsSync(logPath), 'executor-runs.jsonl must be written');
     const lines = fs.readFileSync(logPath, 'utf8').trim().split(/\r?\n/);
@@ -464,6 +528,7 @@ if (require.main === module) main();
 
 module.exports = {
   runExecutorSuite,
+  loadBoardContract,
   normalizeGateId,
   parseCountsFromOutput,
   extractFailingAddresses,

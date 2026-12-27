@@ -25,6 +25,10 @@ const fs = require('fs');
 const path = require('path');
 
 const EXEMPT_ROUTES = ['route-0', 'route-4'];
+// Legacy routes that explicitly route production work into Run (override epic-level exemption).
+const RUN_PRODUCTION_ROUTES = ['route-2', 'route-5', 'route-6', 'route-7', 'route-9'];
+// Non-Epic-7 lanes where the `run:` stage is executed by the epic's own owner (not a Run worker profile).
+const EXEMPT_EPICS = [1, 2, 3, 4, 5, 6, 8, 9, 10];
 // The Russian labels, as escapes (prohibition 19): Role, and the Kit zone heading.
 const ROLE_RU = '\u0420\u043e\u043b\u044c';
 const KIT_RU = '\u0421\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0435';
@@ -32,6 +36,19 @@ const EM_DASH = '\u2014';
 const EN_DASH = '\u2013';
 const MIDDLE_DOT = '\u00b7';
 const PLACEHOLDERS = new Set(['', 'none', 'unknown', 'null', 'n/a', 'na', 'tbd', '-', '--', '...', '\u2026', EM_DASH, EN_DASH]);
+
+/** Extract the numeric 1..10 epic number from frontmatter `epic:` or an explicit epic string/number. */
+function epicNumberFromText(text, explicitEpic) {
+  if (typeof explicitEpic === 'number' && explicitEpic >= 1 && explicitEpic <= 10) return explicitEpic;
+  const raw = explicitEpic != null
+    ? String(explicitEpic).trim()
+    : ((/^\s*epic\s*:\s*"?([^"\n]*)"?\s*$/m.exec(String(text || '')) || [])[1] || '').trim();
+  if (!raw) return null;
+  const m = /^(\d+)(?:\b|\.)/.exec(raw);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n >= 1 && n <= 10 ? n : null;
+}
 
 /** Is the value an empty/placeholder Role - no name was ever given. */
 function isPlaceholderRole(value) {
@@ -209,8 +226,9 @@ function findRoleFile(role, dirs) {
  * `roleName`, when given (even empty), replaces the parsed unit; `labels` replaces the
  * frontmatter parse; `roleDirs` replaces the catalog derived from `root`.
  */
-function checkRunRole({ root, cardText, labels, roleName, roleDirs, kitText, allowNoRole } = {}) {
+function checkRunRole({ root, cardText, labels, epic, roleName, roleDirs, kitText, allowNoRole } = {}) {
   const parsedLabels = Array.isArray(labels) && labels.length ? labels : labelsFromText(cardText || '');
+  const epicNum = epicNumberFromText(cardText || '', epic);
   const parsed = roleName !== undefined ? parseRoleValue(roleName) : extractRole(cardText, kitText);
   const dirs = resolveRoleDirs(root, roleDirs);
   const rolePath = parsed.role ? findRoleFile(parsed.role, dirs) : null;
@@ -226,6 +244,13 @@ function checkRunRole({ root, cardText, labels, roleName, roleDirs, kitText, all
     return {
       decision: 'allow', role: parsed.role || null, rolePath, exempt: exemptRoute,
       reason: 'allowed without a Run Role: ' + exemptRoute + ' is a short/mechanical route without Run',
+    };
+  }
+  const hasRunProdRoute = parsedLabels.some((l) => RUN_PRODUCTION_ROUTES.includes(l));
+  if (epicNum !== null && EXEMPT_EPICS.includes(epicNum) && !hasRunProdRoute) {
+    return {
+      decision: 'allow', role: parsed.role || null, rolePath, exempt: 'epic-' + epicNum,
+      reason: 'allowed without a Run Role: Epic ' + epicNum + ' executes under its own epic owner rather than run:run (boards.json)',
     };
   }
   if (!parsed.role) {
@@ -269,6 +294,9 @@ function checkRunRole({ root, cardText, labels, roleName, roleDirs, kitText, all
 
 module.exports = {
   EXEMPT_ROUTES,
+  RUN_PRODUCTION_ROUTES,
+  EXEMPT_EPICS,
+  epicNumberFromText,
   isPlaceholderRole,
   labelsFromText,
   kitZoneText,

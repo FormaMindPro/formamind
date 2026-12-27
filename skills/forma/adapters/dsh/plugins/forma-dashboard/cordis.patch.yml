@@ -53,3 +53,15 @@
         names: true
         toolUsage: true
         runBounds: true
+    - id: forma-mind-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: formamind
+        transport: stdio
+        command: node
+        args:
+          - D:/Project/vibeforma.pro/.dsh/plugins/forma-dashboard/server.mjs
+        env:
+          FORMA_WORKSPACE_ROOT: D:/Project/vibeforma.pro
+        cwd: D:/Project/vibeforma.pro
+        failOnStartupError: true

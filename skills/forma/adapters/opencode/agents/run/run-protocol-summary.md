@@ -1,7 +1,7 @@
 ---
 name: run-protocol-summary
 description: Run — read named repository files (config, settings, scripts) and write one table summary file into the card's own assets folder; read-only everywhere else, no edits, no site, no scripts run
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: light
 effort: medium
 tools:

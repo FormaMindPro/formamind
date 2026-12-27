@@ -4,9 +4,9 @@ effort: high
 ---
 # `Intent` — Documentation for the human
 
-Read this file when you take a card of epic "2. Project structure" — `intent.md`, "Every request", row "you take a card of epic 2. Project structure". Not kept loaded on any other card.
+Read this file when reviewing or accepting human-facing documentation of **Epic 2 `Archivist` (`structure`)** — `intent.md`, "Every request", row "taking a card of epic 2. Project structure". Not kept loaded on any other card.
 
-Epic "2. Project structure" — yours alone, and `work`, not tooling: it is part of what the project undertook to deliver, so it is checked against the end-image like any other work.
+Under the 10-epic model (`boards.json`), **Epic 2 `Archivist` (`structure`)** runs as a short service contour under `Core` (`spec:archivist -> kit:archivist -> run:archivist -> core:core`, `approval_mode: core_auto_human_on_alert`): routine documentation drafts and cycle consolidation close via `archivist_auto_gate` under `Core`, escalating to `Intent` and the human only on alert, exception, or when a human-facing documentation goal closes in **Epic 9 `Intent`**. When `Intent` takes a documentation review/delivery card, it is `work`, not tooling: it is part of what the project undertook to deliver, so it is checked against the end-image like any other work.
 
 **Why you and not `Run`.** `Run` did the thing; it does not address the human, ever (§1). Documentation is Form explaining to the human what it delivered — that is your register, and you are the only node holding both the promise and the voice to state it.
 
@@ -46,9 +46,9 @@ The numbers are stable addresses; folder names follow the manual's English segme
 Documentation combines an automated helper pipeline with `Intent`'s editorial review in Epic "2. Project structure":
 
 1. **Model-free scan (`node .forma/scripts/archivist-sync.cjs --scan` / `--bg --event accept|close|idle`):** builds `.forma/living/archivist-queue.json` at 0 LLM tokens and maps each confirmed card by `SECTIONS_SCHEMA` (`primarySection` + at most 1 `secondarySection`) into `01-analytics/` … `10-template/`.
-2. **Drafts on acceptance (`--event accept` / `--draft`):** `Archivist` (`archivist.md`) writes sanitized drafts into `.forma/living/archivist-drafts/<section>.md` with internal board codes (`card-NNN`, `route-N`) stripped.
+2. **Drafts on acceptance (`--event accept` / `--draft`):** `Archivist` (`archivist.md`) writes sanitized drafts into `.forma/living/archivist-drafts/<section>.md` with internal board codes (`card-NNN`, epic/stage markers) stripped.
 3. **Cycle consolidation (`--event close` / `--consolidate`):** `Archivist` merges confirmed deltas into `project/docs/01-analytics/..10-template/`, updates each section's `_toc.json`, runs `docs-privacy.cjs`, and retires promoted drafts.
-4. **Editorial review & acceptance (`Intent`, Epic 2):** `Intent` starts from `.forma/living/archivist-drafts/` and the `Archivist`-consolidated articles in `project/docs/01-analytics/..10-template/` (never from raw plans or a separate `goal-NN-<name>/` tree), verifies claims against the live product, refines human readability and cross-page `_toc.json` structure, confirms `docs-privacy.cjs` is green, and submits to the human for acceptance (prohibition 1).
+4. **Editorial review & acceptance (on alert or goal close):** when Epic 2 `Archivist` escalates an alert/exception or a documentation goal closes in **Epic 9 `Intent`**, `Intent` starts from `.forma/living/archivist-drafts/` and the `Archivist`-consolidated articles in `project/docs/01-analytics/..10-template/` (never from raw plans or a separate `goal-NN-<name>/` tree), verifies claims against the live product, refines human readability and cross-page `_toc.json` structure, confirms `docs-privacy.cjs` is green, and submits to the human for acceptance (prohibition 1).
 
 ## How a section is assembled
 
