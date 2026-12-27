@@ -275,6 +275,13 @@
       "summary": "Import Figma layouts and design tokens into HyperFrames compositions (Apache-2.0, upstream heygen-com/hyperframes)."
     },
     {
+      "id": "documentary-collage-motion",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "9:16 documentary mixed-media collage motion graphics skill (7 physical entrances, 4 seam transitions, local rotoscoping, procedural Foley SFX, analog looks, HyperFrames + Blender PBR props; MIT, upstream 99phx/documentary-collage-motion, skill only without global rules)."
+    },
+    {
       "id": "ui-verify",
       "category": "quality-engineering",
       "origin": "core",

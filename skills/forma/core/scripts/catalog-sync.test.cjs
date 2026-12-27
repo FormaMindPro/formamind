@@ -150,15 +150,15 @@ function createFixtureRepo(root) {
   fs.mkdirSync(path.join(root, '.forma', 'skills', 'tool-pruning'), { recursive: true });
 }
 
-test('1. live repo --check passes with 0 errors and discovers 32 core skills and 19 connectors', () => {
+test('1. live repo --check passes with 0 errors and discovers 33 core skills and 19 connectors', () => {
   const res = runCli(['--check', '--root', REPO_ROOT, '--json']);
   assert.equal(res.status, 0, 'Expected exit 0, got stderr: ' + res.stderr + ' stdout: ' + res.stdout);
   const data = JSON.parse(res.stdout);
   assert.equal(data.ok, true);
   assert.deepEqual(data.errors, []);
   assert.equal(data.skills.layers.project.path, 'project/skills');
-  assert.equal(data.skills.counts.core, 32);
-  assert.equal(data.skills.counts.catalogRegistered, 32);
+  assert.equal(data.skills.counts.core, 33);
+  assert.equal(data.skills.counts.catalogRegistered, 33);
   assert.equal(data.connectors.counts.total, 19);
 });
 
