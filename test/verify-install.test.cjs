@@ -151,7 +151,7 @@ test('the dev cycle: a manifest older than the clone is a named finding, refresh
   write(dir, '.forma/protocol/package.json', JSON.stringify({ version: '9.9.9', line: 2 }));
   v = verify(dir);
   assert.equal(v.status, 1);
-  assert.match(v.out, /install-manifest\.json — version — expected: the dev clone .* 9\.9\.9 — found: 0\.0\.\d+ .* forma-commit .* installer/s);
+  assert.match(v.out, /install-manifest\.json — version — expected: the dev clone .* 9\.9\.9 — found: \d+\.\d+\.\d+ .* forma-commit .* installer/s);
   // the engine's file drifted since the install: the refresh re-records the hashes and picks the clone's version
   write(dir, '.claude/hooks/intent-start.sh', read(dir, '.claude/hooks/intent-start.sh') + '\n# a dev edit\n');
   const m0 = JSON.parse(read(dir, '.forma/install-manifest.json'));

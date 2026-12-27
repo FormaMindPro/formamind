@@ -57,7 +57,7 @@ const CASES = [
     apply: (m) => m.edit(CARD_2, (t) => t.replace(/^epic:.*$/m, `epic: "99. ${DATA.foreign}"`)),
     expect: ruRe('board.epics.epic_unknown', { name: 'card-002-vopros-po-primeru\\.md', epic: '99\\. ' + DATA.foreign }) },
   { name: 'route-labels', registry: 'board', id: 'route-labels',
-    apply: (m) => m.edit(CARD_1, (t) => t.replace('"for-goal:protocol"]', '"for-goal:protocol", "route-9"]')),
+    apply: (m) => m.edit(CARD_1, (t) => t.replace(/^(labels:\s*\[[^\]]*)\]/m, '$1, "route-9"]')),
     expect: /legacy route label "route-9" is forbidden in v2\.0/ },
   // Pure 10-epic v2.0: route-stage and route-executor are retired no-ops while legacy route-* labels are forbidden by route-labels.
   { name: 'route-stage', registry: 'board', id: null,
