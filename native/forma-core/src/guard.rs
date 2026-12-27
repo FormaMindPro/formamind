@@ -38,6 +38,22 @@ const MAX_LEX_DEPTH: usize = 6;
 const MAX_TRACKED_VARS: usize = 64;
 const MAX_VAR_VALUE_LEN: usize = 512;
 
+pub const HELPER_ROLES: &[&str] = &[
+    "broker",
+    "archivist",
+    "asset-describer",
+    "plumb",
+    "executor",
+];
+
+pub const EPIC5_CORE_SLOTS: &[&str] = &[
+    "spec:core",
+    "kit:core",
+    "run:core",
+    "human:human",
+    "core:core",
+];
+
 const BOOKKEEPING_DIRS: &[&str] = &[
     "config",
     "cards",
@@ -376,8 +392,12 @@ fn classify_guard_id(reason: &str) -> &'static str {
         || lower.contains("card material")
     {
         "run-boundary"
-    } else if lower.contains("kit does not edit product") {
+    } else if lower.contains("kit does not edit product") || lower.contains("kit in epic 3") {
         "kit-scope"
+    } else if lower.starts_with("core audits cycle") {
+        "core-scope"
+    } else if lower.starts_with("helper (") {
+        "helper-scope"
     } else if lower.starts_with("executor (") {
         "verifier-scope"
     } else if lower.starts_with("hygiene barrier") {
@@ -2601,6 +2621,125 @@ fn is_product_path(target: &str, root: &Path) -> bool {
     !BOOKKEEPING_DIRS.contains(&sub)
 }
 
+/// Returns true when `target` is a Run role profile path allowed for Epic 3 `Kit`
+/// role creation/extension:
+/// - `.forma/protocol/skills/forma/core/agents-canon/run/<file>`
+/// - `project/extensions/<layer>/agents/run/<file>`
+/// - `project/extensions/<layer>/<engine>/agents/run/<file>`
+pub fn is_kit_role_path(target: &str, root: &Path) -> bool {
+    let rel = posix_normalize(&rel_of(target, root));
+    let lower = rel.to_ascii_lowercase();
+    let parts: Vec<&str> = lower.split('/').filter(|p| !p.is_empty()).collect();
+    if parts.is_empty() || parts.contains(&"..") {
+        return false;
+    }
+    if parts.len() >= 7
+        && parts[0] == ".forma"
+        && parts[1] == "protocol"
+        && parts[2] == "skills"
+        && parts[3] == "forma"
+        && parts[4] == "core"
+        && parts[5] == "agents-canon"
+        && parts[6] == "run"
+        && parts.len() >= 8
+    {
+        return true;
+    }
+    if parts.len() >= 6
+        && parts[0] == "project"
+        && parts[1] == "extensions"
+        && parts[3] == "agents"
+        && parts[4] == "run"
+    {
+        return true;
+    }
+    if parts.len() >= 7
+        && parts[0] == "project"
+        && parts[1] == "extensions"
+        && parts[4] == "agents"
+        && parts[5] == "run"
+    {
+        return true;
+    }
+    false
+}
+
+/// Returns true when `target` lies inside protocol/infra trees outside Epic 3 `Kit`
+/// role-only boundaries (i.e. `.forma/protocol/`, `.forma/board/` except `tmp/`,
+/// `.forma/rules/`, `.forma/scripts/`, `.forma/bin/` when not an `is_kit_role_path`).
+pub fn is_kit_forbidden_protocol_path(target: &str, root: &Path) -> bool {
+    let rel = posix_normalize(&rel_of(target, root));
+    let lower = rel.to_ascii_lowercase();
+    let parts: Vec<&str> = lower.split('/').filter(|p| !p.is_empty()).collect();
+    if parts.len() < 2 || parts[0] != ".forma" {
+        return false;
+    }
+    if parts[1] == "board" && parts.get(2) == Some(&"tmp") {
+        return false;
+    }
+    if matches!(parts[1], "protocol" | "board" | "rules" | "scripts" | "bin") {
+        return !is_kit_role_path(target, root);
+    }
+    false
+}
+
+fn is_resources_path(target: &str, root: &Path) -> bool {
+    let rel = posix_normalize(&rel_of(target, root));
+    let lower = rel.to_ascii_lowercase();
+    let parts: Vec<&str> = lower.split('/').filter(|p| !p.is_empty()).collect();
+    parts.len() >= 2 && parts[0] == "project" && parts[1] == "resources" && !parts.contains(&"..")
+}
+
+fn is_living_path(target: &str, root: &Path) -> bool {
+    let rel = posix_normalize(&rel_of(target, root));
+    let lower = rel.to_ascii_lowercase();
+    let parts: Vec<&str> = lower.split('/').filter(|p| !p.is_empty()).collect();
+    parts.len() >= 3 && parts[0] == ".forma" && parts[1] == "living" && !parts.contains(&"..")
+}
+
+fn is_plumb_allowed_write_path(target: &str, root: &Path) -> bool {
+    let raw = strip_outer_quotes(target).replace('\\', "/");
+    if raw.is_empty() {
+        return false;
+    }
+    let norm_raw = posix_normalize(&raw);
+    if is_ram_disk_tmp(&norm_raw) {
+        return true;
+    }
+    let rel = posix_normalize(&rel_of(target, root));
+    if is_ram_disk_tmp(&rel) {
+        return true;
+    }
+    is_card_work_path(&rel) || is_living_path(target, root)
+}
+
+/// Validate one `stage:executor` slot in Epic 5 `Core` (`balance`).
+/// Epic 5 internal slots belong strictly to `core` (plus `human:human`), never `intent`.
+pub fn validate_epic5_slot(slot: &str) -> Result<(), String> {
+    let norm = slot.trim().to_ascii_lowercase();
+    if norm.is_empty() {
+        return Err("empty Epic 5 Core slot".to_string());
+    }
+    let Some((stage, executor)) = norm.split_once(':') else {
+        return Err(format!(
+            "Epic 5 Core slot '{slot}' must use stage:executor syntax"
+        ));
+    };
+    if stage == "intent" || executor.split('/').any(|part| part.trim_end_matches('?') == "intent") {
+        return Err(format!(
+            "Epic 5 Core internal slot '{slot}' forbids intent (expected spec:core|kit:core|run:core|human:human|core:core)"
+        ));
+    }
+    if EPIC5_CORE_SLOTS.contains(&norm.as_str()) {
+        Ok(())
+    } else {
+        Err(format!(
+            "invalid Epic 5 Core slot '{slot}' (expected one of {})",
+            EPIC5_CORE_SLOTS.join(", ")
+        ))
+    }
+}
+
 fn is_ram_disk_tmp(norm: &str) -> bool {
     let lower = norm.to_ascii_lowercase();
     lower.starts_with("r:/forma-tmp/") && lower.len() > "r:/forma-tmp/".len()
@@ -3128,6 +3267,40 @@ fn is_verifier_agent(agent: &str) -> bool {
             || matches_role_prefix(&lower, "extractor"))
 }
 
+fn is_core_agent(agent: &str) -> bool {
+    let lower = agent.trim().to_ascii_lowercase();
+    !lower.is_empty() && matches_role_prefix(&lower, "core")
+}
+
+/// Map an agent/helper name onto the canonical 5-helper allowlist:
+/// `broker`, `archivist`, `asset-describer` (with `describer` alias), `plumb`, `executor`.
+pub fn canonical_helper_name(agent: &str) -> Option<&'static str> {
+    let lower = agent.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return None;
+    }
+    if matches_role_prefix(&lower, "broker") {
+        return Some("broker");
+    }
+    if matches_role_prefix(&lower, "archivist") {
+        return Some("archivist");
+    }
+    if matches_role_prefix(&lower, "asset-describer") || matches_role_prefix(&lower, "describer") {
+        return Some("asset-describer");
+    }
+    if matches_role_prefix(&lower, "plumb") {
+        return Some("plumb");
+    }
+    if matches_role_prefix(&lower, "executor") {
+        return Some("executor");
+    }
+    None
+}
+
+pub fn is_allowed_helper(agent: &str) -> bool {
+    canonical_helper_name(agent).is_some()
+}
+
 fn is_sanctioned_by_field(payload: &Json, args: Option<&Json>) -> bool {
     for key in ["sanction", "sanctioned"] {
         if payload.get(key).and_then(|v| v.as_bool()) == Some(true) {
@@ -3427,7 +3600,9 @@ struct ShellCtx<'a> {
     root: &'a Path,
     run_agent: bool,
     kit_agent: bool,
+    core_agent: bool,
     verifier_agent: bool,
+    helper_name: Option<&'static str>,
     sanctioned_by_field: bool,
     marker_active: bool,
     dialect: Dialect,
@@ -3584,12 +3759,12 @@ fn check_shell_command(
             }
         }
 
-        if (ctx.run_agent || ctx.verifier_agent)
+        if (ctx.run_agent || ctx.verifier_agent || ctx.helper_name.is_some())
             && mentions_card_script(&expanded_stripped, "card-move")
             && contains_move_close_target(&decoded_raw)
         {
             return Decision::deny(
-                "Run/Executor confirms nothing: moving a card into done/close/accept/core-close is the receiving node's decision, never the doer's.",
+                "Run/Executor/Helper confirms nothing: moving a card into done/close/accept/core-close is the receiving node's decision, never the doer's.",
             );
         }
 
@@ -3671,6 +3846,52 @@ fn check_shell_command(
                         "Kit does not edit product code: {} is outside the kit scope.",
                         rel_of(&m, ctx.root)
                     ));
+                }
+            }
+            for m in extract_path_refs(&raw_for_targets, ".forma/") {
+                if is_kit_forbidden_protocol_path(&m, ctx.root) {
+                    return Decision::deny(format!(
+                        "Kit in Epic 3 only creates/extends Run roles in agents-canon/run/ or project/extensions/*/agents/run/: {} is outside Epic 3 Kit scope.",
+                        rel_of(&m, ctx.root)
+                    ));
+                }
+            }
+        }
+
+        if ctx.core_agent {
+            for m in extract_path_refs(&raw_for_targets, "project/") {
+                if is_product_path(&m, ctx.root) {
+                    return Decision::deny(format!(
+                        "Core audits cycle balance and systemic order; it does not edit product code: {}.",
+                        rel_of(&m, ctx.root)
+                    ));
+                }
+            }
+        }
+
+        if let Some(helper) = ctx.helper_name {
+            if !ctx.verifier_agent {
+                if !mentions_card_script(&expanded_stripped, "new-card")
+                    && !mentions_card_script(&expanded_stripped, "card-move")
+                {
+                    if let Some(m) = extract_path_refs(&raw_for_targets, ".devtool/features")
+                        .into_iter()
+                        .next()
+                    {
+                        return Decision::deny(format!(
+                            "Helper ({helper}) does not write cards directly: {} goes through new-card.cjs / card-move.cjs.",
+                            rel_of(&m, ctx.root)
+                        ));
+                    }
+                }
+                for m in extract_path_refs(&raw_for_targets, "project/") {
+                    let allowed_res = helper == "asset-describer" && is_resources_path(&m, ctx.root);
+                    if !allowed_res && is_product_path(&m, ctx.root) {
+                        return Decision::deny(format!(
+                            "Helper ({helper}) does not edit product code: {}.",
+                            rel_of(&m, ctx.root)
+                        ));
+                    }
                 }
             }
         }
@@ -4313,7 +4534,9 @@ pub fn guard_payload_with_lab(
     let agent = agent_type_of(payload, args);
     let run_agent = is_run_agent(&agent);
     let kit_agent = is_kit_agent(&agent);
+    let core_agent = is_core_agent(&agent);
     let verifier_agent = is_verifier_agent(&agent);
+    let helper_name = canonical_helper_name(&agent);
     let sanctioned_by_field = is_sanctioned_by_field(payload, args);
     let marker_active = allow_consume_unlock && unlock_active(root);
     let mut used_unlock = false;
@@ -4336,7 +4559,9 @@ pub fn guard_payload_with_lab(
             root,
             run_agent,
             kit_agent,
+            core_agent,
             verifier_agent,
+            helper_name,
             sanctioned_by_field,
             marker_active,
             dialect,
@@ -4439,6 +4664,40 @@ pub fn guard_payload_with_lab(
         return Decision::deny(format!(
             "Kit does not edit product code: {rel} is outside the kit scope."
         ));
+    }
+
+    if kit_agent && !rel.is_empty() && is_kit_forbidden_protocol_path(&rel, root) {
+        return Decision::deny(format!(
+            "Kit in Epic 3 only creates/extends Run roles in agents-canon/run/ or project/extensions/*/agents/run/: {rel} is outside Epic 3 Kit scope."
+        ));
+    }
+
+    if core_agent && !rel.is_empty() && is_product_path(&rel, root) {
+        return Decision::deny(format!(
+            "Core audits cycle balance and systemic order; it does not edit product code: {rel}."
+        ));
+    }
+
+    if let Some(helper) = helper_name {
+        if !verifier_agent {
+            if helper == "plumb" && !is_plumb_allowed_write_path(&target, root) {
+                let shown = if rel.is_empty() { "(no path)" } else { rel.as_str() };
+                return Decision::deny(format!(
+                    "Helper (plumb) is a read-only role-matching gateway and writes only inside project/cards/card-NNN/work/, R:/forma-tmp/, or .forma/living/: {shown} is denied."
+                ));
+            }
+            if !rel.is_empty() && is_card_dir_rel(&rel) {
+                return Decision::deny(format!(
+                    "Helper ({helper}) does not write cards directly: {rel} goes through new-card.cjs / card-move.cjs."
+                ));
+            }
+            let allowed_res = helper == "asset-describer" && is_resources_path(&rel, root);
+            if !rel.is_empty() && !allowed_res && is_product_path(&rel, root) {
+                return Decision::deny(format!(
+                    "Helper ({helper}) does not edit product code: {rel}."
+                ));
+            }
+        }
     }
 
     if !rel.is_empty() {
@@ -5362,14 +5621,14 @@ mod tests {
     #[test]
     fn append_guard_event_writes_sanitized_jsonl() {
         let dir = temp_dir("events");
-        append_guard_event(&dir, "Claude", "guard-delete", "block", Some("card-760"))
+        append_guard_event(&dir, "Claude", "guard-delete", "block", Some("card-001"))
             .expect("append event 1");
         append_guard_event(
             &dir,
             "sk-secret-value-123",
             "rm -rf /tmp",
             "warn",
-            Some("card-760-extra"),
+            Some("card-001-extra"),
         )
         .expect("append event 2");
 
@@ -5388,7 +5647,7 @@ mod tests {
             Some("guard-delete")
         );
         assert_eq!(e1.get("action").and_then(|v| v.as_str()), Some("block"));
-        assert_eq!(e1.get("card").and_then(|v| v.as_str()), Some("card-760"));
+        assert_eq!(e1.get("card").and_then(|v| v.as_str()), Some("card-001"));
         assert!(e1
             .get("ts")
             .and_then(|v| v.as_str())
@@ -5510,5 +5769,207 @@ mod tests {
         assert!(check_hygiene_write_with_root("assets/allowed.zip", Some(&dir)).is_some());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kit_epic3_role_only_boundaries() {
+        let root = Path::new("D:/workspace");
+        for ok in [
+            ".forma/protocol/skills/forma/core/agents-canon/run/run-sample.md",
+            "project/extensions/custom/claude/agents/run/run-sample.md",
+            "project/extensions/custom/agents/run/run-sample.md",
+            "project/config/models.json",
+            "project/cards/card-001/notes.md",
+            ".forma/living/broker-index.json",
+            ".forma/board/tmp/scratch.txt",
+        ] {
+            let d = guard_payload(&file_call("kit", "write_file", ok, "# role"), root, false);
+            assert!(d.allow, "expected Kit allow for {ok}: {:?}", d.reason);
+        }
+        assert!(is_kit_role_path(
+            ".forma/protocol/skills/forma/core/agents-canon/run/run-sample.md",
+            root
+        ));
+        assert!(is_kit_role_path(
+            "project/extensions/custom/claude/agents/run/run-sample.md",
+            root
+        ));
+        assert!(!is_kit_role_path(
+            ".forma/protocol/skills/forma/core/agents-canon/core.md",
+            root
+        ));
+
+        for bad in [
+            ".forma/protocol/skills/forma/core/board/card-move.cjs",
+            ".forma/protocol/skills/forma/core/rules/guard-route-transition.cjs",
+            ".forma/protocol/native/forma-core/src/guard.rs",
+            ".forma/protocol/skills/forma/core/agents-canon/core.md",
+            ".forma/board/boards.json",
+            ".forma/scripts/dispatch-node.cjs",
+            ".forma/bin/forma-core.wasm",
+            "project/src/app.rs",
+        ] {
+            let d = guard_payload(&file_call("kit", "write_file", bad, "x"), root, false);
+            assert!(!d.allow, "expected Kit deny for {bad}");
+            assert_eq!(
+                classify_guard_id(d.reason.as_deref().unwrap_or("")),
+                "kit-scope"
+            );
+        }
+
+        let sh_bad = guard_payload(
+            &shell_call("kit", "echo x > .forma/board/boards.json"),
+            root,
+            false,
+        );
+        assert!(!sh_bad.allow, "expected Kit shell deny on .forma/board/boards.json");
+    }
+
+    #[test]
+    fn helper_allowlist_and_boundaries() {
+        let root = Path::new("D:/workspace");
+        assert_eq!(HELPER_ROLES.len(), 5);
+        for (input, expected) in [
+            ("broker", Some("broker")),
+            ("archivist", Some("archivist")),
+            ("asset-describer", Some("asset-describer")),
+            ("describer", Some("asset-describer")),
+            ("plumb", Some("plumb")),
+            ("executor", Some("executor")),
+            ("unknown-helper", None),
+            ("run", None),
+            ("intent", None),
+        ] {
+            assert_eq!(canonical_helper_name(input), expected);
+            assert_eq!(is_allowed_helper(input), expected.is_some());
+        }
+
+        // None of the 5 helpers may confirm/close cards via card-move.
+        for helper in HELPER_ROLES {
+            for target in ["done", "close", "accept", "core-close"] {
+                let cmd = format!("node .forma/board/card-move.cjs --id card-001 --to {target}");
+                let d = guard_payload(&shell_call(helper, &cmd), root, false);
+                assert!(!d.allow, "expected {helper} deny for --to {target}");
+            }
+        }
+
+        // Plumb is read-only outside scratch/living.
+        assert!(guard_payload(
+            &file_call("plumb", "write_file", "project/cards/card-001/work/plumb.json", "{}"),
+            root,
+            false
+        )
+        .allow);
+        assert!(guard_payload(
+            &file_call("plumb", "write_file", ".forma/living/plumb-cache.json", "{}"),
+            root,
+            false
+        )
+        .allow);
+        assert!(!guard_payload(
+            &file_call("plumb", "write_file", "project/src/app.rs", "x"),
+            root,
+            false
+        )
+        .allow);
+        assert!(!guard_payload(
+            &file_call("plumb", "write_file", ".devtool/features/card-001.md", "x"),
+            root,
+            false
+        )
+        .allow);
+
+        // asset-describer may write project/resources/, not project/src/.
+        assert!(guard_payload(
+            &file_call("asset-describer", "write_file", "project/resources/index.json", "{}"),
+            root,
+            false
+        )
+        .allow);
+        assert!(!guard_payload(
+            &file_call("asset-describer", "write_file", "project/src/app.rs", "x"),
+            root,
+            false
+        )
+        .allow);
+
+        // broker and archivist may write bookkeeping, not product code or direct cards.
+        assert!(guard_payload(
+            &file_call("broker", "write_file", "project/config/models.json", "{}"),
+            root,
+            false
+        )
+        .allow);
+        assert!(guard_payload(
+            &file_call("archivist", "write_file", "project/docs/overview.md", "# doc"),
+            root,
+            false
+        )
+        .allow);
+        for helper in ["broker", "archivist"] {
+            assert!(!guard_payload(
+                &file_call(helper, "write_file", "project/src/app.rs", "x"),
+                root,
+                false
+            )
+            .allow);
+            assert!(!guard_payload(
+                &file_call(helper, "write_file", ".devtool/features/card-001.md", "x"),
+                root,
+                false
+            )
+            .allow);
+        }
+    }
+
+    #[test]
+    fn core_epic5_slots_and_boundaries() {
+        let root = Path::new("D:/workspace");
+        for ok in EPIC5_CORE_SLOTS {
+            assert!(
+                validate_epic5_slot(ok).is_ok(),
+                "expected valid Epic 5 slot: {ok}"
+            );
+        }
+        for bad in [
+            "",
+            "spec",
+            "intent:intent",
+            "spec:intent",
+            "kit:intent",
+            "run:intent",
+            "spec:spec/intent",
+            "run:run",
+        ] {
+            assert!(
+                validate_epic5_slot(bad).is_err(),
+                "expected Epic 5 slot rejection for: {bad}"
+            );
+        }
+
+        let d_file = guard_payload(
+            &file_call("core", "write_file", "project/src/app.rs", "fn main(){}"),
+            root,
+            false,
+        );
+        assert!(!d_file.allow);
+        assert_eq!(
+            classify_guard_id(d_file.reason.as_deref().unwrap_or("")),
+            "core-scope"
+        );
+
+        let d_sh = guard_payload(
+            &shell_call("core", "echo x > project/src/app.rs"),
+            root,
+            false,
+        );
+        assert!(!d_sh.allow);
+
+        let d_ok = guard_payload(
+            &file_call("core", "write_file", ".forma/living/core-precheck.json", "{}"),
+            root,
+            false,
+        );
+        assert!(d_ok.allow, "unexpected Core deny: {:?}", d_ok.reason);
     }
 }

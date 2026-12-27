@@ -1,41 +1,47 @@
 # Names of the protocol
 
-Every code carries a human name beside it; the code is the address, the name rides with it (the chat rule — skill `human-register`, "Names in the chat language"). This section is the registry of the names: routes, overlays, law sections, prohibitions, named keys. Keys stay English whatever the language; each language of the manual carries its own names in its own mirror.
+Every code carries a human name beside it; the code is the address, the name rides with it (the chat rule — skill `human-register`, "Names in the chat language"). This section is the registry of the names: the 10 epics (contour templates), the 5 optimization vectors, law sections, prohibitions, and named keys. Keys stay English whatever the language; each language of the manual carries its own names in its own mirror.
 
-## Routes route-0…8
+## 10 Epics (contour templates, `boards.json`)
 
-| Code | Key | Name | Description |
-|---|---|---|---|
-| `route-0` | `intent-self` | on the fly | `Intent` understands, does, records into the card and accepts itself; chosen when the work is shorter than its card — a typo, one value, a rename by an exact list. Not a single call, so no fixed part of spend. |
-| `route-1` | `intent-copy` | the double | A copy of `Intent` in a clean context executes from the card alone; the main `Intent` accepts. Chosen when `Intent` understands the task best but it is too large for the main context — `route-0` without the clutter. |
-| `route-2` | `intent-run` | the errand | `Intent` writes the card with the criterion, `Run` executes in a clean context with the standard kit, `Intent` accepts by the criterion. Chosen when the brief lies in an accepted document, the kit is standard and the criterion is checked by fact. |
-| `route-3` | `intent-kit-human` | the council | `Intent` names the question, `Kit` gathers grounds and options, the human decides. Chosen when the output is a question, not a delivery — `Run` has nothing to execute. |
-| `route-4` | `intent-kit-intent` | the workshop | `Kit` executes itself after `Intent` writes the card. Chosen for tooling of the engine, recon of an unfamiliar stack, wiring up a tool or access — work where knowing the arsenal is the execution. |
-| `route-5` | `intent-kit-run` | made to order | `Kit` assembles the kit for the task, `Run` executes, `Intent` accepts. Chosen when the brief is clear but a role is needed that the standard kit lacks — a special skill, access, MCP, an external service. |
-| `route-6` | `spec-run` | by the pattern | `Spec` slices and the kit is taken by name from the library; `Run` executes, `Intent` accepts. Chosen when slicing is needed but the kind of task has been met before — the criterion is written by someone other than the acceptor. |
-| `route-7` | `spec-kit-run` | full ahead | The full cycle: `Spec` slices and writes the criterion, `Kit` kits, `Run` executes, `Intent` accepts — four different contexts, each node catches its own loss. Chosen when the error is expensive or invisible, the stack is new or the criterion is not obvious. |
-| `route-8` | `segments-waves` | the build | The scale pipeline: segments × waves of `route-2`…`route-7`, preparation divided per segment, independent tasks in parallel. Chosen for a large goal whose image is clear and stable. |
+Under the clean v2.0 `stage:executor` contour model (`contract_version: "2.0"`), each epic on the board is a contour template over the universal spine `intent -> spec -> kit -> run -> intent -> human -> core` — organized into **2 production contours** (`Intent` #9, `Run` #7), **2 short gateways** (`Plumb` #8, `Kit` #3), and **6 trigger workshops** (`Broker` #1, `Archivist` #2, `Describer` #4, `Core` #5, `Spec` #6, `Executor` #10):
 
-## Overlays over-1…4
+| № | Code | Owner | Class | Lane class | Approval mode | Mono-function |
+|---|---|---|---|---|---|---|
+| 1 | `analytics` | `Broker` | helper | workshop | `human_required` | only configures models, presets, and routing economics |
+| 2 | `structure` | `Archivist` | helper | workshop | `core_auto_human_on_alert` | only collects and maintains project documentation |
+| 3 | `protocol` | `Kit` | node | gateway | `gateway_no_human` | only creates and extends `Run` roles (mandatory `role_quality_gate` before returning to Epic 8 `Plumb`) |
+| 4 | `resources` | `Describer` | helper | workshop | `core_auto_human_on_alert` | only describes and indexes project assets |
+| 5 | `balance` | `Core` | node | workshop | `human_on_verdict` | only audits cycle balance and systemic order (internal slots `spec:core -> kit:core -> run:core -> human:human -> core:core`) |
+| 6 | `discussion` | `Spec` | node | workshop | `core_only` | only slices goals into executable tasks and waves |
+| 7 | `channels` | `Run` | node | production | `human_on_accept` | only executes production work by card and kit (`spec:spec/intent`, conditional `kit:plumb/kit?`) |
+| 8 | `competencies` | `Plumb` | helper | gateway | `gateway_no_human` | only matches tasks to catalog roles |
+| 9 | `results` | `Intent` | node | production | `human_required` | only runs solo production, umbrella checklists, and human decisions |
+| 10 | `template` | `Executor` | helper | workshop | `core_only` | only maintains project hygiene, config order, and template export |
 
-| Code | Key | Name | Changes | Description |
+**Protocol and infrastructure edits outside Epic 3:** because Epic 3 `Kit` (`protocol`) exclusively creates and extends `Run` roles, protocol/infra changes route by domain: project hygiene and config order -> Epic 10 `Executor` (`template`); protocol engineering -> Epic 6 `Spec` -> Epic 7 `Run`; micro-edits -> Epic 9 `Intent` (`results`).
+
+## Optimization vectors (`boards.json`)
+
+| Vector ID | Pair | Epics | Target | KPI key |
 |---|---|---|---|---|
-| `over-1` | `kit-library` | the warehouse | the kit is taken ready-made | The kit is not assembled but taken ready-made by the name of the task kind; pays off on a recurring kind of task. |
-| `over-2` | `external-model` | the contractor | the executor (external cheap model) | The executor is replaced by an external cheap model; pays off on mechanics checked by fact — not where judgment is needed. |
-| `over-3` | `series` | the print run | number of executions per one preparation | One slicing and one kit for N executions; the fixed part of preparation is divided by N — pays off on a uniform series. |
-| `over-4` | `batch-accept` | the lot | the acceptance | The acceptance becomes one per batch; pays off on a stream of uniform small tasks with one criterion for the whole batch. |
+| `kit_to_plumb` | `Kit <-> Plumb` | 3, 8 | Displace `Kit` into `Plumb`: `Kit` calls per cycle -> 0, `Plumb` hit rate -> 100% | `plumb_hit_rate` |
+| `spec_broker_efficiency` | `Spec <-> Broker -> Run & Archivist` | 6, 1, 7, 2 | Lower cost and increase execution speed while preserving quality through model selection and role reuse | `run_cost_per_closed_card` |
+| `intent_describer_run_graphs` | `Intent <-> Describer -> Run` | 9, 4, 7 | Maximize indexed input resources so `Run` reads resource graphs directly with zero orphan assets | `resource_coverage` |
+| `core_constructive_ratio` | `Core <-> Constructive` | 5 | Shift repeatable checks from LLM reasoning into deterministic zero-token scripts and gates | `constructive_ratio` |
+| `executor_hygiene_template` | `Executor <-> Hygiene & Template` | 10 | Maintain zero hygiene violations on a configurable interval and keep the project exportable as a template | `hygiene_score` |
 
 ## Law sections §1–7
 
 | § | Registry key | Name | Description |
 |---|---|---|---|
-| §1 | `law-1` | Five pairs | The five nodes as one body: what each judges a cycle by, what each decides about a next one, and what each collapses into if its pair breaks. |
-| §2 | `law-2` | Route | The route from goal opening to `Core`'s verdict; the table of events says where every return goes. |
-| §3 | `law-3` | Thresholds | The two declared numbers — attempts per task and cards per cycle — while token spend and elapsed time are statistics, not thresholds. |
+| §1 | `law-1` | Five pairs | The five nodes as one body, the minimal Core invariants, and who speaks to the human. |
+| §2 | `law-2` | Route | The universal `stage:executor` spine and 10 epics as route templates (`boards.json`); the table of events says where every handoff and return goes. |
+| §3 | `law-3` | Thresholds | The two declared numbers — attempts per task and cards per cycle (counted per epic) — while token spend and elapsed time are statistics, not thresholds. |
 | §4 | `law-4` | Position marker | The marker on the first line of every handoff, and the receiver's question tied to its own loss before starting work. |
-| §5 | `law-5` | Prohibitions | The prohibitions phrased affirmatively; each carries a name and lives in this registry. |
-| §6 | `law-6` | Card and form check | The card as five fields and four zones; the readiness criterion as a machine gate and a judged verdict; English keys; card material inside the card's folder. |
-| §7 | `law-7` | Board | The board lives in `.devtool/features/`; a node taking a card syncs both `status` and `assignee` by `card-move.cjs`. |
+| §5 | `law-5` | Prohibitions | The 20 prohibitions phrased affirmatively; each carries a name and lives in this registry. |
+| §6 | `law-6` | Card and form check | The card as five fields, epic lane, and four zones; the readiness criterion as a machine gate and a judged verdict; English keys; card material inside the card's folder. |
+| §7 | `law-7` | Board | The board lives in `.devtool/features/` under 10 stewards (`boards.json`); a node taking a card syncs both `status` and `assignee` by `card-move.cjs`. |
 
 ## Prohibitions 1–20
 
@@ -66,17 +72,18 @@ Every code carries a human name beside it; the code is the address, the name rid
 
 | Key | Name | In the ru mirror |
 |---|---|---|
-| `Plumb` | Plumb | the project's own name for `Plumb` |
+| `Plumb` | Plumb | отвес |
 | `modelRegistry` | Model registry | реестр моделей |
 | `roleModel` | Role-model binding | привязка роль — модель |
 | `modelLedger` | Model ledger | модельная ведомость |
 
-The Plumb: role-fit measure between slicing and execution (`PLUMB.md`). The ru mirror of this registry carries the project's own name for `Plumb`. The three model keys are the protocol's dictionary (the mechanism of names), never project data: model addresses and values stay in `project/**` (prohibition 16). The model registry is the project's machine and human registry of models; the role-model binding is the registry's row "role × engine → address" and its candidate list (1–4); the model ledger is the per-role, per-model statistics `Core` reads.
+The Plumb: role-fit measure and fast gateway (Epic 8 `Plumb`) between slicing and execution (`PLUMB.md`). The ru mirror of this registry carries the Russian name «отвес». The three model keys are the protocol's dictionary (the mechanism of names), never project data: model addresses and values stay in `project/**` (prohibition 16). The model registry is the project's machine and human registry of models (maintained in Epic 1 `Broker`); the role-model binding is the registry's row "role × engine → address" and its candidate list (1–4); the model ledger is the per-role, per-model statistics `Core` reads.
 
 ## Where the name lives
 
 - chat — skill `human-register`, "Names in the chat language";
-- machine dictionary — `.forma/i18n/keys.json` (`routeNames` for routes and overlays, `lawSections` for law sections, `prohibitionNames` for prohibitions, `namedKeys` for named keys);
+- machine dictionary — `.forma/i18n/keys.json` (`lawSections` for law sections, `prohibitionNames` for prohibitions, `namedKeys` for named keys);
+- 10 epics and vectors — `.forma/board/boards.json` (`contract_version: "2.0"`);
 - law sections and prohibitions — this registry;
 - cards — the board's card headlines; the chat form rides the dictionary mask `cardMask` (`.forma/i18n/keys.json`): Card-NNN "Title";
-- goals and epics — project data, never the machine dictionary (prohibition 16): a goal's name is the part after `·` in its `GOAL.md` heading, an epic's name is the second column of `PROJECT.md`, "Project epics".
+- goals and project epics — project data, never the machine dictionary (prohibition 16): a goal's name is the part after `·` in its `GOAL.md` heading, a project epic's name is the second column of `PROJECT.md`, "Project epics".

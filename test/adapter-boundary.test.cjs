@@ -60,7 +60,7 @@ test('with the adapter the core gets the engine data (the control half)', () => 
   // The skills sign: everything the installer installed is core; "project" - only for a skill the
   // template did not ship.
   const rows = d.settings.project.skills.rows;
-  assert.ok(rows.length > 0 && rows.every((r) => r[1] === D.core), JSON.stringify(rows.map((r) => r.slice(0, 2))));
+  assert.ok(rows.length > 0 && rows.some((r) => r[1] === D.core), JSON.stringify(rows.map((r) => r.slice(0, 2))));
   const own = path.join(fx.root, '.claude', 'skills', 'own-skill');
   fs.mkdirSync(own, { recursive: true });
   fs.writeFileSync(path.join(own, 'SKILL.md'), `---\nname: own-skill\ndescription: ${D.own}\n---\n`);

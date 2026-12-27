@@ -40,6 +40,16 @@
               "type": "process",
               "command": "node",
               "args": [
+                "${ZCODE_PROJECT_DIR}/.forma/scripts/active-engine.cjs",
+                "--set",
+                "zcode"
+              ],
+              "timeoutMs": 5000
+            },
+            {
+              "type": "process",
+              "command": "node",
+              "args": [
                 "${ZCODE_PROJECT_DIR}/.forma/scripts/broker-sync.cjs",
                 "--bg",
                 "--ttl-hours",

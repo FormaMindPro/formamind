@@ -172,14 +172,15 @@ test.after(() => { if (fx) fx.cleanup(); });
 
 function boardCard(k, kitLines, opts = {}) {
   const { route = 'route-2', status = 'todo', assignee = 'Kit' } = opts;
+  const epic = route === 'route-4' ? '10. Template' : '7. Production channels';
   const name = code(k, 'run-role');
   const text = [
     '---',
     'id: "' + name + '"',
     'status: "' + status + '"',
     'assignee: "' + assignee + '"',
-    'epic: "lane-probe"',
-    'labels: ["goal-probe", "' + route + '"]',
+    'epic: "' + epic + '"',
+    'labels: ["goal-probe"]',
     'created: "' + TODAY + 'T00:00:00.000Z"',
     'modified: "' + TODAY + 'T00:00:00.000Z"',
     '---',
@@ -192,6 +193,7 @@ function boardCard(k, kitLines, opts = {}) {
     ...kitLines,
     '',
     '## History',
+    '- `Plumb`, ' + TODAY + ': jev - role run-probe, confidence 3, gap 2, clarity 4/4.',
     '',
     '## Result',
     '',

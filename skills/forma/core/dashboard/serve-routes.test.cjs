@@ -122,7 +122,7 @@ function waitForAnswer(ms) {
       if (state.child.exitCode !== null)
         return reject(new Error('the sandbox server exited (code ' + state.child.exitCode + '): ' + tail(state.childErr)));
       try {
-        const r = await request({ method: 'GET', path: '/data.json', headers: { Host: 'localhost:' + state.port } });
+        const r = await request({ method: 'GET', path: '/api/status', headers: { Host: 'localhost:' + state.port } });
         if (r.status) return resolve(r);
       } catch { /* not up yet */ }
       if (Date.now() >= until)
@@ -167,6 +167,15 @@ async function boot() {
   copyTree(path.resolve(SRC, '..', 'i18n'), path.join(state.proj, '.forma', 'i18n'));
   fs.mkdirSync(path.join(state.proj, '.devtool', 'features'), { recursive: true });
   fs.mkdirSync(path.join(state.proj, 'project', 'brief'), { recursive: true });
+  fs.mkdirSync(path.join(state.proj, 'project', 'docs'), { recursive: true });
+  fs.mkdirSync(path.join(state.proj, '.forma', 'manual'), { recursive: true });
+  fs.mkdirSync(path.join(state.proj, '.forma', 'living', 'graphs', 'demo'), { recursive: true });
+  fs.writeFileSync(path.join(state.proj, 'project', 'docs', 'sample.md'), '# Sample Doc\n\nHello markdown.\n', 'utf8');
+  fs.writeFileSync(path.join(state.proj, 'project', 'docs', 'note.txt'), 'not markdown\n', 'utf8');
+  fs.writeFileSync(path.join(state.proj, '.forma', 'manual', 'guide.md'), '# Manual Guide\n', 'utf8');
+  fs.writeFileSync(path.join(state.proj, '.env'), 'SECRET_TOKEN=super-secret-value-do-not-leak\n', 'utf8');
+  fs.writeFileSync(path.join(state.proj, '.forma', 'living', 'graphs', 'demo', 'graph.html'), '<!doctype html><title>Graph</title>\n', 'utf8');
+  fs.writeFileSync(path.join(state.proj, '.forma', 'living', 'guard-events.jsonl'), JSON.stringify({ ts: new Date().toISOString(), action: 'block', guard_id: 'test' }) + '\n', 'utf8');
 
   for (let i = 0; i < 10; i++) {
     if (state.child) { state.child.kill(); await waitExit(state.child, 2000); state.child = null; }
@@ -220,15 +229,69 @@ const fetchesPost = (dashboardDir) => () => {
   const sandbox = booted ? path.join(state.proj, '.forma', 'dashboard') : SRC;
   if (booted) {
     it('integration: answers on loopback; both listen sites name HOST, not 0.0.0.0', async () => {
-      const r = await request({ method: 'GET', path: '/data.json', headers: { Host: 'localhost:' + state.port } });
+      const r = await request({ method: 'GET', path: '/api/status', headers: { Host: 'localhost:' + state.port } });
       assert.equal(r.status, 200);
       const serve = fs.readFileSync(path.join(sandbox, 'serve.js'), 'utf8');
       const calls = [...serve.matchAll(/srv\.listen\([^)]*\)/g)].map((m) => m[0]);
       assert.equal(calls.length, 2, 'two listen sites');
       for (const c of calls) assert.match(c, /^srv\.listen\([^,]+,\s*HOST\s*\)$/, c);
     });
+    it('integration: /data.json legacy endpoint is removed (404)', async () => {
+      const r = await request({ method: 'GET', path: '/data.json', headers: { Host: 'localhost:' + state.port } });
+      assert.equal(r.status, 404);
+    });
+    it('integration: GET /favicon.ico returns 200 or 204', async () => {
+      const r = await request({ method: 'GET', path: '/favicon.ico', headers: { Host: 'localhost:' + state.port } });
+      assert.ok(r.status === 200 || r.status === 204, 'expected 200 or 204, got ' + r.status);
+    });
+    it('integration: GET /api/status returns ram, telemetry freshness, and gates health', async () => {
+      const r = await request({ method: 'GET', path: '/api/status', headers: { Host: 'localhost:' + state.port } });
+      assert.equal(r.status, 200);
+      const data = JSON.parse(r.body);
+      assert.equal(typeof data.ram, 'object');
+      assert.equal(typeof data.telemetry, 'object');
+      for (const k of ['toolUsage', 'plumbEvents', 'guardEvents']) {
+        assert.equal(typeof data.telemetry[k].exists, 'boolean', k + '.exists');
+        assert.equal(typeof data.telemetry[k].stale, 'boolean', k + '.stale');
+      }
+      assert.equal(data.telemetry.guardEvents.exists, true);
+      assert.equal(typeof data.gates, 'object');
+      assert.equal(typeof data.gates.redCount, 'number');
+      assert.equal(typeof data.gates.guardBlocks24h, 'number');
+      assert.ok(data.gates.guardBlocks24h >= 1, 'guard block event counted');
+      assert.ok(['ok', 'warn', 'red'].includes(data.gates.status));
+      assert.ok(data.checkedAt);
+    });
+    it('integration: GET /api/doc serves allowlisted .md and rejects traversal, .env, non-md, outside allowlist', async () => {
+      const ok1 = await request({ method: 'GET', path: '/api/doc?path=project/docs/sample.md', headers: { Host: 'localhost:' + state.port } });
+      assert.equal(ok1.status, 200);
+      assert.match(ok1.body, /Sample Doc/);
+      const ok2 = await request({ method: 'GET', path: '/api/doc?path=.forma/manual/guide.md', headers: { Host: 'localhost:' + state.port } });
+      assert.equal(ok2.status, 200);
+      assert.match(ok2.body, /Manual Guide/);
+      const badCases = [
+        '/api/doc?path=../../.env',
+        '/api/doc?path=project/docs/../../.env',
+        '/api/doc?path=.env',
+        '/api/doc?path=project/docs/note.txt',
+        '/api/doc?path=project/brief/answers.jsonl',
+        '/api/doc?path=.forma/dashboard/serve.js',
+      ];
+      for (const p of badCases) {
+        const res = await request({ method: 'GET', path: p, headers: { Host: 'localhost:' + state.port } });
+        assert.ok(res.status === 403 || res.status === 404, p + ' must be 403/404, got ' + res.status);
+        assert.ok(!res.body.includes('super-secret-value'), p + ' must never leak .env');
+      }
+      const missing = await request({ method: 'GET', path: '/api/doc?path=project/docs/does-not-exist.md', headers: { Host: 'localhost:' + state.port } });
+      assert.equal(missing.status, 404);
+    });
+    it('integration: /graphs/<name>/graph.html route is preserved', async () => {
+      const r = await request({ method: 'GET', path: '/graphs/demo/graph.html', headers: { Host: 'localhost:' + state.port } });
+      assert.equal(r.status, 200);
+      assert.match(r.body, /<title>Graph<\/title>/);
+    });
     it('integration: a foreign Host is refused (DNS rebinding)', async () => {
-      const r = await request({ method: 'GET', path: '/data.json', headers: { Host: 'evil.example:' + state.port } });
+      const r = await request({ method: 'GET', path: '/api/status', headers: { Host: 'evil.example:' + state.port } });
       assert.equal(r.status, 403);
     });
     it('integration: GET on a state route is 405, not a session', async () => {

@@ -2,7 +2,7 @@
 // One call's state is the B object: { DATA, S (the board's selection), byCode, dependents, linkLaw }; the bd* functions take it as their first parameter.
 // At the end boardInit hooks up the "Law" (law.js), which needs the board's labels and routes.
 
-// --- The board's labels: codes (route-N, backlog, stage, why) are not translated, only their display is ---
+// --- The board's labels: codes (epic-N, backlog, stage, why) are not translated, only their display is ---
 const BOARD_T = {
   card: n => t('board.card', {n}), route: n => t('board.route', {n}), over: n => t('board.over', {n}), seg: n => t('board.seg', {n}), wave: n => t('board.wave', {n}),
   get noGoal() { return t('board.noGoal'); }, get trial() { return t('board.trial'); }, get demo() { return t('board.demo'); },
@@ -17,17 +17,18 @@ const BOARD_DONE_LIMIT = 5;
 // The kit units: the key is as in the card (the project's language), the display comes from the dictionary.
 const BOARD_UNITS = ['role', 'skill', 'tool', 'access', 'data', 'model']; // the kit unit keys (kit.*); the labels are board.unit.*
 const BOARD_NODE_C = { Intent: '--accent', Spec: '--st-backlog', Kit: '--st-todo', Run: '--st-progress', Core: '--st-review' };
-// Routes (.forma/manual/.../ROUTES.md): stages with the key by which a card's status sets the "you are here" flag. The texts come from the dictionary.
+// Contours (boards.json): stages with the key by which a card's status sets the "you are here" flag. The texts come from the dictionary.
 const BOARD_ROUTE_DEF = {
-  'route-0': ['route0', [['card','Intent','card'],['approve','@human','approve5'],['exec','Intent','execSelf'],['check','Intent','checkFact'],['accept','@human','accept'],['close','Core','closeCycle']]],
-  'route-1': ['route1', [['card','Intent','card'],['approve','@human','approve'],['exec','@copy','exec'],['check','Intent','check'],['accept','@human','accept'],['close','Core','closeCycle']]],
-  'route-2': ['route2', [['card','Intent','cardKit'],['approve','@human','approve'],['exec','Run','exec'],['check','Intent','check'],['accept','@human','accept'],['close','Core','closeCycle']]],
-  'route-3': ['route3', [['card','Intent','question'],['approve','@human','approve'],['exec','Kit','gather'],['check','Intent','sumDecision'],['accept','@human','acceptDecision'],['close','Core','closeCycle']]],
-  'route-4': ['route4', [['card','Intent','card'],['approve','@human','approve'],['exec','Kit','kitExec'],['check','Intent','check'],['accept','@human','accept'],['close','Core','closeCycle']]],
-  'route-5': ['route5', [['card','Intent','card'],['approve','@human','approve'],['kit','Kit','kit'],['exec','Run','exec'],['check','Intent','check'],['accept','@human','accept'],['close','Core','closeCycle']]],
-  'route-6': ['route6', [['card','Spec','slice'],['exec','Run','exec'],['check','Intent','check'],['accept','@human','accept'],['close','Core','closeCycle']]],
-  'route-7': ['route7', [['card','Spec','slice'],['kit','Kit','kit'],['exec','Run','exec'],['check','Intent','check'],['accept','@human','accept'],['close','Core','closeCycle']]],
-  'route-8': ['route8', [['card','Spec','sliceSeg'],['kit','Kit','kitWave'],['exec','Run','exec'],['check','Intent','check'],['accept','@human','accept'],['close','Core','closeCycle']]],
+  'epic-1': ['epic1', [['card','Broker','card'],['approve','@human','approve'],['kit','Broker','kit'],['exec','Broker','exec'],['check','Intent','check'],['accept','@human','accept'],['close','Core','closeCycle']]],
+  'epic-2': ['epic2', [['card','Archivist','card'],['kit','Archivist','kit'],['exec','Archivist','exec'],['close','Core','closeCycle']]],
+  'epic-3': ['epic3', [['card','Plumb','card'],['kit','Kit','kit'],['exec','Kit','kitExec']]],
+  'epic-4': ['epic4', [['card','Spec','card'],['kit','Describer','kit'],['exec','Describer','exec'],['close','Core','closeCycle']]],
+  'epic-5': ['epic5', [['card','Core','card'],['kit','Core','kit'],['exec','Core','exec'],['accept','@human','accept'],['close','Core','closeCycle']]],
+  'epic-6': ['epic6', [['card','Spec','slice'],['kit','Spec','kit'],['exec','Spec','exec'],['close','Core','closeCycle']]],
+  'epic-7': ['epic7', [['card','Spec','slice'],['kit','Kit','kit'],['exec','Run','exec'],['check','Intent','check'],['accept','@human','accept'],['close','Core','closeCycle']]],
+  'epic-8': ['epic8', [['card','Spec','card'],['kit','Plumb','kit'],['exec','Plumb','exec']]],
+  'epic-9': ['epic9', [['card','Intent','card'],['approve','@human','approve5'],['exec','Intent','execSelf'],['check','Intent','checkFact'],['accept','@human','accept'],['close','Core','closeCycle']]],
+  'epic-10': ['epic10', [['card','Core','card'],['kit','Executor','kit'],['exec','Executor','exec'],['close','Core','closeCycle']]],
 };
 let bdRoutesMemo = null;
 function boardRoutes() {
@@ -42,12 +43,12 @@ function boardRoutes() {
 // The card and goal codes in the data stay as before (card-NNN, goal-<code>); on the board - a label.
 const bdCl = code => String(code).replace(/^card-(\d+)$/, (_, n) => BOARD_T.card(n));
 const bdGl = (B, g) => g ? (B.DATA.goals[g] ? B.DATA.goals[g].split('·').pop().trim() : g) : BOARD_T.noGoal;
-// The movement name next to a route or overlay code (keys.json, routeNames): route 1 · intent-copy.
-const bdRn = l => /^(route|over)-d+$/.test(l) ? ' · ' + t('board.rn.' + l.replace('-', '')) : '';
-const bdLbl = l => { if (!l) return '—'; const m = l.match(/^(route|over|seg|wave)-(\d+)$/); return m ? BOARD_T[m[1]](m[2]) + bdRn(l) : l === 'trial' ? BOARD_T.trial : l === 'demo' ? BOARD_T.demo : l; };
+// The contour name next to an epic code (boards.json).
+const bdRn = l => /^epic-\d+$/.test(l) ? ' \u00b7 ' + t('board.rn.' + l.replace('-', '')) : '';
+const bdLbl = l => { if (!l) return '\u2014'; const m = l.match(/^(epic|seg|wave)-(\d+)$/); return m ? (m[1] === 'epic' ? BOARD_T.route(m[2]) + bdRn(l) : BOARD_T[m[1]](m[2])) : l === 'trial' ? BOARD_T.trial : l === 'demo' ? BOARD_T.demo : l; };
 // The stage and the reason come from the history lines (AGENTS.md §6): the last "stage <key>", all "route ... (why: <code>)".
 const bdStageLine = c => { let k = null; c.history.forEach(l => { const m = l.match(/:\s*stage\s+(\w+)/); if (m) k = m[1]; }); return k; };
-const bdWhyCodes = c => c.history.map(l => l.match(/:\s*route (route-\d[^(—]*)\(why:\s*(\w+)\)/)).filter(Boolean).map(m => [m[1].trim(), m[2]]);
+const bdWhyCodes = c => c.history.map(l => l.match(/:\s*(?:route|contour)\s+([a-z0-9-]+[^(—]*)\(why:\s*(\w+)\)/)).filter(Boolean).map(m => [m[1].trim(), m[2]]);
 const bdGoalName = (B, g) => g ? (B.DATA.goals[g] ? `${g} · ${B.DATA.goals[g].split('·').pop().trim()}` : g) : t('board.noGoal');
 const bdFmtTok = n => new Intl.NumberFormat(curLang(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 const bdFmtSec = s => s >= 3600 ? hhmm(s) : t('time.m', { m: Math.round(s / 60) });
@@ -364,11 +365,10 @@ function bdRouteHtml(c) {
 function bdOpenRoute(B, code) {
   const c = B.byCode[code]; if (!c) return;
   const why = c.routeLines || [];
-  const over = c.labels.filter(l => /^over-\d$/.test(l));
   const w = bdWaiting(B, c);
   bdDlgOpen(B, code, `<div class="code">${t('board.dlg.route')} · ${bdCl(code)}</div><h2>${esc(c.title)}</h2>${bdRouteHtml(c)}
     ${w ? `<div class="wait ${w[0]}">⏳ ${esc(w[1])}</div>` : ''}
-    <dl>${over.length ? `<dt>${t('board.overlays')}</dt><dd>${over.join(', ')}</dd>` : ''}
+    <dl>
     <dt>${t('board.whyCode')}</dt><dd>${bdWhyCodes(c).length ? bdWhyCodes(c).map(([r, k]) => `${esc(bdLbl(r.split(' ')[0]))}${r.includes('→') ? ' → ' + esc(bdLbl(r.split('→')[1].trim())) : ''}: <b>${esc(BOARD_T.why[k] || k)}</b> <small>(${esc(k)})</small>`).join('<br>') : `<span class="miss">${t('board.noWhy')}</span>`}</dd>
     <dt>${t('board.routeLines')}</dt><dd>${why.length ? '<ul class="rel">' + why.map(l => `<li><small>${esc(l)}</small></li>`).join('') + '</ul>' : `<span class="miss">${t('board.whyMissing')}</span>`}</dd></dl>`);
 }

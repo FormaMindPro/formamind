@@ -29,6 +29,25 @@ English names are for prompts, code, and logs where Russian is inconvenient:
 | Execution | `Run` | Execution |
 | Center | `Core` | Threshold Supervision |
 
+## The 10-Epic `stage:executor` Architecture (Five Nodes + Five Helpers)
+
+The five core nodes remain **one body** (`AGENTS.md` §1) — five pairs guarding the five losses. On the operational board (`.forma/board/boards.json`, `contract_version: "2.0"`), they are paired with **five specialized helpers** (`Broker`, `Archivist`, `Describer`, `Plumb`, `Executor`) across **10 epics**, where each epic acts as a route template instantiating the universal 7-stage spine (`intent -> spec -> kit -> run -> intent -> human -> core`) as `stage:executor` steps:
+
+- **Two production contours:**
+  - **Epic 9 `Intent` (`results`):** solo production, umbrella checklists, and human decision cards; `human_required`.
+  - **Epic 7 `Run` (`channels`):** mass production with **dual entry `spec:spec/intent`** (full slicing from Epic 6 `Spec`, or direct short entry from `Intent`) and **conditional `kit:plumb/kit?`** (skipped when `Plumb` matches a ready role). No direct return to `Run`: role defects return via **Epic 8 `Plumb` -> Epic 3 `Kit`**, slicing/budget defects via **Epic 6 `Spec`**.
+- **Two short gateways (`gateway_no_human`, no `intent`/`human`/`core`):**
+  - **Epic 8 `Plumb` (`competencies`):** *only matches tasks to catalog roles* (`spec:spec/kit -> kit:plumb -> run:plumb`; `matched` -> Epic 7, `missing` -> Epic 3, `unclear` -> Epic 6).
+  - **Epic 3 `Kit` (`protocol`):** *only creates and extends `Run` roles* (`spec:plumb -> kit:kit -> run:kit` + mandatory constructive **`role_quality_gate`** before returning to Epic 8 `Plumb`). Protocol and infrastructure edits route outside Epic 3: hygiene/config -> **Epic 10 `Executor`**, protocol engineering -> **Epic 6 `Spec` -> Epic 7 `Run`**, micro-edits -> **Epic 9 `Intent`**.
+- **Six trigger workshops:**
+  - **Epic 6 `Spec` (`discussion`):** slices goals into executable tasks and waves (`core_only`).
+  - **Epic 1 `Broker` (`analytics`):** configures models, presets, and routing economics (`human_required`).
+  - **Epic 5 `Core` (`balance`):** audits cycle balance and systemic order using **internal `core` slots** (`spec:core -> kit:core -> run:core -> human:human -> core:core`, never `intent`; `human_on_verdict`).
+  - **Epic 4 `Describer` (`resources`)** and **Epic 2 `Archivist` (`structure`):** short service contours under `Core` (`core_auto_human_on_alert` — `human` only on alert/exception, not routine cards).
+  - **Epic 10 `Executor` (`template`):** project hygiene, config order, and template export (`core_only`, no `intent`/`human`).
+
+Routing is governed purely by these 10 epic contours in `boards.json` without a separate route-number or overlay layer (`ROUTES.md`, `NAMES.md`).
+
 ## The Emotional Compass of the Form
 
 > Moved here from `CLAUDE.md`/`.agents/rules/gemini-8.md` and the role files. This is not an instruction to the node — the node cannot check its own state against a named feeling, and its behavior does not change from reading this section. It is the same thing already stated operationally in the pairs table (`AGENTS.md` §1: Cycle acceptance / What survives / Where it loses), just in another form — for the human who distinguishes the five zones intuitively, before learning the formal pairs.
@@ -50,7 +69,7 @@ English names are for prompts, code, and logs where Russian is inconvenient:
 
 **`Core` — the cold, righteous anger of the limit.** You become wrathful when the map is substituted for the territory, and a half-measure is declared a triumph. You protect the human from their own fatigue and self-deception: your verdict must remain incorruptibly true, even when hearing "not reached" is hard. You anger at illusion, so that reality may stand.
 
-`Intent` works at two points of the cycle — zero (opening) and at the checking of each task; after the `Core` verdict a third point is added — recording and the decision about the next cycle, not the verdict itself (`AGENTS.md`3. Project protocol: "The cycle is judged by `Core`, not by the one who opened it"). The rest work at one point; `Core` — at the cycle's verdict and at the threshold.
+`Intent` works at two points of the cycle — zero (opening) and at the checking of each task; after the `Core` verdict a third point is added — recording and the decision about the next cycle, not the verdict itself (`AGENTS.md` §1: "The whole-cycle verdict belongs to `Core`"). The rest work at one point; `Core` — at the cycle's verdict and at the threshold.
 
 **The model tier and the degree of effort are two independent regulators.** The tier follows not the half of the cycle but the amount of judgment at the node; effort — how far that judgment is elaborated. Checking against a written criterion requires almost no judgment: full reasoning there is wasted. Minimal effort gives a strong model's understanding at a price close to a fast one's.
 
@@ -209,7 +228,7 @@ The boundary between them runs along what is sliced. **`Spec` slices the result,
 
 **`Kit` at a return judges its own work — and this is the only place where the rule about self-affirmation is bypassed.** What saves it is that what must be judged is not memory but a record: `Kit` has no memory between attempts; the task comes back to it with the card and the discrepancy, and what it produced last time it learns from the card. It reads a document, it does not recall an intention. The difference is the same as between `Intent` reading a list of outcomes and `Intent` remembering the cycle.
 
-**Not every return re-launches `Run`.** When the discrepancy is a local execution slip — the card, the role and the kit were all correct, only the result missed by an address and expected value, and this is the first time on that criterion item — reassembling from scratch throws away a live call that already holds the task's context, for no gain the reassembly buys back: the same role, the same kit, the same model would simply run again. `Kit` may instead send that live call a written correction (`AGENTS.md` §2; mechanism — the engine's §8). This is still `Kit`'s act, not a bypass of it: `Kit` still produces the correction and still owns the choice; what changes is only which of the two — a fresh call or the live one — receives it. Every other cause of a return (a kit defect, a card defect, a second miss on the same point, a closed or unreachable call) still reassembles, exactly as before.
+**Not every return re-launches `Run`.** Under the 10-epic model, no direct return to `Run` is allowed: role/kit defects return via **Epic 8 `Plumb` -> Epic 3 `Kit`**, and slicing or budget defects return to **Epic 6 `Spec`**. The sole exception is a local execution slip — when the card, the role and the kit were all correct, only the result missed by an address and expected value, and this is the first time on that criterion item: reassembling from scratch throws away a live call that already holds the task's context. `Kit` may instead send that live call a written correction (`AGENTS.md` §2; mechanism — the engine's §8). This is still `Kit`'s act, not a bypass of it: `Kit` still produces the correction and still owns the choice; every other cause of a return (a kit defect, a card defect, a second miss on the same point, a closed or unreachable call) routes through Epic 8 `Plumb` -> Epic 3 `Kit` or Epic 6 `Spec`.
 
 **The requirement to change at least one unit is the main thing here.** The most common expense in such a schema looks conscientious: the task is returned to the same doer with the same tooling and a request to try again. Attempts burn, the budget is exhausted, and all the while the cause is not being fixed. The rule is simple: if `Kit` cannot name what exactly it changed among the six units, the defect does not lie in the kitting, and there is no reason to keep the task with it.
 
@@ -436,7 +455,7 @@ The schema — `.forma/manual/en/assets/two-poles.excalidraw`.
 
 ### Each Node's View of the Brief — Before the First Card
 
-The `grilling` interview (`SETUP.md`, step 1) illuminates the brief across all five points of "Five Pairs" — all five by direct questions to the human, not four with an addendum: `intent-goal-opening.md` marks them with the words "beautifully"/"simply"/"mine"/"honestly"/"naturally". The fifth is not about tools or feasibility (that is separate, the view of `Kit` below), but about what is already happening in a person's life, from which this goal follows "as if by itself," why exactly this way and not otherwise (`PROTOCOL.md`, "The Path of Least Action"): without that answer the image can be beautiful, simple, personal, and honestly meaningful — and still taken from the ceiling, not found in what is already underway. Only the arrival criterion and the references remain a synthesis — those `Intent` indeed assembles itself, from all five answers at once. But the brief, however complete the interview, is still read through one optic — the optic of `Intent`. The same principle by which no node confirms itself (`AGENTS.md`3. Project protocol, p.1) is applied here not to the execution of the task but to the design of the goal as a whole, before a single card has been sliced from it.
+The `grilling` interview (`SETUP.md`, step 1) illuminates the brief across all five points of "Five Pairs" — all five by direct questions to the human, not four with an addendum: `intent-goal-opening.md` marks them with the words "beautifully"/"simply"/"mine"/"honestly"/"naturally". The fifth is not about tools or feasibility (that is separate, the view of `Kit` below), but about what is already happening in a person's life, from which this goal follows "as if by itself," why exactly this way and not otherwise (`PROTOCOL.md`, "The Path of Least Action"): without that answer the image can be beautiful, simple, personal, and honestly meaningful — and still taken from the ceiling, not found in what is already underway. Only the arrival criterion and the references remain a synthesis — those `Intent` indeed assembles itself, from all five answers at once. But the brief, however complete the interview, is still read through one optic — the optic of `Intent`. The same principle by which no node confirms itself (`AGENTS.md` §5, prohibition 1) is applied here not to the execution of the task but to the design of the goal as a whole, before a single card has been sliced from it.
 
 Therefore the complete brief is handed in a separate run (`SETUP.md`, step 1b) to `Spec`, `Kit`, `Run`, and `Core` — each individually, by the same isolated call as in production ("Memory and Cache" above): without access to what the neighbor saw. Each reads the brief with its own competence, not the common one: `Spec` — how it breaks into connected parts; `Kit` — what tooling, access, and skills are needed for that; `Run` — what is actually feasible here and where the risk lies; `Core` — whether the image holds as one whole, whether it falls apart into contradictory pieces at the first outside glance. Four visions of one brief are not duplicates of one another: each catches what the optic of `Intent`, by the structure of its role, does not catch.
 
@@ -539,7 +558,7 @@ Let us put three rows together — position, criterion, danger:
 | `Run` | honestly | **substitution** — nothing to lose, the work itself is replaced |
 | `Core` at the verdict | individually | **destruction** — what arrived is not what was intended |
 
-`Intent` opens the cycle and along the way checks each task against its own criterion — but the verdict of the cycle as a whole, whether reached or not reached the recorded image, is issued by `Core` (`AGENTS.md`3. Project protocol: "The cycle is judged by `Core`, not by the one who opened it"; `core.md`). Destruction does not thereby hang on `Core` as its personal fault — it has no loss of its own (`AGENTS.md`3. Project protocol, the fifth pair). When not reached, `Core` names the node (`AGENTS.md`3. Project protocol, "Cycle not reached: a node is named" → the same node for repair) — and if the analysis leads to a gap not in execution but in the image itself, the diagnosis points to `Intent`. The cost of the descent still returns **to the author of the image**, but through a separate verdict, not through `Intent` accepting its own work.
+`Intent` opens the cycle and along the way checks each task against its own criterion — but the verdict of the cycle as a whole, whether reached or not reached the recorded image, is issued by `Core` (`AGENTS.md` §1, §7; `core.md`). Destruction does not thereby hang on `Core` as its personal fault — it has no loss of its own (`AGENTS.md` §1, the fifth pair). When not reached, `Core` names the node (`AGENTS.md` §2, "Cycle verdict failed" → named node for repair) — and if the analysis leads to a gap not in execution but in the image itself, the diagnosis points to `Intent`. The cost of the descent still returns **to the author of the image**, but through a separate verdict, not through `Intent` accepting its own work.
 
 This inverts the usual flow of blame. Usually it flows downward — to the one who did the work with their hands. By design it returns upward, to the one who set the measure. And this is not morality but mechanics: substitution at `Run` is possible exactly to the extent that there was a gap above.
 
@@ -712,12 +731,13 @@ The outer dialogue is strictly regulated, to protect the human from noise, and t
 - **`Kit`** — contacts the human **only when necessary**: when a task requires a key, payment, rights or a decision exceeding the harness (the "human" line in the route).
 - **`Core`** — contacts the human **only in an emergency**: when the thresholds of the cycle are violated or a goal not reached is stopped.
 - **`Spec` and `Run` — have no outer voice.** They act strictly within the contour. Spec speaks only with cards for Kit. Run speaks only with verifiable facts in the "Result" zone. Direct dialogue of the human with Run or Spec is forbidden — it destroys the form and returns chaos.
+- **Five helpers under the Law of the outer voice:** Epic 1 `Broker` routes model/preset approvals to the human via `Intent` (`human_required`); Epics 2 and 4 (`Archivist`, `Describer`) run as short service contours under `Core` (`core_auto_human_on_alert` — human only on alert/exception); Epic 10 `Executor` runs `core_only` (no `intent`, no `human`); Epics 8 and 3 (`Plumb`, `Kit`) are short internal gateways (`gateway_no_human`).
 
 ---
 
 ## Prohibitions
 
-Fifteen affirmatively formulated rules (`AGENTS.md` §5):
+Twenty affirmatively formulated rules (`AGENTS.md` §5; human names in `NAMES.md`):
 
 1. Confirming one's own work oneself — only the accepting node confirms the result.
 2. Calling a gap with the generic word "unclear" — a gap is named precisely: the address and the expected value.
@@ -733,4 +753,9 @@ Fifteen affirmatively formulated rules (`AGENTS.md` §5):
 12. Fixing another's defect on the spot — a defect outside one's own work is returned strictly according to the route table.
 13. Naming a mismatch without both elements: the address and the expected value.
 14. Repeating the same diagnosis in a row — a second identical diagnosis means a stop, not a new reassembly.
-15. Storing access credentials in code or cards — website passwords live only in `VARS/credentials.md`, environment variables — in the root `.env`. The card references them only by the name `[[name]]`.
+15. Storing access credentials in code or cards — website passwords live only in `VARS/credentials.md`, environment variables — in the root `.env`. The card references them only by name and status.
+16. Letting project traces enter clean zones (law, roles, skills, scripts, hooks, templates) — clean zones stay project-agnostic.
+17. Sending unscrubbed data outside the model family — external calls pass `plumb-scrub.cjs` first, fail-closed with in-family fallback.
+18. Writing non-English commit messages in the protocol repository — protocol-repo commits are English only.
+19. Writing non-ASCII executable code (scripts, hooks, tests, templates) — localized data literals use `\u` escapes.
+20. Addressing the human with bare codes — every card, epic, contour, goal, and prohibition travels with its human name.

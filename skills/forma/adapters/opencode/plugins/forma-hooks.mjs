@@ -39,6 +39,14 @@ function loadCore() {
 
 const core = loadCore();
 
+function loadSpendMod() {
+  try {
+    const p = path.resolve(__dirname, '../scripts/spend.cjs');
+    if (fs.existsSync(p)) return require(p);
+  } catch { /* ignore */ }
+  return null;
+}
+
 export function resolveDialect() {
   const requested = String(process.env.FORMA_HOOK_DIALECT || ADAPTER_ID).toLowerCase().trim();
   return core.SUPPORTED_DIALECTS.has(requested) ? requested : 'opencode';
@@ -135,10 +143,14 @@ export function dispatch(eventName, payload, opts = {}) {
   const normEvent = core.normalizeEvent(eventName);
 
   if (normEvent === 'PreToolUse') {
+    const { toolName } = core.normalizeCall(objPayload);
     const bin = findNativeBinary(root);
     if (bin) {
       const nativeDecision = invokeNativeGuard(bin, rawInput, root);
       if (nativeDecision) {
+        if (nativeDecision.decision === 'allow' && typeof core.logGuardPass === 'function') {
+          core.logGuardPass(root, dialect, toolName);
+        }
         const formatted = core.formatOutput(dialect, 'PreToolUse', nativeDecision);
         return {
           output: JSON.parse(formatted.stdout),
@@ -153,8 +165,8 @@ export function dispatch(eventName, payload, opts = {}) {
         const formatted = core.formatOutput(dialect, 'PreToolUse', jsDel);
         return { output: JSON.parse(formatted.stdout), exitCode: 0 };
       }
-      const { toolName } = core.normalizeCall(objPayload);
       if (core.SHELL_TOOLS.has(toolName.toLowerCase())) {
+        if (typeof core.logGuardPass === 'function') core.logGuardPass(root, dialect, toolName);
         const formatted = core.formatOutput(dialect, 'PreToolUse', { decision: 'allow' });
         return { output: JSON.parse(formatted.stdout), exitCode: 0 };
       }
@@ -205,6 +217,15 @@ export function dispatch(eventName, payload, opts = {}) {
     };
   }
 
+  if (normEvent === 'Stop' || normEvent === 'PostInvocation') {
+    const spendMod = loadSpendMod();
+    if (spendMod && typeof spendMod.recordSessionToLedger === 'function') {
+      try {
+        spendMod.recordSessionToLedger(root, objPayload, opts);
+      } catch { /* best-effort telemetry */ }
+    }
+  }
+
   return core.dispatch(eventName, rawInput, { ...opts, dialect, hooksDir });
 }
 
@@ -224,6 +245,17 @@ export default function createFormaPlugin(ctx = {}) {
       return res.output;
     },
     'session.created': async (input) => {
+      try {
+        const activeEngineScript = path.join(root, '.forma', 'scripts', 'active-engine.cjs');
+        if (fs.existsSync(activeEngineScript)) {
+          spawnSync(process.execPath, [activeEngineScript, '--set', 'opencode'], {
+            cwd: root,
+            stdio: 'ignore',
+            timeout: 3000,
+            windowsHide: true,
+          });
+        }
+      } catch { /* fail-open */ }
       const res = dispatch('SessionStart', { ...(input || {}), cwd: root }, { root });
       return res.output;
     },

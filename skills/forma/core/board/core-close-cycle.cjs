@@ -649,7 +649,7 @@ function selftest() {
       `created: "${nowIso}"`,
       `modified: "${nowIso}"`,
       `completedAt: ${status === 'done' ? '"' + nowIso + '"' : 'null'}`,
-      'labels: ["goal-alpha", "route-4"]',
+      'labels: ["goal-alpha"]',
       'order: "a0"',
       '---',
       '',

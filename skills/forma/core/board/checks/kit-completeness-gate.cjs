@@ -2,11 +2,12 @@
 'use strict';
 
 /**
- * kit-completeness-gate - the completeness gate of a task kit (AGENTS.md section 6): the `## Kit` zone of a
- * card carries all six units - Role, Skill, Tool, Access, Data, Model (kit.md, "Task kitting"). A live card
- * on `route-2`, `route-5`, `route-6` or `route-7` with an empty `## Kit` is a finding unless `## History`
- * carries an `exception:` entry naming `kit-completeness`. Other routes (`route-0`, `route-1`, `route-3`,
- * `route-4`) with an empty kit are not judged; a started kit on any live card missing a unit is a finding.
+ * kit-completeness-gate - the completeness gate of a task kit (AGENTS.md section 6, contract v2.0):
+ * the `## Kit` zone of a card carries all six units - Role, Skill, Tool, Access, Data, Model
+ * (kit.md, "Task kitting"). A live card (`in-progress`, `review`) in Epic 7 (`channels`, owner `Run`)
+ * with an empty `## Kit` is a finding unless `## History` carries an `exception:` entry naming
+ * `kit-completeness`. Other epics with an empty kit are not judged; a started kit on any live card
+ * missing a unit is a finding.
  *
  *   node .forma/board/checks/kit-completeness-gate.cjs --board [--root <dir>]
  *   node .forma/board/checks/kit-completeness-gate.cjs --selftest
@@ -24,14 +25,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const i18n = require('../../i18n/index.cjs');
-const { cardFiles, zone, field, labelsOf } = require('../../dashboard/lib/card.cjs');
+const { cardFiles, zone, field } = require('../../dashboard/lib/card.cjs');
 
 const KIT_KEYS = ['kit.role', 'kit.skill', 'kit.tool', 'kit.access', 'kit.data', 'kit.model'];
 // A kit is judged while the card is live: backlog/todo - not kitted yet (the zone may hold a Spec plan);
 // done - closed, its form was already judged at the check (prohibition 5: the past is not rewritten).
 const LIVE = new Set(['in-progress', 'review']);
-const REQUIRE_KIT_ROUTES = new Set(['route-2', 'route-5', 'route-6', 'route-7', 'route-9']);
-const HELPER_EPIC_NUMS = new Set([1, 2, 4, 10]);
+const REQUIRE_KIT_EPICS = new Set([7]);
 const KIT_EXC_RE = /exception:\s*[^\n]*\bkit-completeness(?:-gate)?\b/i;
 const SHORT = {
   'kit.role': 'Role', 'kit.skill': 'Skill', 'kit.tool': 'Tool',
@@ -92,14 +92,14 @@ function codeOf(file) {
   return (path.basename(file).match(/card-\d+/) || [path.basename(file)])[0];
 }
 
-function isHelperEpic(text) {
+function epicNumOf(text) {
   const m = String(field(text, 'epic') || '').trim().match(/^(\d+)\./);
-  return Boolean(m && HELPER_EPIC_NUMS.has(Number(m[1])));
+  return m ? Number(m[1]) : null;
 }
 
 function requiresKit(text) {
-  if (isHelperEpic(text)) return false;
-  return labelsOf(text).some((l) => REQUIRE_KIT_ROUTES.has(l));
+  const n = epicNumOf(text);
+  return n !== null && REQUIRE_KIT_EPICS.has(n);
 }
 
 function hasKitException(text) {
@@ -108,7 +108,7 @@ function hasKitException(text) {
   return history.split(/\r?\n/).some((l) => KIT_EXC_RE.test(l));
 }
 
-/** Board scan: empty `## Kit` on live route-2/5/6/7 cards (without exception) and any incomplete started kit are RED. */
+/** Board scan: empty `## Kit` on live Epic 7 (channels) cards (without exception) and any incomplete started kit are RED. */
 function runBoard({ root } = {}) {
   root = root || process.cwd();
   const lines = [];
@@ -151,10 +151,11 @@ function run(ctx = {}) {
 
 function probeCard(name, kitBody, opts = {}) {
   const status = opts.status || 'in-progress';
+  const epic = opts.epic || 'probe';
   const labels = opts.labels ? 'labels: [' + opts.labels.map((l) => '"' + l + '"').join(', ') + ']\n' : '';
   const history = opts.history ? opts.history.join('\n') : '';
   return (
-    '---\nid: "' + name + '"\nstatus: "' + status + '"\nassignee: "Run"\nepic: "probe"\n' + labels + '---\n# ' + name +
+    '---\nid: "' + name + '"\nstatus: "' + status + '"\nassignee: "Run"\nepic: "' + epic + '"\n' + labels + '---\n# ' + name +
     '\n\n## Task\n901 | tooling | probe | 3 | probe\n\n## Kit\n' + kitBody + '\n\n## History\n' + history + '\n\n## Result\n'
   );
 }
@@ -193,30 +194,31 @@ function selftest() {
   const check = (name, cond) => results.push({ ok: !!cond, name });
   const name = (k, slug) => 'card-' + (900 + k) + '-' + slug;
   try {
-    writeProbe(dir, name(1, 'full-en'), probeCard(name(1, 'full-en'), FULL_EN));
-    writeProbe(dir, name(2, 'missing-model'), probeCard(name(2, 'missing-model'), FULL_EN.split('\n').filter((l) => !/^Model:/.test(l)).join('\n')));
-    writeProbe(dir, name(3, 'empty-kit'), probeCard(name(3, 'empty-kit'), ''));
-    writeProbe(dir, name(4, 'full-ru'), probeCard(name(4, 'full-ru'), FULL_RU));
-    writeProbe(dir, name(5, 'empty-route6'), probeCard(name(5, 'empty-route6'), '', { status: 'in-progress', labels: ['goal-probe', 'route-6'] }));
-    writeProbe(dir, name(6, 'empty-route2'), probeCard(name(6, 'empty-route2'), '', { status: 'review', labels: ['goal-probe', 'route-2'] }));
+    writeProbe(dir, name(1, 'full-en'), probeCard(name(1, 'full-en'), FULL_EN, { epic: '7. Channels' }));
+    writeProbe(dir, name(2, 'missing-model'), probeCard(name(2, 'missing-model'), FULL_EN.split('\n').filter((l) => !/^Model:/.test(l)).join('\n'), { epic: '7. Channels' }));
+    writeProbe(dir, name(3, 'empty-kit'), probeCard(name(3, 'empty-kit'), '', { epic: '9. Results' }));
+    writeProbe(dir, name(4, 'full-ru'), probeCard(name(4, 'full-ru'), FULL_RU, { epic: '7. Channels' }));
+    writeProbe(dir, name(5, 'empty-epic7-ip'), probeCard(name(5, 'empty-epic7-ip'), '', { status: 'in-progress', epic: '7. Channels', labels: ['goal-channels'] }));
+    writeProbe(dir, name(6, 'empty-epic7-rev'), probeCard(name(6, 'empty-epic7-rev'), '', { status: 'review', epic: '7. Channels', labels: ['goal-channels'] }));
     writeProbe(dir, name(7, 'empty-exc'), probeCard(name(7, 'empty-exc'), '', {
       status: 'review',
-      labels: ['goal-probe', 'route-5'],
+      epic: '7. Channels',
+      labels: ['goal-channels'],
       history: ['- `Intent`, ' + today + ': exception: kit-completeness - approved in session'],
     }));
-    writeProbe(dir, name(8, 'empty-route4'), probeCard(name(8, 'empty-route4'), '', { status: 'review', labels: ['goal-probe', 'route-4'] }));
-    writeProbe(dir, name(9, 'empty-backlog'), probeCard(name(9, 'empty-backlog'), '', { status: 'backlog', labels: ['goal-probe', 'route-7'] }));
-    writeProbe(dir, name(10, 'empty-done'), probeCard(name(10, 'empty-done'), '', { status: 'done', labels: ['goal-probe', 'route-7'] }), true);
+    writeProbe(dir, name(8, 'empty-epic10'), probeCard(name(8, 'empty-epic10'), '', { status: 'review', epic: '10. Template', labels: ['goal-template'] }));
+    writeProbe(dir, name(9, 'empty-backlog'), probeCard(name(9, 'empty-backlog'), '', { status: 'backlog', epic: '7. Channels', labels: ['goal-channels'] }));
+    writeProbe(dir, name(10, 'empty-done'), probeCard(name(10, 'empty-done'), '', { status: 'done', epic: '7. Channels', labels: ['goal-channels'] }), true);
 
     const r = runBoard({ root: dir });
     check('full English kit = GREEN', r.kitsSeen === 5 && r.lines.some((l) => l.status === 'green' && l.fact.includes('901')));
     check('missing Model = RED, named', !r.ready && r.lines.some((l) => l.status === 'red' && l.fact.includes('902') && l.fact.includes('Model')));
-    check('empty kit without route is not judged', r.lines.every((l) => !l.fact.includes('903')));
+    check('empty kit on Epic 9 is not judged', r.lines.every((l) => !l.fact.includes('903')));
     check('translated keys are recognized', r.lines.some((l) => l.status === 'green' && l.fact.includes('904')));
-    check('empty kit on live route-6 = RED with 6 units', r.lines.some((l) => l.status === 'red' && l.fact.includes('905') && l.fact.includes('6 of 6')));
-    check('empty kit on review route-2 = RED', r.lines.some((l) => l.status === 'red' && l.fact.includes('906') && l.fact.includes('Role')));
+    check('empty kit on live epic-7 = RED with 6 units', r.lines.some((l) => l.status === 'red' && l.fact.includes('905') && l.fact.includes('6 of 6')));
+    check('empty kit on review epic-7 = RED', r.lines.some((l) => l.status === 'red' && l.fact.includes('906') && l.fact.includes('Role')));
     check('empty kit with exception: kit-completeness = GREEN', r.lines.every((l) => !l.fact.includes('907')));
-    check('empty kit on route-4 is not judged', r.lines.every((l) => !l.fact.includes('908')));
+    check('empty kit on Epic 10 is not judged', r.lines.every((l) => !l.fact.includes('908')));
     check('empty kit in backlog is not judged', r.lines.every((l) => !l.fact.includes('909')));
     check('empty kit in done is not judged', r.lines.every((l) => !l.fact.includes('910')));
 

@@ -104,3 +104,42 @@ test('board-steward: loads custom boards.json from project root', () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('board-steward: v2.0 contract helpers parse stage:executor slots, gateways, and Core contours', () => {
+  const root = makeTmp();
+  try {
+    const c = check.loadBoardContract(root);
+    assert.equal(c.contractVersion, '2.0');
+    assert.equal(c.stageModel, 'stage:executor');
+    assert.equal(c.boards.length, 10);
+    assert.equal('legacyRouteMap' in c, false);
+    assert.ok(c.boards.every((b) => !('legacy_routes' in b)));
+
+    const b3 = c.boards.find((b) => b.number === 3);
+    const b8 = c.boards.find((b) => b.number === 8);
+    const b7 = c.boards.find((b) => b.number === 7);
+    const b10 = c.boards.find((b) => b.number === 10);
+    assert.equal(check.isGatewayBoard(b3), true);
+    assert.equal(check.isGatewayBoard(b8), true);
+    assert.equal(check.isCoreContourBoard(b10), true);
+    assert.equal(check.isCoreContourBoard(b7), false);
+
+    const slot = check.parseStageSlot('kit:plumb/kit?');
+    assert.deepEqual(slot, { stage: 'kit', executors: ['plumb', 'kit'], optional: true });
+
+    const feat = path.join(root, '.devtool', 'features');
+    fs.mkdirSync(feat, { recursive: true });
+    writeCard(feat, 30, { status: 'review', assignee: 'Kit', epic: '3. Protocol', labels: ['goal-protocol'] });
+    writeCard(feat, 31, { status: 'in-progress', assignee: 'Intent', epic: '10. Template', labels: ['goal-template'] });
+    writeCard(feat, 32, { status: 'in-progress', assignee: 'Intent', epic: '5. Balance', labels: ['goal-balance'] });
+
+    const info = [];
+    const errs = check.run({ root, info });
+    assert.deepEqual(errs, []);
+    assert.ok(info.some((l) => l.includes('gateway epic') && l.includes('3. Protocol')));
+    assert.ok(info.some((l) => l.includes('service contour epic') && l.includes('10. Template')));
+    assert.ok(info.some((l) => l.includes('epic 5') && l.includes('5. Balance')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

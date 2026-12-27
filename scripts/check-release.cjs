@@ -23,7 +23,7 @@ const DIRS = 'board|dashboard|living|manual|protocol|skills|templates';
 const RULES = [
   { id: 'mid-path', re: new RegExp(String.raw`[A-Za-z0-9_-]/\.forma/(${DIRS})\b`), why: tr('rel.why_mid_path') },
   { id: 'double-root', re: /\.forma\/protocol\/\.forma\//, why: tr('rel.why_double_root') },
-  { id: 'prose', re: new RegExp(String.raw`\.forma/(${DIRS})(?::|'s|/(?:tools|blocks|connectors)\b)`), why: tr('rel.why_prose_path') },
+  { id: 'prose', re: new RegExp(String.raw`\.forma/(${DIRS})(?::|'s|/(?:tools|blocks|connectors(?!-))\b)`), why: tr('rel.why_prose_path') },
   // A swallowed space: a word or a command glued straight onto an engine zone path ("node.claude/scripts",
   // "in.forma/dashboard", "Bash(.forma/board"). The zone must be followed by "/" - a property access such as
   // "engines.dsh" or a URL such as "code.claude.com/docs" is not a path; a JSON "\n.claude/..." is an escaped

@@ -1116,7 +1116,7 @@ async function dispatchNode(opts) {
 
   // The Run-role gate (AGENTS.md section 2, section 6; guard-run-role.cjs): a Run dispatch
   // needs a --card whose ## Kit names a Role with an existing profile, verified before any
-  // prompt or transport work - route-0/route-4 and an explicit --allow-no-role are the only
+  // prompt or transport work - non-Epic-7 owner lanes and an explicit --allow-no-role are the only
   // exemptions, and a missing guard file is a refusal, never a silent pass. A probe is a
   // channel check, not execution, and stays outside the gate (as with the route gate).
   let runRole = null;

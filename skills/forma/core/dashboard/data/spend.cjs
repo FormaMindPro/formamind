@@ -11,9 +11,9 @@ const { boardDir } = require('../lib/card.cjs');
 const engines = require('../lib/engines.cjs');
 const { spendViews } = require('./spend-views.cjs');
 const { buildSpeed, buildSummary } = require('./speed.cjs');
+const { epicNumFromString, contourClassOf, contourIdOf } = require('./routes.cjs');
 const { message: coreMessage } = require('../../i18n/index.cjs');
 
-const ROUTE_ALIAS = { 'route-intent-run': 'route-2' };
 const NO_ROUTE = coreMessage('tally.routes.no_route', undefined, 'en');
 const isCycle = (z) => Boolean(z && z.scope === 'cycle');
 
@@ -24,9 +24,9 @@ function emptyRouteRow(key) {
   };
 }
 
-/** In-memory equivalent of `tally.byRoute` for one engine, avoiding 16x disk re-reads. */
+/** In-memory contour/wave spend breakdown for one engine (v2.0 contours, no legacy route-0..8/over-1..4). */
 function byRouteFromCards(cards, engine) {
-  const tables = { route: {}, over: {}, seg: {}, wave: {} };
+  const tables = { contour: {}, contourClass: {}, route: {}, seg: {}, wave: {} };
   for (const c of cards) {
     const rawLabels = Array.isArray(c.labels) ? c.labels : [];
     if (rawLabels.includes('demo')) continue;
@@ -49,18 +49,27 @@ function byRouteFromCards(cards, engine) {
       if (typeof z.turns === 'number') v.turns += z.turns;
     }
     if (engine && !Object.keys(byNode).length) continue;
-    const labels = rawLabels.map((l) => ROUTE_ALIAS[l] || l);
-    const route = labels.find((l) => /^route-\d+$/.test(l));
-    const prep = route === 'route-4' ? ['Spec'] : ['Spec', 'Kit'];
-    const executor = route === 'route-4' ? 'Kit' : 'Run';
-    const keys = [['route', route || NO_ROUTE]];
-    for (const l of labels) {
-      const k = /^(over|seg|wave)-\d+$/.exec(l);
+    const epicNum = epicNumFromString(c.epic)
+      || epicNumFromString(rawLabels.find((l) => /^(?:goal|lane)-[a-z]+$/i.test(l)));
+    const contourKey = epicNum ? contourIdOf(epicNum) : NO_ROUTE;
+    const clsKey = epicNum ? contourClassOf(epicNum) : NO_ROUTE;
+    const prep = epicNum === 3 ? ['Spec', 'Plumb']
+      : (epicNum === 8 ? ['Spec'] : (epicNum === 9 ? ['Intent'] : ['Spec', 'Kit']));
+    const prepLabel = prep.join('+');
+    const executor = epicNum === 3 ? 'Kit'
+      : (epicNum === 8 ? 'Plumb' : (epicNum === 9 ? 'Intent' : 'Run'));
+    const keys = [
+      ['contour', contourKey],
+      ['contourClass', clsKey],
+      ['route', contourKey],
+    ];
+    for (const l of rawLabels) {
+      const k = /^(seg|wave)-\d+$/.exec(l);
       if (k) keys.push([k[1], l]);
     }
     for (const [table, key] of keys) {
       const row = tables[table][key] || (tables[table][key] = emptyRouteRow(key));
-      if (table === 'route' && route === 'route-4') row.prepNodes = 'Spec';
+      if (table === 'contour' || table === 'route') row.prepNodes = prepLabel;
       row.cards += 1;
       for (const [node, v] of Object.entries(byNode)) {
         row.attempts += v.attempts;

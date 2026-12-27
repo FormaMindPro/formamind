@@ -35,7 +35,7 @@ function lawBodyEngine(L) {
 function lawBodyRoutes(L) {
   const { DATA, esc, T, lbl, ROUTES } = L;
   return `<p class="note">${t('law.routesNote')}</p>
-      <div class="rgrid">${Object.entries(ROUTES).map(([k, R]) => `<div class="rcard"><div class="code">${esc(lbl(k))} <small>${k}</small>${/route-[0-5]/.test(k) ? ` · <span class="miss">${t('law.humanApproval')}</span>` : ''}</div><b>${esc(R[0])}</b>
+      <div class="rgrid">${Object.entries(ROUTES).map(([k, R]) => `<div class="rcard"><div class="code">${esc(lbl(k))} <small>${k}</small>${(k === 'epic-1' || k === 'epic-9') ? ` · <span class="miss">${t('law.humanApproval')}</span>` : ''}</div><b>${esc(R[0])}</b>
         <div class="route">${R[1].map((s, i) => `${i ? '<span class="arrow">→</span>' : ''}<div class="stage"><small>${esc(T.stage[s[0]] || s[0])}</small>${esc(s[1])}</div>`).join('')}</div>
         <small>${t('law.cardsN', {n: DATA.cards.filter(c => c.route === k).length})}</small></div>`).join('')}</div>
       <h3>${t('law.whyCodes')}</h3><dl class="kv">${Object.entries(T.why).map(([k, v]) => `<dt><code>${k}</code></dt><dd>${esc(v)}</dd>`).join('')}</dl>

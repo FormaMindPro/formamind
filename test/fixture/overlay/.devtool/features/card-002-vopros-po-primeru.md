@@ -8,7 +8,7 @@ dueDate: null
 created: "2031-01-03T10:00:00.000Z"
 modified: "2031-01-03T10:00:00.000Z"
 completedAt: null
-labels: ["goal-discussion", "route-6", "after-card-001"]
+labels: ["goal-discussion", "for-goal:discussion"]
 order: "a1"
 ---
 # card-002 · Вопрос по примеру

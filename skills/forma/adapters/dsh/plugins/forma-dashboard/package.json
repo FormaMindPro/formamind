@@ -46,6 +46,7 @@
     }
   },
   "engines": {
-    "dsh": "^0.3.0-rc.2"
-  }
+    "dsh": ">=0.3.0-rc.2 <1.0.0"
+  },
+  "formaProtocolVersion": "0.1.0"
 }

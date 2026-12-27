@@ -11,7 +11,7 @@
 //                                     (fast incubator mode: kind=discussion, goal=goal-discussion, route=0,
 //                                      creates card and materials folder project/cards/card-NNN/)
 //
-// --kind   - the kind code from PROJECT.md, "Project epics" (analytics, structure, protocol, resources, balance, discussion, channels, competencies, results).
+// --kind   - the kind code from PROJECT.md, "Project epics" (analytics, structure, protocol, resources, balance, discussion, channels, competencies, results, template).
 //            The epic name is substituted exactly from the table - the `epic` field (AGENTS.md §7).
 // --goal   - the goal label; by default the kind's main goal `goal-<code>` (AGENTS.md §6, exactly one label).
 // --route/--over/--seg/--wave/--after/--trial - the route labels (AGENTS.md §6; ROUTES.md §9). --over and --after are repeatable.
@@ -55,7 +55,7 @@ Flags:
   --kind <code>          The kind code from PROJECT.md, "Project epics"; the
                          epic name is substituted from that table:
                          analytics, structure, protocol, resources, balance,
-                         discussion, channels, competencies, results.
+                         discussion, channels, competencies, results, template.
   --title "<title>"      The card title.
   --goal <label>         The goal label; by default the kind's main goal
                          \`goal-<code>\`. Exactly one label per card.
@@ -259,24 +259,20 @@ const DEFAULT_STEWARDS = {
   results: 'Intent',
   template: 'Executor',
 };
+const { loadBoardContract } = require('./checks/board-steward.cjs');
+function resolveBoardEntry(root, kindCode) {
+  const code = String(kindCode || '').toLowerCase();
+  const { boards } = loadBoardContract(root);
+  return boards.find((b) => String(b.code || '').toLowerCase() === code) || null;
+}
 function resolveSteward(root, kindCode) {
   const code = String(kindCode || '').toLowerCase();
-  const candidates = [
-    path.join(root, '.forma', 'board', 'boards.json'),
-    path.join(__dirname, 'boards.json'),
-  ];
-  for (const f of candidates) {
-    try {
-      if (!fs.existsSync(f)) continue;
-      const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
-      const list = Array.isArray(raw) ? raw : (Array.isArray(raw && raw.boards) ? raw.boards : []);
-      const hit = list.find((b) => String(b.code || b.key || b.id || '').toLowerCase() === code);
-      if (hit && hit.owner) return String(hit.owner);
-    } catch { /* fallback to next candidate */ }
-  }
+  const hit = resolveBoardEntry(root, code);
+  if (hit && hit.owner) return String(hit.owner);
   return DEFAULT_STEWARDS[code] || 'Intent';
 }
-const noSpec = kind !== 'channels'; // Spec cuts only production (7); the other lanes are opened by Intent
+const boardEntry = resolveBoardEntry(ROOT, kind);
+const noSpec = kind !== 'channels'; // Spec cuts production (Epic 7); Epic 7 also allows direct spec:intent via --assignee Intent
 const status = arg('status', 'backlog');
 const defaultAssignee = flag('steward')
   ? resolveSteward(ROOT, kind)
@@ -407,6 +403,8 @@ try {
     goal,
     assignee,
     status,
+    lane_class: boardEntry ? boardEntry.lane_class : null,
+    approval_mode: boardEntry ? boardEntry.approval_mode : null,
     triggered_by: fromLabels.length ? fromLabels[0] : null,
   });
 } catch {}

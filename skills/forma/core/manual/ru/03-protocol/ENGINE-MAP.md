@@ -12,8 +12,8 @@
 
 | Файл | О чём | Размер |
 |---|---|---|
-| `AGENTS.md` | разделы 1–7: пять пар, маршрут, пороги, маркер позиции, запреты 1–18, карточка, доска. Что применяет один узел — вынесено, на месте остался указатель «суть + файл» | ~14 КБ |
-| `.claude/rules/claude-8.md` (и `.agents/rules/gemini-8.md`, `.codex/CODEX-8.md`) | §8 — собственная архитектура движка: как доставляются роли, исполнители Plumb, автоматическая запись, хуки, уровни доступа | ~9 КБ |
+| `AGENTS.md` | разделы 1–7: пять пар, 10-эпиковые контуры `стадия:исполнитель`, пороги, маркер позиции, запреты 1–20, карточка, доска. Что применяет один узел — вынесено, на месте остался указатель «суть + файл» | ~14 КБ |
+| `.claude/rules/claude-8.md` (и `.agents/rules/gemini-8.md`) | §8 — собственная архитектура движка: как доставляются роли, исполнители Plumb, автоматическая запись, хуки, уровни доступа | ~9 КБ |
 
 ### Уровень 2 — роли (узел, который работает)
 
@@ -35,8 +35,8 @@
 |---|---|---|
 | Общие | `card-and-board.md`, `route-choice.md`, `spend-line.md`, `degraded-mode.md`, `citing-schema-to-human.md` | поля и этапы карточки, ходы по доске, след в строке «человек», доступы; выбор маршрута; строка расхода; движок без отдельных агентов; цитирование схемы |
 | `Intent` | `intent-goal-opening.md`, `intent-housekeeping.md`, `intent-session-start.md`, `intent-demo.md`, `intent-cycle-closing.md`, `intent-visual-check.md`, `intent-documentation.md`, `intent-emergency.md` | интервью по цели и эпики; защита от удаления, чистые зоны, узкое исключение; стартовые ворота; демонстрация; закрытие круга; визуальная проверка; документация; авария |
-| `Spec` | `spec-slicing-details.md`, `spec-trial-pilot.md`, `spec-route8.md`, `spec-unattainable-value.md`, `spec-statistics.md`, `spec-cycle-boundary.md` | подробности нарезки; пробный пилот; route-8; недостижимое значение; статистика; граница круга |
-| `Kit` | `kit-project-kitting.md`, `kit-recon.md`, `kit-arsenal.md`, `kit-limits.md`, `kit-graphs.md`, `kit-route8.md`, `kit-experience.md` | снаряжение проекта; разведка; арсенал; пределы; графы; route-8; опыт |
+| `Spec` | `spec-slicing-details.md`, `spec-trial-pilot.md`, `spec-route8.md`, `spec-unattainable-value.md`, `spec-statistics.md`, `spec-cycle-boundary.md` | подробности нарезки; пробный пилот; волновые конвейеры (Эпик 6 -> Эпик 7); недостижимое значение; статистика; граница круга |
+| `Kit` | `kit-project-kitting.md`, `kit-recon.md`, `kit-arsenal.md`, `kit-limits.md`, `kit-graphs.md`, `kit-route8.md`, `kit-experience.md` | снаряжение проекта; разведка; арсенал; пределы; графы; волновые конвейеры (Эпик 6 -> Эпик 7); опыт |
 | `Run` | `run-external-model.md` | внешний канал |
 
 Всего ~26 файлов, ~130 КБ. Связи «узел → файл» — в таблице «Every request» файла `intent.md` и в списке в конце каждой роли.
@@ -50,9 +50,9 @@
 | Источник | Где | Что содержит |
 |---|---|---|
 | Профили Run | `.claude/agents/run/*.md` | каталог исполнителей: строка «берёт / не берёт» у каждого; читают Plumb и `Kit`. Шаблонные профили идут с протоколом; свои профили проекта приходят из `project/extensions/` |
-| Служебные агенты | `plumb.md`, `extractor.md`, `asset-describer-haiku.md` | встроенный исполнитель Plumb, извлекатель текста, описатель изображений |
+| Служебные агенты | `plumb.md`, `executor.md`, `asset-describer.md`, `archivist.md`, `broker.md` | встроенный исполнитель Plumb, служебный исполнитель, описатель активов, архивариус, брокер моделей |
 | Скиллы | `.claude/skills/` | `human-register`, `skill-authoring`, `graph-build`, `grilling`, `forma-grill-with-ui`, `project-knowledge` и продуктовые скиллы; роли их называют |
-| Профиль проекта | `project/config/PROJECT.md` | пороги, маршруты, исполнитель Plumb и его пороги, внешние сервисы, эпики проекта — настройки, не правила |
+| Профиль проекта | `project/config/PROJECT.md` | пороги, контуры, исполнитель Plumb и его пороги, внешние сервисы, эпики проекта — настройки, не правила |
 | Доступы | `project/VARS/credentials.md`, `.env` | доступы по запрету 15 |
 | Права | `.claude/permission-levels.json`, `.claude/settings.json` | уровни доступа и регистрация хуков |
 | Защищённые пути | `.forma/rules/protected-paths.json`, `guard-delete.cjs`, `guard-core-cycle.cjs` | что блокирует защита от удаления |
@@ -82,9 +82,8 @@
 |---|---|
 | `PreToolUse` | `guard-delete.sh`, `tool-usage.sh` |
 | `UserPromptSubmit` | `unlock-delete.sh` |
-| `SessionStart` | `check-ready.sh`, `check-plugin-update.sh`, `check-dashboard.sh`, `intent-start.sh`, `card-assets-sweep.cjs` |
+| `SessionStart` | `check-ready.sh`, `check-plugin-update.sh`, `check-dashboard.sh`, `intent-start.sh` |
 | `PostToolUse` (Write, Edit) | `check-card.sh`, `sync-extensions.sh`, `auto-graphs.sh` |
-| `PostToolUse` (Bash, MCP) | `card-assets-sweep.cjs` |
 | `SubagentStop`, `SessionEnd` | `ledger-recorder.cjs`, `card-session-spend.cjs --auto` — описаны в `claude-8.md`, **в `.claude/settings.json` не найдены** (раздел 5, пункт 1) |
 
 ---

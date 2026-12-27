@@ -94,6 +94,21 @@
       }
     ]
   },
+  "forma-guard-subagent-model": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/guard-subagent-model.cjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
   "forma-send-message": {
     "enabled": true,
     "PreToolUse": [
@@ -180,6 +195,16 @@
       {
         "type": "command",
         "command": "node hooks/forma-hook.cjs PostInvocation",
+        "timeout": 10
+      }
+    ]
+  },
+  "forma-active-engine": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ../.forma/scripts/active-engine.cjs --set gemini",
         "timeout": 10
       }
     ]

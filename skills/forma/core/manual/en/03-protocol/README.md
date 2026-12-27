@@ -2,28 +2,29 @@
 
 Kind code: `protocol` · main goal: `project/goals/goal-protocol/GOAL.md`
 
-The form of the project: the protocol's own tasks — everything about the engine: nodes, descriptions of actions, tasks, orders, protocols, laws. The machine of routes (`route-0…8` and how they are chosen) lives here; building routes from efficiency will come here too.
+The form of the project: the protocol's own architecture — nodes, helpers, actions, tasks, orders, laws, and the **10-epic `stage:executor` contour model** (`.forma/board/boards.json`, `contract_version: "2.0"`): 2 production contours (`Intent` #9 and `Run` #7), 2 short gateways (`Plumb` #8 and `Kit` #3), and 6 trigger workshops (`Broker` #1, `Archivist` #2, `Describer` #4, `Core` #5, `Spec` #6, `Executor` #10).
 
 | | |
 |---|---|
 | **Who forms the goal** | the core, by default: an engine assembled from whatever is available — fine-tuned along the way |
-| **Route** | short route `route-4` — `Intent` → the human → `Kit` → `Intent`: the human approves the five fields of the card instead of `Spec` (`AGENTS.md` §2); the route belongs to the card, not to the epic |
-| **Who confirms** | `Intent` or the human; `Intent`'s work — only the human |
+| **Contour (Epic 3 `Kit`)** | short gateway `spec:plumb -> kit:kit -> run:kit` + `role_quality_gate` -> Epic 8 `Plumb` (`gateway_no_human`): Epic 3 *only creates and extends `Run` roles*. Protocol/infra edits route outside Epic 3: hygiene/config -> Epic 10 `Executor`, protocol engineering -> Epic 6 `Spec` -> Epic 7 `Run`, micro-edits -> Epic 9 `Intent` (`AGENTS.md` §2) |
+| **Who confirms** | `role_quality_gate` + Epic 8 `Plumb` for Epic 3 role creation; `Intent` or the human for production contours (work of `Intent` — only the human) |
 
 Complete reference documents of the engine live here — they are not divided into sections:
 
 | File | About |
 |---|---|
-| [PROTOCOL.md](PROTOCOL.md) | structure and rationale: the five pairs, the loss ladder, return, prohibitions, the schema language, the emotional compass |
+| [PROTOCOL.md](PROTOCOL.md) | structure and rationale: the five pairs, the 10-epic `stage:executor` architecture, the loss ladder, return, prohibitions, the schema language, the emotional compass |
 | [SCHEME.md](SCHEME.md) | composition, environment requirements, cycle cache, cycles, who talks to the human, dashboard, reading levels |
 | [KITTING.md](KITTING.md) | kitting of the project at deployment |
 | [ZONES.md](ZONES.md) | zones of the protocol constructor |
 | [LEVERS.md](LEVERS.md) | register of levers that raise efficiency and the leaks they close |
 | [SKILLS.md](SKILLS.md) | skills of the nodes as skills of the environment |
 | [five-nodes.md](five-nodes.md) | the route of the five nodes, diagram |
-| [PLUMB.md](PLUMB.md) | the Plumb: role-fit measure between slicing and execution, executors, scrubbing, what `Core` reads |
-| [ROUTES.md](ROUTES.md) | route choice for a task: `route-0`…`route-8`, overlays `over-1`…`over-4`, the choice rule, waves at scale |
-| [NAMES.md](NAMES.md) | registry of the names: routes, overlays, law sections, prohibitions — a name and a description for each |
+| [PLUMB.md](PLUMB.md) | the Plumb: role-fit measure and fast gateway (Epic 8) between slicing and execution, executors, scrubbing, what `Core` reads |
+| [ROUTES.md](ROUTES.md) | contour choice for a task: the 10-epic `stage:executor` model (2 production contours, 2 gateways, 6 trigger workshops), the choice rule, waves at scale |
+| [NAMES.md](NAMES.md) | registry of the names: 10 epics, 5 optimization vectors, law sections, prohibitions, named keys — a name and a description for each |
+| [LAW-AND-CONSTRUCT.md](LAW-AND-CONSTRUCT.md) | law, nodes, and constructive enforcement: how rules map to executable hooks and check scripts |
 | [LOCALIZATION.md](LOCALIZATION.md) | dashboard localization: two languages, dictionaries, the `locale-parity` check |
 | [PROTOCOL-DEVELOPMENT.md](PROTOCOL-DEVELOPMENT.md) | developing the protocol from a project: clone, engine alignment, transfer, trace check, push |
 | [ENGINE-MAP.md](ENGINE-MAP.md) | the engine map: three levels of rules with sizes, sources outside them, machinery, hooks, what the engine produces, gaps found |
@@ -31,14 +32,11 @@ Complete reference documents of the engine live here — they are not divided in
 
 ## Tasks, requirements, and mandatory skills
 
-### Tasks in Epic 3
-Tasks of the project's own form and engine infrastructure:
-1. Engine and tooling: modifying or adding scripts (`.cjs`, `.js`, `.sh`, `.ps1`), dashboard code, board tools (`new-card`, `check-board`, `card-move`), hooks, installers.
-2. Skills and roles: creating, modifying, or testing agent skills (`SKILL.md`) and role definitions.
-3. Engine adapters: configuring or reconciling `.claude/`, `.agents/`, `.zcode/`, `.qoder/`, `.dsh/`, and `.forma/engines.json`.
-4. Scaffold packages: managing and syncing canonical packages (`templates/_scaffold/`).
-5. Human row decisions: tasks arriving from the route table's "human" row (`human-row-trace`).
-6. Protocol releases: upstream transfers and releases to `.forma/protocol`.
+### Routing of protocol & role tasks
+- **Epic 3 `Kit` (`protocol`) — gateway:** creating or extending `Run` roles (`role_quality_gate` -> Epic 8 `Plumb`).
+- **Epic 6 `Spec` -> Epic 7 `Run` (`channels`):** protocol engineering — modifying or adding scripts (`.cjs`, `.js`, `.sh`, `.ps1`), dashboard code, board tools (`new-card`, `check-board`, `card-move`), hooks, installers, engine adapters (`.claude/`, `.agents/`, `.zcode/`, `.qoder/`, `.dsh/`, `.forma/engines.json`), scaffold packages (`templates/_scaffold/`), skills (`SKILL.md`), manuals, and protocol releases to `.forma/protocol`.
+- **Epic 10 `Executor` (`template`):** project hygiene, config order, and template export.
+- **Epic 9 `Intent` (`results`):** micro-edits within threshold and human decision cards (`human-row-trace`).
 
 ### Requirements
 - **Language: English only.** All code, scripts, tools, tests, and agent skills (`SKILL.md`, role files) created or modified in Epic 3 must be authored strictly in English. Localized text is permitted only in user manuals (`manual/<lang>/`) and i18n catalogs (`.forma/i18n/`).

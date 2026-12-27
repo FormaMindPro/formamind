@@ -148,9 +148,9 @@ test('guard-route-transition: legacy card without state stays allowed', () => {
   assert.equal(r.legacy, true);
 });
 
-// 18: route-9 direct Intent -> Plumb -> Run requires filled Kit (and blocks stage skip)
+// 18: Epic 7 direct Intent -> Run requires filled Kit (and blocks stage skip)
 test('route-9: Intent with Kit allowed, without Kit denied, stage skip denied', () => {
-  assert.equal(checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', labels: ['route-9'], hasKit: true }).allowed, true);
-  assert.equal(checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', labels: ['route-9'], hasKit: false }).allowed, false);
-  assert.equal(checkTransition({ to: 'accept', status: 'backlog', assignee: 'Intent', labels: ['route-9'] }).allowed, false);
+  assert.equal(checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', epic: '7. Production channels', hasKit: true }).allowed, true);
+  assert.equal(checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', epic: '7. Production channels', hasKit: false }).allowed, false);
+  assert.equal(checkTransition({ to: 'accept', status: 'backlog', assignee: 'Intent', epic: '7. Production channels' }).allowed, false);
 });

@@ -7,10 +7,12 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Instant;
 
+use crate::guard;
 use crate::json::Json;
 
 const ALLOWED_STATUSES: [&str; 5] = ["backlog", "todo", "in-progress", "review", "done"];
 const ZONE_NAMES: [&str; 4] = ["Task", "Kit", "History", "Result"];
+const ALLOWED_LANE_CLASSES: [&str; 3] = ["production", "gateway", "workshop"];
 // Known non-English zone heading aliases (pure ASCII via Unicode escapes).
 const LOCALIZED_ZONE_ALIASES: [&str; 4] = [
     "\u{0417}\u{0430}\u{0434}\u{0430}\u{0447}\u{0430}",
@@ -18,6 +20,213 @@ const LOCALIZED_ZONE_ALIASES: [&str; 4] = [
     "\u{0418}\u{0441}\u{0442}\u{043e}\u{0440}\u{0438}\u{044f}",
     "\u{0420}\u{0435}\u{0437}\u{0443}\u{043b}\u{044c}\u{0442}\u{0430}\u{0442}",
 ];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoardSpec {
+    pub number: u32,
+    pub code: String,
+    pub owner: String,
+    pub lane_class: String,
+    pub stage_chain: Vec<String>,
+    pub side_helpers: Vec<String>,
+    pub approval_mode: String,
+    pub exit_gate: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoardsContract {
+    pub contract_version: String,
+    pub stage_model: String,
+    pub boards: Vec<BoardSpec>,
+}
+
+fn json_str_field(obj: &BTreeMap<String, Json>, key: &str) -> String {
+    obj.get(key)
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+fn json_str_list(obj: &BTreeMap<String, Json>, key: &str) -> Vec<String> {
+    obj.get(key)
+        .and_then(|v| v.as_arr())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.as_str().map(|s| s.trim().to_string()))
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn parse_boards_contract(raw: &str) -> Result<BoardsContract, String> {
+    let parsed = crate::json::parse(raw).map_err(|e| format!("boards.json parse error: {e}"))?;
+    let Some(root_obj) = parsed.as_obj() else {
+        return Err("boards.json root must be a JSON object".to_string());
+    };
+    let contract_version = json_str_field(root_obj, "contract_version");
+    let stage_model = json_str_field(root_obj, "stage_model");
+    let boards_arr = root_obj
+        .get("boards")
+        .and_then(|v| v.as_arr())
+        .ok_or_else(|| "boards.json missing 'boards' array".to_string())?;
+
+    let mut boards = Vec::with_capacity(boards_arr.len());
+    for (idx, item) in boards_arr.iter().enumerate() {
+        let Some(obj) = item.as_obj() else {
+            return Err(format!("boards.json boards[{idx}] must be an object"));
+        };
+        let number = obj
+            .get("number")
+            .or_else(|| obj.get("epic_number"))
+            .and_then(|v| v.as_f64())
+            .filter(|n| n.is_finite() && *n >= 1.0)
+            .map(|n| n as u32)
+            .unwrap_or((idx + 1) as u32);
+        let code = json_str_field(obj, "code").to_ascii_lowercase();
+        let owner = json_str_field(obj, "owner");
+        let lane_class = json_str_field(obj, "lane_class").to_ascii_lowercase();
+        let stage_chain = json_str_list(obj, "stage_chain");
+        let side_helpers = json_str_list(obj, "side_helpers");
+        let approval_mode = json_str_field(obj, "approval_mode");
+        let exit_gate = json_str_field(obj, "exit_gate");
+        boards.push(BoardSpec {
+            number,
+            code,
+            owner,
+            lane_class,
+            stage_chain,
+            side_helpers,
+            approval_mode,
+            exit_gate,
+        });
+    }
+
+    Ok(BoardsContract {
+        contract_version,
+        stage_model,
+        boards,
+    })
+}
+
+pub fn load_boards_contract(root: &Path) -> Option<Result<BoardsContract, String>> {
+    let path = root.join(".forma").join("board").join("boards.json");
+    if !path.is_file() {
+        return None;
+    }
+    match fs::read_to_string(&path) {
+        Ok(raw) => Some(parse_boards_contract(&raw)),
+        Err(err) => Some(Err(format!("failed to read boards.json: {err}"))),
+    }
+}
+
+pub fn validate_boards_contract(contract: &BoardsContract) -> Vec<String> {
+    let mut findings = Vec::new();
+    let is_v2 = contract.contract_version.starts_with("2.")
+        || contract.stage_model.eq_ignore_ascii_case("stage:executor");
+    if !is_v2 {
+        return findings;
+    }
+
+    if contract.boards.len() != 10 {
+        findings.push(format!(
+            "boards.json v2: expected 10 epics, got {}",
+            contract.boards.len()
+        ));
+    }
+
+    let mut seen_numbers: HashSet<u32> = HashSet::new();
+    for b in &contract.boards {
+        if !seen_numbers.insert(b.number) {
+            findings.push(format!("boards.json v2: duplicate epic number {}", b.number));
+        }
+        if b.code.is_empty() || b.owner.is_empty() {
+            findings.push(format!(
+                "boards.json v2: epic {} missing code or owner",
+                b.number
+            ));
+        }
+        if !b.lane_class.is_empty() && !ALLOWED_LANE_CLASSES.contains(&b.lane_class.as_str()) {
+            findings.push(format!(
+                "boards.json v2: epic {} invalid lane_class '{}'",
+                b.number, b.lane_class
+            ));
+        }
+        if b.stage_chain.is_empty() {
+            findings.push(format!(
+                "boards.json v2: epic {} ({}) missing stage_chain",
+                b.number, b.code
+            ));
+        }
+        for slot in &b.stage_chain {
+            if !slot.contains(':') {
+                findings.push(format!(
+                    "boards.json v2: epic {} ({}) stage_chain slot '{}' missing stage:executor colon",
+                    b.number, b.code, slot
+                ));
+            }
+        }
+        for helper in &b.side_helpers {
+            if !guard::is_allowed_helper(helper) {
+                findings.push(format!(
+                    "boards.json v2: epic {} ({}) side_helper '{}' is outside 5-helper allowlist",
+                    b.number, b.code, helper
+                ));
+            }
+        }
+        if b.number == 5 {
+            for slot in &b.stage_chain {
+                if let Err(err) = guard::validate_epic5_slot(slot) {
+                    findings.push(format!("boards.json v2: epic 5 ({}) {err}", b.code));
+                }
+            }
+        }
+        if b.number == 3 || b.number == 8 {
+            if b.lane_class != "gateway" {
+                findings.push(format!(
+                    "boards.json v2: epic {} ({}) expected lane_class 'gateway', got '{}'",
+                    b.number, b.code, b.lane_class
+                ));
+            }
+            if b.approval_mode != "gateway_no_human" {
+                findings.push(format!(
+                    "boards.json v2: epic {} ({}) expected approval_mode 'gateway_no_human', got '{}'",
+                    b.number, b.code, b.approval_mode
+                ));
+            }
+        }
+    }
+
+    for n in 1..=10u32 {
+        if !seen_numbers.contains(&n) {
+            findings.push(format!("boards.json v2: missing epic {n}"));
+        }
+    }
+
+    findings
+}
+
+pub fn match_board_epic<'a>(epic: &str, boards: &'a [BoardSpec]) -> Option<&'a BoardSpec> {
+    let trimmed = epic.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let digits_len = trimmed
+        .bytes()
+        .take_while(|b| b.is_ascii_digit())
+        .count();
+    if digits_len > 0 && trimmed.as_bytes().get(digits_len) == Some(&b'.') {
+        if let Ok(num) = trimmed[..digits_len].parse::<u32>() {
+            if let Some(found) = boards.iter().find(|b| b.number == num) {
+                return Some(found);
+            }
+        }
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    boards
+        .iter()
+        .find(|b| !b.code.is_empty() && lower.contains(&b.code))
+}
 
 struct Config {
     root: PathBuf,
@@ -465,6 +674,14 @@ pub fn scan_board_with_options(
     let skip_demo = card_filters.is_empty();
 
     let mut findings = check_duplicates(&entries);
+    if card_filters.is_empty() {
+        if let Some(contract_res) = load_boards_contract(root) {
+            match contract_res {
+                Ok(contract) => findings.extend(validate_boards_contract(&contract)),
+                Err(err) => findings.push(err),
+            }
+        }
+    }
     let mut live = 0usize;
     let mut done = 0usize;
     let mut core_queue = 0usize;
@@ -2585,5 +2802,67 @@ mod tests {
 
         let root_str = tb.root.to_str().unwrap();
         assert_eq!(run(&args(&["--root", root_str, "--tally", "--json"])), 0);
+    }
+
+    #[test]
+    fn boards_json_v2_contract_validation_and_epic_matching() {
+        let valid_v2 = r#"{
+            "version": 1,
+            "contract_version": "2.0",
+            "stage_model": "stage:executor",
+            "boards": [
+                {"number": 1, "code": "analytics", "owner": "Broker", "lane_class": "workshop", "stage_chain": ["spec:broker", "kit:broker", "run:broker", "intent:intent", "human:human", "core:core"], "side_helpers": ["executor"], "approval_mode": "human_required", "exit_gate": "model_registry_valid"},
+                {"number": 2, "code": "structure", "owner": "Archivist", "lane_class": "workshop", "stage_chain": ["spec:archivist", "kit:archivist", "run:archivist", "core:core"], "side_helpers": ["executor"], "approval_mode": "core_auto_human_on_alert", "exit_gate": "archivist_auto_gate"},
+                {"number": 3, "code": "protocol", "owner": "Kit", "lane_class": "gateway", "stage_chain": ["spec:plumb", "kit:kit", "run:kit"], "side_helpers": [], "approval_mode": "gateway_no_human", "exit_gate": "role_quality_gate"},
+                {"number": 4, "code": "resources", "owner": "Describer", "lane_class": "workshop", "stage_chain": ["spec:cards", "kit:describer", "run:describer", "core:core"], "side_helpers": ["executor"], "approval_mode": "core_auto_human_on_alert", "exit_gate": "describer_auto_gate"},
+                {"number": 5, "code": "balance", "owner": "Core", "lane_class": "workshop", "stage_chain": ["spec:core", "kit:core", "run:core", "human:human", "core:core"], "side_helpers": ["archivist", "describer", "executor"], "approval_mode": "human_on_verdict", "exit_gate": "core_cycle_verdict"},
+                {"number": 6, "code": "discussion", "owner": "Spec", "lane_class": "workshop", "stage_chain": ["intent:intent", "spec:spec", "kit:spec", "run:spec", "intent:intent", "human:human", "core:core"], "side_helpers": ["broker", "plumb", "archivist", "describer", "executor"], "approval_mode": "human_on_plan", "exit_gate": "spec_slice_ready"},
+                {"number": 7, "code": "channels", "owner": "Run", "lane_class": "production", "stage_chain": ["spec:spec/intent", "kit:plumb/kit?", "run:run", "intent:intent", "human:human", "core:core"], "side_helpers": ["broker", "plumb", "archivist", "describer", "executor"], "approval_mode": "human_on_accept", "exit_gate": "check_ready_green"},
+                {"number": 8, "code": "competencies", "owner": "Plumb", "lane_class": "gateway", "stage_chain": ["spec:spec/kit", "kit:plumb", "run:plumb"], "side_helpers": [], "approval_mode": "gateway_no_human", "exit_gate": "plumb_reading_recorded"},
+                {"number": 9, "code": "results", "owner": "Intent", "lane_class": "production", "stage_chain": ["intent:intent", "spec:intent", "kit:intent", "run:intent", "intent:intent", "human:human", "core:core"], "side_helpers": ["archivist", "describer", "executor"], "approval_mode": "human_required", "exit_gate": "human_confirmed"},
+                {"number": 10, "code": "template", "owner": "Executor", "lane_class": "workshop", "stage_chain": ["spec:core", "kit:executor", "run:executor", "core:core"], "side_helpers": [], "approval_mode": "core_only", "exit_gate": "hygiene_check_green"}
+            ]
+        }"#;
+
+        let contract = parse_boards_contract(valid_v2).expect("valid v2 contract");
+        let findings = validate_boards_contract(&contract);
+        assert!(findings.is_empty(), "unexpected v2 findings: {findings:?}");
+
+        assert_eq!(
+            match_board_epic("3. Protocol", &contract.boards).map(|b| b.owner.as_str()),
+            Some("Kit")
+        );
+        assert_eq!(
+            match_board_epic("balance", &contract.boards).map(|b| b.number),
+            Some(5)
+        );
+        assert!(match_board_epic("99. Unknown", &contract.boards).is_none());
+
+        // Broken v2 contract: Epic 5 with intent slot + unknown side_helper + wrong gateway class.
+        let mut bad = contract.clone();
+        bad.boards[4].stage_chain.push("spec:intent".to_string());
+        bad.boards[0].side_helpers.push("rogue-helper".to_string());
+        bad.boards[2].lane_class = "workshop".to_string();
+        let bad_findings = validate_boards_contract(&bad);
+        assert!(
+            bad_findings.iter().any(|f| f.contains("forbids intent")),
+            "expected epic 5 intent finding: {bad_findings:?}"
+        );
+        assert!(
+            bad_findings.iter().any(|f| f.contains("rogue-helper")),
+            "expected helper allowlist finding: {bad_findings:?}"
+        );
+        assert!(
+            bad_findings.iter().any(|f| f.contains("expected lane_class 'gateway'")),
+            "expected gateway finding: {bad_findings:?}"
+        );
+
+        // Integration with scan_board when .forma/board/boards.json is present.
+        let tb = TempBoard::new("boards-v2");
+        let board_cfg = tb.root.join(".forma").join("board");
+        fs::create_dir_all(&board_cfg).unwrap();
+        fs::write(board_cfg.join("boards.json"), valid_v2).unwrap();
+        let report = scan_board(&tb.root, &[]);
+        assert!(report.findings.is_empty(), "unexpected: {:?}", report.findings);
     }
 }

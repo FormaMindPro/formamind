@@ -1,7 +1,7 @@
 ---
 name: run-protocol-core
 description: Run — changes the protocol core code that every engine adapter relies on (.forma/dashboard/lib/engines.cjs contract, usage parsing, sync-engines check and its support modules such as checks/support/role-parity.cjs) together with the law and contract text that describes it (AGENTS.md section, ENGINE-CONTRACT.md), template copy in the protocol clone (dev), commit without push
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: standard
 effort: medium
 tools:

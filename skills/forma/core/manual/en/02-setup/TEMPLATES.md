@@ -12,8 +12,13 @@ These files govern the active project and are never packed into a portable templ
 | `project/config/RULES.md` | Project-level operational rules, deployment policies, and restrictions | Read by every node before work; stays project-specific |
 | `project/config/models.json` | Project model registry and `role x engine` bindings | Tuned per host and active engines |
 | `project/extensions/custom/` | Project-only roles, skills, scripts, and hooks | Highest extension layer; always overrides `template/` and engine defaults |
+| `project/ops/MARKET.md` | Market & promotion brief produced by `project-setup` Step 6 (`market-interview`), or explicit `status: skipped` with a one-line reason | Local project context; never silently omitted during onboarding |
 
 Local credentials and site endpoints live strictly in `.env` and `project/VARS/credentials.md` (prohibition 15), never in templates or manuals.
+
+### Project Setup Step 6: Market & Promotion Interview (`market-interview`)
+
+During initial onboarding (`project-setup`), Step 6 runs `market-interview` as the standard second interview for product projects (via `forma-grill-with-ui` **Market interview** preset or terminal `grilling`): five structured rounds covering audience & dominant stake, territory & listening channels, offer & proof before commitment, content & distribution formats, and feedback loop back to product. The result is recorded in `project/ops/MARKET.md`, seeds initial market/promotion goal(s) in `project/goals/`, and may trigger `market.scan_requested` in Epic 4 `Describer`. For purely internal, technical, or infrastructure projects with no external audience, the human may explicitly opt out — `project-setup` records `status: skipped` and a one-line reason in `project/ops/MARKET.md` rather than skipping silently.
 
 ## 2. Project Templates (Epic 10)
 

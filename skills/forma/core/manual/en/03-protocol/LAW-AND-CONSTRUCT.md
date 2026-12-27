@@ -12,7 +12,7 @@ Detailed map of how textual rules (`AGENTS.md`, node roles and `on-demand` instr
 | Section / Prohibition | Requirement | Status | Bound script / hook |
 | --- | --- | --- | --- |
 | §1 Five pairs & brief | Do not rewrite `project/brief` after 1st goal; `Intent` speaks outward | Enforced | `hooks/stop-names.cjs`, `guard-brief-freeze.cjs` |
-| §2 Route | Return to `Run` only via `Kit`; role choice via `Plumb`; 5-field approval for `route-0..5` | Enforced | `card-move.cjs`, `plumb-run.cjs`, `dispatch-node.cjs`, `guard-route-transition.cjs` |
+| §2 Route | 10-epic `stage:executor` contours; no direct return to `Run` (via Epic 8 `Plumb` -> Epic 3 `Kit` or Epic 6 `Spec`); 5-field approval for solo/direct `Intent` entry | Enforced | `card-move.cjs`, `plumb-run.cjs`, `dispatch-node.cjs`, `guard-route-transition.cjs` |
 | §3 Thresholds & spend | `attempts` and `volume` declared; spend counted by fact | Enforced | `hooks/check-thresholds-gate.sh`, `checks/thresholds-declared.cjs`, `checks/ledger-parity.cjs`, `checks/spend-language.cjs`, `guard-cycle-volume.cjs` |
 | §4 Position marker | First line of every handoff carries position marker | Enforced | first-line check in `dispatch-prompt.cjs` |
 | §5 Prohibition 1 | Only receiving node confirms work, never the doer | Enforced | actor check in `card-move.cjs` / `guard-run-boundaries.cjs` |
@@ -80,8 +80,8 @@ Detailed map of how textual rules (`AGENTS.md`, node roles and `on-demand` instr
 
 | Node | Rule to convert into code | Target hook / script |
 | --- | --- | --- |
-| **Intent** | Freeze `project/brief/*` after 1st goal; require 5-field approval before `route-0..5` start | `guard-brief-freeze.cjs`, `card-move.cjs` |
-| **Spec** | Enforce per-epic cycle volume cap; require `Plumb` reading before `route-7` → `Run` | `guard-cycle-volume.cjs`, `dispatch-node.cjs` |
+| **Intent** | Freeze `project/brief/*` after 1st goal; require 5-field approval before solo (Epic 9) or direct `spec:intent` (Epic 7) start | `guard-brief-freeze.cjs`, `card-move.cjs` |
+| **Spec** | Enforce per-epic cycle volume cap; require `Plumb` reading (Epic 8) before entering Epic 7 `Run` | `guard-cycle-volume.cjs`, `dispatch-node.cjs` |
 | **Kit** | Require all 6 `## Kit` units; block product-code edits; require kit diff on return | `kit-completeness-gate.cjs`, `guard-kit-scope.cjs`, `kit-diff-gate.cjs` |
 | **Run** | Block `done` transition, `GOAL.md` edits, and writes outside `card-NNN/` | `guard-run-boundaries.cjs` (`PreToolUse`) |
 | **Core** | Auto-stop on repeat diagnosis (Prohibition 14); verify "What was missing" in `JOURNAL.md` (Prohibition 5) | `core-repeat-diagnosis.cjs`, `checks/core-closing.cjs` |

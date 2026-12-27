@@ -1,7 +1,7 @@
 ---
 name: run-protocol-driver
 description: Run — moves or changes a protocol driver script (the Plumb driver plumb-run.cjs and its scrub, no graph builder) so it takes its role catalog from an engine adapter argument instead of a hard-coded engine folder, rewrites every reference to the old script path, keeps the protocol template in step, verifies by two real calls and the engine check
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: standard
 effort: medium
 tools:

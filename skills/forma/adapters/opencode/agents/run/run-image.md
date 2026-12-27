@@ -1,7 +1,7 @@
 ---
 name: run-image
 description: Run — generates or edits a single image or visual asset from an issued prompt
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: light
 effort: medium
 tools:

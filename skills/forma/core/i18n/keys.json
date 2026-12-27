@@ -1053,5 +1053,103 @@
     "key": "card-mask",
     "en": "Card-{n} \"{title}\"",
     "ru": "Задача-{n} «{title}»"
+  },
+  "epicNames": {
+    "epic-1": {
+      "code": "analytics",
+      "owner": "Broker",
+      "lane_class": "workshop",
+      "en": "1. Analytics (Broker — models)",
+      "ru": "1. Аналитика (Broker — модели)"
+    },
+    "epic-2": {
+      "code": "structure",
+      "owner": "Archivist",
+      "lane_class": "workshop",
+      "en": "2. Project structure (Archivist — docs)",
+      "ru": "2. Структура проекта (Archivist — документация)"
+    },
+    "epic-3": {
+      "code": "protocol",
+      "owner": "Kit",
+      "lane_class": "gateway",
+      "en": "3. Project protocol (Kit — role gateway)",
+      "ru": "3. Протокол проекта (Kit — шлюз ролей)"
+    },
+    "epic-4": {
+      "code": "resources",
+      "owner": "Describer",
+      "lane_class": "workshop",
+      "en": "4. Project resources (Describer — assets)",
+      "ru": "4. Ресурсы проекта (Describer — активы)"
+    },
+    "epic-5": {
+      "code": "balance",
+      "owner": "Core",
+      "lane_class": "workshop",
+      "en": "5. System balance (Core — audit)",
+      "ru": "5. Баланс системы (Core — аудит)"
+    },
+    "epic-6": {
+      "code": "discussion",
+      "owner": "Spec",
+      "lane_class": "workshop",
+      "en": "6. Discussion of affairs (Spec — slicing)",
+      "ru": "6. Обсуждение дел (Spec — нарезка)"
+    },
+    "epic-7": {
+      "code": "channels",
+      "owner": "Run",
+      "lane_class": "production",
+      "en": "7. Work channels (Run — mass production)",
+      "ru": "7. Рабочие каналы (Run — массовое производство)"
+    },
+    "epic-8": {
+      "code": "competencies",
+      "owner": "Plumb",
+      "lane_class": "gateway",
+      "en": "8. Competence segments (Plumb — role matching)",
+      "ru": "8. Сегменты компетенций (Plumb — подбор ролей)"
+    },
+    "epic-9": {
+      "code": "results",
+      "owner": "Intent",
+      "lane_class": "production",
+      "en": "9. Results and goals (Intent — solo & decisions)",
+      "ru": "9. Результаты и цели (Intent — соло и решения)"
+    },
+    "epic-10": {
+      "code": "template",
+      "owner": "Executor",
+      "lane_class": "workshop",
+      "en": "10. Project template (Executor — hygiene)",
+      "ru": "10. Шаблон проекта (Executor — порядок)"
+    }
+  },
+  "stageNames": {
+    "intent": {
+      "en": "intent (end-image / acceptance)",
+      "ru": "intent (образ / приёмка)"
+    },
+    "spec": {
+      "en": "spec (slicing & goal)",
+      "ru": "spec (цель и нарезка)"
+    },
+    "kit": {
+      "en": "kit (role & constraints)",
+      "ru": "kit (роль и границы)"
+    },
+    "run": {
+      "en": "run (execution)",
+      "ru": "run (исполнение)"
+    },
+    "human": {
+      "en": "human (confirmation)",
+      "ru": "человек (подтверждение)"
+    },
+    "core": {
+      "en": "core (cycle verdict & close)",
+      "ru": "core (вердикт и закрытие круга)"
+    }
   }
 }

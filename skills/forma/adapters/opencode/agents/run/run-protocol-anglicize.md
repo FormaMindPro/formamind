@@ -1,7 +1,7 @@
 ---
 name: run-protocol-anglicize
 description: Run — translates one named zone of the protocol template's executable code to English by a census manifest, moves canonical Russian UI strings into the i18n dictionary, verifies by the english-code zone gate, the clone test suite and an English commit in the clone
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: standard
 effort: medium
 tools:

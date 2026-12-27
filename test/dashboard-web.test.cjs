@@ -21,8 +21,8 @@ const dash = (...p) => path.join(fx.root, '.forma', 'dashboard', ...p);
 test.before(async () => {
   fx = makeFixture();
   html = fs.readFileSync(dash('index.html'), 'utf8');
-  // Only own files: external ones (CDN, fonts) start with a scheme.
-  assets = [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^":]+)"/g)].map((m) => m[1]);
+  // Only own files in web/: external ones (CDN, fonts) start with a scheme, virtual routes start with /.
+  assets = [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^":]+)"/g)].map((m) => m[1]).filter((a) => !a.startsWith('/'));
   server = await startServer(fx);
 });
 
@@ -40,19 +40,20 @@ test('index.html - the frame only: up to 200 lines, no inlined styles or scripts
   }
 });
 
-test('the install lays every file index.html references, and no extra one in web/', () => {
+test('the install lays every file index.html references, and legacy web/ files remain intact', () => {
   assert.ok(assets.some((a) => a.endsWith('.css')) && assets.some((a) => a.endsWith('.js')), assets.join(', '));
   for (const a of assets) assert.ok(fs.existsSync(dash(a)), 'no file ' + a);
   const onDisk = [];
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : onDisk.push(path.relative(dash(), path.join(d, e.name)).replace(/\\/g, '/'))));
   walk(dash('web'));
-  assert.deepEqual(onDisk.sort(), [...assets].sort(), 'the web/ files and the index.html references diverge');
+  for (const a of assets) assert.ok(onDisk.includes(a), 'missing on disk: ' + a);
+  assert.ok(onDisk.includes('web/js/app.js'), 'legacy web/js/app.js preserved');
+  assert.ok(onDisk.includes('web/js/common.js'), 'legacy web/js/common.js preserved');
 });
 
-test('the scripts parse as classic (no modules) and run in order: i18n first, common second, app last', () => {
+test('the scripts parse as classic (no modules) and run in order: i18n first, v3-locations second, v3-shell third', () => {
   const js = assets.filter((a) => a.endsWith('.js'));
-  assert.deepEqual(js.slice(0, 2).map((a) => path.basename(a)), ['i18n.js', 'common.js']);
-  assert.equal(path.basename(js[js.length - 1]), 'app.js');
+  assert.deepEqual(js.slice(0, 3).map((a) => path.basename(a)), ['i18n.js', 'v3-locations.js', 'v3-shell.js']);
   for (const a of js) assert.doesNotThrow(() => new vm.Script(fs.readFileSync(dash(a), 'utf8'), { filename: a }), a);
 });
 

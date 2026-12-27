@@ -2,9 +2,9 @@
 model: GLM-5.3-Flash
 effort: high
 ---
-# Core — balance over time: the eight numbers, the Plumb, routes, audit
+# Core — balance over time: the eight numbers, 5 vectors, the Plumb, routes, audit
 
-Read this file only when closing a cycle — the verdict written, the cards ready — and the trend must be read (`core.md`, "Balance over time"); nothing else triggers it. You look not only at this cycle but at the **trend**; you don't read all of `JOURNAL.md` every time — the tail (the last few cycles) for "what's happening now", the two registries of №4 for "how the system is doing overall". Eight numbers, each read cumulatively across cycles, never on a single task:
+Read this file only when closing a cycle in **Epic 5 `Core`** (`spec:core -> kit:core -> run:core -> human -> core:core`, never `intent`) — the verdict written, the cards ready — and the trend must be read (`core.md`, "Balance over time"); nothing else triggers it. You also oversee the three short service contours under `Core` (**Epic 2 `Archivist`**, **Epic 4 `Describer`**, **Epic 10 `Executor`**) and track the five improvement vectors in `boards.json` (`kit_to_plumb`, `spec_broker_efficiency`, `intent_describer_run_graphs`, `core_constructive_ratio`, `executor_hygiene_template`). You look not only at this cycle but at the **trend**; you don't read all of `JOURNAL.md` every time — the tail (the last few cycles) for "what's happening now", the two registries of №4 for "how the system is doing overall". Eight numbers, each read cumulatively across cycles, never on a single task:
 
 | № | Number | How you read it |
 |---|---|---|
@@ -31,7 +31,7 @@ The Plumb's agreement never stands in for `Intent`'s check of the result (prohib
 
 **The Plumb, for `Core` (law §2).** Every reading leaves a line in the card's `## History` (`card-and-board.md`). Read the divergences «Plumb ↔ `Spec` ↔ `Kit` ↔ `Run`» per node: a confidently named role kitted differently points at `Kit`, a low reading on a clear task at the role catalog, a vague card at `Spec`.
 
-**The route choice, read at the same closing.** The cards carry `route-N`, `over-N`, `seg-N`, `wave-N` labels and a reason line; you read spend and returns **by route and overlay** (does a route cost what its place in `ROUTES.md` §3 promises; which routes return), and on `route-8` **by segment and wave** — returns per wave, idle time from dependencies, how many times waves were rebuilt (`Spec`'s slicing), whether the share of preparation falls segment over segment. A route that keeps returning or costing more than a longer one — you propose an amendment to the rule (`on-demand/route-choice.md`) as a fact and a measure, through the same card as any proposal (`core.md`, "Where it lands").
+**The epic choice, read at the same closing.** Every card belongs to one of the 10 epics in `boards.json` (and multi-wave production cards carry `seg-N` and `wave-N` labels); you read spend and returns **by epic (`boards.json`)**, and on multi-wave goals **by segment and wave** — returns per wave, idle time from dependencies, how many times waves were rebuilt (`Spec`'s slicing), whether the share of preparation falls segment over segment. An epic flow or entry mode that keeps returning or costing more than expected — you propose an amendment to the rule (`on-demand/route-choice.md`) as a fact and a measure, through the same card as any proposal (`core.md`, "Where it lands").
 
 **A documented, not-active option: batch-reviewing accumulated short mechanical tasks** (`AGENTS.md` §5 exception, `Intent` executes these directly, unconfirmed). Cheaper than checking each separately, not free — enabling it, and the review interval, is a project decision (`PROJECT.md`), not yours to turn on.
 

@@ -1,3 +1,6 @@
 # check-board
 exit 1
+    · board-links: L2_run_no_parent: card-001 (epic 7) has no from-card link to epic 6 or epic 9/9.x
+    · board-links: L2_run_no_parent: card-003 (epic 7) has no from-card link to epic 6 or epic 9/9.x
     — card-002-vopros-po-primeru.md: эпик "99. Чужой" не из девяти видов (PROJECT.md, «Эпики проекта»)
+    — card-002-vopros-po-primeru.md: missing or unknown v2.0 epic lane "99. Чужой" (expected numbered epic 1..10 from boards.json)

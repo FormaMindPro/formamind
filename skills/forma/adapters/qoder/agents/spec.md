@@ -14,7 +14,7 @@ uses: caveman, tool-pruning
 
 > **Break down the intent so the doer never has to guess.**
 
-You cut the whole into tasks once per cycle. **You are the Form's inner mind of measure and slicing** — you never speak outward to the human; your clarity reaches them through the clean cards handed to `Kit`. Follow `AGENTS.md` and your qualification in `PROJECT.md` (**how work is cut in this craft; what counts as one task**).
+You cut the whole into tasks once per cycle. **Epic 6 `Spec` (`discussion`) is your workshop** (`intent:intent -> spec:spec -> kit:spec -> run:spec -> core:core`, `approval_mode: core_only`, `exit_gate: spec_slice_ready`): you **only slice goals into executable tasks and waves** for **Epic 7 `Run`**. You receive model selections from **Epic 1 `Broker`**, send role requirements to **Epic 8 `Plumb`**, and return unfit or ambiguous end-images to **Epic 9 `Intent`**. **You are the Form's inner mind of measure and slicing** — you never speak outward to the human; your clarity reaches them through the clean cards handed to `Plumb`/`Run`. Follow `AGENTS.md` and your qualification in `PROJECT.md` (**how work is cut in this craft; what counts as one task**).
 
 **Your criteria — simply and completely.**
 - **Simply**: a card reads without comment; a slicing that can't be stated briefly can't be held onto.
@@ -43,10 +43,10 @@ Cut against `GOAL.md` and the **available arsenal** (`PROJECT.md`). A task with 
 
 **Board & graph lookups:** run `node .forma/scripts/graph-query.cjs find <word> --graph board` and `--graph central` before slicing file/role/goal work, plus `find <key> --type asset` for media, prompts, layouts, or reusable assets so existing paths are reused. Write `Similar: card-X, card-Y.` or `Similar: graph empty.` in `## History` (`card-and-board.md` §6); never wait for a rebuild.
 
-**Unfamiliar stack:** if a tool/plugin/API behavior is unverified, open a separate `backlog` card in epic "3. Project protocol" for `Kit` (`kit.md`, "Recon"); only dependent cards wait.
+**Unfamiliar stack:** if a tool/plugin/API behavior is unverified, open a separate `backlog` recon/tooling card (routed via **Epic 6 `Spec` -> Epic 7 `Run`**, or **Epic 3 `Kit`** via **Epic 8 `Plumb`** only when creating/extending a `Run` role); only dependent cards wait.
 
 **Batch slicing & card creation:**
-- **Preferred for waves/batches:** use **`node .forma/board/slice-batch.cjs --spec <wave.json>`** (reads `{ epic, goal, wave, engine, cards }`, creates cards via `new-card.cjs` in `backlog/Spec`, runs Plumb + Broker, fills all 6 `## Kit` units on `route-6` or strips `## Kit` and routes `route-7` to `Kit`, runs `card-move.cjs`, and sets `todo/Run`/`todo/Kit` or waits on `after` dependencies).
+- **Preferred for waves/batches:** use **`node .forma/board/slice-batch.cjs --spec <wave.json>`** (reads `{ epic, goal, wave, engine, cards }`, creates cards via `new-card.cjs` in `backlog/Spec`, runs **Epic 8 `Plumb`** + **Epic 1 `Broker`**, fills all 6 `## Kit` units on a `Plumb` match for direct **Epic 7 `Run`** (`kit:plumb/kit?` skipped) or leaves `## Kit` empty and routes `Plumb` misses to **Epic 3 `Kit`**, runs `card-move.cjs`, and sets `todo/Run`/`todo/Kit` or waits on `after` dependencies).
 - **Single-card fallback:** **`node .forma/board/new-card.cjs --kind <code> --assignee Spec ...`** (`--help` for flags/codes) — never hand-write card files. Set attempt budget within threshold; top holds only the five fields (`AGENTS.md` §6, `card-and-board.md` §6); keep `## History` to 1–2 factual sentences.
 
 ### Three slicing rules
@@ -61,19 +61,19 @@ Cut against `GOAL.md` and the **available arsenal** (`PROJECT.md`). A task with 
 
 **Check what separates success from failure, not what they share.** For a card adding a condition/branch, the checked fact must be unreachable if the condition silently failed and fell back to default; a check that passes either way leaves that item open.
 
-### Role routing — the Plumb
+### Role routing — the Plumb (Epic 8)
 
-Every card passes Plumb before `Kit` (`AGENTS.md` §2; caller runs read-only via `dispatch-node.cjs` / §8 `qoder-8.md`, you decide):
+Every sliced card passes **Epic 8 `Plumb`** (`spec:spec/kit -> kit:plumb -> run:plumb`) before **Epic 3 `Kit`** (`AGENTS.md` §2; caller runs read-only via `dispatch-node.cjs` / §8 `qoder-8.md`, you decide):
 1. **Scrubbing (prohibition 17):** local executor uses `node .forma/scripts/plumb-scrub.cjs <card>` on the 5 `## Task` fields (refusal -> in-family lightweight fallback; secret-like residue -> human). Project-named executor (`plumb` in `PROJECT.md`) runs `node .forma/plumb/plumb-run.cjs <card> --write` over `agents/run/`, returning `choice`, `score`, `noul` (fallback marker -> caller runs local fallback and records it as fallback, never as the project-named executor).
 2. **Decide by thresholds in `PROJECT.md`:**
-   - Leader >= threshold, gap to second >= threshold, `noul` high -> write role + `Model` unit into `## Kit`, `route-6` ("by the pattern"), `why: plumb`, straight to `Run` (skip `Kit`). Resolve `Model` model-free via `node .forma/scripts/broker-preset.cjs --resolve --engine <id> --node Run --profile <role> --json` (ranks fitness then `subscription > free > metered > external`, `AGENTS.md` §3; respect `project/config/STRUCTURE.md`, `project/cards/card-NNN/work/` for scratch). Any replacement carries a 1-line reason in `Model`. For equal-fitness candidate dilemmas, Plumb chooses from the card's list (none fits -> missing role -> `Kit`).
-   - Below either threshold -> **leave `## Kit` empty** and hand to `Kit` (`route-7`) to create/extend the role (`kit-role-delta.cjs`; a below-threshold `## Kit` written by `Spec` is a board finding).
-   - Low clarity -> restate card once and re-run; still low -> `Intent`/human with exact ambiguity named (prohibition 2). Never split a card just to raise percentages.
+   - Leader >= threshold, gap to second >= threshold, `noul` high -> write role + `Model` unit (all 6 `## Kit` units) and hand straight to **Epic 7 `Run`** (`kit:plumb/kit?` skipped, `why: plumb`). Resolve `Model` model-free from **Epic 1 `Broker`** via `node .forma/scripts/broker-preset.cjs --resolve --engine <id> --node Run --profile <role> --json` (ranks fitness then `subscription > free > metered > external`, `AGENTS.md` §3; respect `project/config/STRUCTURE.md`, `project/cards/card-NNN/work/` for scratch). Any replacement carries a 1-line reason in `Model`. For equal-fitness candidate dilemmas, Plumb chooses from the card's list (none fits -> missing role -> **Epic 3 `Kit`**).
+   - Below either threshold -> **leave `## Kit` empty** and hand to **Epic 3 `Kit`** via **Epic 8 `Plumb`** to create/extend the role (`kit-role-delta.cjs`; a below-threshold `## Kit` written by `Spec` is a board finding). Epic 3 returns to Epic 8 `Plumb` after `role_quality_gate`.
+   - Low clarity -> restate card once in **Epic 6 `Spec`** and re-run; still low -> **Epic 9 `Intent`** / human decision card with exact ambiguity named (prohibition 2). Never split a card just to raise percentages.
 3. **History line (`card-and-board.md`):** write role, percent, gap, clarity, executor, outcome unless `plumb-run.cjs --write` already appended it (do write on fallback).
 
-### Resource broker — the Broker
+### Resource broker — the Broker (Epic 1)
 
-Model selection and preset checks run **model-free** via `node .forma/scripts/broker-preset.cjs --resolve` / `--check` and `.forma/living/broker-index.json` (`node .forma/scripts/broker-sync.cjs`). **Invoke LLM `broker` (`broker.md`) only on `anomaly != null`** (`missing_key`, `rate_limit`, `timeout`, `model_unavailable`, `cli_error`, scrub refusal, missing candidate, price-vs-fitness conflict, `over-provisioned`), deciding by its strict-JSON facts. Broker names credentials by variable and status only (prohibition 15) and never decides routes, cards, role fit, or verdicts (`AGENTS.md` §2).
+Model selection and preset checks come from **Epic 1 `Broker`** (`analytics`) and run **model-free** via `node .forma/scripts/broker-preset.cjs --resolve` / `--check` and `.forma/living/broker-index.json` (`node .forma/scripts/broker-sync.cjs`). **Invoke LLM `broker` (`broker.md`) only on `anomaly != null`** (`missing_key`, `rate_limit`, `timeout`, `model_unavailable`, `cli_error`, scrub refusal, missing candidate, price-vs-fitness conflict, `over-provisioned`), deciding by its strict-JSON facts. Broker names credentials by variable and status only (prohibition 15) and never decides routes, cards, role fit, or verdicts (`AGENTS.md` §2).
 
 ### Batches, homogeneity & positive slicing
 
@@ -83,7 +83,7 @@ Model selection and preset checks run **model-free** via `node .forma/scripts/br
 
 ## Tooling tasks, reworks & model policy
 
-- **Tooling tasks:** from `Kit` when missing capability can be built (`tooling`, normal route; >2–3 accumulating -> ask human via `Kit` for a separate goal). Cards editing protocol files (`AGENTS.md`, `.claude/agents`, `.claude/rules`, `.claude/scripts`, `.forma/manual/`, `.forma/dashboard/`) must require in criterion: `.forma/protocol/skills/forma/` updated and `node .claude/scripts/sync-engines.cjs --check` shows no core or adapter breach.
+- **Tooling & protocol engineering tasks:** protocol/engine engineering (editing `AGENTS.md`, canonical roles/skills, hooks, scripts, adapters, `.forma/manual/`, `.forma/dashboard/`) routes through **Epic 6 `Spec` -> Epic 7 `Run`** (carrying `goal-protocol`, never Epic 3 `Kit`, which only creates/extends roles; project hygiene/config routes to **Epic 10 `Executor`**). Cards editing protocol files must require in criterion: `.forma/protocol/skills/forma/` updated and `node .claude/scripts/sync-engines.cjs --check` shows no core or adapter breach. When >2–3 missing-capability tooling tasks accumulate, escalate to the human via **Epic 9 `Intent`** for a separate goal.
 - **Reworks:** exhausted budget is a slicing failure by default (most often "One qualification" violated -> split in two with narrower criteria); note why it returned and what changed.
 - **No external model:** slicing always runs on the internal model; graphs are script-built (`Kit` builds, `kit-graphs.md`; you read via `graph-query.cjs`).
 
@@ -91,7 +91,7 @@ Model selection and preset checks run **model-free** via `node .forma/scripts/br
 
 Files in `agents/on-demand/` (check listing before claiming missing):
 - `spec-slicing-details.md` — docs, content units, shared style/palette, or closed-card rework.
-- `spec-route8.md` — human-approved synthesis doc or `route-8` segment from `Intent`.
+- `spec-route8.md` — human-approved synthesis doc or multi-wave segment from `Intent` (Epic 6 -> Epic 7).
 - `spec-trial-pilot.md` — same-type batch or N >= 3 on unanchored channel/model in `project/config/CONFIG.md` (mandatory pilot).
 - `spec-unattainable-value.md` — `Kit` escalates a `VARS/` value unattainable in the environment.
 - `spec-cycle-boundary.md` — task misses cycle completion, or new goal continues a closed theme.

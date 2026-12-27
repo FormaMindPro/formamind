@@ -9,7 +9,8 @@
 const fs = require('fs');
 const path = require('path');
 const engines = require('../lib/engines.cjs');
-const { cardFiles, field, labelsOf, parseFlatFrontmatter, zone } = require('../lib/card.cjs');
+const { cardFiles, field, parseFlatFrontmatter, zone } = require('../lib/card.cjs');
+const { epicNumFromString } = require('./routes.cjs');
 const i18n = require('../../i18n/index.cjs');
 
 const ROLE_LINE_RE = new RegExp('^\\s*(?:' + i18n.alt('kit.role') + '):\\s*(.+)$', 'mi');
@@ -171,13 +172,13 @@ function buildRoles(root) {
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
     const status = String(field(text, 'status') || '').trim();
     const isDone = status === 'done';
-    const labels = labelsOf(text);
-    const route = labels.find((l) => /^route-\d+$/.test(l)) || null;
-    const isDirect = route === 'route-6' || route === 'route-2';
-    const isKit = route === 'route-5' || route === 'route-7';
+    const epicNum = epicNumFromString(field(text, 'epic'));
 
     const kitBody = zone(text, 'kit');
     const histBody = zone(text, 'history');
+    const hasKitHist = /^\s*-\s*`Kit`,/mi.test(histBody);
+    const isKit = epicNum === 3 || hasKitHist;
+    const isDirect = !isKit && (epicNum === 7 || epicNum === 9 || /^\s*-\s*`(?:Plumb|Run)`,/mi.test(histBody));
 
     // Last date on this card
     let cardLastDay = null;

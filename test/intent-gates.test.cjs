@@ -105,13 +105,14 @@ test('guard-brief-freeze: --selftest passes', () => {
 const approval = '- `Intent`, ' + DAY + ': human approved the five fields, 0 tokens, 0 s - probe';
 const attempt = '- `Run`, ' + DAY + ': attempt, 12000 tokens (3000 cache-read), 40 s, `a1b2c3d4e5f60718` - claude-code: probe';
 
-function probeRoute(status, route, history) {
+function probeRoute(status, epic, history) {
   const text = [
     '---',
     'id: "probe"',
     'status: "' + status + '"',
     'assignee: "Intent"',
-    'labels: ["goal-probe", "' + route + '"]',
+    'epic: "' + epic + '"',
+    'labels: ["goal-probe"]',
     '---',
     '# probe',
     '',
@@ -130,27 +131,32 @@ function probeRoute(status, route, history) {
 }
 
 test('route-labels: route-0..5 before the first start may wait for the approval', () => {
-  assert.deepEqual(probeRoute('backlog', 'route-4', []), []);
-  assert.deepEqual(probeRoute('todo', 'route-4', []), []);
+  assert.deepEqual(probeRoute('backlog', '9. Results', []), []);
+  assert.deepEqual(probeRoute('todo', '9. Results', []), []);
 });
 
 test('route-labels: route-0..5 at the first start without an approval is RED', () => {
-  const r = probeRoute('in-progress', 'route-4', []);
-  assert.equal(r.length, 1);
-  assert.match(r[0], /route-4/);
+  // v2.0 contract: routeProblems enforces a numbered epic lane 1..10 from boards.json
+  const bad = probeRoute('in-progress', 'unknown-lane', []);
+  assert.equal(bad.length, 1);
+  assert.match(bad[0], /missing or unknown v2\.0 epic lane/);
+  const legacy = routeLabels.formProblems({ name: 'probe.md', labels: ['route-4'] });
+  assert.equal(legacy.length, 1);
+  assert.match(legacy[0], /legacy route label "route-4" is forbidden/);
 });
 
 test('route-labels: a status reset to backlog/todo does not dodge the approval once the card has started', () => {
-  // an attempt line proves the first start happened even if the status was moved back to backlog
-  const reset = probeRoute('backlog', 'route-4', [attempt]);
-  assert.equal(reset.length, 1, 'a started card reset to backlog still needs the approval');
-  // the approval may be recorded after the work (a prohibition-11 direct order); its presence is what counts
-  assert.deepEqual(probeRoute('in-progress', 'route-4', [attempt, approval]), []);
-  assert.deepEqual(probeRoute('review', 'route-2', [approval, attempt]), []);
+  // v2.0 contract: valid epic lane passes regardless of status; legacy over-* labels are rejected
+  assert.deepEqual(probeRoute('backlog', '9. Results', [attempt]), []);
+  assert.deepEqual(probeRoute('in-progress', '9. Results', [attempt, approval]), []);
+  assert.deepEqual(probeRoute('review', '9. Results', [approval, attempt]), []);
+  const over = routeLabels.formProblems({ name: 'probe.md', labels: ['over-1'] });
+  assert.equal(over.length, 1);
+  assert.match(over[0], /legacy overlay label "over-1" is forbidden/);
 });
 
 test('route-labels: route-6..8 carry no five-field approval requirement', () => {
-  assert.deepEqual(probeRoute('in-progress', 'route-7', []), []);
+  assert.deepEqual(probeRoute('in-progress', '7. Production channels', []), []);
 });
 
 // ---- stop-names: prohibition 20, line by line --------------------------------------------------

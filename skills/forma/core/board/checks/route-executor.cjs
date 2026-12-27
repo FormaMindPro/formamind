@@ -1,12 +1,12 @@
 'use strict';
 
-// The route label binds the executor (AGENTS.md §2, §6). The routes where the work is done by `Run` (route-2, 5, 6, 7):
-// a card that reached the check or was accepted (`review`, `done`) carries at least one `Run` attempt in its history.
-// Otherwise the label lies: the work was done and accepted by `Intent` (prohibition 1). Executing it oneself - change
-// the route label with a reason in the history.
+// The epic lane binds the executor (AGENTS.md section 2, section 6; contract v2.0).
+// In Epic 7 (`channels`, owner `Run`): a card that reached the check or was accepted (`review`, `done`)
+// carries at least one `Run` attempt in its history. Otherwise the work was done and accepted by `Intent`
+// (prohibition 1). Executing it solo belongs to Epic 9 (`Intent`).
 //
-// The exception path (the §6 card-and-board convention, fail-closed): the red is lifted only by a full line
-// `exception: <what> — <why> — <who approved>` in the History zone of this same card - naming this gate
+// The exception path (the section 6 card-and-board convention, fail-closed): the red is lifted only by a full line
+// `exception: <what> -- <why> -- <who approved>` in the History zone of this same card - naming this gate
 // (the check id `route-executor`) and the approver (the approval language: approved/approval/accepted and the
 // Russian approval stems). No gate name, no approver name, a line outside History or no line at all - the red stays.
 // Self-probe: node .forma/board/checks/route-executor.cjs --selftest (probes in the OS temp directory);
@@ -17,9 +17,8 @@ const os = require('os');
 const path = require('path');
 const { cardFiles, createdDay, zone } = require('../../dashboard/lib/card.cjs');
 
-const RUN_ROUTES = ['route-2', 'route-5', 'route-6', 'route-7'];
 const i18n = require('../../i18n/index.cjs');
-const RUN_ATTEMPT = new RegExp('^-\\s*`Run`,\\s*\\d{4}-\\d{2}-\\d{2}:\\s*(' + i18n.alt('hist.attempt') + ')', 'm');
+const RUN_ATTEMPT = new RegExp('^-\\s*`Run`,\\s*\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2})?:\\s*(' + i18n.alt('hist.attempt') + ')', 'm');
 
 const GATE_ID = 'route-executor';
 // The approval stems - labels of the dictionary (Russian and English), not literals of the code.
@@ -42,11 +41,12 @@ function hasFullException(text) {
 function cardProblem(f, text) {
   const status = (text.match(/^status:\s*"?([\w-]+)/m) || [])[1];
   if (status !== 'review' && status !== 'done') return null;
-  const labels = (text.match(/^labels:\s*\[(.*)\]/m) || [])[1] || '';
-  const route = RUN_ROUTES.find((r) => new RegExp('"' + r + '"').test(labels));
-  if (!route || RUN_ATTEMPT.test(text)) return null;
+  const epic = (text.match(/^epic:\s*"(.+?)"/m) || [])[1] || '';
+  // Contract v2.0: Epic 7 (`channels`) is the Run-executed production lane.
+  if (!/^7\./.test(epic)) return null;
+  if (RUN_ATTEMPT.test(text)) return null;
   if (hasFullException(text)) return null;
-  return msg('board.route-executor.no_attempt', { f, route });
+  return msg('board.route-executor.no_attempt', { f, route: 'epic-7' });
 }
 
 function run({ root, since }) {
@@ -70,22 +70,22 @@ function writeTree(dir, files) {
   }
 }
 
-/** A dummy card: route-7, status done, without a `Run` attempt; lines in History or (on handoff) in Result. */
-function fixtureCard(num, historyLines, resultLines, today) {
+/** A dummy card: Epic 7 (channels), status done, without a `Run` attempt; lines in History or (on handoff) in Result. */
+function fixtureCard(num, historyLines, resultLines, today, epic) {
   return [
     '---',
     'id: "card-' + num + '-sample-route-executor"',
     'status: "done"',
     'priority: "medium"',
     'assignee: "Intent"',
-    'epic: "3. Project protocol"',
-    'labels: ["goal-sample", "route-7"]',
+    'epic: "' + (epic || '7. Channels') + '"',
+    'labels: ["goal-channels"]',
     'created: "' + today + 'T00:00:00.000Z"',
     '---',
     '# route probe ' + num,
     '',
     '## Task',
-    'probe · self-check of the route executor rule',
+    'probe | self-check of the route executor rule',
     '',
     '## Kit',
     '',
@@ -116,30 +116,35 @@ function selftest() {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   };
-  const card = (k, slug, historyLines, resultLines = []) => ({ [`.devtool/features/${name(k, slug)}`]: fixtureCard(num(k), historyLines, resultLines, today) });
+  const card = (k, slug, historyLines, resultLines = [], epic) => ({
+    [`.devtool/features/${name(k, slug)}`]: fixtureCard(num(k), historyLines, resultLines, today, epic),
+  });
   const exc = (body) => '- `Intent`, ' + today + ': exception: ' + body;
   try {
     // g) no exception at all - RED: the base rule is alive
-    const r1 = probe(card(1, 'no-exception', ['- `Intent`, ' + today + ': stage close — closed without a `Run` attempt.']));
-    check('route-7 without a Run attempt and without an exception = RED', r1.length === 1 && r1[0].includes(name(1, 'no-exception')));
+    const r1 = probe(card(1, 'no-exception', ['- `Intent`, ' + today + ': stage close -- closed without a `Run` attempt.']));
+    check('epic-7 without a Run attempt and without an exception = RED', r1.length === 1 && r1[0].includes(name(1, 'no-exception')));
     // a) a full exception line - GREEN (in done/, to cover closed cards too)
-    const r2 = probe({ ['.devtool/features/done/' + name(2, 'full-exception')]: fixtureCard(num(2), [exc('route-executor — the route was closed without a `Run` attempt by the human\'s decision — the human approved in the session')], [], today) });
+    const r2 = probe({ ['.devtool/features/done/' + name(2, 'full-exception')]: fixtureCard(num(2), [exc('route-executor -- closed without a `Run` attempt by the human decision -- the human approved in the session')], [], today) });
     check('a full exception line (gate + approver) in done/ = GREEN', r2.length === 0);
     // b) an exception without the gate name - RED (fail-closed)
-    const r3 = probe(card(3, 'no-gate', [exc('the route was closed without a `Run` attempt by the human\'s decision — the human approved in the session')]));
+    const r3 = probe(card(3, 'no-gate', [exc('closed without a `Run` attempt by the human decision -- the human approved in the session')]));
     check('an exception without the gate name = RED', r3.length === 1 && r3[0].includes(name(3, 'no-gate')));
     // c) an exception without the approver - RED (fail-closed)
-    const r4 = probe(card(4, 'no-approver', [exc('route-executor — the route was closed without a `Run` attempt, the reason is in the history')]));
+    const r4 = probe(card(4, 'no-approver', [exc('route-executor -- closed without a `Run` attempt, the reason is in the history')]));
     check('an exception without the approver = RED', r4.length === 1 && r4[0].includes(name(4, 'no-approver')));
     // someone else's gate named - RED: another check's name does not lift this gate
-    const r5 = probe(card(5, 'other-gate', [exc('route-labels — the route was closed without a `Run` attempt — the human approved in the session')]));
-    check('an exception with another gate\'s name = RED', r5.length === 1 && r5[0].includes(name(5, 'other-gate')));
+    const r5 = probe(card(5, 'other-gate', [exc('route-labels -- closed without a `Run` attempt -- the human approved in the session')]));
+    check('an exception with another gate name = RED', r5.length === 1 && r5[0].includes(name(5, 'other-gate')));
     // an exception outside History (in Result) - RED: the zone is obligatory
-    const r6 = probe(card(6, 'wrong-zone', ['- `Intent`, ' + today + ': stage close — closed.'], [exc('route-executor — the route was closed without a `Run` attempt — the human approved in the session')]));
+    const r6 = probe(card(6, 'wrong-zone', ['- `Intent`, ' + today + ': stage close -- closed.'], [exc('route-executor -- closed without a `Run` attempt -- the human approved in the session')]));
     check('an exception outside the History zone = RED', r6.length === 1 && r6[0].includes(name(6, 'wrong-zone')));
     // a `Run` attempt is there - GREEN without any exception: the base rule is untouched
-    const r7 = probe(card(7, 'with-run', ['- `Run`, ' + today + ': attempt — done by the route.']));
+    const r7 = probe(card(7, 'with-run', ['- `Run`, ' + today + ': attempt -- done by epic-7.']));
     check('a `Run` attempt in the history = GREEN without an exception', r7.length === 0);
+    // Epic 9 (Intent solo) without a `Run` attempt - GREEN
+    const r8 = probe(card(8, 'epic9-solo', ['- `Intent`, ' + today + ': stage close -- solo done.'], [], '9. Results'));
+    check('epic-9 solo without a Run attempt = GREEN', r8.length === 0);
     const failed = results.filter((r) => !r.ok);
     return {
       ok: failed.length === 0,

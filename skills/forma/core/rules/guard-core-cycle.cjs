@@ -16,6 +16,38 @@ const path = require('path');
 const i18n = require('../i18n/index.cjs');
 const tr = (code, params) => i18n.message(code, params, 'ru');
 
+const SERVICE_CONTOUR_EPICS = new Set([2, 4, 10]);
+
+function loadBoardContract(root, epicHint) {
+  const candidates = [
+    path.join(root, '.forma', 'board', 'boards.json'),
+    path.join(root, '.forma', 'protocol', 'skills', 'forma', 'core', 'board', 'boards.json'),
+    path.join(__dirname, '..', 'board', 'boards.json'),
+  ];
+  let boards = [];
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (Array.isArray(raw && raw.boards)) {
+        boards = raw.boards;
+        break;
+      }
+    } catch { /* try next */ }
+  }
+  if (!boards.length || !epicHint) return null;
+  const s = String(epicHint).trim();
+  const numM = /^(\d+)(?:\b|\.)/.exec(s);
+  if (numM) {
+    const n = Number(numM[1]);
+    return boards.find((b) => Number(b.number) === n) || null;
+  }
+  const low = s.toLowerCase();
+  return boards.find((b) => String(b.code || '').toLowerCase() === low
+    || String(b.owner || '').toLowerCase() === low
+    || low.includes(String(b.code || '').toLowerCase())) || null;
+}
+
 function checkCoreCycleGuard(opts = {}) {
   const {
     toolName,
@@ -23,7 +55,10 @@ function checkCoreCycleGuard(opts = {}) {
     root = process.cwd(),
     force = false,
     epic = null,
+    serviceAutoGate = false,
   } = opts;
+
+  const prompt = String(args.Prompt || args.prompt || '');
 
   // 1. When a concrete platform tool is being checked (Antigravity PreToolUse)
   if (toolName && toolName !== 'invoke_subagent') {
@@ -34,6 +69,22 @@ function checkCoreCycleGuard(opts = {}) {
     const typeName = String(args.TypeName || args.role || args.name || '').trim();
     const role = String(args.Role || '').trim();
     const isCoreNode = (v) => /^core(?:$|[._-])/i.test(v);
+    const isIntentNode = (v) => /^intent(?:$|[._-])/i.test(v);
+    // Epic 5 (Core / balance): internal slots belong to Core, never Intent.
+    if (isIntentNode(typeName) || isIntentNode(role)) {
+      const targetBoard = loadBoardContract(root, epic || (/\b(?:epic\s*5|5\.\s*balance|\bbalance\b)/i.test(prompt) ? '5' : null));
+      if (targetBoard && Number(targetBoard.number) === 5) {
+        return {
+          decision: 'deny',
+          reason: 'Epic 5 (Core/balance) internal slots belong to Core, never Intent (stage_chain: '
+            + (targetBoard.stage_chain || []).join(' -> ') + ')',
+          epic: targetBoard.code,
+          lane_class: targetBoard.lane_class,
+          approval_mode: targetBoard.approval_mode,
+        };
+      }
+      return { decision: 'allow' };
+    }
     const isCore = isCoreNode(typeName) || isCoreNode(role);
     if (!isCore) {
       return { decision: 'allow' };
@@ -41,7 +92,6 @@ function checkCoreCycleGuard(opts = {}) {
   }
 
   // 2. The forced / early-run flags check
-  const prompt = String(args.Prompt || args.prompt || '');
   const isForce = Boolean(
     force ||
     (process.env.FORMA_CYCLE_FORCE && process.env.FORMA_CYCLE_FORCE !== '0') ||
@@ -51,6 +101,20 @@ function checkCoreCycleGuard(opts = {}) {
 
   if (isForce) {
     return { decision: 'allow', reason: 'force override' };
+  }
+
+  // 2b. Short service contours under Core (Epics 2 Archivist, 4 Describer, 10 Executor) close via
+  // auto-gate + core:core without waiting for full cycle volume when serviceAutoGate is set.
+  const explicitBoard = loadBoardContract(root, epic);
+  if (explicitBoard && SERVICE_CONTOUR_EPICS.has(Number(explicitBoard.number))
+    && (serviceAutoGate === true || args.serviceContour === true)) {
+    return {
+      decision: 'allow',
+      reason: 'short service contour under Core (' + explicitBoard.code + ', approval_mode: ' + explicitBoard.approval_mode + ')',
+      epic: epic,
+      lane_class: explicitBoard.lane_class,
+      approval_mode: explicitBoard.approval_mode,
+    };
   }
 
   // 3. Reading the cycle volume from PROJECT.md
@@ -136,4 +200,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { checkCoreCycleGuard };
+module.exports = { checkCoreCycleGuard, loadBoardContract, SERVICE_CONTOUR_EPICS };

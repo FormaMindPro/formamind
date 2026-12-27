@@ -30,16 +30,66 @@ try {
 }
 
 const DEFAULT_BOARDS = [
-  { key: 'analytics', number: 1, owner: 'Broker', class: 'helper', epic: '1. Analytics' },
-  { key: 'structure', number: 2, owner: 'Archivist', class: 'helper', epic: '2. Structure' },
-  { key: 'protocol', number: 3, owner: 'Kit', class: 'node', epic: '3. Protocol' },
-  { key: 'resources', number: 4, owner: 'Describer', class: 'helper', epic: '4. Resources' },
-  { key: 'balance', number: 5, owner: 'Core', class: 'node', epic: '5. Balance' },
-  { key: 'discussion', number: 6, owner: 'Spec', class: 'node', epic: '6. Discussion' },
-  { key: 'channels', number: 7, owner: 'Run', class: 'node', epic: '7. Channels' },
-  { key: 'competencies', number: 8, owner: 'Plumb', class: 'helper', epic: '8. Competencies' },
-  { key: 'results', number: 9, owner: 'Intent', class: 'node', epic: '9. Results' },
-  { key: 'template', number: 10, owner: 'Executor', class: 'helper', epic: '10. Template' },
+  {
+    key: 'analytics', number: 1, owner: 'Broker', class: 'helper', epic: '1. Analytics',
+    lane_class: 'workshop', approval_mode: 'human_required',
+    stage_chain: ['spec:broker', 'kit:broker', 'run:broker', 'intent:intent', 'human:human', 'core:core'],
+    conditional_stages: [], exit_gate: 'model_registry_valid', return_target: 1,
+  },
+  {
+    key: 'structure', number: 2, owner: 'Archivist', class: 'helper', epic: '2. Structure',
+    lane_class: 'workshop', approval_mode: 'core_auto_human_on_alert',
+    stage_chain: ['spec:archivist', 'kit:archivist', 'run:archivist', 'core:core'],
+    conditional_stages: [], exit_gate: 'archivist_auto_gate', return_target: 5,
+  },
+  {
+    key: 'protocol', number: 3, owner: 'Kit', class: 'node', epic: '3. Protocol',
+    lane_class: 'gateway', approval_mode: 'gateway_no_human',
+    stage_chain: ['spec:plumb', 'kit:kit', 'run:kit'],
+    conditional_stages: [], exit_gate: 'role_quality_gate', return_target: 8,
+  },
+  {
+    key: 'resources', number: 4, owner: 'Describer', class: 'helper', epic: '4. Resources',
+    lane_class: 'workshop', approval_mode: 'core_auto_human_on_alert',
+    stage_chain: ['spec:cards', 'kit:describer', 'run:describer', 'core:core'],
+    conditional_stages: [], exit_gate: 'describer_auto_gate', return_target: 5,
+  },
+  {
+    key: 'balance', number: 5, owner: 'Core', class: 'node', epic: '5. Balance',
+    lane_class: 'workshop', approval_mode: 'human_on_verdict',
+    stage_chain: ['spec:core', 'kit:core', 'run:core', 'human:human', 'core:core'],
+    conditional_stages: [], exit_gate: 'core_cycle_verdict', return_target: null,
+  },
+  {
+    key: 'discussion', number: 6, owner: 'Spec', class: 'node', epic: '6. Discussion',
+    lane_class: 'workshop', approval_mode: 'core_only',
+    stage_chain: ['intent:intent', 'spec:spec', 'kit:spec', 'run:spec', 'core:core'],
+    conditional_stages: [], exit_gate: 'spec_slice_ready', return_target: 9,
+  },
+  {
+    key: 'channels', number: 7, owner: 'Run', class: 'node', epic: '7. Channels',
+    lane_class: 'production', approval_mode: 'human_on_accept',
+    stage_chain: ['spec:spec/intent', 'kit:plumb/kit?', 'run:run', 'intent:intent', 'human:human', 'core:core'],
+    conditional_stages: ['kit'], exit_gate: 'check_ready_green', return_target: { role_defect: 8, slicing_or_budget: 6 },
+  },
+  {
+    key: 'competencies', number: 8, owner: 'Plumb', class: 'helper', epic: '8. Competencies',
+    lane_class: 'gateway', approval_mode: 'gateway_no_human',
+    stage_chain: ['spec:spec/kit', 'kit:plumb', 'run:plumb'],
+    conditional_stages: [], exit_gate: 'plumb_reading_recorded', return_target: { matched: 7, missing: 3, unclear: 6 },
+  },
+  {
+    key: 'results', number: 9, owner: 'Intent', class: 'node', epic: '9. Results',
+    lane_class: 'production', approval_mode: 'human_required',
+    stage_chain: ['intent:intent', 'spec:intent', 'kit:intent', 'run:intent', 'intent:intent', 'human:human', 'core:core'],
+    conditional_stages: [], exit_gate: 'human_confirmed', return_target: 6,
+  },
+  {
+    key: 'template', number: 10, owner: 'Executor', class: 'helper', epic: '10. Template',
+    lane_class: 'workshop', approval_mode: 'core_only',
+    stage_chain: ['spec:core', 'kit:executor', 'run:executor', 'core:core'],
+    conditional_stages: [], exit_gate: 'hygiene_check_green', return_target: 5,
+  },
 ];
 
 const OWNER_TO_BOARD = new Map(DEFAULT_BOARDS.map((b) => [b.owner.toLowerCase(), b.key]));
@@ -51,7 +101,20 @@ function normalizeBoardEntry(entry, idx) {
   const owner = String(entry.owner || fallback.owner);
   const cls = String(entry.class || entry.kind || fallback.class);
   const epic = String(entry.epic || entry.name || entry.label || fallback.epic);
-  return { key, number, owner, class: cls, epic };
+  const lane_class = String(entry.lane_class || fallback.lane_class || 'workshop');
+  const approval_mode = String(entry.approval_mode || fallback.approval_mode || 'human_required');
+  const stage_chain = Array.isArray(entry.stage_chain) && entry.stage_chain.length
+    ? entry.stage_chain.map((s) => String(s))
+    : [...(fallback.stage_chain || [])];
+  const conditional_stages = Array.isArray(entry.conditional_stages)
+    ? entry.conditional_stages.map((s) => String(s))
+    : [...(fallback.conditional_stages || [])];
+  const exit_gate = entry.exit_gate != null ? String(entry.exit_gate) : (fallback.exit_gate || null);
+  const return_target = entry.return_target !== undefined ? entry.return_target : fallback.return_target;
+  return {
+    key, number, owner, class: cls, epic,
+    lane_class, approval_mode, stage_chain, conditional_stages, exit_gate, return_target,
+  };
 }
 
 function loadBoards(root) {
@@ -67,12 +130,25 @@ function loadBoards(root) {
       if (list && list.length > 0) {
         return {
           source: file,
+          contract_version: (raw && raw.contract_version) ? String(raw.contract_version) : '2.0',
+          stage_model: (raw && raw.stage_model) ? String(raw.stage_model) : 'stage:executor',
+          defaults: (raw && raw.defaults && typeof raw.defaults === 'object') ? raw.defaults : null,
           boards: list.map((item, i) => normalizeBoardEntry(item, i)),
         };
       }
     } catch { /* fallback to next candidate */ }
   }
-  return { source: 'builtin-default', boards: DEFAULT_BOARDS.map((b) => ({ ...b })) };
+  return {
+    source: 'builtin-default',
+    contract_version: '2.0',
+    stage_model: 'stage:executor',
+    defaults: null,
+    boards: DEFAULT_BOARDS.map((b) => ({
+      ...b,
+      stage_chain: [...b.stage_chain],
+      conditional_stages: [...b.conditional_stages],
+    })),
+  };
 }
 
 function readProjectConfig(root) {
@@ -317,7 +393,13 @@ function markDone(root, target) {
 
 function buildDispatchPlan(root) {
   const resolvedRoot = path.resolve(root);
-  const { source: boardsSource, boards } = loadBoards(resolvedRoot);
+  const {
+    source: boardsSource,
+    contract_version: contractVersion,
+    stage_model: stageModel,
+    boards,
+  } = loadBoards(resolvedRoot);
+  const boardByKey = new Map(boards.map((b) => [b.key, b]));
   const config = readProjectConfig(resolvedRoot);
   const boardDir = path.join(resolvedRoot, '.devtool', 'features');
   const activeCards = readCardsFromDir(boardDir, false);
@@ -383,6 +465,9 @@ function buildDispatchPlan(root) {
     number: b.number,
     owner: b.owner,
     class: b.class,
+    lane_class: b.lane_class,
+    approval_mode: b.approval_mode,
+    stage_chain: b.stage_chain,
     epic: b.epic,
     active_cards: (byBoardActive.get(b.key) || []).length,
     done_cards: (byBoardDone.get(b.key) || []).length,
@@ -552,10 +637,23 @@ function buildDispatchPlan(root) {
     });
   }
 
+  const enrichAction = (act) => {
+    const b = boardByKey.get(act.board);
+    if (!b) return act;
+    return {
+      ...act,
+      lane_class: b.lane_class,
+      approval_mode: b.approval_mode,
+      stage_chain: b.stage_chain,
+    };
+  };
+
   return {
     ts: new Date().toISOString(),
     root: resolvedRoot,
     boards_source: boardsSource,
+    contract_version: contractVersion,
+    stage_model: stageModel,
     boards: boardSummaries,
     counters,
     limits: {
@@ -572,7 +670,7 @@ function buildDispatchPlan(root) {
       actions_count: actions.length,
     },
     unmapped_cards: unmappedCards,
-    actions,
+    actions: actions.map(enrichAction),
     warnings,
   };
 }

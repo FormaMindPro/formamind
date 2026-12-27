@@ -196,10 +196,10 @@ const ROOTS = [
 ];
 
 // Not schema files: the service and the heavy (in the protocol clone - only the scripts and the root, the rest by one line in areas).
-const SKIP_DIRS = ['node_modules', '.git', '.cache', '__pycache__', 'graphs', 'temp', '.ledger', 'agents-plugin'];
+const SKIP_DIRS = ['node_modules', '.git', '.cache', '__pycache__', 'graphs', 'temp', '.ledger', '.state', '.mimosa', 'agents-plugin'];
 const SKIP_GLOBS = [
   '.forma/protocol/skills/**', '.forma/protocol/templates/**', '.forma/protocol/test/**', '.forma/protocol/docs/**',
-  '.forma/protocol/assets/**', '.forma/protocol/.github/**',
+  '.forma/protocol/assets/**', '.forma/protocol/.github/**', '.forma/protocol/native/**',
   '.*/skills/*/references/**', '.*/skills/*/assets/**', '.*/skills/*/scripts/**',
   '.forma/dashboard/*.log', '.forma/living/dictionary/**', '.forma/living/migrations/**',
   '.*/plugins/**',

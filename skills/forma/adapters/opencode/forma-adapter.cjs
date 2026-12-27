@@ -18,7 +18,7 @@ const ON_DEMAND_DIR = '.opencode/agents/on-demand';
 const RUN_ROLES_DIR = '.opencode/agents/run';
 const RULES_FILE = '.opencode/rules/opencode-8.md';
 const SKILLS_DIR = '.forma/skills';
-const DEFAULT_MODEL = 'opencode-go/deepseek-v4.1-flash-fast';
+const DEFAULT_MODEL = 'opencode-go/muse-ember-1.1';
 const HOOK_ENTRY = 'plugins/forma-hooks.mjs';
 
 function resolveModule(candidates) {
@@ -366,11 +366,11 @@ function formaRoles(root = process.cwd()) {
 }
 
 const nodeModels = {
-  Intent: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'high' },
-  Spec: { model: 'opencode-go/deepseek-v4-pro', effort: 'high' },
-  Kit: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'high' },
-  Run: { model: 'opencode-go/deepseek-v4.1-flash-fast', effort: 'medium' },
-  Core: { model: 'opencode-go/deepseek-v4-pro', effort: 'high' },
+  Intent: { model: 'opencode-go/muse-ember-1.1', effort: 'high' },
+  Spec: { model: 'opencode-go/muse-ember-1.1', effort: 'high' },
+  Kit: { model: 'opencode-go/muse-ember-1.1', effort: 'high' },
+  Run: { model: 'opencode-go/muse-ember-1.1', effort: 'medium' },
+  Core: { model: 'opencode-go/muse-ember-1.1', effort: 'high' },
 };
 
 module.exports = {

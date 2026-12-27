@@ -1,0 +1,455 @@
+{
+  "version": 1,
+  "schema": "forma.connectors-catalog.v1",
+  "owner": "Describer",
+  "epic": 4,
+  "policy": {
+    "public_only": true,
+    "store_secrets": false,
+    "transport_order": [
+      "mcp",
+      "cli",
+      "rest"
+    ],
+    "notes": "Harness-native MCP/CLI transports take priority over direct REST fallbacks; never store secret values here."
+  },
+  "categories": [
+    {
+      "id": "research-trends",
+      "title": "Research and Trends",
+      "description": "Public social listening, audience language mining, web extraction, and competitor ad transparency."
+    },
+    {
+      "id": "media-production",
+      "title": "Media Production",
+      "description": "3D visualization, motion templates, image generation, upscaling, and visual asset workflows."
+    },
+    {
+      "id": "feedback-crm",
+      "title": "Feedback and CRM",
+      "description": "Owned customer tickets, public comments, and refusal interview logs without exposing PII."
+    },
+    {
+      "id": "publishing-analytics",
+      "title": "Publishing and Analytics",
+      "description": "Outbound content distribution and performance tracking across social, video, and web channels."
+    }
+  ],
+  "connectors": [
+    {
+      "id": "scrapecreators",
+      "name": "ScrapeCreators",
+      "category": "research-trends",
+      "capabilities": [
+        "social-posts",
+        "comments-mining",
+        "video-transcripts",
+        "ad-library-search"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "https://api.scrapecreators.com",
+          "auth_env": "SCRAPECREATORS_API_KEY"
+        }
+      ],
+      "public_only": true,
+      "notes": "Primary multi-platform public social REST API with prepaid credits and cached query support."
+    },
+    {
+      "id": "treg",
+      "name": "Treg",
+      "category": "research-trends",
+      "capabilities": [
+        "trend-search",
+        "cross-platform-social",
+        "byok-proxy"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "treg",
+          "auth_env": "TREG_API_TOKEN"
+        },
+        {
+          "kind": "cli",
+          "ref": "treg",
+          "auth_env": "TREG_API_TOKEN"
+        },
+        {
+          "kind": "rest",
+          "ref": "https://api.treg.io",
+          "auth_env": "TREG_API_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Unified pay-per-call agent proxy and MCP gateway for curated public trend and search providers."
+    },
+    {
+      "id": "apify",
+      "name": "Apify",
+      "category": "research-trends",
+      "capabilities": [
+        "social-scraping",
+        "product-reviews",
+        "audience-comments"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "apify",
+          "auth_env": "APIFY_API_TOKEN"
+        },
+        {
+          "kind": "cli",
+          "ref": "apify",
+          "auth_env": "APIFY_API_TOKEN"
+        },
+        {
+          "kind": "rest",
+          "ref": "https://api.apify.com",
+          "auth_env": "APIFY_API_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Public-facing actors only; preserve source URLs and verbatim quotes."
+    },
+    {
+      "id": "firecrawl",
+      "name": "Firecrawl",
+      "category": "research-trends",
+      "capabilities": [
+        "web-crawl",
+        "markdown-extraction",
+        "pricing-snapshots"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "firecrawl",
+          "auth_env": "FIRECRAWL_API_KEY"
+        },
+        {
+          "kind": "rest",
+          "ref": "https://api.firecrawl.dev",
+          "auth_env": "FIRECRAWL_API_KEY"
+        }
+      ],
+      "public_only": true,
+      "notes": "Extracts public competitor websites and landing pages into structured markdown while respecting robots rules."
+    },
+    {
+      "id": "tgstat",
+      "name": "TGStat",
+      "category": "research-trends",
+      "capabilities": [
+        "telegram-channels",
+        "category-benchmarks",
+        "brand-mentions"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "https://api.tgstat.ru",
+          "auth_env": "TGSTAT_API_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Tracks open Telegram channels and public post metrics only."
+    },
+    {
+      "id": "youtube-data-api",
+      "name": "YouTube Data API",
+      "category": "research-trends",
+      "capabilities": [
+        "video-metadata",
+        "comment-threads",
+        "audience-language"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "https://www.googleapis.com/youtube/v3",
+          "auth_env": "YOUTUBE_API_KEY"
+        }
+      ],
+      "public_only": true,
+      "notes": "Extracts verbatim public viewer comments with video ID and timestamp references."
+    },
+    {
+      "id": "ad-libraries",
+      "name": "Public Ad Libraries",
+      "category": "research-trends",
+      "capabilities": [
+        "ad-creatives",
+        "offer-monitoring",
+        "landing-inspection"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "public-ad-libraries",
+          "auth_env": null
+        }
+      ],
+      "public_only": true,
+      "notes": "Open web libraries including Meta Ad Library, TikTok Creative Center, and Google Ads Transparency."
+    },
+    {
+      "id": "greenlight",
+      "name": "GreenLight Dash / Forge",
+      "category": "media-production",
+      "capabilities": [
+        "3d-scenes",
+        "product-visualizations",
+        "reels-edits",
+        "video-styles"
+      ],
+      "transports": [
+        {
+          "kind": "cli",
+          "ref": "greenlight-forge",
+          "auth_env": null
+        }
+      ],
+      "public_only": true,
+      "notes": "Connected via local GreenLight Forge / Dash CLI workflow; no raw secrets stored here."
+    },
+    {
+      "id": "openmotion",
+      "name": "OpenMotion",
+      "category": "media-production",
+      "capabilities": [
+        "motion-graphics",
+        "editable-video-templates",
+        "reference-recreation"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "openmotion",
+          "auth_env": null
+        }
+      ],
+      "public_only": true,
+      "notes": "Supports template-to-video, director, and production workflows over MCP."
+    },
+    {
+      "id": "magnific",
+      "name": "Magnific",
+      "category": "media-production",
+      "capabilities": [
+        "image-generation",
+        "upscaling",
+        "retouching",
+        "visual-variations"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "magnific",
+          "auth_env": null
+        },
+        {
+          "kind": "rest",
+          "ref": "https://api.magnific.ai",
+          "auth_env": "MAGNIFIC_API_KEY"
+        }
+      ],
+      "public_only": true,
+      "notes": "Prefer harness-native Magnific MCP when connected; fall back to REST with MAGNIFIC_API_KEY."
+    },
+    {
+      "id": "voice-studio",
+      "name": "Voice Studio",
+      "category": "media-production",
+      "capabilities": [
+        "tts-voiceover",
+        "brand-voice",
+        "audio-prep"
+      ],
+      "transports": [
+        {
+          "kind": "cli",
+          "ref": "voice-studio",
+          "auth_env": null
+        }
+      ],
+      "public_only": true,
+      "notes": "Local Voice Studio installation for voiceover generation, consistent brand voice, and narration audio prep without cloud lock-in."
+    },
+    {
+      "id": "hyperframes",
+      "name": "HyperFrames",
+      "category": "media-production",
+      "capabilities": [
+        "code-to-video",
+        "motion-graphics",
+        "kinetic-typography",
+        "srt-sync",
+        "transparent-overlays"
+      ],
+      "transports": [
+        {
+          "kind": "cli",
+          "ref": "hyperframes",
+          "auth_env": null
+        }
+      ],
+      "public_only": true,
+      "notes": "Agent-native HTML/CSS/JS/GSAP frame-by-frame motion engine for crisp UI demos, charts, titles, and SRT-synced captions."
+    },
+    {
+      "id": "ffmpeg",
+      "name": "FFmpeg",
+      "category": "media-production",
+      "capabilities": [
+        "screen-capture",
+        "video-assembly",
+        "audio-normalization",
+        "subtitle-burn",
+        "qc-frame-extract"
+      ],
+      "transports": [
+        {
+          "kind": "cli",
+          "ref": "ffmpeg",
+          "auth_env": null
+        }
+      ],
+      "public_only": true,
+      "notes": "Local media capture, multi-aspect assembly (9:16, 16:9, 1:1), loudness normalization, subtitle burning, and QC keyframe extraction."
+    },
+    {
+      "id": "google-colab",
+      "name": "Google Colab",
+      "category": "media-production",
+      "capabilities": [
+        "cloud-gpu-render",
+        "batch-whisper",
+        "video-upscaling",
+        "background-removal",
+        "broll-generation"
+      ],
+      "transports": [
+        {
+          "kind": "cli",
+          "ref": "colab",
+          "auth_env": null
+        }
+      ],
+      "public_only": true,
+      "notes": "Offloads heavy GPU workloads (T4/L4/A100/H100) such as batch transcription, upscaling, roto/background removal, and heavy renders."
+    },
+    {
+      "id": "whisper-stt",
+      "name": "Whisper STT",
+      "category": "media-production",
+      "capabilities": [
+        "speech-to-text",
+        "word-timestamps",
+        "srt-export"
+      ],
+      "transports": [
+        {
+          "kind": "cli",
+          "ref": "whisper",
+          "auth_env": null
+        },
+        {
+          "kind": "cli",
+          "ref": "colab",
+          "auth_env": null
+        }
+      ],
+      "public_only": true,
+      "notes": "Generates SRT/word-level subtitle timings locally or offloaded to Google Colab GPU."
+    },
+    {
+      "id": "support-and-refusals",
+      "name": "Support and Refusals Log",
+      "category": "feedback-crm",
+      "capabilities": [
+        "support-tickets",
+        "public-comments",
+        "refusal-interviews"
+      ],
+      "transports": [
+        {
+          "kind": "cli",
+          "ref": "project-feedback-log",
+          "auth_env": null
+        }
+      ],
+      "public_only": true,
+      "notes": "Indexes anonymized or public verbatim feedback without exposing personal credentials or PII."
+    },
+    {
+      "id": "telegram-publishing",
+      "name": "Telegram Publishing",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "channel-posts",
+        "scheduled-publishing",
+        "post-metrics"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "telegram",
+          "auth_env": "TELEGRAM_BOT_TOKEN"
+        },
+        {
+          "kind": "rest",
+          "ref": "https://api.telegram.org",
+          "auth_env": "TELEGRAM_BOT_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Publishes approved packages to owned Telegram channels and reads public channel engagement metrics."
+    },
+    {
+      "id": "youtube-publishing",
+      "name": "YouTube Publishing",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "video-upload",
+        "metadata-update",
+        "channel-analytics"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "https://www.googleapis.com/youtube/v3",
+          "auth_env": "YOUTUBE_OAUTH_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Publishes approved video packages and reads owned channel performance statistics."
+    },
+    {
+      "id": "web-cms-publishing",
+      "name": "Web CMS Publishing",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "article-publishing",
+        "landing-updates",
+        "media-assets"
+      ],
+      "transports": [
+        {
+          "kind": "cli",
+          "ref": "cms-publish",
+          "auth_env": "WEB_CMS_API_TOKEN"
+        },
+        {
+          "kind": "rest",
+          "ref": "cms-rest-api",
+          "auth_env": "WEB_CMS_API_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Generic CMS publishing connector for web articles, landing pages, and public media assets."
+    }
+  ]
+}

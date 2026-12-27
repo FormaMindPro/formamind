@@ -227,7 +227,7 @@ function selftest() {
     fs.writeFileSync(p, text);
   };
   try {
-    write('AGENTS.md', '# law\nA fitting role is `route-6`; `' + V + '-haiku` is not a profile.\n');
+    write('AGENTS.md', '# law\nA fitting role runs in Epic 7 (`channels`); `' + V + '-haiku` is not a profile.\n');
     write('.forma/plumb/plumb-run.cjs', "'use strict';\nconst f = () => ({ " + FB + ": '" + HK + "' });\n");
     write('.forma/i18n/messages/en.json', '{ "' + V + '.haiku.leader": "leader" }\n');
     write('project/config/PROJECT.md', '# project\n\n| Routes | value |\n| --- | --- |\n| external executor <!-- k:routes.plumb --> | `haiku` - the local fallback; `jev` - external |\n');
@@ -244,7 +244,7 @@ function selftest() {
     check('a vendor selector in PROJECT.md = RED', /PROJECT\.md.*selector/.test(redText));
     check('a `model:` value is allowed', !/plumb\.md:.*claude-haiku/.test(redText));
 
-    write('AGENTS.md', '# law\nA fitting role is `route-6`.\n');
+    write('AGENTS.md', '# law\nA fitting role runs in Epic 7 (`channels`).\n');
     write('.forma/plumb/plumb-run.cjs', "'use strict';\nconst fallback = () => ({ fallback: 'local' });\n");
     write('.forma/i18n/messages/en.json', '{ "plumb.local.leader": "leader" }\n');
     write('project/config/PROJECT.md', '# project\n\n| Routes | value |\n| --- | --- |\n| external executor <!-- k:routes.plumb --> | `local` - the local fallback; `jev` - external |\n');

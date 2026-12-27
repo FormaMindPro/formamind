@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "schema": "forma.video-formats.v1",
+  "owner": "Describer",
+  "default_outputs": [
+    "9:16",
+    "16:9",
+    "cover"
+  ],
+  "qc_frames": [
+    0.5,
+    2.0,
+    "mid",
+    "cta",
+    "end"
+  ],
+  "formats": [
+    {
+      "id": "feature-demo-30s",
+      "title": "Feature Demo (30s)",
+      "dominant_barrier": "simplicity",
+      "target_duration_sec": 30,
+      "aspect_ratios": [
+        "9:16",
+        "16:9",
+        "1:1"
+      ],
+      "beats": [
+        {
+          "name": "hook",
+          "time_range": "0-3s",
+          "goal": "Show the finished outcome in one crisp real frame before explaining steps.",
+          "source_type": "screen-capture"
+        },
+        {
+          "name": "problem",
+          "time_range": "3-8s",
+          "goal": "Name the exact friction point using plain audience language.",
+          "source_type": "kinetic-typography"
+        },
+        {
+          "name": "walkthrough",
+          "time_range": "8-22s",
+          "goal": "Demonstrate the minimal end-to-end flow with zoomed UI callouts.",
+          "source_type": "screen-capture"
+        },
+        {
+          "name": "proof",
+          "time_range": "22-27s",
+          "goal": "Display the tangible output or measured result without exaggeration.",
+          "source_type": "asset-overlay"
+        },
+        {
+          "name": "cta",
+          "time_range": "27-30s",
+          "goal": "Close with one clear next action and matching end card.",
+          "source_type": "title-card"
+        }
+      ],
+      "preferred_engines": [
+        "ffmpeg",
+        "hyperframes",
+        "voice-studio",
+        "whisper-stt"
+      ],
+      "guard_note": "Use real captured UI states only; never speed up lag or fake outcomes to appear simpler."
+    },
+    {
+      "id": "build-in-public",
+      "title": "Build in Public",
+      "dominant_barrier": "honesty",
+      "target_duration_sec": 45,
+      "aspect_ratios": [
+        "9:16",
+        "16:9"
+      ],
+      "beats": [
+        {
+          "name": "hook",
+          "time_range": "0-3s",
+          "goal": "Open with the concrete decision, mistake, or trade-off from this cycle.",
+          "source_type": "talking-head-or-title"
+        },
+        {
+          "name": "context",
+          "time_range": "3-12s",
+          "goal": "Anchor the scene in the real artifact, card, or metric being changed.",
+          "source_type": "asset-overlay"
+        },
+        {
+          "name": "decision",
+          "time_range": "12-28s",
+          "goal": "Show what failed, what changed, and the constraint that drove the choice.",
+          "source_type": "screen-capture"
+        },
+        {
+          "name": "lesson",
+          "time_range": "28-39s",
+          "goal": "Distill one reusable takeaway grounded in verified evidence.",
+          "source_type": "kinetic-typography"
+        },
+        {
+          "name": "cta",
+          "time_range": "39-45s",
+          "goal": "Invite honest feedback or share what ships in the next iteration.",
+          "source_type": "title-card"
+        }
+      ],
+      "preferred_engines": [
+        "voice-studio",
+        "hyperframes",
+        "ffmpeg",
+        "whisper-stt"
+      ],
+      "guard_note": "Keep failures and trade-offs unedited; never fabricate traction numbers or hide known limits."
+    },
+    {
+      "id": "problem-real-fix",
+      "title": "Problem and Real Fix",
+      "dominant_barrier": "individuality",
+      "target_duration_sec": 40,
+      "aspect_ratios": [
+        "9:16",
+        "16:9",
+        "1:1"
+      ],
+      "beats": [
+        {
+          "name": "hook",
+          "time_range": "0-3s",
+          "goal": "Call out the specific scenario where generic solutions break down.",
+          "source_type": "kinetic-typography"
+        },
+        {
+          "name": "edge-case",
+          "time_range": "3-12s",
+          "goal": "Visualize the real user case or verbatim quote showing why it matters.",
+          "source_type": "asset-overlay"
+        },
+        {
+          "name": "fix",
+          "time_range": "12-28s",
+          "goal": "Walk through the tailored fix step by step on real data or layout.",
+          "source_type": "screen-capture"
+        },
+        {
+          "name": "fit-check",
+          "time_range": "28-35s",
+          "goal": "State clearly who this fix helps and where it is not the right fit.",
+          "source_type": "kinetic-typography"
+        },
+        {
+          "name": "cta",
+          "time_range": "35-40s",
+          "goal": "Prompt viewers to bring their own edge case or try the documented flow.",
+          "source_type": "title-card"
+        }
+      ],
+      "preferred_engines": [
+        "ffmpeg",
+        "hyperframes",
+        "voice-studio",
+        "whisper-stt",
+        "greenlight"
+      ],
+      "guard_note": "Ground the problem in verbatim evidence or real logs; never generalize one edge case to every user."
+    },
+    {
+      "id": "before-after",
+      "title": "Before and After",
+      "dominant_barrier": "beauty",
+      "target_duration_sec": 25,
+      "aspect_ratios": [
+        "9:16",
+        "16:9",
+        "1:1"
+      ],
+      "beats": [
+        {
+          "name": "hook",
+          "time_range": "0-3s",
+          "goal": "Flash the contrast between the raw before state and refined after state.",
+          "source_type": "split-compare"
+        },
+        {
+          "name": "before",
+          "time_range": "3-9s",
+          "goal": "Hold the real baseline long enough for flaws and clutter to read clearly.",
+          "source_type": "screen-capture"
+        },
+        {
+          "name": "transition",
+          "time_range": "9-14s",
+          "goal": "Reveal the structural craft change with clean, unhurried motion.",
+          "source_type": "motion-graphic"
+        },
+        {
+          "name": "after",
+          "time_range": "14-21s",
+          "goal": "Inspect key visual details at readable framing under consistent lighting.",
+          "source_type": "asset-overlay"
+        },
+        {
+          "name": "cta",
+          "time_range": "21-25s",
+          "goal": "End on the strongest clean frame with a minimal, balanced call to action.",
+          "source_type": "title-card"
+        }
+      ],
+      "preferred_engines": [
+        "hyperframes",
+        "greenlight",
+        "magnific",
+        "ffmpeg",
+        "openmotion"
+      ],
+      "guard_note": "Compare under matched scale, crop, and conditions; never degrade the before state artificially."
+    },
+    {
+      "id": "myth-vs-reality",
+      "title": "Myth vs Reality",
+      "dominant_barrier": "naturalness",
+      "target_duration_sec": 35,
+      "aspect_ratios": [
+        "9:16",
+        "16:9"
+      ],
+      "beats": [
+        {
+          "name": "hook",
+          "time_range": "0-3s",
+          "goal": "State the common assumption in plain spoken rhythm without hype.",
+          "source_type": "kinetic-typography"
+        },
+        {
+          "name": "myth",
+          "time_range": "3-10s",
+          "goal": "Show how the myth sounds in everyday practice and why people believe it.",
+          "source_type": "asset-overlay"
+        },
+        {
+          "name": "reality",
+          "time_range": "10-24s",
+          "goal": "Contrast it with the real workflow or grounded evidence in plain sight.",
+          "source_type": "screen-capture"
+        },
+        {
+          "name": "nuance",
+          "time_range": "24-30s",
+          "goal": "Clarify the natural boundary where the rule holds and any exception.",
+          "source_type": "kinetic-typography"
+        },
+        {
+          "name": "cta",
+          "time_range": "30-35s",
+          "goal": "Close with a grounded question or direct reference link.",
+          "source_type": "title-card"
+        }
+      ],
+      "preferred_engines": [
+        "voice-studio",
+        "hyperframes",
+        "whisper-stt",
+        "ffmpeg",
+        "google-colab"
+      ],
+      "guard_note": "Steelman the myth fairly and keep tone conversational; never rely on straw-man claims or forced urgency."
+    }
+  ]
+}

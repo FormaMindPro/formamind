@@ -1,7 +1,7 @@
 ---
 name: run-protocol-engine
 description: Run — changes the protocol engine's extension machinery (extensions.cjs, engine-to-protocol.cjs), moves/sorts files across project/extensions and the protocol clone (branch dev), verifies by check/test runs, commits in the protocol clone without push
-model: opencode-go/deepseek-v4.1-flash-fast
+model: opencode-go/muse-ember-1.1
 tier: standard
 effort: medium
 tools:

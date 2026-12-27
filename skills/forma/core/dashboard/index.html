@@ -1,107 +1,145 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kanban</title>
-<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="web/css/base.css">
-<link rel="stylesheet" href="web/css/panels.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FormaMind Dashboard v3</title>
+  <link rel="icon" href="/favicon.ico" type="image/svg+xml">
+  <link rel="stylesheet" href="web/css/v3-hub-theme.css">
 </head>
-<body>
-<header>
-  <h1><span id="proj"></span></h1><nav class="tabs"><span class="tab on" data-view="dash" data-i18n="tab.dashboard">Dashboard</span><span class="tab" data-view=".forma/board" data-i18n="tab.board">Kanban</span><span class="tab" data-view="interview" data-i18n="tab.interview">Interview</span><span class="tab" data-view="docs" data-i18n="tab.docs">Documentation</span><span class="tab" data-view="economy" data-i18n="tab.economy">Economy</span><span class="tab" data-view="graphs" data-i18n="tab.graphs">Graphs</span><span class="tab" data-view="settings" data-i18n="tab.settings">Settings</span></nav>
-  <select id="lang" class="lang" aria-label="Language"></select>
-  <span class="meta" id="gen"></span>
-</header>
-<div id="view-dash" class="lx"><div class="wrap" id="dash">
-  <section class="tiles" id="dash-kpi"></section>
-  <div class="grid2">
-    <section class="e-card">
-      <h3 data-i18n="dash.epics.title">Progress by epic</h3>
-      <div id="dash-epics"></div>
-    </section>
-    <section class="e-card">
-      <h3 data-i18n="dash.crit.title">Critical path</h3>
-      <ol class="crit" id="dash-crit"></ol>
-    </section>
+<body class="mode-city-hud">
+  <!-- Stationary frosted city backdrop for the 9 hub sections -->
+  <div class="hub-city-bg" id="hub-city-bg" aria-hidden="true">
+    <img id="hub-city-bg-img" src="web/assets/city-atlas-widescreen.jpg" alt="" onerror="this.onerror=null;this.src='web/assets/city-atlas-topdown.jpg';">
   </div>
-  <section class="e-card">
-    <div class="tbl-head">
-      <h3 data-i18n="dash.table.title">Cards</h3>
-      <div class="tbl-tools">
-        <input type="search" id="dash-q" data-i18n-ph="dash.search.ph" placeholder="Search by code, title…">
-        <span class="e-seg" id="dash-switch"><span class="on" data-view="table" data-i18n="dash.view.table">Table</span><span data-view="kanban" data-i18n="dash.view.kanban">Kanban</span></span>
-      </div>
+
+  <!-- Full-bleed 16:9 City Atlas + centered 1:1 SVG 10-pin overlay (active on City tab) -->
+  <div class="atlas-frame" id="city-atlas-frame" aria-label="Interactive city map">
+    <div class="atlas-stage" id="city-atlas-stage">
+      <img id="city-map-img" src="web/assets/city-atlas-widescreen.jpg" alt="Square city atlas" onerror="this.onerror=null;this.src='web/assets/city-atlas-topdown.jpg';">
+      <svg class="overlay-svg" id="city-overlay-svg" viewBox="0 0 1000 1000" role="img" aria-label="Interactive 10-epic city overlay">
+        <g id="city-compass-layer"></g>
+        <g id="city-links-layer"></g>
+        <g id="city-pins-layer"></g>
+      </svg>
     </div>
-    <div id="dash-filters"></div>
-    <div id="dash-table"></div>
-    <div id="dash-kanban" hidden></div>
-  </section>
-</div></div>
-<div id="view-board" hidden>
-<div class="bar" id="bar">
-  <div class="bar-head"><input type="search" class="hq" id="q" data-i18n-ph="board.search" placeholder="Find: number (107), code, title… Enter — open"><span class="meta" id="qn"></span><div class="stats" id="stats"></div></div>
-  <div class="bar-sel"><button type="button" class="bar-toggle" id="bar-toggle">Filters ▾</button><span class="bar-sum" id="bar-sum"></span></div>
-  <div class="row bar-goals" id="f-goal"></div>
-  <div class="bar-body">
-  <div class="row"><b data-i18n="board.slice">Slice</b><span id="group"></span></div>
-  <div class="row" id="f-state"></div>
-  <div class="row" id="f-epic"></div>
-  <div class="row" id="f-assignee"></div>
-  <div class="row" id="f-route"></div>
-  <div class="row" id="f-rdy"></div>
   </div>
-</div>
-<main id="main"></main>
-<div id="view-goals" class="lx" hidden><div class="wrap"><div id="chain"></div></div></div>
-</div>
-<div id="view-interview" class="lx" hidden><div class="wrap"><div id="interview"></div></div></div>
-<div id="view-nodes" class="lx" hidden><div class="wrap"><div id="nodes"></div></div></div>
-<div id="view-docs" class="lx" hidden><div class="wrap"><div id="docs"></div></div></div>
-<div id="view-economy" class="lx" hidden><div class="wrap"><div id="economy"></div></div></div>
-<div id="view-graphs" class="lx" hidden><div class="wrap"><div id="graphs"></div></div></div>
-<div id="view-settings" hidden>
-  <nav class="lawnav" id="settings-nav">
-    <span class="chip on" data-stab="law" data-i18n="set.tab.law">Law</span>
-    <span class="chip" data-stab="project" data-i18n="set.tab.project">Project</span>
-    <span class="chip" data-stab="engine" data-i18n="set.tab.engine">Engine</span>
-    <span class="chip" data-stab="structure" data-i18n="set.tab.structure">Structure</span>
-    <span class="chip" data-stab="schema" data-i18n="set.tab.schema">Engine structure</span>
-    <span class="chip" data-stab="roles" data-i18n="tab.roles">Roles</span>
-    <span class="chip" data-stab="models" data-i18n="tab.models">Models</span>
-    <span class="chip" data-stab="forma-engine" data-i18n="tab.formaEngine">&lt;/&gt; Engine Map</span>
-  </nav>
-  <div id="view-law"></div>
-  <div id="view-project" class="lx" hidden><div class="wrap"><div id="project"></div></div></div>
-  <div id="view-engine" class="lx" hidden><div class="wrap"><div id="engine"></div></div></div>
-  <div id="view-structure" class="lx" hidden><div class="wrap"><div id="structure"></div></div></div>
-  <div id="view-schema" class="lx" hidden><div class="wrap"><div id="schema"></div></div></div>
-  <div id="view-roles" class="lx" hidden><div class="wrap"><div id="roles"></div></div></div>
-  <div id="view-models" class="lx" hidden><div class="wrap"><div id="models"></div></div></div>
-  <div id="view-forma-engine" class="lx" hidden><div class="wrap"><div id="forma-engine"></div></div></div>
-</div>
-<dialog id="dlg"></dialog>
-<script src="web/js/i18n.js"></script>
-<script src="web/js/common.js"></script>
-<script src="web/js/economy.js"></script>
-<script src="web/js/graphs.js"></script>
-<script src="web/js/chain.js"></script>
-<script src="web/js/interview.js"></script>
-<script src="web/js/docs.js"></script>
-<script src="web/js/structure.js"></script>
-<script src="web/js/schema.js"></script>
-<script src="web/js/bort.js"></script>
-<script src="web/js/engine.js"></script>
-<script src="web/js/nodes.js"></script>
-<script src="web/js/forma.js"></script>
-<script src="web/js/roles.js"></script>
-<script src="web/js/models.js"></script>
-<script src="web/js/forma-engine.js"></script>
-<script src="web/js/law.js"></script>
-<script src="web/js/board.js"></script>
-<script src="web/js/dash.js"></script>
-<script src="web/js/app.js"></script>
+
+  <!-- Pixel-locked unified 44px glass topbar + Project Settings drawer (0px shift across all 10 tabs) -->
+  <div class="topbar-wrap" id="topbar-wrap">
+    <header class="topbar" id="v3-topbar">
+      <div class="brand">
+        <div class="brand-mark" id="ui-brand-mark">FM</div>
+        <div>
+          <h1 id="ui-brand-title">Forma City</h1>
+          <div class="brand-meta">
+            <span class="live-dot" id="ui-live-dot" aria-hidden="true"></span>
+            <span id="ui-brand-sub">Protocol v3</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" id="v3-nav-tabs" aria-label="Dashboard sections">
+        <button type="button" class="nav-tab active" data-tab="city" data-v3-i18n="v3.tab.city">City</button>
+        <button type="button" class="nav-tab" data-tab="economy" data-v3-i18n="v3.tab.economy">Economy</button>
+        <button type="button" class="nav-tab" data-tab="processes" data-v3-i18n="v3.tab.processes">Processes</button>
+        <button type="button" class="nav-tab" data-tab="graphs" data-v3-i18n="v3.tab.graphs">Resources</button>
+        <button type="button" class="nav-tab" data-tab="goals" data-v3-i18n="v3.tab.goals">Goals</button>
+        <button type="button" class="nav-tab" data-tab="forma" data-v3-i18n="v3.tab.forma">Forma</button>
+        <button type="button" class="nav-tab" data-tab="kanban" data-v3-i18n="v3.tab.kanban">Management</button>
+        <button type="button" class="nav-tab" data-tab="production" data-v3-i18n="v3.tab.production">Production</button>
+        <button type="button" class="nav-tab" data-tab="docs" data-v3-i18n="v3.tab.docs">Docs</button>
+        <button type="button" class="nav-tab" data-tab="project" data-v3-i18n="v3.tab.project">Project</button>
+      </nav>
+
+      <div class="controls">
+        <select class="hud-loc-select" id="cfg-location" aria-label="City location"></select>
+        <button type="button" class="hud-mode-btn" id="btn-hud-mode" title="Toggle: clean map / glass panels">&#9703; Map</button>
+        <div class="seg" role="group" aria-label="Data mode">
+          <button type="button" id="mode-demo" aria-pressed="false" data-v3-i18n="v3.mode.demo">Demo</button>
+          <button type="button" id="mode-real" aria-pressed="true" data-v3-i18n="v3.mode.real">Real</button>
+        </div>
+        <button type="button" class="icon-btn" id="btn-presets-toggle" aria-expanded="false" aria-controls="presets-bar" title="Project settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="presets-bar" id="presets-bar" aria-label="Project Settings">
+      <div class="presets-row">
+        <div class="presets-group">
+          <span class="presets-title" id="ui-presets-title" data-v3-i18n="v3.settings.title">Project Settings</span>
+
+          <div class="p-field">
+            <label for="cfg-lang" id="lbl-lang" data-v3-i18n="v3.settings.lang">Language</label>
+            <select id="cfg-lang" aria-label="Language">
+              <option value="en">EN</option>
+              <option value="ru">RU</option>
+            </select>
+          </div>
+
+          <div class="p-field">
+            <label for="cfg-cycle" id="lbl-cycle" data-v3-i18n="v3.settings.cycle">Cycle volume</label>
+            <input type="number" id="cfg-cycle" min="1" max="200" step="1" value="25" readonly>
+          </div>
+
+          <div class="p-field">
+            <label for="cfg-parallel" id="lbl-parallel" data-v3-i18n="v3.settings.parallel">Parallel jobs</label>
+            <input type="number" id="cfg-parallel" min="1" max="50" step="1" value="6" readonly>
+          </div>
+
+          <div class="p-field">
+            <label for="cfg-attempts" id="lbl-attempts" data-v3-i18n="v3.settings.attempts">Attempts / task</label>
+            <input type="number" id="cfg-attempts" min="1" max="10" step="1" value="3" readonly>
+          </div>
+        </div>
+
+        <div class="presets-group">
+          <div class="ram-pill" id="ram-pill" title="RAM drive status">
+            <span class="w-dot" id="ram-dot"></span>
+            <span id="ram-label">RAM ...</span>
+            <span class="ram-bar" aria-hidden="true"><i id="ram-bar-fill" style="width:0%"></i></span>
+            <span class="mono" id="ram-pct">--</span>
+          </div>
+
+          <button type="button" class="pin-btn" id="btn-presets-pin" aria-pressed="false" title="Pin settings bar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 17v5"/>
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+            </svg>
+            <span id="pin-btn-lbl" data-v3-i18n="v3.settings.pin">Pin</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Main shell with all 10 view containers -->
+  <div class="shell" id="v3-shell">
+    <div id="view-city" class="view view-city"></div>
+    <div id="view-economy" class="view" hidden></div>
+    <div id="view-processes" class="view" hidden></div>
+    <div id="view-graphs" class="view" hidden></div>
+    <div id="view-goals" class="view" hidden></div>
+    <div id="view-forma" class="view" hidden></div>
+    <div id="view-kanban" class="view" hidden></div>
+    <div id="view-production" class="view" hidden></div>
+    <div id="view-docs" class="view" hidden></div>
+    <div id="view-project" class="view" hidden></div>
+  </div>
+
+  <dialog id="v3-modal"></dialog>
+
+  <script src="web/js/i18n.js"></script>
+  <script src="web/js/v3-locations.js"></script>
+  <script src="web/js/v3-shell.js"></script>
+  <script src="web/js/v3-city.js"></script>
+  <script defer src="web/js/v3-economy-processes.js" onerror="void 0"></script>
+  <script defer src="web/js/v3-graphs-goals-forma.js" onerror="void 0"></script>
+  <script defer src="web/js/v3-kanban-production.js" onerror="void 0"></script>
+  <script defer src="web/js/v3-docs-project.js" onerror="void 0"></script>
 </body>
 </html>
