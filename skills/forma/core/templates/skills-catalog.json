@@ -198,6 +198,13 @@
       "summary": "Local one-call FFmpeg editing, scene-strip look/storyboard, Whisper captions, pause/filler removal, face-tracking 9:16 reframe, loudness normalization, self-checks, and MCP server (MIT, upstream kajisho5/ffmpeg-skill)."
     },
     {
+      "id": "manim",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "Sleeping skill for Manim Community Edition 0.22.x programmatic explanatory animations (math, algorithms, flowcharts, state diagrams, exploded layers, Typst formulas, portrait layouts; MIT, upstream awesome-skills/manim-skill)."
+    },
+    {
       "id": "ui-verify",
       "category": "quality-engineering",
       "origin": "core",
