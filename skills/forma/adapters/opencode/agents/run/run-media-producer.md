@@ -11,7 +11,7 @@ tools:
   grep: true
   glob: true
   bash: true
-skills: caveman, content-factory, video-blueprint
+skills: caveman, content-factory, video-blueprint, ffmpeg-skill
 ---
 
 # `run-media-producer`

@@ -191,6 +191,13 @@
       "summary": "Reference deconstruction, internal asset grounding (_assets.json/docs/cards), video-blueprint.json schema, local-cloud assembly (Voice Studio, HyperFrames, GreenLight, Colab, FFmpeg), and QC frames."
     },
     {
+      "id": "ffmpeg-skill",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "Local one-call FFmpeg editing, scene-strip look/storyboard, Whisper captions, pause/filler removal, face-tracking 9:16 reframe, loudness normalization, self-checks, and MCP server (MIT, upstream kajisho5/ffmpeg-skill)."
+    },
+    {
       "id": "ui-verify",
       "category": "quality-engineering",
       "origin": "core",

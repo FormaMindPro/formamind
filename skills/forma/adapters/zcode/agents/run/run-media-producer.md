@@ -5,7 +5,7 @@ model: GLM-5.3-Flash
 tier: standard
 effort: high
 tools: Read, Write, Edit, Grep, Glob, Bash(node .claude/scripts/resources.cjs register *), Bash(node .claude/scripts/graph-query.cjs *)
-uses: caveman, content-factory, video-blueprint
+uses: caveman, content-factory, video-blueprint, ffmpeg-skill
 ---
 
 # `run-media-producer`

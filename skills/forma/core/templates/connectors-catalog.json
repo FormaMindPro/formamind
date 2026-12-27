@@ -308,9 +308,22 @@
         "video-assembly",
         "audio-normalization",
         "subtitle-burn",
-        "qc-frame-extract"
+        "qc-frame-extract",
+        "scene-strip-storyboard",
+        "pause-removal",
+        "face-tracking-reframe"
       ],
       "transports": [
+        {
+          "kind": "mcp",
+          "ref": "ffmpeg-skill",
+          "auth_env": null
+        },
+        {
+          "kind": "cli",
+          "ref": "ffmpeg-skill",
+          "auth_env": null
+        },
         {
           "kind": "cli",
           "ref": "ffmpeg",
@@ -318,7 +331,7 @@
         }
       ],
       "public_only": true,
-      "notes": "Local media capture, multi-aspect assembly (9:16, 16:9, 1:1), loudness normalization, subtitle burning, and QC keyframe extraction."
+      "notes": "Local-first media processing via ffmpeg-skill (MIT, one-call edit/make short/look/prove with self-checks and optional MCP server) and raw ffmpeg CLI with GPU encoders."
     },
     {
       "id": "google-colab",
