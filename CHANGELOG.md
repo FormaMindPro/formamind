@@ -3,6 +3,17 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.1] - 2026-12-27
+### Added
+- **Theme Packs (`skills/forma/core/dashboard/lib/theme-packs.cjs`, `web/themes/{ancient,future}/`, `web/themes/pack.schema.json`, `scripts/theme-pack.cjs`):** two-layer location/theme pack architecture supporting built-in (`ancient`, `future`) and custom project packs (`project/dashboard/themes/<id>/`), served via `GET /api/v3/themes` and `GET /themes/<id>/*` with `pathUnder` guards; dynamic client resolver `FORMA_THEME_PACKS` switching `data-location`, per-pack `theme.css`, and `--asset-*` CSS variables; plus `theme-pack.cjs` CLI (`--list`, `--list-slots`, `--create`, `--validate`) with Style DNA `prompts.json`.
+- **Full Dark Smoked-Glass Theme & Light/Dark Toggle (`index.html`, `web/js/v3-shell.js`, `web/css/v3-hub-theme.css`):** replaced the topbar `Demo / Real` toggle with a global `Light / Dark` theme switcher (`forma.v3.theme`) delivering a cohesive translucent smoked-slate glass theme across all 10 dashboard tabs, modals, SVG charts, and dark-adapted Wu-Xing canvas.
+- **AI-Robot Sprite Sheets for Roles (`web/themes/{ancient,future}/assets/citizens-sheet.webp`):** pixel-centered `6×5` (30 ancient Zhou ceramic/bronze automata) and `8×7` (56 futuristic Forma Mind mecha/ceramic AI-robots) sprite sheets wired to **Forma → Roles** cards and role modals with dynamic `cols × rows` grid metadata.
+- **AI Brand & Engine Medallions (`web/assets/brand-icons-sheet.webp`, `FORMA_BRAND_ICONS`):** pixel-centered `4×3` sculpted brand emblem medallions (`54×54 px` / `56×56 px`) and per-family color accents across **Forma → Models** (cards, table, harness tiles) and **Forma → Engines** (including reserve `codex` and `qwen` entries and `muse` matching).
+
+### Fixed
+- **Project-default dashboard language (`serve.js`, `web/js/i18n.js`, `web/js/v3-shell.js`):** `GET /locales.json` now derives `default` from `PROJECT.md` (`<!-- k:language -->`) without locking fallback into `localStorage`, and aligned `#cfg-lang` on a single horizontal line in `#presets-bar`.
+- **Inline Nodes + Helpers preset bar & Processes wave scroll (`v3-shell.js`, `v3-economy-processes.js`):** displayed model + effort on all 5 node chips and rendered all 5 helpers inline next to a divider (removing the collapsible dropdown); added a 12-wave internal vertical scrollbar (`.ep-chart-scroll-waves`) to Processes chart 2; removed the duplicate guard-hits panel from **Forma → Laws** (kept in **Forma → Guards**).
+
 ## [0.1.0] - 2026-12-27
 ### Added
 - **Pure 10-epic routing contract (`boards.json`, `route-labels`, `guard-route-transition`, `card-move`):** retired legacy `route-0..9` and `over-1..4` labels in favor of the 10-epic lane architecture (2 production lanes, 2 short gateways, 6 specialized workshops) with constructive exit gates and full test-suite alignment (85/85 suites green).

@@ -17,6 +17,9 @@ const path = require('path');
 const { collectBoardEconomy } = require('./v3-board-economy.cjs');
 const { collectContent } = require('./v3-content.cjs');
 const { collectFormaAndProject } = require('./v3-forma-project.cjs');
+const themePacks = require('../lib/theme-packs.cjs');
+
+const DASHBOARD_ROOT = path.resolve(__dirname, '..');
 
 const stateCache = new Map();
 
@@ -132,6 +135,7 @@ function buildV3State(projectRoot, opts) {
     forma: formaProject.forma,
     production: content.production,
     docs: content.docs,
+    themes: themePacks.loadThemePacks(DASHBOARD_ROOT, root),
   };
 
   stateCache.set(root, { state, builtAt: Date.now() });

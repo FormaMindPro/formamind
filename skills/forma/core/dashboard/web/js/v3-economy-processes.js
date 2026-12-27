@@ -3628,7 +3628,7 @@
             '<div class="ep-phead"><div><h3>' + esc(tr('v3.ep.proc.chart2Title', '2. Output by waves and standalone')) + '</h3><div class="ep-phead-sub">' + esc(tr('v3.ep.proc.chart2Sub', 'Click a bar to open that wave drawer above.')) + '</div></div>' +
               '<div class="ep-chart-legend" style="padding:0"><span><i class="ep-dot" style="background:#2f8f54"></i>' + esc(tr('v3.ep.proc.legendDone', 'done')) + '</span><span><i class="ep-dot" style="background:#d4762a"></i>' + esc(tr('v3.ep.proc.legendActive', 'active')) + '</span></div>' +
             '</div>' +
-            '<div class="ep-chart-box">' + chartWavesSvg + '</div>' +
+            '<div class="ep-chart-box ep-chart-scroll-waves">' + chartWavesSvg + '</div>' +
           '</section>' +
         '</div>' +
 

@@ -80,6 +80,7 @@ function loadLive() {
     v3State: require('./data/v3-state.cjs'),
     sessions: require('./lib/interview-sessions.cjs'),
     graphifyTrigger: require('./graphify-trigger.cjs'),
+    themePacks: require('./lib/theme-packs.cjs'),
   };
 }
 let live = loadLive();
@@ -547,6 +548,50 @@ function handleEvents(req, res) {
   req.on('close', () => sseClients.delete(res));
 }
 
+function handleV3Themes(req, res) {
+  try {
+    const payload = live.themePacks.loadThemePacks(ROOT, PROJECT_ROOT);
+    res.writeHead(200, {
+      'Content-Type': MIME['.json'],
+      'Cache-Control': 'no-store, must-revalidate',
+    });
+    res.end(JSON.stringify(payload));
+  } catch (err) {
+    sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+  }
+}
+
+function handleThemeAsset(req, res, urlPath) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return sendJson(res, 405, { ok: false, error: 'method not allowed' });
+  }
+  const rest = urlPath.slice('/themes/'.length);
+  const slashAt = rest.indexOf('/');
+  if (slashAt <= 0 || slashAt >= rest.length - 1) {
+    return sendJson(res, 400, { ok: false, error: 'bad theme asset path' });
+  }
+  const packId = rest.slice(0, slashAt);
+  const relPath = rest.slice(slashAt + 1);
+  const resolved = live.themePacks.resolveThemeAssetFile(ROOT, PROJECT_ROOT, packId, relPath);
+  if (!resolved.ok) {
+    return sendJson(res, resolved.status, { ok: false, error: resolved.error });
+  }
+  fs.readFile(resolved.filePath, (err, data) => {
+    if (err) {
+      return sendJson(res, 404, { ok: false, error: 'not found' });
+    }
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(resolved.filePath).toLowerCase()] || 'application/octet-stream',
+      'Cache-Control': 'no-store, must-revalidate',
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    res.end(data);
+  });
+}
+
 function handleV3State(req, res) {
   try {
     const fresh = queryOf(req).get('fresh') === '1';
@@ -970,7 +1015,20 @@ function handleStatic(req, res, urlPath) {
 }
 
 // The interface languages: one file per language in locales/ (web/js/i18n.js).
-function handleLocales(req, res) { sendJson(res, 200, { default: i18n.FALLBACK, locales: i18n.listLocales() }); }
+function handleLocales(req, res) {
+  const locales = i18n.listLocales();
+  let def = i18n.FALLBACK;
+  try {
+    const { projectFile, readIfExists } = require('./lib/fs.cjs');
+    const { langOf } = require('./data/interview-spec.cjs');
+    const md = readIfExists(projectFile(PROJECT_ROOT, 'PROJECT.md')) || '';
+    const projLang = langOf(md);
+    if (locales.some((l) => l.code === projLang)) def = projLang;
+  } catch (_e) {
+    def = i18n.FALLBACK;
+  }
+  sendJson(res, 200, { default: def, locales });
+}
 
 // The routes table: method + path -> a `(req, res)` function. No row - `handleStatic`.
 // ANY - a route that never looked at the method, even before the table; left so on purpose, so that request parsing does not change behavior.
@@ -1111,6 +1169,7 @@ const ROUTES = [
   { method: 'GET', path: '/api/doc', handle: handleApiDoc },
   { method: 'GET', path: '/api/card', handle: handleApiCard },
   { method: 'GET', path: '/api/v3/state', handle: handleV3State },
+  { method: 'GET', path: '/api/v3/themes', handle: handleV3Themes },
   { method: 'POST', state: true, path: '/api/v3/model-preset', handle: handleModelPreset },
   { method: 'GET', path: '/api/status', handle: handleApiStatus },
 ];
@@ -1168,6 +1227,7 @@ function handleRequest(req, res) {
     return route.handle(req, res);
   }
   if (ROUTES.some((r) => r.path === urlPath)) return sendJson(res, 405, { ok: false, error: 'method not allowed' });
+  if (urlPath.startsWith('/themes/')) return handleThemeAsset(req, res, urlPath);
   handleStatic(req, res, urlPath);
 }
 

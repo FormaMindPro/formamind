@@ -1165,6 +1165,62 @@ it('Prohibition 16 & 19: zero project traces and zero Cyrillic outside comments/
       }
     });
 
+    it('theme-packs: loads builtin ancient/future, supports project override/addition, and blocks traversal', () => {
+      const themePacks = require('./lib/theme-packs.cjs');
+      const dashRoot = path.resolve(__dirname);
+      const customRoot = path.join(fixture.tmpRoot, 'theme-proj');
+      const customDir = path.join(customRoot, 'project', 'dashboard', 'themes', 'custom-lab');
+      const overrideDir = path.join(customRoot, 'project', 'dashboard', 'themes', 'future');
+      fs.mkdirSync(customDir, { recursive: true });
+      fs.mkdirSync(overrideDir, { recursive: true });
+      fs.writeFileSync(path.join(customDir, 'pack.json'), JSON.stringify({
+        id: 'custom-lab',
+        version: 1,
+        name: { en: 'Custom Lab' },
+        desc: { en: 'Project custom theme' },
+        css: 'theme.css',
+        assets: { cityMap: { light: 'assets/map.jpg' } },
+      }));
+      fs.writeFileSync(path.join(customDir, 'theme.css'), 'body[data-location="custom-lab"] { color: inherit; }');
+      fs.writeFileSync(path.join(overrideDir, 'pack.json'), JSON.stringify({
+        id: 'future',
+        version: 2,
+        name: { en: 'Future Override' },
+        desc: { en: 'Project override' },
+        css: 'theme.css',
+        assets: { cityMap: { light: '/web/assets/city-atlas-future.jpg' } },
+      }));
+
+      const loaded = themePacks.loadThemePacks(dashRoot, customRoot);
+      assert.strictEqual(loaded.default, 'ancient');
+      const byId = new Map(loaded.packs.map((p) => [p.id, p]));
+      assert.ok(byId.has('ancient'));
+      assert.strictEqual(byId.get('ancient').layer, 'builtin');
+      assert.strictEqual(byId.get('ancient').css, '/themes/ancient/theme.css');
+      assert.ok(byId.has('future'));
+      assert.strictEqual(byId.get('future').layer, 'project');
+      assert.strictEqual(byId.get('future').name.en, 'Future Override');
+      assert.ok(byId.has('custom-lab'));
+      assert.strictEqual(byId.get('custom-lab').layer, 'project');
+      assert.strictEqual(byId.get('custom-lab').assets.cityMap.light, '/themes/custom-lab/assets/map.jpg');
+
+      const okRes = themePacks.resolveThemeAssetFile(dashRoot, customRoot, 'ancient', 'pack.json');
+      assert.strictEqual(okRes.ok, true);
+      assert.strictEqual(okRes.layer, 'builtin');
+
+      const badTraversal = themePacks.resolveThemeAssetFile(dashRoot, customRoot, 'ancient', '../../serve.js');
+      assert.strictEqual(badTraversal.ok, false);
+      assert.strictEqual(badTraversal.status, 403);
+
+      const badId = themePacks.resolveThemeAssetFile(dashRoot, customRoot, '../secret', 'pack.json');
+      assert.strictEqual(badId.ok, false);
+      assert.strictEqual(badId.status, 400);
+
+      const missing = themePacks.resolveThemeAssetFile(dashRoot, customRoot, 'ancient', 'does-not-exist.css');
+      assert.strictEqual(missing.ok, false);
+      assert.strictEqual(missing.status, 404);
+    });
+
     await Promise.all(pending);
   } finally {
     if (child && child.exitCode === null) {

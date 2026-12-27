@@ -1,0 +1,20 @@
+/* Built-in Theme Pack: ancient (warm parchment, sage, ochre & terracotta) */
+:root,
+body[data-location="ancient"] {
+  --theme-pack-id: "ancient";
+  --theme-accent: #8b5a2b;
+  --theme-accent-soft: rgba(139, 90, 43, 0.14);
+  --theme-surface-tint: rgba(246, 240, 228, 0.72);
+  --accent: #b85a27;
+  --spring: #3b8252;
+  --winter: #4a6b7c;
+}
+
+body[data-location="ancient"].theme-dark {
+  --theme-accent: #d49a6a;
+  --theme-accent-soft: rgba(212, 154, 106, 0.18);
+  --theme-surface-tint: rgba(34, 29, 24, 0.72);
+  --accent: #e08a52;
+  --spring: #6fb885;
+  --winter: #7fa7bd;
+}

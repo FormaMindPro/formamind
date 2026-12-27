@@ -964,7 +964,7 @@
       '.v3gl-bar-fill{display:block;height:100%;border-radius:999px;}',
       '.v3gl-bar-pct{font:600 11px var(--font-mono,monospace);color:var(--muted,#6e6250);text-align:right;white-space:nowrap;}',
       '.v3wx-wrap{display:grid;gap:10px;}',
-      '.v3wx-canvas{position:relative;width:100%;aspect-ratio:4/3;border-radius:14px;border:1px solid #d5c5a7;background:#efe6d2 url("/web/assets/forma-wuxing-map.jpg") center/cover no-repeat;box-shadow:inset 0 0 28px rgba(72,54,28,.16),0 4px 16px rgba(36,32,25,.08);overflow:hidden;}',
+      '.v3wx-canvas{position:relative;width:100%;aspect-ratio:4/3;border-radius:14px;border:1px solid #d5c5a7;background:#efe6d2 var(--asset-wuxing-map, url("/web/assets/forma-wuxing-map.jpg")) center/cover no-repeat;box-shadow:inset 0 0 28px rgba(72,54,28,.16),0 4px 16px rgba(36,32,25,.08);overflow:hidden;}',
       '.v3wx-node{appearance:none;position:absolute;transform:translate(-50%,-50%);width:128px;max-width:30%;padding:7px 9px;border-radius:11px;border:1px solid rgba(182,162,126,.65);background:rgba(255,252,244,.86);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:var(--ink,#242019);cursor:pointer;text-align:center;display:grid;gap:2px;box-shadow:0 4px 14px rgba(36,32,25,.14);transition:transform .16s ease,box-shadow .16s ease,background .16s ease;}',
       '.v3wx-node:hover{transform:translate(-50%,calc(-50% - 3px));background:rgba(255,253,248,.96);box-shadow:0 8px 20px rgba(36,32,25,.2);}',
       '.v3wx-node-top{display:flex;align-items:center;justify-content:center;gap:5px;font:700 12.5px var(--font-sans,sans-serif);line-height:1.15;}',
@@ -3384,10 +3384,27 @@
         var col = palette[idx % palette.length];
         var descText = (r.description && r.description !== '-') ? r.description : (r.file || '');
         var hasSkills = Array.isArray(r.skills) && r.skills.length > 0;
+        var avReg = window.FORMA_THEME_PACKS;
+        var avTheme = (document.body && document.body.classList.contains('theme-dark')) ? 'dark' : 'light';
+        var avSheet = (avReg && typeof avReg.citizensSheet === 'function') ? avReg.citizensSheet(avTheme) : null;
+        var avCols = (avSheet && avSheet.cols > 0) ? avSheet.cols : 8;
+        var avRows = (avSheet && avSheet.rows > 0) ? avSheet.rows : 8;
+        var avTotal = avCols * avRows;
+        var avKey = String(r.id || r.name || idx);
+        var avHash = 2166136261;
+        for (var hi = 0; hi < avKey.length; hi += 1) {
+          avHash ^= avKey.charCodeAt(hi);
+          avHash = Math.imul(avHash, 16777619);
+        }
+        var avIdx = (avHash >>> 0) % avTotal;
+        var avCol = avIdx % avCols;
+        var avRow = Math.floor(avIdx / avCols);
+        var avPosX = ((avCol / Math.max(1, avCols - 1)) * 100).toFixed(4) + '%';
+        var avPosY = ((avRow / Math.max(1, avRows - 1)) * 100).toFixed(4) + '%';
         return (
           '<button type="button" class="v3ggf-card clickable" data-open-role="' + esc(r.id || r.name) + '">' +
             '<div style="display:flex;align-items:center;gap:10px;">' +
-              '<div class="v3ggf-avatar" style="background:' + col + ';">' + esc(initials(r.name || r.id)) + '</div>' +
+              '<div class="v3ggf-avatar is-citizen" style="--av-col:' + avCol + ';--av-row:' + avRow + ';background-color:' + col + ';background-position:' + avPosX + ' ' + avPosY + ';" title="' + esc(r.name || r.id) + '"><span class="v3ggf-avatar-fb">' + esc(initials(r.name || r.id)) + '</span></div>' +
               '<div style="min-width:0;"><strong>' + esc(r.name || r.id) + '</strong><div class="v3ggf-sub">' + esc(r.layer || 'run') + (r.tier ? ' \u00b7 ' + esc(r.tier) : '') + '</div></div>' +
             '</div>' +
             '<div class="v3ggf-sub">' + esc(trimText(descText, 110)) + '</div>' +
@@ -3578,12 +3595,207 @@
         '<div class="v3ggf-cards">' + filtered.map(function (p) {
           return '<div class="v3ggf-card"><div class="v3ggf-panel-head"><span class="v3ggf-pill blue">' + esc(prohBadgePrefix + p.n) + '</span></div><div class="v3ggf-sub" style="color:var(--ink,#242019);">' + esc(p.text) + '</div></div>';
         }).join('') + '</div>' +
-      '</div>' +
-      '<div class="v3ggf-panel">' +
-        '<div class="v3ggf-panel-head"><h3>' + esc(tr('v3.forma.laws.hitsTitle', 'Guard triggers')) + '</h3><span class="v3ggf-pill">' + esc(fmtNum((forma.guardEvents && forma.guardEvents.total) || 0)) + '</span></div>' +
-        '<div class="v3ggf-svg-wrap">' + renderGuardHitsSvg(guards) + '</div>' +
       '</div>'
     );
+  }
+
+  // ---- Unified Vector Brand & Engine Icon Registry (strictly ASCII, zero external URLs) ----
+  var BRAND_ICONS = {
+    openai: {
+      key: 'openai',
+      label: 'OpenAI',
+      color: '#10a37f',
+      colorDark: '#6ee7b7',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l2.6 1.5v3l-2.6 1.5L9.4 7.7v-3L12 3.2z"/><path d="M18.6 7l.1 3-2.6 1.5-2.6-1.5V7l2.6-1.5L18.6 7z"/><path d="M18.6 14l-2.6 1.5-2.6-1.5v-3l2.6-1.5 2.6 1.5V14z"/><path d="M12 20.8l-2.6-1.5v-3l2.6-1.5 2.6 1.5v3L12 20.8z"/><path d="M5.4 17l-.1-3 2.6-1.5 2.6 1.5v3l-2.6 1.5L5.4 17z"/><path d="M5.4 10l2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5V10z"/></svg>'
+    },
+    anthropic: {
+      key: 'anthropic',
+      label: 'Anthropic',
+      color: '#d97757',
+      colorDark: '#f0a384',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/><line x1="18.4" y1="5.6" x2="5.6" y2="18.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>'
+    },
+    gemini: {
+      key: 'gemini',
+      label: 'Google Gemini',
+      color: '#4285f4',
+      colorDark: '#7bb3ff',
+      svg: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5C12.9 7.8 16.2 11.1 21.5 12c-5.3.9-8.6 4.2-9.5 9.5-.9-5.3-4.2-8.6-9.5-9.5 5.3-.9 8.6-4.2 9.5-9.5z"/></svg>'
+    },
+    deepseek: {
+      key: 'deepseek',
+      label: 'DeepSeek',
+      color: '#2563eb',
+      colorDark: '#5cc2ff',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.5c2.2-3.6 6-6 10.2-6 3.1 0 5.5 1.3 7.8 3.5-2.1 4.2-6.1 6.5-10.6 6.5-2.8 0-5.4-1.1-7.4-4z"/><path d="M16 10.5l3.5-3.2M17.5 12.2l3-.8"/><circle cx="9.2" cy="11.2" r="1.1" fill="currentColor" stroke="none"/></svg>'
+    },
+    qwen: {
+      key: 'qwen',
+      label: 'Qwen',
+      color: '#7c3aed',
+      colorDark: '#c084fc',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><polygon points="12,3 20,9.5 12,21 4,9.5"/><polyline points="4,9.5 12,12 20,9.5"/><line x1="12" y1="3" x2="12" y2="21"/></svg>'
+    },
+    glm: {
+      key: 'glm',
+      label: 'Z.AI GLM',
+      color: '#0d9488',
+      colorDark: '#4fd1c5',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><polygon points="12,2.8 20,7.4 20,16.6 12,21.2 4,16.6 4,7.4"/><polyline points="4,7.4 12,12 20,7.4"/><line x1="12" y1="12" x2="12" y2="21.2"/></svg>'
+    },
+    zcode: {
+      key: 'zcode',
+      label: 'ZCode',
+      color: '#16a34a',
+      colorDark: '#52d681',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12,2.8 20,7.4 20,16.6 12,21.2 4,16.6 4,7.4"/><polyline points="8.5,9 15.5,9 8.5,15 15.5,15"/></svg>'
+    },
+    qoder: {
+      key: 'qoder',
+      label: 'Qoder',
+      color: '#8b5cf6',
+      colorDark: '#b794f4',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11.5" cy="11.5" r="7"/><line x1="15.2" y1="15.2" x2="20" y2="20"/><line x1="11.5" y1="8.5" x2="11.5" y2="14.5"/></svg>'
+    },
+    opencode: {
+      key: 'opencode',
+      label: 'OpenCode',
+      color: '#d97706',
+      colorDark: '#fbbf24',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12,2.8 20,7.4 20,16.6 12,21.2 4,16.6 4,7.4"/><polyline points="9.8,9.5 7.4,12 9.8,14.5"/><polyline points="14.2,9.5 16.6,12 14.2,14.5"/></svg>'
+    },
+    codex: {
+      key: 'codex',
+      label: 'Codex',
+      color: '#10b981',
+      colorDark: '#6ee7b7',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><polyline points="8,9.5 11,12 8,14.5"/><line x1="13" y1="14.5" x2="16.5" y2="14.5"/></svg>'
+    },
+    openrouter: {
+      key: 'openrouter',
+      label: 'OpenRouter',
+      color: '#ea580c',
+      colorDark: '#fb923c',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="2.2"/><circle cx="18.5" cy="6.5" r="2.2"/><circle cx="18.5" cy="17.5" r="2.2"/><path d="M7.7 12h3.3l5.3-4.6M11 12l5.3 4.6"/></svg>'
+    },
+    typesafe: {
+      key: 'typesafe',
+      label: 'TypeSafe',
+      color: '#db2777',
+      colorDark: '#f472b6',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 3.2v5.4c0 4.6-3.2 8.2-7.5 9.4-4.3-1.2-7.5-4.8-7.5-9.4V6.2L12 3z"/><polyline points="9.8,10.2 8,12 9.8,13.8"/><polyline points="14.2,10.2 16,12 14.2,13.8"/></svg>'
+    },
+    subq: {
+      key: 'subq',
+      label: 'SubQ',
+      color: '#4f46e5',
+      colorDark: '#818cf8',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><polygon points="12,6.5 16.5,12 12,17.5 7.5,12"/></svg>'
+    },
+    muse: {
+      key: 'muse',
+      label: 'Muse',
+      color: '#e11d48',
+      colorDark: '#fb7185',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c2.4 3.2 6 5.4 6 10a6 6 0 1 1-12 0c0-3 1.8-5.8 3.6-7.6.2 1.8 1.1 3 2.4 3.4-.3-2.2-.3-4.1 0-5.8z"/></svg>'
+    },
+    'default': {
+      key: 'default',
+      label: 'Model',
+      color: '#64748b',
+      colorDark: '#94a3b8',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><line x1="12" y1="3" x2="12" y2="8.8"/><line x1="12" y1="15.2" x2="12" y2="21"/><line x1="3" y1="12" x2="8.8" y2="12"/><line x1="15.2" y1="12" x2="21" y2="12"/></svg>'
+    }
+  };
+  root.FORMA_BRAND_ICONS = BRAND_ICONS;
+
+  function resolveModelBrand(model) {
+    if (!model) return BRAND_ICONS['default'];
+    var idText = [
+      model.id || '',
+      model.key || '',
+      model.address || '',
+      model.name || ''
+    ].join(' ').toLowerCase();
+    var metaText = [
+      model.provider || '',
+      model.engine || '',
+      model.harness || ''
+    ].join(' ').toLowerCase();
+    var matchFamily = function (s) {
+      if (!s) return null;
+      if (/\bdeepseek|\bdsh\b/.test(s)) return BRAND_ICONS.deepseek;
+      if (/\bqwen|\balibaba\b/.test(s)) return BRAND_ICONS.qwen;
+      if (/\bglm|\bz-ai\b|\bzai\b|\bzhipu\b/.test(s)) return BRAND_ICONS.glm;
+      if (/\bjev|\btypesafe\b/.test(s)) return BRAND_ICONS.typesafe;
+      if (/\bmuse|\bember/.test(s)) return BRAND_ICONS.muse;
+      if (/\bsubq/.test(s)) return BRAND_ICONS.subq;
+      if (/\bcodex/.test(s)) return BRAND_ICONS.codex;
+      if (/\bopenai\b|\bgpt|\bo1[-_ ]|\bo3[-_ ]|\bo4[-_ ]|\bo1\b|\bo3\b|\bo4\b/.test(s)) return BRAND_ICONS.openai;
+      if (/\bclaude|\banthropic\b/.test(s)) return BRAND_ICONS.anthropic;
+      if (/\bgemini/.test(s)) return BRAND_ICONS.gemini;
+      return null;
+    };
+    var fam = matchFamily(idText);
+    if (fam) return fam;
+    fam = matchFamily(metaText);
+    if (fam) return fam;
+    var all = idText + ' ' + metaText;
+    if (/\bgoogle\b|\bantigravity\b/.test(all)) return BRAND_ICONS.gemini;
+    if (/\bopenrouter\b/.test(all)) return BRAND_ICONS.openrouter;
+    if (/\bzcode\b/.test(all)) return BRAND_ICONS.zcode;
+    if (/\bqoder\b/.test(all)) return BRAND_ICONS.qoder;
+    if (/\bopencode\b/.test(all)) return BRAND_ICONS.opencode;
+    return BRAND_ICONS['default'];
+  }
+
+  function resolveEngineBrand(engineId) {
+    var s = String(engineId || '').toLowerCase();
+    if (!s) return BRAND_ICONS['default'];
+    if (s.indexOf('codex') !== -1) return BRAND_ICONS.codex;
+    if (s.indexOf('claude') !== -1 || s.indexOf('anthropic') !== -1) return BRAND_ICONS.anthropic;
+    if (s.indexOf('gemini') !== -1 || s.indexOf('antigravity') !== -1 || s.indexOf('google') !== -1) return BRAND_ICONS.gemini;
+    if (s.indexOf('deepseek') !== -1 || s === 'dsh' || s.indexOf('dsh-') === 0) return BRAND_ICONS.deepseek;
+    if (s.indexOf('qwen') !== -1) return BRAND_ICONS.qwen;
+    if (s.indexOf('glm') !== -1 || s.indexOf('zai') !== -1 || s.indexOf('z-ai') !== -1) return BRAND_ICONS.glm;
+    if (s.indexOf('zcode') !== -1) return BRAND_ICONS.zcode;
+    if (s.indexOf('qoder') !== -1) return BRAND_ICONS.qoder;
+    if (s.indexOf('opencode') !== -1) return BRAND_ICONS.opencode;
+    if (s.indexOf('openrouter') !== -1) return BRAND_ICONS.openrouter;
+    if (s.indexOf('typesafe') !== -1 || s.indexOf('jev') !== -1) return BRAND_ICONS.typesafe;
+    if (s.indexOf('subq') !== -1) return BRAND_ICONS.subq;
+    return BRAND_ICONS['default'];
+  }
+
+  function brandStyleVars(brand) {
+    var b = brand || BRAND_ICONS['default'];
+    return '--br-col:' + b.color + ';--br-dark:' + b.colorDark + ';';
+  }
+
+  var BRAND_SHEET_POS = {
+    qwen: '0% 0%',
+    glm: '33.3333% 0%',
+    zcode: '66.6667% 0%',
+    qoder: '100% 0%',
+    openai: '0% 50%',
+    anthropic: '33.3333% 50%',
+    gemini: '66.6667% 50%',
+    deepseek: '100% 50%',
+    opencode: '0% 100%',
+    codex: '33.3333% 100%',
+    openrouter: '66.6667% 100%',
+    typesafe: '100% 100%',
+    subq: '100% 0%',
+    muse: '33.3333% 50%',
+    'default': '100% 100%'
+  };
+
+  function brandIconHtml(brand, sizeCls) {
+    var b = brand || BRAND_ICONS['default'];
+    var k = b.key || b.id || 'default';
+    var pos = BRAND_SHEET_POS[k] || BRAND_SHEET_POS['default'];
+    var cls = 'v3br-ico is-sprite' + (sizeCls ? ' ' + sizeCls : '');
+    return '<span class="' + cls + '" style="' + brandStyleVars(b) + ';background-position:' + pos + ';" title="' + esc(b.label) + '"></span>';
   }
 
   function renderFormaModels(forma) {
@@ -3625,20 +3837,28 @@
       bodyList = '<div class="v3ggf-table-wrap"><table class="v3ggf-table">' +
         '<thead><tr><th>Model</th><th>Engine</th><th>Tier</th><th>Transport</th><th>Plan</th><th>' + esc(tr('v3.ggf.common.status', 'Status')) + '</th></tr></thead>' +
         '<tbody>' + filtered.map(function (m) {
-          return '<tr class="clickable" data-open-model="' + esc(m.key || m.address) + '"><td><strong>' + esc(m.key || m.address) + '</strong></td><td>' + esc(m.engine || '-') + '</td><td><span class="v3ggf-pill">' + esc(m.tier || '-') + '</span></td><td>' + esc(m.transport || '-') + '</td><td>' + esc(m.plan || '-') + '</td><td><span class="v3ggf-pill ' + (m.ready ? 'green' : '') + '">' + esc(m.ready ? tr('v3.forma.models.ready', 'Ready') : tr('v3.forma.models.unavailable', 'Standby')) + '</span></td></tr>';
+          var br = resolveModelBrand(m);
+          return '<tr class="clickable" data-open-model="' + esc(m.key || m.address) + '"><td><span class="v3br-row-name">' + brandIconHtml(br, 'v3br-ico-sm') + '<strong>' + esc(m.key || m.address) + '</strong></span></td><td>' + esc(m.engine || '-') + '</td><td><span class="v3ggf-pill">' + esc(m.tier || '-') + '</span></td><td>' + esc(m.transport || '-') + '</td><td>' + esc(m.plan || '-') + '</td><td><span class="v3ggf-pill ' + (m.ready ? 'green' : '') + '">' + esc(m.ready ? tr('v3.forma.models.ready', 'Ready') : tr('v3.forma.models.unavailable', 'Standby')) + '</span></td></tr>';
         }).join('') + '</tbody></table></div>';
     } else {
       bodyList = '<div class="v3ggf-cards">' + filtered.map(function (m) {
         var rPct = m.ready ? 100 : 35;
         var cPct = tierScore(m.tier);
         var ePct = /free|sub|cheap|low/i.test(String(m.priceClass || m.plan || '')) ? 92 : 64;
+        var br = resolveModelBrand(m);
         return (
-          '<button type="button" class="v3ggf-card clickable" style="border-top:4px solid ' + (m.ready ? 'var(--spring,#3b8252)' : 'var(--muted,#6e6250)') + ';" data-open-model="' + esc(m.key || m.address) + '">' +
+          '<button type="button" class="v3ggf-card clickable v3br-card" style="' + brandStyleVars(br) + '" data-open-model="' + esc(m.key || m.address) + '">' +
             '<div class="v3ggf-panel-head">' +
               '<span class="v3ggf-pill blue">' + esc(m.engine || 'engine') + '</span>' +
               '<span class="v3ggf-pill ' + (m.ready ? 'green' : '') + '">' + esc(m.ready ? tr('v3.forma.models.ready', 'Ready') : tr('v3.forma.models.unavailable', 'Standby')) + '</span>' +
             '</div>' +
-            '<strong>' + esc(m.key || m.address) + '</strong>' +
+            '<div class="v3br-head">' +
+              brandIconHtml(br) +
+              '<div class="v3br-title-col">' +
+                '<strong>' + esc(m.key || m.address) + '</strong>' +
+                '<span class="v3br-fam">' + esc(br.label) + '</span>' +
+              '</div>' +
+            '</div>' +
             '<div class="v3ggf-sub"><code>' + esc(m.address || '') + '</code></div>' +
             '<div class="v3ggf-filters">' +
               '<span class="v3ggf-chip">' + esc(m.tier || 'standard') + '</span>' +
@@ -3840,7 +4060,8 @@
       '<div class="v3ggf-note">' + esc(tr('v3.forma.models.note', 'Tariff rates are factual statistics only, never caps or budgets.')) + '</div>' +
       activePresetHtml +
       (harnesses.length ? '<div class="v3ggf-panel"><div class="v3ggf-panel-head"><h3>' + esc(tr('v3.forma.models.harnessesTitle', 'Configured harnesses')) + '</h3></div><div class="v3ggf-cards">' + harnesses.map(function (h) {
-        return '<div class="v3ggf-card"><div class="v3ggf-panel-head"><strong>' + esc(h.title || h.id) + '</strong><span class="v3ggf-pill ' + (h.status === 'active' ? 'green' : '') + '">' + esc(h.status || 'unknown') + '</span></div><div class="v3ggf-sub">' + esc(h.plan || '-') + ' \u00b7 ' + esc((h.modelsReady || 0) + '/' + (h.modelsTotal || 0)) + '</div></div>';
+        var hbr = resolveEngineBrand(h.id || h.title);
+        return '<div class="v3ggf-card v3br-card" style="' + brandStyleVars(hbr) + '"><div class="v3ggf-panel-head"><span class="v3br-row-name">' + brandIconHtml(hbr, 'v3br-ico-md') + '<strong>' + esc(h.title || h.id) + '</strong></span><span class="v3ggf-pill ' + (h.status === 'active' ? 'green' : '') + '">' + esc(h.status || 'unknown') + '</span></div><div class="v3ggf-sub">' + esc(h.plan || '-') + ' \u00b7 ' + esc((h.modelsReady || 0) + '/' + (h.modelsTotal || 0)) + '</div></div>';
       }).join('') + '</div></div>' : '') +
       '<div class="v3ggf-panel">' +
         '<div class="v3ggf-filters">' +
@@ -4470,9 +4691,13 @@
             ? tr('v3.forma.laws.sec8Lines', '{n} lines', { n: eng.lines || 0 })
             : absentLbl;
           var hooksText = String(Number(eng.wiredHooksCount || 0)) + ' / ' + String(Number(eng.hooksCount || 0));
-          return '<div class="v3ggf-card" style="border-top:3px solid ' + (isDormant ? 'var(--autumn,#b47d28)' : 'var(--winter,#2b5f8c)') + ';">' +
+          var ebr = resolveEngineBrand(eng.id || eng.label);
+          return '<div class="v3ggf-card v3br-card" style="' + brandStyleVars(ebr) + '">' +
             '<div class="v3ggf-panel-head">' +
-              '<div><strong>' + esc(eng.label || eng.id) + '</strong> <span class="v3ggf-sub">(' + esc(eng.id || '-') + ')</span></div>' +
+              '<div class="v3br-head">' +
+                brandIconHtml(ebr, 'v3br-ico-lg') +
+                '<div class="v3br-title-col"><strong>' + esc(eng.label || eng.id) + '</strong><span class="v3br-fam">' + esc(eng.id || '-') + '</span></div>' +
+              '</div>' +
               '<span class="v3ggf-pill ' + statusCls + '">' + esc(statusLbl) + '</span>' +
             '</div>' +
             '<div class="v3ggf-sub">' + esc(tr('v3.forma.engines.zone', 'Zone')) + ': <code>' + esc(eng.zone || '-') + '</code></div>' +
@@ -4797,8 +5022,26 @@
         var rid = el.getAttribute('data-open-role');
         var role = (forma.roles || []).find(function (r) { return r && (r.id === rid || r.name === rid); });
         if (!role) return;
+        var mAvReg = window.FORMA_THEME_PACKS;
+        var mAvTheme = (document.body && document.body.classList.contains('theme-dark')) ? 'dark' : 'light';
+        var mAvSheet = (mAvReg && typeof mAvReg.citizensSheet === 'function') ? mAvReg.citizensSheet(mAvTheme) : null;
+        var mAvCols = (mAvSheet && mAvSheet.cols > 0) ? mAvSheet.cols : 8;
+        var mAvRows = (mAvSheet && mAvSheet.rows > 0) ? mAvSheet.rows : 8;
+        var mAvTotal = mAvCols * mAvRows;
+        var mAvKey = String(role.id || role.name || '');
+        var mAvHash = 2166136261;
+        for (var mhi = 0; mhi < mAvKey.length; mhi += 1) {
+          mAvHash ^= mAvKey.charCodeAt(mhi);
+          mAvHash = Math.imul(mAvHash, 16777619);
+        }
+        var mAvIdx = (mAvHash >>> 0) % mAvTotal;
+        var mAvCol = mAvIdx % mAvCols;
+        var mAvRow = Math.floor(mAvIdx / mAvCols);
+        var mAvPosX = ((mAvCol / Math.max(1, mAvCols - 1)) * 100).toFixed(4) + '%';
+        var mAvPosY = ((mAvRow / Math.max(1, mAvRows - 1)) * 100).toFixed(4) + '%';
+        var mAvHtml = '<span class="v3ggf-avatar is-citizen" style="width:36px;height:36px;--av-col:' + mAvCol + ';--av-row:' + mAvRow + ';background-position:' + mAvPosX + ' ' + mAvPosY + ';"><span class="v3ggf-avatar-fb">' + esc(initials(role.name || role.id)) + '</span></span>';
         openModal(
-          '<strong>' + esc(role.name || role.id) + '</strong> <span class="v3ggf-pill blue">' + esc(role.layer || 'run') + '</span>',
+          '<div style="display:flex;align-items:center;gap:10px;">' + mAvHtml + '<strong>' + esc(role.name || role.id) + '</strong> <span class="v3ggf-pill blue">' + esc(role.layer || 'run') + '</span></div>',
           '<div class="v3ggf-note">' + esc(role.description || '-') + '</div>' +
           '<div class="v3ggf-sub">' + esc(tr('v3.ggf.common.path', 'Path')) + ': <code>' + esc(role.file || '-') + '</code></div>' +
           '<div class="v3ggf-sub">' + esc(tr('v3.forma.roles.model', 'Model')) + ': <code>' + esc(role.model || role.tier || '-') + '</code></div>' +

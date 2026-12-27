@@ -2243,7 +2243,7 @@
     var view = document.getElementById('view-project');
     var isProject = tabName ? (tabName === 'project') : Boolean(view && !view.hidden);
     if (typeof document !== 'undefined' && document.body) {
-      document.body.classList.toggle('theme-project-dark', isProject);
+      // Theme is controlled globally by user Light/Dark toggle in v3-shell.js
     }
     if (isProject && view) {
       if (subName && ['overview', 'adapters', 'hygiene', 'releases', 'settings', 'topology'].indexOf(subName) !== -1) {

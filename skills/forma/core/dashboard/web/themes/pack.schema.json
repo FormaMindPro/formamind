@@ -1,0 +1,111 @@
+{
+  "packVersion": 1,
+  "requiredFields": ["id", "name", "assets"],
+  "idPattern": "^[a-z0-9][a-z0-9_-]{1,31}$",
+  "slots": [
+    {
+      "key": "cityMap.light",
+      "group": "cityMap",
+      "variant": "light",
+      "aspectRatio": "16:9",
+      "format": "jpg",
+      "required": true,
+      "defaultPath": "assets/city-map.jpg",
+      "promptGuidance": "Wide aerial or isometric establishing view of the main city location in bright daylight, clean composition with distinct districts for navigation overlays, no text labels, no watermarks."
+    },
+    {
+      "key": "cityMap.dark",
+      "group": "cityMap",
+      "variant": "dark",
+      "aspectRatio": "16:9",
+      "format": "jpg",
+      "required": false,
+      "defaultPath": "assets/city-map-dark.jpg",
+      "promptGuidance": "Same framing and layout as cityMap.light transformed into evening or night lighting with warm/cool architectural accents, readable silhouettes, no text labels, no watermarks."
+    },
+    {
+      "key": "wuxingMap.light",
+      "group": "wuxingMap",
+      "variant": "light",
+      "aspectRatio": "4:3",
+      "format": "jpg",
+      "required": true,
+      "defaultPath": "assets/wuxing-map.jpg",
+      "promptGuidance": "Balanced five-element pentagram/cycle sanctuary map in daylight, five visually distinct elemental zones arranged around a clear central courtyard, no text labels, no watermarks."
+    },
+    {
+      "key": "wuxingMap.dark",
+      "group": "wuxingMap",
+      "variant": "dark",
+      "aspectRatio": "4:3",
+      "format": "jpg",
+      "required": false,
+      "defaultPath": "assets/wuxing-map-dark.jpg",
+      "promptGuidance": "Same framing and layout as wuxingMap.light in twilight or night atmosphere with soft glowing elemental landmarks, no text labels, no watermarks."
+    },
+    {
+      "key": "icons.spec",
+      "group": "icons",
+      "variant": "spec",
+      "aspectRatio": "1:1",
+      "format": "svg",
+      "required": false,
+      "defaultPath": "assets/icons/spec.svg",
+      "promptGuidance": "Minimalist geometric emblem representing specification, clarity, blueprint, and structure. Single cohesive stroke weight, transparent background, clean vector shapes."
+    },
+    {
+      "key": "icons.kit",
+      "group": "icons",
+      "variant": "kit",
+      "aspectRatio": "1:1",
+      "format": "svg",
+      "required": false,
+      "defaultPath": "assets/icons/kit.svg",
+      "promptGuidance": "Minimalist geometric emblem representing tools, assembly, craft, and preparation. Single cohesive stroke weight, transparent background, clean vector shapes."
+    },
+    {
+      "key": "icons.core",
+      "group": "icons",
+      "variant": "core",
+      "aspectRatio": "1:1",
+      "format": "svg",
+      "required": false,
+      "defaultPath": "assets/icons/core.svg",
+      "promptGuidance": "Minimalist geometric emblem representing balance, judgment, center, and integrity. Single cohesive stroke weight, transparent background, clean vector shapes."
+    },
+    {
+      "key": "icons.intent",
+      "group": "icons",
+      "variant": "intent",
+      "aspectRatio": "1:1",
+      "format": "svg",
+      "required": false,
+      "defaultPath": "assets/icons/intent.svg",
+      "promptGuidance": "Minimalist geometric emblem representing vision, direction, purpose, and North Star. Single cohesive stroke weight, transparent background, clean vector shapes."
+    },
+    {
+      "key": "icons.run",
+      "group": "icons",
+      "variant": "run",
+      "aspectRatio": "1:1",
+      "format": "svg",
+      "required": false,
+      "defaultPath": "assets/icons/run.svg",
+      "promptGuidance": "Minimalist geometric emblem representing execution, momentum, action, and energy. Single cohesive stroke weight, transparent background, clean vector shapes."
+    },
+    {
+      "key": "citizensSheet",
+      "group": "citizensSheet",
+      "variant": "light",
+      "aspectRatio": "1:1",
+      "format": "webp",
+      "grid": {
+        "cols": 8,
+        "rows": 8
+      },
+      "required": false,
+      "defaultPath": "assets/citizens-sheet.webp",
+      "promptGuidance": "Single edge-to-edge 8x8 square sprite sheet grid of 64 distinct close-up resident face portraits (8 columns by 8 rows) matching the location's era and art style. Even framing with centered faces sized for small circular icons, no borders, no gaps, no text labels, no watermarks."
+    }
+  ]
+}

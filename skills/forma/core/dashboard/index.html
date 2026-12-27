@@ -6,6 +6,7 @@
   <title>FormaMind Dashboard v3</title>
   <link rel="icon" href="/favicon.ico" type="image/svg+xml">
   <link rel="stylesheet" href="web/css/v3-hub-theme.css">
+  <link id="v3-pack-css" rel="stylesheet" href="/themes/ancient/theme.css">
 </head>
 <body class="mode-city-hud">
   <!-- Stationary frosted city backdrop for the 9 hub sections -->
@@ -55,9 +56,9 @@
       <div class="controls">
         <select class="hud-loc-select" id="cfg-location" aria-label="City location"></select>
         <button type="button" class="hud-mode-btn" id="btn-hud-mode" title="Toggle: clean map / glass panels">&#9703; Map</button>
-        <div class="seg" role="group" aria-label="Data mode">
-          <button type="button" id="mode-demo" aria-pressed="false" data-v3-i18n="v3.mode.demo">Demo</button>
-          <button type="button" id="mode-real" aria-pressed="true" data-v3-i18n="v3.mode.real">Real</button>
+        <div class="seg" role="group" aria-label="Theme">
+          <button type="button" id="theme-light" aria-pressed="true" data-v3-i18n="v3.theme.light">Light</button>
+          <button type="button" id="theme-dark" aria-pressed="false" data-v3-i18n="v3.theme.dark">Dark</button>
         </div>
         <button type="button" class="icon-btn" id="btn-presets-toggle" aria-expanded="false" aria-controls="presets-bar" title="Project settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

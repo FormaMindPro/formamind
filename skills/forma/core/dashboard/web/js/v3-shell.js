@@ -4,6 +4,7 @@
   'use strict';
 
   var STORAGE_MODE = 'forma.v3.dataMode';
+  var STORAGE_THEME = 'forma.v3.theme';
   var STORAGE_LANG = 'forma.lang';
   var STORAGE_PIN = 'forma.v3.presetsPinned';
   var STORAGE_MAP_ONLY = 'forma.v3.hudMapOnly';
@@ -71,6 +72,8 @@
       'v3.hud.toggleTitle': 'Toggle: clean map / glass panels',
       'v3.mode.demo': 'Demo',
       'v3.mode.real': 'Real',
+      'v3.theme.light': 'Light',
+      'v3.theme.dark': 'Dark',
       'v3.settings.title': 'Project Settings',
       'v3.settings.toggleTitle': 'Project settings (open / collapse)',
       'v3.settings.lang': 'Language',
@@ -114,6 +117,8 @@
       'v3.hud.toggleTitle': '\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438\u0442\u044c: \u0447\u0438\u0441\u0442\u0430\u044f \u043a\u0430\u0440\u0442\u0430 / \u0441\u0442\u0435\u043a\u043b\u044f\u043d\u043d\u044b\u0435 \u043f\u0430\u043d\u0435\u043b\u044c\u043a\u0438',
       'v3.mode.demo': '\u0414\u0435\u043c\u043e',
       'v3.mode.real': '\u0420\u0435\u0430\u043b',
+      'v3.theme.light': '\u0421\u0432\u0435\u0442\u043b\u0430\u044f',
+      'v3.theme.dark': '\u0422\u0451\u043c\u043d\u0430\u044f',
       'v3.settings.title': '\u0423\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0438 \u043f\u0440\u043e\u0435\u043a\u0442\u0430',
       'v3.settings.toggleTitle': '\u0423\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0438 \u043f\u0440\u043e\u0435\u043a\u0442\u0430 (\u043e\u0442\u043a\u0440\u044b\u0442\u044c / \u0441\u0432\u0435\u0440\u043d\u0443\u0442\u044c)',
       'v3.settings.lang': '\u042f\u0437\u044b\u043a',
@@ -191,11 +196,13 @@
     return '$' + v.toFixed(2);
   }
 
-  var activeLang = lsGet(STORAGE_LANG, 'en');
-  if (activeLang !== 'ru' && activeLang !== 'en') activeLang = 'en';
+  var storedLang = lsGet(STORAGE_LANG, null);
+  var activeLang = (storedLang === 'ru' || storedLang === 'en') ? storedLang : 'en';
 
-  var activeMode = lsGet(STORAGE_MODE, 'real');
-  if (activeMode !== 'demo' && activeMode !== 'real') activeMode = 'real';
+  var activeTheme = lsGet(STORAGE_THEME, 'light');
+  if (activeTheme !== 'dark' && activeTheme !== 'light') activeTheme = 'light';
+
+  var activeMode = 'real';
 
   var activeTab = 'city';
   var activeSubtab = null;
@@ -440,10 +447,17 @@
 
   function applyBodyClasses() {
     var isCity = activeTab === 'city';
-    var isProject = activeTab === 'project';
     document.body.classList.toggle('mode-city-hud', isCity);
-    document.body.classList.toggle('theme-project-dark', isProject);
+    document.body.classList.toggle('theme-dark', activeTheme === 'dark');
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.dataset.theme = activeTheme;
+    }
     document.body.classList.toggle('hud-map-only', isCity && mapOnly);
+
+    var lightBtn = document.getElementById('theme-light');
+    var darkBtn = document.getElementById('theme-dark');
+    if (lightBtn) lightBtn.setAttribute('aria-pressed', activeTheme === 'light' ? 'true' : 'false');
+    if (darkBtn) darkBtn.setAttribute('aria-pressed', activeTheme === 'dark' ? 'true' : 'false');
 
     var atlasFrame = document.getElementById('city-atlas-frame');
     if (atlasFrame) {
@@ -466,8 +480,8 @@
     { id: 'lbl-parallel', key: 'v3.settings.parallel' },
     { id: 'lbl-attempts', key: 'v3.settings.attempts' },
     { id: 'laws-pill-lbl', key: 'v3.settings.laws' },
-    { id: 'mode-demo', key: 'v3.mode.demo' },
-    { id: 'mode-real', key: 'v3.mode.real' }
+    { id: 'theme-light', key: 'v3.theme.light' },
+    { id: 'theme-dark', key: 'v3.theme.dark' }
   ];
 
   function renderTopbarLabels() {
@@ -543,40 +557,121 @@
     var langSel = document.getElementById('cfg-lang');
     if (langSel) langSel.value = activeLang;
 
-    var demoBtn = document.getElementById('mode-demo');
-    var realBtn = document.getElementById('mode-real');
-    if (demoBtn) demoBtn.setAttribute('aria-pressed', activeMode === 'demo' ? 'true' : 'false');
-    if (realBtn) realBtn.setAttribute('aria-pressed', activeMode === 'real' ? 'true' : 'false');
+    var lightBtn = document.getElementById('theme-light');
+    var darkBtn = document.getElementById('theme-dark');
+    if (lightBtn) lightBtn.setAttribute('aria-pressed', activeTheme === 'light' ? 'true' : 'false');
+    if (darkBtn) darkBtn.setAttribute('aria-pressed', activeTheme === 'dark' ? 'true' : 'false');
 
     renderActivePresetRow(state);
   }
 
+  function getThemePackRegistry() {
+    return root.FORMA_THEME_PACKS || root.FORMA_CITY_LOCATIONS || null;
+  }
+
+  function hydrateThemes(payload) {
+    var reg = getThemePackRegistry();
+    if (!reg || typeof reg.hydrate !== 'function' || !payload) return;
+    reg.hydrate(payload);
+    renderLocationSelect();
+  }
+
   function renderLocationSelect() {
     var sel = document.getElementById('cfg-location');
-    var reg = root.FORMA_CITY_LOCATIONS;
+    var reg = getThemePackRegistry();
     if (!sel || !reg || typeof reg.list !== 'function') return;
 
     var items = reg.list();
     var activeId = reg.getActiveId();
     var prefix = tr('v3.loc.prefix', 'Location');
     sel.innerHTML = items.map(function (loc) {
-      var label = prefix + ': ' + tr('v3.loc.' + loc.id + '.name', loc.id);
-      var desc = tr('v3.loc.' + loc.id + '.desc', '');
+      var name = typeof reg.resolveName === 'function'
+        ? reg.resolveName(loc, activeLang)
+        : tr('v3.loc.' + loc.id + '.name', loc.id);
+      var desc = typeof reg.resolveDesc === 'function'
+        ? reg.resolveDesc(loc, activeLang)
+        : tr('v3.loc.' + loc.id + '.desc', '');
+      var label = prefix + ': ' + name;
       return '<option value="' + escapeHtml(loc.id) + '"' + (desc ? ' title="' + escapeHtml(desc) + '"' : '') + (loc.id === activeId ? ' selected' : '') + '>' + escapeHtml(label) + '</option>';
     }).join('');
-    applyBackdropImage(reg.getActive());
+    applyThemePack(reg.getActive(), activeTheme);
+  }
+
+  function applyThemePack(loc, themeMode) {
+    if (!loc) return;
+    var mode = themeMode === 'dark' ? 'dark' : (activeTheme === 'dark' ? 'dark' : 'light');
+    var reg = getThemePackRegistry();
+
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.dataset.location = loc.id;
+    }
+
+    var packLink = document.getElementById('v3-pack-css');
+    if (packLink) {
+      var cssHref = typeof loc.css === 'string' ? loc.css : '';
+      if (cssHref) {
+        if (packLink.getAttribute('href') !== cssHref) {
+          packLink.setAttribute('href', cssHref);
+        }
+        packLink.disabled = false;
+      } else {
+        packLink.removeAttribute('href');
+        packLink.disabled = true;
+      }
+    }
+
+    var cityMapSrc = (reg && typeof reg.asset === 'function')
+      ? reg.asset('cityMap', mode, loc)
+      : loc.src;
+    var wuxingMapSrc = (reg && typeof reg.asset === 'function')
+      ? reg.asset('wuxingMap', mode, loc)
+      : '/web/assets/forma-wuxing-map.jpg';
+    var citizensInfo = (reg && typeof reg.citizensSheet === 'function')
+      ? reg.citizensSheet(mode, loc)
+      : null;
+
+    if (typeof document !== 'undefined' && document.documentElement && document.documentElement.style) {
+      document.documentElement.style.setProperty('--asset-city-map', 'url("' + cityMapSrc + '")');
+      document.documentElement.style.setProperty('--asset-wuxing-map', 'url("' + wuxingMapSrc + '")');
+      if (citizensInfo && citizensInfo.url) {
+        document.documentElement.style.setProperty('--asset-citizens-sheet', 'url("' + citizensInfo.url + '")');
+        document.documentElement.style.setProperty('--av-cols', String(citizensInfo.cols || 8));
+        document.documentElement.style.setProperty('--av-rows', String(citizensInfo.rows || 8));
+      } else {
+        document.documentElement.style.removeProperty('--asset-citizens-sheet');
+        document.documentElement.style.removeProperty('--av-cols');
+        document.documentElement.style.removeProperty('--av-rows');
+      }
+    }
+
+    if (typeof document !== 'undefined' && document.body) {
+      if (citizensInfo && citizensInfo.url) {
+        document.body.dataset.hasCitizensSheet = '1';
+      } else {
+        delete document.body.dataset.hasCitizensSheet;
+      }
+      var explicitDark = reg && typeof reg.hasExplicitDarkAsset === 'function'
+        ? reg.hasExplicitDarkAsset('wuxingMap', loc)
+        : false;
+      if (explicitDark) {
+        document.body.dataset.wuxingDark = 'explicit';
+      } else {
+        delete document.body.dataset.wuxingDark;
+      }
+    }
+
+    var bgImg = document.getElementById('hub-city-bg-img');
+    if (bgImg && cityMapSrc && bgImg.getAttribute('src') !== cityMapSrc) {
+      bgImg.src = cityMapSrc;
+    }
+    var mapImg = document.getElementById('city-map-img');
+    if (mapImg && cityMapSrc && mapImg.getAttribute('src') !== cityMapSrc) {
+      mapImg.src = cityMapSrc;
+    }
   }
 
   function applyBackdropImage(loc) {
-    if (!loc) return;
-    var bgImg = document.getElementById('hub-city-bg-img');
-    if (bgImg && bgImg.getAttribute('src') !== loc.src) {
-      bgImg.src = loc.src;
-    }
-    var mapImg = document.getElementById('city-map-img');
-    if (mapImg && mapImg.getAttribute('src') !== loc.src) {
-      mapImg.src = loc.src;
-    }
+    applyThemePack(loc, activeTheme);
   }
 
   function updatePresetsDrawerUI() {
@@ -794,6 +889,7 @@
     var curPresetKey = engData.presetKey || ap.presetKey || 'default';
     var harnessLbl = tr('v3.preset.harness', 'Harness');
     var modeLbl = tr('v3.preset.mode', 'Mode');
+    var nodesLbl = tr('v3.preset.nodes', 'Nodes');
     var helpersLbl = tr('v3.preset.helpers', 'Helpers');
     var isRu = activeLang === 'ru';
 
@@ -809,26 +905,27 @@
     }).join('');
 
     var nodeChips = nodes.map(function (n) {
-      var eff = shortEffortLabel(n.effort) || '\u2014';
-      var title = n.id + ': ' + (n.model || n.shortModel || '');
+      var modelShort = shortModelLabel(n.shortModel || n.model || '');
+      var eff = shortEffortLabel(n.effort);
+      var display = modelShort && eff ? (modelShort + ' \u00b7 ' + eff) : (modelShort || eff || '\u2014');
+      var title = n.id + ': ' + (n.model || n.shortModel || '') + (eff ? ' (' + eff + ')' : '');
       return '<span class="preset-chip preset-node-chip" title="' + escapeHtml(title) + '">' +
         '<strong class="preset-chip-id">' + escapeHtml(n.id) + ':</strong> ' +
-        '<span>' + escapeHtml(eff) + '</span>' +
+        '<span>' + escapeHtml(display) + '</span>' +
       '</span>';
     }).join('');
 
-    var helperChips = helpersExpanded
-      ? '<span class="preset-helpers-list" id="preset-helpers-list">' +
-          helpers.map(function (h) {
-            var desc = isRu ? (h.descriptionRu || h.description || '') : (h.description || h.descriptionRu || '');
-            var title = h.id + (desc ? ' \u2014 ' + desc : '') + ': ' + (h.model || h.primary || '') + (h.fallback ? ' (fallback: ' + h.fallback + ')' : '');
-            return '<span class="preset-chip preset-helper-chip" title="' + escapeHtml(title) + '">' +
-              '<strong class="preset-chip-id">' + escapeHtml(h.id) + ':</strong> ' +
-              '<span class="mono">' + escapeHtml(shortModelLabel(h.model || h.primary || '')) + '</span>' +
-            '</span>';
-          }).join('') +
-        '</span>'
-      : '';
+    var helperChips = helpers.map(function (h) {
+      var desc = isRu ? (h.descriptionRu || h.description || '') : (h.description || h.descriptionRu || '');
+      var hModel = shortModelLabel(h.model || h.primary || '');
+      var hEff = shortEffortLabel(h.effort);
+      var hDisplay = hModel && hEff ? (hModel + ' \u00b7 ' + hEff) : (hModel || hEff || '\u2014');
+      var title = h.id + (desc ? ' \u2014 ' + desc : '') + ': ' + (h.model || h.primary || '') + (h.fallback ? ' (fallback: ' + h.fallback + ')' : '');
+      return '<span class="preset-chip preset-helper-chip" title="' + escapeHtml(title) + '">' +
+        '<strong class="preset-chip-id">' + escapeHtml(h.id) + ':</strong> ' +
+        '<span class="mono">' + escapeHtml(hDisplay) + '</span>' +
+      '</span>';
+    }).join('');
 
     row.innerHTML =
       '<div class="presets-model-inner">' +
@@ -840,12 +937,14 @@
           '<span class="preset-select-lbl">' + escapeHtml(modeLbl) + '</span>' +
           '<select id="cfg-model-preset" class="cfg-preset-select" aria-label="' + escapeHtml(modeLbl) + '">' + presetOptions + '</select>' +
         '</label>' +
+        '<span class="preset-group-sep" aria-hidden="true"></span>' +
+        '<span class="preset-group-lbl">' + escapeHtml(nodesLbl) + '</span>' +
         '<span class="preset-nodes-group">' + nodeChips + '</span>' +
-        '<button type="button" class="preset-chip preset-helpers-btn' + (helpersExpanded ? ' is-open' : '') + '" id="btn-preset-helpers" aria-expanded="' + (helpersExpanded ? 'true' : 'false') + '">' +
-          escapeHtml(helpersLbl + ' (' + helpers.length + ')') +
-          ' <span class="preset-caret">' + (helpersExpanded ? '\u25b4' : '\u25be') + '</span>' +
-        '</button>' +
-        helperChips +
+        '<span class="preset-group-sep" aria-hidden="true"></span>' +
+        '<span class="preset-group">' +
+          '<span class="preset-group-lbl">' + escapeHtml(helpersLbl) + '</span>' +
+          '<span class="preset-helpers-list" id="preset-helpers-list">' + helperChips + '</span>' +
+        '</span>' +
       '</div>';
 
     var hSel = document.getElementById('cfg-harness');
@@ -980,11 +1079,23 @@
     }
   }
 
-  function setMode(mode) {
-    if (mode !== 'demo' && mode !== 'real') return;
-    activeMode = mode;
-    lsSet(STORAGE_MODE, mode);
-    renderActiveTab();
+  function setMode(_mode) {
+    // Demo/Real toggle removed; dashboard always runs on live real data.
+    activeMode = 'real';
+  }
+
+  function setTheme(theme) {
+    if (theme !== 'light' && theme !== 'dark') return;
+    activeTheme = theme;
+    lsSet(STORAGE_THEME, theme);
+    applyBodyClasses();
+    var reg = getThemePackRegistry();
+    if (reg && typeof reg.getActive === 'function') {
+      applyThemePack(reg.getActive(), activeTheme);
+    }
+    if (typeof document !== 'undefined' && typeof CustomEvent === 'function') {
+      document.dispatchEvent(new CustomEvent('forma:theme-change', { detail: { theme: activeTheme } }));
+    }
   }
 
   function setLang(lang) {
@@ -1018,6 +1129,18 @@
       })
       .then(function (data) {
         realState = data;
+        if (data && data.themes) {
+          hydrateThemes(data.themes);
+        }
+        if (!lsGet(STORAGE_LANG, null) && data && data.project && data.project.language) {
+          var projLangRaw = String(data.project.language).toLowerCase();
+          var inferred = projLangRaw.indexOf('ru') !== -1 || projLangRaw.indexOf('\u0440\u0443\u0441') !== -1 ? 'ru' : (projLangRaw.indexOf('en') !== -1 ? 'en' : null);
+          if (inferred && inferred !== activeLang) {
+            activeLang = inferred;
+            document.documentElement.lang = inferred;
+            renderTopbarLabels();
+          }
+        }
         renderActiveTab();
         if (typeof document !== 'undefined' && typeof CustomEvent === 'function') {
           document.dispatchEvent(new CustomEvent('forma:v3-state-update', { detail: getActiveState() }));
@@ -1080,10 +1203,10 @@
       });
     }
 
-    var demoBtn = document.getElementById('mode-demo');
-    var realBtn = document.getElementById('mode-real');
-    if (demoBtn) demoBtn.addEventListener('click', function () { setMode('demo'); });
-    if (realBtn) realBtn.addEventListener('click', function () { setMode('real'); });
+    var lightBtn = document.getElementById('theme-light');
+    var darkBtn = document.getElementById('theme-dark');
+    if (lightBtn) lightBtn.addEventListener('click', function () { setTheme('light'); });
+    if (darkBtn) darkBtn.addEventListener('click', function () { setTheme('dark'); });
 
     var toggleBtn = document.getElementById('btn-presets-toggle');
     if (toggleBtn) {
@@ -1126,6 +1249,7 @@
     document.addEventListener('forma:location-change', function (ev) {
       if (ev && ev.detail && ev.detail.location) {
         applyBackdropImage(ev.detail.location);
+        if (activeTab === 'forma') renderActiveTab();
       }
     });
 
@@ -1170,8 +1294,10 @@
     LEGACY_I18N_KEY_MAP: LEGACY_I18N_KEY_MAP,
     getActiveTab: function () { return activeTab; },
     setActiveTab: setActiveTab,
-    getMode: function () { return activeMode; },
+    getMode: function () { return 'real'; },
     setMode: setMode,
+    getTheme: function () { return activeTheme; },
+    setTheme: setTheme,
     getLang: function () { return activeLang; },
     setLang: setLang,
     getState: getActiveState,

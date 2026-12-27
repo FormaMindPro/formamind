@@ -1854,7 +1854,6 @@
       '<section class="b-card" id="hud-left">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">' +
           '<h3>' + esc(tr('v3.city.hud.spendTitle', 'Spend')) + '</h3>' +
-          '<span class="badge">' + esc(ctx && ctx.mode === 'demo' ? tr('v3.mode.demo', 'Demo') : tr('v3.mode.real', 'Real')) + '</span>' +
         '</div>' +
         '<div class="hud-kpis">' +
           '<div class="hud-kpi"><span class="hud-kpi-lbl">' + esc(tr('v3.city.hud.time', 'Time')) + '</span><span class="hud-kpi-val">' + Number(econ.hoursTotal || sum.hoursTotal || 0).toFixed(1) + 'h</span><span class="hud-kpi-sub">' + fmtNum(econ.attemptsTotal || sum.totalAttempts || 0) + ' att.</span></div>' +

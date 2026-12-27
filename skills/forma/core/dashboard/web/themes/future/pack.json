@@ -1,0 +1,31 @@
+{
+  "id": "future",
+  "version": 1,
+  "name": {
+    "en": "Future City",
+    "ru": "\u0413\u043e\u0440\u043e\u0434 \u0431\u0443\u0434\u0443\u0449\u0435\u0433\u043e"
+  },
+  "desc": {
+    "en": "Cool architectural blueprint & steel city atlas",
+    "ru": "\u0425\u043e\u043b\u043e\u0434\u043d\u044b\u0439 \u0430\u0440\u0445\u0438\u0442\u0435\u043a\u0442\u0443\u0440\u043d\u044b\u0439 \u0447\u0435\u0440\u0442\u0451\u0436 \u0438 \u0441\u0442\u0430\u043b\u044c\u043d\u043e\u0439 \u0430\u0442\u043b\u0430\u0441"
+  },
+  "layer": "builtin",
+  "aspect": "16:9",
+  "css": "theme.css",
+  "assets": {
+    "cityMap": {
+      "light": "/web/assets/city-atlas-future.jpg",
+      "fallback": "/web/assets/city-atlas-widescreen.jpg"
+    },
+    "wuxingMap": {
+      "light": "/web/assets/forma-wuxing-map.jpg"
+    },
+    "citizensSheet": {
+      "light": "assets/citizens-sheet.webp",
+      "cols": 8,
+      "rows": 7
+    }
+  },
+  "icons": {},
+  "styleDna": "Cool architectural steel and cyan drafting cartography, crisp technical grid lines, futuristic planned city blueprint."
+}

@@ -1,0 +1,52 @@
+/* Built-in Theme Pack: future (cool slate-titanium, cerulean, ice-cyan & mint-teal) */
+body[data-location="future"] {
+  --theme-pack-id: "future";
+  --theme-accent: #1d6f8a;
+  --theme-accent-soft: rgba(29, 111, 138, 0.14);
+  --theme-surface-tint: rgba(232, 241, 246, 0.72);
+  --accent: #0f7699;
+  --spring: #1f8a7f;
+  --winter: #3b6ea5;
+  --line: rgba(140, 168, 186, 0.48);
+  --paper: #eef4f7;
+  --card: #f6fafc;
+}
+
+body[data-location="future"] .nav-tab.active {
+  box-shadow: inset 0 -2px 0 #0f7699, 0 0 12px rgba(15, 118, 153, 0.18);
+}
+
+body[data-location="future"] .topbar {
+  background: rgba(236, 244, 249, 0.78);
+  border-bottom-color: rgba(116, 152, 174, 0.34);
+}
+
+body[data-location="future"] .v3wx-canvas {
+  border-color: #9cb9c9;
+  background-color: #e6eff4;
+  box-shadow: inset 0 0 28px rgba(24, 68, 92, 0.14), 0 4px 16px rgba(16, 40, 56, 0.08);
+}
+
+body[data-location="future"].theme-dark {
+  --theme-accent: #4ec5e0;
+  --theme-accent-soft: rgba(78, 197, 224, 0.18);
+  --theme-surface-tint: rgba(16, 27, 36, 0.76);
+  --accent: #4ec5e0;
+  --spring: #4dd0b8;
+  --winter: #78a9e8;
+  --line: rgba(120, 170, 196, 0.24);
+}
+
+body[data-location="future"].theme-dark .nav-tab.active {
+  box-shadow: inset 0 -2px 0 #4ec5e0, 0 0 14px rgba(78, 197, 224, 0.26);
+}
+
+body[data-location="future"].theme-dark .topbar {
+  background: rgba(16, 25, 34, 0.76);
+  border-bottom-color: rgba(116, 168, 196, 0.24);
+}
+
+body[data-location="future"].theme-dark .v3wx-canvas {
+  border-color: rgba(116, 168, 196, 0.32) !important;
+  background-color: #13202a !important;
+}

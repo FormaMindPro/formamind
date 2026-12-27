@@ -63,18 +63,29 @@
     sel.onchange = () => root.i18nSet(sel.value);
   }
 
-  /** Language choice: the dictionary loads, the choice is remembered, the page redraws on the `i18n` event. */
-  root.i18nSet = (code) => loadDict(code).then(() => {
-    lang = code;
-    store(code);
-    root.i18nApply();
-    renderSwitcher();
-    document.dispatchEvent(new CustomEvent('i18n', { detail: code }));
-  });
+  /** Language choice: the dictionary loads, optionally remembers in localStorage, the page redraws on the `i18n` event. */
+  function applyLang(code, persist) {
+    return loadDict(code).then(() => {
+      lang = code;
+      if (persist) store(code);
+      root.i18nApply();
+      renderSwitcher();
+      document.dispatchEvent(new CustomEvent('i18n', { detail: code }));
+    });
+  }
 
-  /** Start: the language list from the server, en as the fallback, the language from localStorage, else en. */
+  root.i18nSet = (code) => applyLang(code, true);
+
+  /** Start: the language list from the server, en as the fallback, the language from localStorage, else server default, else en. */
   root.i18nInit = () => fetch('locales.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)
-    .then((j) => { if (j && Array.isArray(j.locales) && j.locales.length) locales = j.locales; })
-    .then(() => loadDict(FALLBACK))
-    .then(() => { const s = stored(); return root.i18nSet(locales.some((l) => l.code === s) ? s : FALLBACK); });
+    .then((j) => {
+      if (j && Array.isArray(j.locales) && j.locales.length) locales = j.locales;
+      return j && typeof j.default === 'string' ? j.default : FALLBACK;
+    })
+    .then((def) => loadDict(FALLBACK).then(() => def))
+    .then((def) => {
+      const s = stored();
+      const chosen = locales.some((l) => l.code === s) ? s : (locales.some((l) => l.code === def) ? def : FALLBACK);
+      return applyLang(chosen, false);
+    });
 })(typeof window !== 'undefined' ? window : globalThis);
