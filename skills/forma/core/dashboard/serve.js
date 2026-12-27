@@ -65,6 +65,8 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.avif': 'image/avif',
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
 };
@@ -695,6 +697,61 @@ function handleFavicon(req, res) {
   res.end(FAVICON_SVG);
 }
 
+const PROJECT_ASSET_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif']);
+const PROJECT_ASSET_BASES = [
+  path.join(PROJECT_ROOT, 'project', 'cards'),
+  path.join(PROJECT_ROOT, 'project', 'production'),
+];
+
+function handleProjectAsset(req, res, urlPath) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return sendJson(res, 405, { ok: false, error: 'method not allowed' });
+  }
+  const rel = urlPath.replace(/^\/+/, '');
+  const segments = rel.split('/');
+  if (segments.some((s) => !s || s === '..' || s === '.' || s === '.env' || s.startsWith('.env.'))) {
+    return sendJson(res, 403, { ok: false, error: 'forbidden path' });
+  }
+  const resolved = path.resolve(PROJECT_ROOT, rel);
+  if (!guards.pathUnder(PROJECT_ROOT, resolved)) {
+    return sendJson(res, 403, { ok: false, error: 'forbidden path' });
+  }
+  const allowedBase = PROJECT_ASSET_BASES.find((base) => guards.pathUnder(base, resolved) && resolved !== base);
+  if (!allowedBase) {
+    return sendJson(res, 403, { ok: false, error: 'path outside asset allowlist' });
+  }
+  const ext = path.extname(resolved).toLowerCase();
+  if (!PROJECT_ASSET_EXTS.has(ext)) {
+    return sendJson(res, 403, { ok: false, error: 'asset extension not allowed' });
+  }
+  let realBase;
+  let realTarget;
+  try {
+    realBase = fs.realpathSync(allowedBase);
+    realTarget = fs.realpathSync(resolved);
+  } catch (err) {
+    if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) {
+      return sendJson(res, 404, { ok: false, error: 'asset not found' });
+    }
+    return sendJson(res, 500, { ok: false, error: 'cannot read asset' });
+  }
+  if (!guards.pathUnder(realBase, realTarget) || !PROJECT_ASSET_EXTS.has(path.extname(realTarget).toLowerCase())) {
+    return sendJson(res, 403, { ok: false, error: 'forbidden path' });
+  }
+  fs.readFile(realTarget, (err, data) => {
+    if (err) return sendJson(res, 404, { ok: false, error: 'asset not found' });
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Cache-Control': 'no-store, must-revalidate',
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    res.end(data);
+  });
+}
+
 function handleApiDoc(req, res) {
   const rawPath = queryOf(req).get('path');
   if (!rawPath || typeof rawPath !== 'string') {
@@ -1228,6 +1285,9 @@ function handleRequest(req, res) {
   }
   if (ROUTES.some((r) => r.path === urlPath)) return sendJson(res, 405, { ok: false, error: 'method not allowed' });
   if (urlPath.startsWith('/themes/')) return handleThemeAsset(req, res, urlPath);
+  if (urlPath.startsWith('/project/cards/') || urlPath.startsWith('/project/production/')) {
+    return handleProjectAsset(req, res, urlPath);
+  }
   handleStatic(req, res, urlPath);
 }
 

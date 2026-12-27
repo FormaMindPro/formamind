@@ -10,7 +10,13 @@
         { "title": { "en": "TypeSafe AI (Jev)", "ru": "TypeSafe AI (Jev)" }, "page": "01-analytics/typesafe.md" }
       ]
     },
-    { "title": { "en": "2. Project structure", "ru": "2. Структура проекта" }, "page": "02-structure/README.md" },
+    {
+      "title": { "en": "2. Project structure", "ru": "2. Структура проекта" },
+      "items": [
+        { "title": { "en": "Overview", "ru": "Обзор" }, "page": "02-structure/README.md" },
+        { "title": { "en": "Templates", "ru": "Шаблоны" }, "page": "02-setup/TEMPLATES.md" }
+      ]
+    },
     {
       "title": { "en": "3. Project protocol", "ru": "3. Протокол проекта" },
       "items": [
@@ -28,7 +34,12 @@
         { "title": { "en": "Dashboard localization", "ru": "Локализация дашборда" }, "page": "03-protocol/LOCALIZATION.md" },
         { "title": { "en": "Developing the protocol from a project", "ru": "Разработка протокола из проекта" }, "page": "03-protocol/PROTOCOL-DEVELOPMENT.md" },
         { "title": { "en": "Engine map", "ru": "Карта движка" }, "page": "03-protocol/ENGINE-MAP.md" },
-        { "title": { "en": "Law, nodes and constructive hooks", "ru": "Закон, узлы и конструктив (хуки)" }, "page": "03-protocol/LAW-AND-CONSTRUCT.md" }
+        { "title": { "en": "Law, nodes and constructive hooks", "ru": "Закон, узлы и конструктив (хуки)" }, "page": "03-protocol/LAW-AND-CONSTRUCT.md" },
+        { "title": { "en": "Engine contract", "ru": "Контракт движка" }, "page": "03-protocol/ENGINE-CONTRACT.md" },
+        { "title": { "en": "Functions", "ru": "Функции" }, "page": "03-protocol/FUNCTIONS.md" },
+        { "title": { "en": "Language", "ru": "Язык" }, "page": "03-protocol/LANGUAGE.md" },
+        { "title": { "en": "Manifesto", "ru": "Манифесто" }, "page": "03-protocol/MANIFESTO.md" },
+        { "title": { "en": "Names", "ru": "Имена" }, "page": "03-protocol/NAMES.md" }
       ]
     },
     { "title": { "en": "4. Project resources", "ru": "4. Ресурсы проекта" }, "page": "04-resources/README.md" },
@@ -37,6 +48,13 @@
     { "title": { "en": "7. Production channels", "ru": "7. Каналы производства" }, "page": "07-channels/README.md" },
     { "title": { "en": "8. Competence segments", "ru": "8. Сегменты компетенций" }, "page": "08-competencies/README.md" },
     { "title": { "en": "9. Goal achievement", "ru": "9. Достижение целей" }, "page": "09-results/README.md" },
-    { "title": { "en": "10. Project template", "ru": "10. Шаблон проектов" }, "page": "10-template/README.md" }
+    { "title": { "en": "10. Project template", "ru": "10. Шаблон проектов" }, "page": "10-template/README.md" },
+    {
+      "title": { "en": "Archive & Assets", "ru": "Архив и материалы" },
+      "items": [
+        { "title": { "en": "Full README (archive)", "ru": "Полный README (архив)" }, "page": "archive/README-full.md" },
+        { "title": { "en": "Assets", "ru": "Материалы" }, "page": "assets/README.md" }
+      ]
+    }
   ]
 }

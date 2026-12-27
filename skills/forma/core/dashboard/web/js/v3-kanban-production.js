@@ -885,7 +885,6 @@
   }
 
   function flowStageState(card, stageKey, trace) {
-    if (card && card.status === 'done') return 'done';
     var asg = slug(card && card.assignee);
     var st = card ? normStatus(card.status) : 'backlog';
     var knownNodes = { spec: 1, plumb: 1, kit: 1, run: 1, intent: 1, core: 1 };
@@ -928,6 +927,10 @@
     }
     if (hasRet) return 'return';
     if (hit) return 'done';
+    if (card && card.status === 'done') {
+      if (list.length === 0 || stageKey === 'entry' || stageKey === 'done') return 'done';
+      return 'pending';
+    }
     if (stageKey === 'entry') return 'done';
     return 'pending';
   }
@@ -1114,6 +1117,7 @@
     var s = str(p).trim();
     if (!s) return '';
     if (/^(https?:|data:|\/|\.\.?\/)/i.test(s)) return s;
+    if (/^project\//i.test(s)) return '/' + s.replace(/\\/g, '/');
     return '';
   }
   function isImagePath(p) {
@@ -1375,6 +1379,7 @@
         blocks: uniqList(c.blocks).filter(function (x) { return x !== code; }),
         descendants: uniqList(c.descendants).filter(function (x) { return x !== code; }),
         isOrphan: !!orphansSet[code],
+        doneOutsideDir: !!c.doneOutsideDir,
         labels: labels,
         created: str(c.created || ''),
         modified: str(c.modified || c.updatedAt || ''),
@@ -1690,6 +1695,9 @@
     viewMode: 'kanban', // 'kanban' | 'table' | 'graph'
     graphMode: 'all', // 'all' | 'tree' | 'deps'
     graphSelected: '',
+    graphZoom: 1,
+    sortCol: '',
+    sortDir: 'asc',
     q: '',
     epic: '',
     assignee: '',
@@ -2052,22 +2060,24 @@
   }
 
   // ---- SVG visual preview motifs for Production Artifact Cards ----
+  var _svgMotifSeq = 0;
   function renderArtifactMotifSvg(item, large) {
     var m = kindMeta(item.kind);
     var seed = 0;
     var s = str(item.id + item.title);
     for (var i = 0; i < s.length; i++) seed = (seed * 31 + s.charCodeAt(i)) % 997;
+    var uid = ++_svgMotifSeq;
     var bar1 = 38 + (seed % 46);
     var bar2 = 24 + ((seed * 3) % 58);
     var bar3 = 30 + ((seed * 7) % 50);
     var w = large ? 640 : 320;
     var h = large ? 220 : 132;
-    var bg = '<defs><linearGradient id="g-' + seed + '" x1="0" y1="0" x2="1" y2="1">'
+    var bg = '<defs><linearGradient id="g-' + uid + '" x1="0" y1="0" x2="1" y2="1">'
       + '<stop offset="0%" stop-color="' + m.bg2 + '"/><stop offset="100%" stop-color="' + m.bg + '"/>'
-      + '</linearGradient><pattern id="p-' + seed + '" width="18" height="18" patternUnits="userSpaceOnUse">'
+      + '</linearGradient><pattern id="p-' + uid + '" width="18" height="18" patternUnits="userSpaceOnUse">'
       + '<circle cx="2" cy="2" r="0.8" fill="' + m.fg + '" opacity="0.14"/></pattern></defs>'
-      + '<rect width="' + w + '" height="' + h + '" fill="url(#g-' + seed + ')"/>'
-      + '<rect width="' + w + '" height="' + h + '" fill="url(#p-' + seed + ')"/>';
+      + '<rect width="' + w + '" height="' + h + '" fill="url(#g-' + uid + ')"/>'
+      + '<rect width="' + w + '" height="' + h + '" fill="url(#p-' + uid + ')"/>';
 
     var inner = '';
     var sx = w / 320;
@@ -2316,9 +2326,9 @@
       pills.push('<span class="v3kp-pill ' + (ckOk ? 'ok' : 'warn') + '" title="' + esc(tr('v3.kp.kb.checklistTitle', 'Checklist')) + '">\u2713 ' + c.checklist.done + '/' + c.checklist.total + '</span>');
     }
     if (c.kit && c.kit.known) {
-      var kCls = c.kit.count >= 6 ? 'ok' : (c.kit.count > 0 ? 'warn' : 'bad');
+      var kCls = c.kit.count >= 6 ? 'ok' : (c.kit.count > 0 ? 'warn' : (c.status === 'backlog' ? '' : 'bad'));
       var kList = c.kit.present.join(', ') || tr('v3.kp.none', 'none');
-      pills.push('<span class="v3kp-pill ' + kCls + '" title="' + esc(tr('v3.kp.kb.kitTitle', 'Kit completeness: {list}', { list: kList })) + '">Kit ' + c.kit.count + '/6</span>');
+      pills.push('<span class="v3kp-pill' + (kCls ? ' ' + kCls : '') + '" title="' + esc(tr('v3.kp.kb.kitTitle', 'Kit completeness: {list}', { list: kList })) + '">Kit ' + c.kit.count + '/6</span>');
     }
     if (c.attempts > 0) {
       pills.push('<span class="v3kp-pill spend" title="' + esc(tr('v3.kp.kb.attemptsTitle', 'Attempts count')) + '">att. ' + c.attempts + '</span>');
@@ -2421,6 +2431,31 @@
   function renderKanbanTableHtml(filtered) {
     if (!filtered.length) return '<div class="v3kp-empty">' + esc(tr('v3.kp.kb.emptyFiltered', 'No cards match current filters')) + '</div>';
     var sorted = filtered.slice().sort(function (a, b) {
+      if (KB.sortCol) {
+        var dir = KB.sortDir === 'desc' ? -1 : 1;
+        var cmp = 0;
+        switch (KB.sortCol) {
+          case 'code': cmp = (a.num || 0) - (b.num || 0); break;
+          case 'title': cmp = str(a.title).localeCompare(str(b.title)); break;
+          case 'status': {
+            var sord = { 'in-progress': 0, review: 1, todo: 2, backlog: 3, done: 4 };
+            cmp = (sord[a.status] !== undefined ? sord[a.status] : 5) - (sord[b.status] !== undefined ? sord[b.status] : 5);
+            break;
+          }
+          case 'priority': cmp = prioRank(a.priority) - prioRank(b.priority); break;
+          case 'assignee': cmp = str(a.assignee).localeCompare(str(b.assignee)); break;
+          case 'epic': cmp = str(a.epic).localeCompare(str(b.epic)); break;
+          case 'route': cmp = str(a.route).localeCompare(str(b.route)); break;
+          case 'from': cmp = str(a.fromCard).localeCompare(str(b.fromCard)); break;
+          case 'children': cmp = (a.children.length + a.deps.length) - (b.children.length + b.deps.length); break;
+          case 'checklist': cmp = (a.checklist ? a.checklist.done : -1) - (b.checklist ? b.checklist.done : -1); break;
+          case 'kit': cmp = (a.kit && a.kit.known ? a.kit.count : -1) - (b.kit && b.kit.known ? b.kit.count : -1); break;
+          case 'spend': cmp = ((a.tokens || 0) - (b.tokens || 0)) || ((a.attempts || 0) - (b.attempts || 0)); break;
+          default: cmp = 0;
+        }
+        if (cmp !== 0) return cmp * dir;
+        return (b.num || 0) - (a.num || 0);
+      }
       if (a.status !== b.status) {
         var ord = { 'in-progress': 0, review: 1, todo: 2, backlog: 3, done: 4 };
         var oa = ord[a.status] !== undefined ? ord[a.status] : 5;
@@ -2453,7 +2488,7 @@
         ? '<span class="v3kp-pill ' + (c.checklist.done >= c.checklist.total ? 'ok' : 'warn') + '">\u2713 ' + c.checklist.done + '/' + c.checklist.total + '</span>'
         : '<span class="muted">\u2014</span>';
       var kitCell = c.kit && c.kit.known
-        ? '<span class="v3kp-pill ' + (c.kit.count >= 6 ? 'ok' : (c.kit.count > 0 ? 'warn' : 'bad')) + '">Kit ' + c.kit.count + '/6</span>'
+        ? '<span class="v3kp-pill' + (c.kit.count >= 6 ? ' ok' : (c.kit.count > 0 ? ' warn' : (c.status === 'backlog' ? '' : ' bad'))) + '">Kit ' + c.kit.count + '/6</span>'
         : '<span class="muted">\u2014</span>';
       var spendParts = [];
       if (c.attempts > 0) spendParts.push('att. ' + c.attempts);
@@ -2483,21 +2518,27 @@
         + '</tr>';
     }).join('');
 
+    var sortTh = function (col, label) {
+      var active = KB.sortCol === col;
+      var arrow = active ? (KB.sortDir === 'desc' ? ' \u25bc' : ' \u25b2') : '';
+      return '<th class="v3kp-th-sort' + (active ? ' on' : '') + '"><button type="button" class="v3kp-sort-btn" data-kb-sort="' + esc(col) + '">' + esc(label) + arrow + '</button></th>';
+    };
+
     return '<div class="v3kp-stack">'
       + '<div class="v3kp-tbl-wrap"><table class="v3kp-tbl">'
       + '<thead><tr>'
-        + '<th>' + esc(tr('v3.kp.kb.thCode', 'Code')) + '</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thTask', 'Task / tags')) + '</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thStatus', 'Status')) + '</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thPriority', 'Priority')) + '</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thAssignee', 'Assignee')) + '</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thEpic', 'Epic')) + '</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thRoute', 'Route')) + '</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thFrom', 'From')) + ' (\u2190)</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thChildren', 'Children / deps')) + '</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thChecklist', 'Checklist')) + '</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thKit', 'Kit')) + '</th>'
-        + '<th>' + esc(tr('v3.kp.kb.thSpend', 'Attempts / spend')) + '</th>'
+        + sortTh('code', tr('v3.kp.kb.thCode', 'Code'))
+        + sortTh('title', tr('v3.kp.kb.thTask', 'Task / tags'))
+        + sortTh('status', tr('v3.kp.kb.thStatus', 'Status'))
+        + sortTh('priority', tr('v3.kp.kb.thPriority', 'Priority'))
+        + sortTh('assignee', tr('v3.kp.kb.thAssignee', 'Assignee'))
+        + sortTh('epic', tr('v3.kp.kb.thEpic', 'Epic'))
+        + sortTh('route', tr('v3.kp.kb.thRoute', 'Route'))
+        + sortTh('from', tr('v3.kp.kb.thFrom', 'From') + ' (\u2190)')
+        + sortTh('children', tr('v3.kp.kb.thChildren', 'Children / deps'))
+        + sortTh('checklist', tr('v3.kp.kb.thChecklist', 'Checklist'))
+        + sortTh('kit', tr('v3.kp.kb.thKit', 'Kit'))
+        + sortTh('spend', tr('v3.kp.kb.thSpend', 'Attempts / spend'))
       + '</tr></thead>'
       + '<tbody>' + rows + '</tbody></table></div>'
       + (rem > 0 ? '<button type="button" class="v3kp-more" data-kb-more-table="1">' + esc(tr('v3.kp.kb.showMoreRows', 'Show {n} more rows ({rem} left)', { n: fmt(Math.min(rem, 80)), rem: fmt(rem) })) + '</button>' : '')
@@ -2729,26 +2770,44 @@
         + '</div>';
     }
 
-    var treeCount = edges.filter(function (e) { return e.kind === 'tree'; }).length;
-    var depCount = edges.filter(function (e) { return e.kind === 'dep'; }).length;
+    var allEdges = buildKanbanGraphEdges(filtered, 'all').edges;
+    var allCount = allEdges.length;
+    var treeCount = allEdges.filter(function (e) { return e.kind === 'tree'; }).length;
+    var depCount = allEdges.filter(function (e) { return e.kind === 'dep'; }).length;
+    var shownNodes = Object.keys(pos).length;
+    var omittedNodes = Math.max(0, codes.length - shownNodes);
+    var zoomPct = Math.round((KB.graphZoom || 1) * 100);
+    var truncBanner = omittedNodes > 0
+      ? '<div class="v3kp-graph-warn" role="status">'
+        + esc(tr('v3.kp.kb.graphTruncated', 'Showing {shown} of {total} linked nodes ({omitted} omitted due to display limit). Narrow filters to view other components.', { shown: fmt(shownNodes), total: fmt(codes.length), omitted: fmt(omittedNodes) }))
+        + '</div>'
+      : '';
 
     return '<div class="v3kp-graph-panel">'
       + '<div class="v3kp-graph-bar">'
         + '<div class="v3kp-modes">'
-          + '<button type="button" class="v3kp-mode' + (KB.graphMode === 'all' ? ' on' : '') + '" data-kb-gmode="all">' + esc(tr('v3.kp.kb.graphAll', 'All links')) + ' (' + edges.length + ')</button>'
+          + '<button type="button" class="v3kp-mode' + (KB.graphMode === 'all' ? ' on' : '') + '" data-kb-gmode="all">' + esc(tr('v3.kp.kb.graphAll', 'All links')) + ' (' + allCount + ')</button>'
           + '<button type="button" class="v3kp-mode' + (KB.graphMode === 'tree' ? ' on' : '') + '" data-kb-gmode="tree">' + esc(tr('v3.kp.kb.graphTree', 'from-card only')) + ' (' + treeCount + ')</button>'
           + '<button type="button" class="v3kp-mode' + (KB.graphMode === 'deps' ? ' on' : '') + '" data-kb-gmode="deps">' + esc(tr('v3.kp.kb.graphDeps', 'after-card only')) + ' (' + depCount + ')</button>'
         + '</div>'
         + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font:600 11px var(--font-mono,monospace);color:var(--muted,#655d4e)">'
+          + '<span class="v3kp-gzoom-grp" role="group" aria-label="' + esc(tr('v3.kp.kb.graphZoomAria', 'Graph zoom')) + '">'
+            + '<button type="button" class="v3kp-gzoom-btn" data-kb-gzoom="out" title="Zoom out">\u2212</button>'
+            + '<span class="v3kp-gzoom-val">' + zoomPct + '%</span>'
+            + '<button type="button" class="v3kp-gzoom-btn" data-kb-gzoom="in" title="Zoom in">+</button>'
+            + '<button type="button" class="v3kp-gzoom-btn" data-kb-gzoom="fit" title="Fit to width">' + esc(tr('v3.kp.kb.graphFit', 'Fit')) + '</button>'
+            + '<button type="button" class="v3kp-gzoom-btn" data-kb-gzoom="reset" title="Reset zoom">100%</button>'
+          + '</span>'
           + '<span><b style="color:#30485c">\u2501\u2501</b> from-card</span>'
           + '<span><b style="color:#8f5e9e">\u254c\u254c</b> after-card</span>'
-          + '<span>' + esc(tr('v3.kp.kb.graphNodes', 'nodes: {n}', { n: Object.keys(pos).length + (totalKept < codes.length ? ' / ' + codes.length : '') })) + '</span>'
+          + '<span>' + esc(tr('v3.kp.kb.graphNodes', 'nodes: {n}', { n: shownNodes + (omittedNodes > 0 ? ' / ' + codes.length : '') })) + '</span>'
           + '<span class="muted">\u00b7 ' + esc(tr('v3.kp.kb.graphHint', 'click highlights full branch')) + '</span>'
         + '</div>'
       + '</div>'
+      + truncBanner
       + inspectorHtml
-      + '<div class="v3kp-graph-canvas">'
-        + '<svg class="v3kp-gsvg" width="' + svgW + '" height="' + svgH + '" viewBox="0 0 ' + svgW + ' ' + svgH + '">'
+      + '<div class="v3kp-graph-canvas" data-kb-gcanvas="1">'
+        + '<svg class="v3kp-gsvg" width="' + Math.round(svgW * (KB.graphZoom || 1)) + '" height="' + Math.round(svgH * (KB.graphZoom || 1)) + '" viewBox="0 0 ' + svgW + ' ' + svgH + '">'
           + '<defs>'
             + '<marker id="v3kp-garr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#7d725e"/></marker>'
             + '<marker id="v3kp-garr-hi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#b85c2d"/></marker>'
@@ -2803,6 +2862,12 @@
       + '<span style="width:' + (s.inProgress / segTotal * 100) + '%;background:#b85c2d"></span>'
       + '<span style="width:' + (s.done / segTotal * 100) + '%;background:#315939"></span>'
       + '</div>';
+    var doneOutsideCount = cards.filter(function (c) { return c.doneOutsideDir; }).length;
+    if (doneOutsideCount > 0) {
+      segHtml += '<div class="v3kp-hygiene-warn" role="status">'
+        + esc(tr('v3.kp.kb.doneOutsideWarn', 'Hygiene warning: {n} done card(s) are still outside done/.', { n: fmt(doneOutsideCount) }))
+        + '</div>';
+    }
 
     var pGoals = MODEL.productGoals || [];
     var goalTagCount = cards.filter(function (c) { return c.isGoalTag; }).length;
@@ -3041,7 +3106,9 @@
       + '<div class="v3kp-art-body">'
         + '<div class="v3kp-art-title">' + esc(item.title) + '</div>'
         + (item.desc ? '<div class="v3kp-art-desc">' + esc(item.desc) + '</div>' : '')
-        + renderMiniProcessRibbon(item)
+        + (hasCard
+          ? renderMiniProcessRibbon(item)
+          : '<div class="v3kp-mini-proc is-static" title="' + esc(tr('v3.kp.pr.staticAssetTip', 'Static production asset without a linked card')) + '"><span class="v3kp-pill">' + esc(tr('v3.kp.pr.staticAsset', 'Static asset \u00b7 no card')) + '</span></div>')
         + '<div class="v3kp-art-badges">' + badgeChips + '</div>'
         + (item.path ? '<div class="v3kp-art-path" title="' + esc(item.path) + '">' + esc(item.path) + '</div>' : '')
         + '<div class="v3kp-art-foot">'
@@ -3327,10 +3394,10 @@
           + '</div>'
           + '<div class="v3kp-bar"><i style="width:' + barPct + '%"></i>' + (cacheBar > 0 ? '<em style="width:' + cacheBar + '%"></em>' : '') + '</div>'
           + '<div class="v3kp-mg">'
-            + '<div class="v3kp-mb"><b>' + (crPct != null ? crPct + '%' : '\u2014') + '</b><span>' + esc(tr('v3.kp.pr.cache', 'CACHE')) + '</span></div>'
-            + '<div class="v3kp-mb"><b>' + (card.outTokens > 0 ? esc(fmtTokCompact(card.outTokens)) : '\u2014') + '</b><span>' + esc(tr('v3.kp.pr.out', 'OUT')) + '</span></div>'
-            + '<div class="v3kp-mb"><b>' + esc(evCount + '/' + card.attempts) + '</b><span>' + esc(tr('v3.kp.pr.evAtt', 'EV/ATT')) + '</span></div>'
-            + '<div class="v3kp-mb"><b>' + esc(tr('v3.kp.pr.nodesUnit', '{n} nod.', { n: chain.count })) + '</b><span>' + esc(tr('v3.kp.pr.nodes', 'NODES')) + '</span></div>'
+            + '<div class="v3kp-mb" title="' + esc(tr('v3.kp.pr.cacheTip', 'Share of input tokens served from prompt cache')) + '"><b>' + (crPct != null ? crPct + '%' : '\u2014') + '</b><span>' + esc(tr('v3.kp.pr.cache', 'CACHE')) + '</span></div>'
+            + '<div class="v3kp-mb" title="' + esc(tr('v3.kp.pr.outTip', 'Output (completion) tokens generated')) + '"><b>' + (card.outTokens > 0 ? esc(fmtTokCompact(card.outTokens)) : '\u2014') + '</b><span>' + esc(tr('v3.kp.pr.out', 'OUT')) + '</span></div>'
+            + '<div class="v3kp-mb" title="' + esc(tr('v3.kp.pr.evAttTip', 'Recorded history events / execution attempts')) + '"><b>' + esc(evCount + '/' + (card.attempts > 0 ? card.attempts : '\u2014')) + '</b><span>' + esc(tr('v3.kp.pr.evAtt', 'EV/ATT')) + '</span></div>'
+            + '<div class="v3kp-mb" title="' + esc(tr('v3.kp.pr.nodesTip', 'Distinct protocol nodes in this card chain')) + '"><b>' + esc(tr('v3.kp.pr.nodesUnit', '{n} nod.', { n: chain.count })) + '</b><span>' + esc(tr('v3.kp.pr.nodes', 'NODES')) + '</span></div>'
           + '</div>'
           + '<div class="v3kp-pp-foot">'
             + '<span class="v3kp-pp-badges">' + badgesHtml + '</span>'
@@ -3345,7 +3412,14 @@
   }
 
   function renderChainsHtml() {
-    var chains = MODEL.chains.map(function (ch) { return Object.assign({}, ch); });
+    var chains = MODEL.chains.map(function (ch) {
+      var rawCards = asArr(ch.cards);
+      var resolved = rawCards.map(function (it) {
+        if (typeof it === 'string') return MODEL.cardsByCode[it] || MODEL.cardsByCode[normCode(it)];
+        return it;
+      }).filter(Boolean);
+      return Object.assign({}, ch, { cards: resolved });
+    });
     var goalBlocks = asArr(MODEL.productGoals).map(function (g) {
       var gid = str(g.id || g.cardId || g.label || '');
       var descCodes = uniqList(asArr(g.descendants).concat(asArr(g.children), asArr(g.cards)));
@@ -3420,9 +3494,58 @@
       });
     }
 
+    var qChain = PR.q.trim().toLowerCase();
+    var cardMatchesChainFilters = function (c) {
+      if (!c) return false;
+      if (PR.status === 'active' && !isWorkingStatus(c.status)) return false;
+      else if (PR.status === 'returns' && c.returns <= 0) return false;
+      else if (PR.status && PR.status !== 'active' && PR.status !== 'returns' && c.status !== PR.status) return false;
+      if (PR.wave && c.wave !== PR.wave) return false;
+      if (PR.goal && !cardMatchesGoal(c, PR.goal)) return false;
+      if (PR.orphanOnly && !c.isOrphan) return false;
+      if (qChain) {
+        var hay = (c.code + ' ' + c.title + ' ' + c.epic + ' ' + c.wave + ' ' + c.route + ' ' + c.assignee).toLowerCase();
+        if (hay.indexOf(qChain) < 0) return false;
+      }
+      return true;
+    };
+
+    var hasChainFilter = !!(PR.status || PR.wave || PR.goal || PR.orphanOnly || qChain);
+    if (hasChainFilter) {
+      chains = chains.filter(function (ch) {
+        var rootCard = ch.rootCode && MODEL.cardsByCode[ch.rootCode];
+        if (rootCard && cardMatchesChainFilters(rootCard)) return true;
+        if (qChain && (str(ch.rootCode) + ' ' + str(ch.title)).toLowerCase().indexOf(qChain) >= 0) return true;
+        return asArr(ch.cards).some(cardMatchesChainFilters);
+      });
+    }
+
+    if (!chains.length) {
+      return '<div class="v3kp-empty">' + esc(tr('v3.kp.pr.emptyChains', 'No chains match selected filters')) + '</div>';
+    }
+
+    var renderChainNode = function (c, depth, visited) {
+      if (!c || !c.code || visited[c.code] || depth > 5) return '';
+      visited[c.code] = true;
+      var sm = statusMeta(c.status);
+      var subKids = asArr(c.children).map(function (code) { return MODEL.cardsByCode[code]; }).filter(Boolean);
+      var subHtml = (subKids.length && depth < 5)
+        ? '<ul class="v3kp-tree v3kp-tree-sub" style="margin-left:' + (14 + depth * 2) + 'px">'
+          + subKids.map(function (sc) { return renderChainNode(sc, depth + 1, visited); }).join('')
+          + '</ul>'
+        : '';
+      return '<li><button type="button" class="v3kp-tnode" data-prod-life="' + esc(c.code) + '">'
+        + '<span class="v3kp-pp-code">' + esc(c.code) + '</span>'
+        + '<span>' + esc(trunc(c.title, 70)) + '</span>'
+        + '<span class="v3kp-pill" style="color:' + sm.color + ';border-color:' + sm.color + '">' + esc(sm.label) + '</span>'
+        + (subKids.length ? '<span class="v3kp-pill ok">\u2192 ' + subKids.length + '</span>' : '')
+        + '</button>' + subHtml + '</li>';
+    };
+
     return '<div class="v3kp-stack">' + chains.map(function (ch, idx) {
       var list = asArr(ch.cards);
       var rootIsCard = !!(ch.rootCode && MODEL.cardsByCode[ch.rootCode]);
+      var visited = {};
       return '<details class="v3kp-chain-box"' + (idx < 3 ? ' open' : '') + '>'
         + '<summary>'
         + (ch.isGoalTree ? '<span class="v3kp-pill goal">#goal</span>' : (ch.isOrphanGroup ? '<span class="v3kp-pill bad">' + esc(tr('v3.kp.kb.orphanBadge', 'orphan')) + '</span>' : ''))
@@ -3434,13 +3557,7 @@
         + (rootIsCard ? '<button type="button" class="v3kp-art-life" data-prod-life="' + esc(ch.rootCode) + '">' + esc(tr('v3.kp.kb.lifePath', 'Life Path')) + ' \u2192</button>' : '')
         + '</summary>'
         + (list.length ? '<ul class="v3kp-tree">' + list.map(function (c) {
-          var sm = statusMeta(c.status);
-          return '<li><button type="button" class="v3kp-tnode" data-prod-life="' + esc(c.code) + '">'
-            + '<span class="v3kp-pp-code">' + esc(c.code) + '</span>'
-            + '<span>' + esc(trunc(c.title, 70)) + '</span>'
-            + '<span class="v3kp-pill" style="color:' + sm.color + ';border-color:' + sm.color + '">' + esc(sm.label) + '</span>'
-            + (c.children && c.children.length ? '<span class="v3kp-pill ok">\u2192 ' + c.children.length + '</span>' : '')
-            + '</button></li>';
+          return renderChainNode(c, 0, visited);
         }).join('') + '</ul>' : '<div class="muted" style="font-size:11.5px;margin-top:6px">' + esc(tr('v3.kp.pr.chainEmpty', 'Root chain with no expanded child cards (open root Life Path).')) + '</div>')
         + '</details>';
     }).join('') + '</div>';
@@ -4138,6 +4255,37 @@
         return;
       }
 
+      var gZoomBtn = t.closest('[data-kb-gzoom]');
+      if (gZoomBtn) {
+        var zAct = gZoomBtn.getAttribute('data-kb-gzoom');
+        if (zAct === 'in') KB.graphZoom = Math.min(2.5, Number(((KB.graphZoom || 1) + 0.25).toFixed(2)));
+        else if (zAct === 'out') KB.graphZoom = Math.max(0.25, Number(((KB.graphZoom || 1) - 0.25).toFixed(2)));
+        else if (zAct === 'fit') {
+          var canvasEl = typeof document !== 'undefined' ? document.querySelector('.v3kp-graph-canvas') : null;
+          var svgEl = canvasEl ? canvasEl.querySelector('svg.v3kp-gsvg') : null;
+          var vb = svgEl ? (svgEl.getAttribute('viewBox') || '').split(/\s+/) : [];
+          var vbW = vb.length === 4 ? Number(vb[2]) : 0;
+          if (canvasEl && vbW > 0) {
+            KB.graphZoom = Math.max(0.25, Math.min(1, Number(((canvasEl.clientWidth - 20) / vbW).toFixed(2))));
+          } else {
+            KB.graphZoom = 0.5;
+          }
+        } else {
+          KB.graphZoom = 1;
+        }
+        renderKanban();
+        return;
+      }
+
+      var sortBtn = t.closest('[data-kb-sort]');
+      if (sortBtn) {
+        var sc = sortBtn.getAttribute('data-kb-sort') || '';
+        if (KB.sortCol === sc) KB.sortDir = KB.sortDir === 'asc' ? 'desc' : 'asc';
+        else { KB.sortCol = sc; KB.sortDir = 'asc'; }
+        renderKanban();
+        return;
+      }
+
       var kbViewBtn = t.closest('[data-kb-view]');
       if (kbViewBtn) {
         KB.viewMode = kbViewBtn.getAttribute('data-kb-view') || 'kanban';
@@ -4212,6 +4360,9 @@
       if (t.id === 'v3kp-kb-reset') {
         KB.q = ''; KB.epic = ''; KB.assignee = ''; KB.wave = ''; KB.route = ''; KB.goal = '';
         KB.goalOnly = false; KB.orphanOnly = false; KB.groupByGoal = false; KB.linkedOnly = false; KB.graphSelected = '';
+        KB.sortCol = ''; KB.sortDir = 'asc'; KB.graphZoom = 1;
+        KB.tableLimit = TABLE_PAGE;
+        KB.limits = { backlog: ACTIVE_PAGE, assigned: ACTIVE_PAGE, inProgress: ACTIVE_PAGE, done: DONE_PAGE };
         renderKanban();
         return;
       }
@@ -4320,6 +4471,9 @@
         return;
       }
       if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.closest) {
+        if (ev.target.closest('[data-prod-life]') || ev.target.closest('button, a, input, select')) {
+          return;
+        }
         var art = ev.target.closest('[data-prod-art]');
         if (art) {
           ev.preventDefault();
@@ -4347,13 +4501,26 @@
 
     document.addEventListener('forma:v3-tab-change', function (ev) {
       var tab = ev && ev.detail && ev.detail.tab;
-      if (tab === 'kanban') { refresh(root.FORMA_V3_STATE); renderKanban(); }
-      else if (tab === 'production') { refresh(root.FORMA_V3_STATE); renderProduction(); }
+      if (tab === 'kanban') {
+        var st = root.FORMA_V3_STATE;
+        var key = st && st.generatedAt ? String(st.generatedAt) : null;
+        if (!MODEL || !key || key !== MODEL_CACHE_KEY) refresh(st);
+        renderKanban();
+      } else if (tab === 'production') {
+        var stP = root.FORMA_V3_STATE;
+        var keyP = stP && stP.generatedAt ? String(stP.generatedAt) : null;
+        if (!MODEL || !keyP || keyP !== MODEL_CACHE_KEY) refresh(stP);
+        renderProduction();
+      }
     });
   }
 
+  var MODEL_CACHE_KEY = null;
+
   function refresh(state) {
+    var resolved = resolveGlobalState(state);
     MODEL = loadModel(state);
+    MODEL_CACHE_KEY = resolved && resolved.generatedAt ? String(resolved.generatedAt) : null;
   }
 
   function mountKanban(container, state) {

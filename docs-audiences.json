@@ -61,23 +61,21 @@
         "skills/forma/core/AGENTS.md",
         "skills/forma/core/agents/**/*.md",
         "skills/forma/core/agents-canon/**/*.md",
-        "skills/forma/core/skills/**/SKILL.md",
-        "skills/forma/core/skills/**/visual-brief.md",
-        "skills/forma/core/skills/**/references/*.md",
+        "skills/forma/core/skills/**/*.md",
         "skills/forma/adapters/*/agents/**/*.md",
         "skills/forma/adapters/*/rules/*.md",
-        "skills/forma/adapters/*/skills/**/SKILL.md",
-        "skills/forma/adapters/*/skills/**/visual-brief.md",
-        "skills/forma/adapters/*/skills/**/references/*.md",
+        "skills/forma/adapters/*/skills/**/*.md",
         "skills/forma/adapters/*/plugins/forma-dashboard/rules/AGENTS.md",
         "skills/forma/adapters/codex/.codex/CODEX-8.md",
         "skills/forma/adapters/codex/.codex/CLAUDE-COMPAT.md",
         "skills/forma/adapters/codex/.codex/roles/**/*.md",
-        "skills/forma/adapters/codex/.agents/skills/**/SKILL.md",
-        "skills/forma/adapters/codex/.agents/skills/**/visual-brief.md",
-        "skills/forma/adapters/codex/.agents/skills/**/references/*.md"
+        "skills/forma/adapters/codex/.agents/skills/**/*.md"
       ],
-      "exclude": []
+      "exclude": [
+        "skills/forma/core/skills/**/UPSTREAM-README.md",
+        "skills/forma/adapters/*/skills/**/UPSTREAM-README.md",
+        "skills/forma/adapters/codex/.agents/skills/**/UPSTREAM-README.md"
+      ]
     },
     {
       "id": "operator-current",

@@ -862,18 +862,33 @@ function printCentral(r) {
   for (const [role, b] of Object.entries(c.by_role)) console.log(`  ${role}: ${b.first_time}/${b.accepted}`);
 }
 
-// graph.html for the dashboard's "Graphs" tab: re-rendered when the graph changed or the html is not there yet.
+// graph.html for the dashboard's "Graphs" tab: re-rendered when the graph changed, html is missing, or html is older than graph.json.
 function renderHtml(rows) {
   const htmlScript = resolveScript('build-graph-html.cjs');
   if (!htmlScript) return;
+  let todo = [];
   try {
     const { main: renderMain, CORPORA } = require(htmlScript);
-    const todo = rows.filter(r => CORPORA.includes(r.name) &&
-      (r.miss || r.gone || !fs.existsSync(path.join(OUT, r.name, 'graph.html')))).map(r => r.name);
+    todo = rows.filter(r => {
+      if (!CORPORA.includes(r.name)) return false;
+      if (r.miss || r.gone) return true;
+      const htmlFile = path.join(OUT, r.name, 'graph.html');
+      const jsonFile = path.join(OUT, r.name, 'graph.json');
+      if (!fs.existsSync(htmlFile)) return true;
+      if (fs.existsSync(jsonFile)) {
+        try {
+          return fs.statSync(jsonFile).mtimeMs > fs.statSync(htmlFile).mtimeMs + 1000;
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    }).map(r => r.name);
     if (!todo.length) return;
     renderMain(todo);
   } catch (err) {
-    console.log(msg('kgraphs.html_failed', { err: String(err && err.message || err) }));
+    const detail = String((err && (err.stack || err.message)) || err).split(/\r?\n/).slice(0, 3).join(' | ');
+    console.log(msg('kgraphs.html_failed', { err: '[' + todo.join(',') + '] ' + detail }));
   }
 }
 

@@ -208,7 +208,24 @@ const GRAPH_META = {
 
 const GRAPH_ORDER = ['goals', 'arsenal', 'structure', 'resources', 'board', 'manual', 'project', 'engine', 'site', 'central'];
 
-function sampleGraphNodes(nodes, limit) {
+function sampleGraphNodes(nodes, limit, edges) {
+  const degreeMap = new Map();
+  if (Array.isArray(edges)) {
+    for (const e of edges) {
+      if (!e) continue;
+      const s = String(e.source || e.from || '');
+      const t = String(e.target || e.to || '');
+      if (s) degreeMap.set(s, (degreeMap.get(s) || 0) + 1);
+      if (t) degreeMap.set(t, (degreeMap.get(t) || 0) + 1);
+    }
+  }
+
+  const ranked = nodes.slice().sort((a, b) => {
+    const da = degreeMap.get(String((a && a.id) || '')) || 0;
+    const db = degreeMap.get(String((b && b.id) || '')) || 0;
+    return db - da;
+  });
+
   const items = [];
   const seenTypes = new Set();
   const seenIds = new Set();
@@ -217,6 +234,7 @@ function sampleGraphNodes(nodes, limit) {
     const id = String((n && n.id) || '');
     const label = String((n && (n.label || n.name || n.id)) || '').slice(0, 96);
     const type = String((n && n.type) || 'node');
+    const sourceFile = String((n && n.source_file) || '').slice(0, 120);
     const p = String((n && (n.path || n.source_file)) || '').slice(0, 120);
     return {
       id,
@@ -225,12 +243,14 @@ function sampleGraphNodes(nodes, limit) {
       type,
       group: type,
       path: p,
+      source_file: sourceFile || p,
+      degree: degreeMap.get(id) || 0,
       meta: p,
       status: (n && n.status) || null,
     };
   };
 
-  for (const n of nodes) {
+  for (const n of ranked) {
     if (items.length >= limit) break;
     const t = String((n && n.type) || 'node');
     if (seenTypes.size < 8 && seenTypes.has(t) && items.length < Math.floor(limit * 2 / 3)) continue;
@@ -239,7 +259,7 @@ function sampleGraphNodes(nodes, limit) {
     seenIds.add(item.id);
     items.push(item);
   }
-  for (const n of nodes) {
+  for (const n of ranked) {
     if (items.length >= limit) break;
     const id = String((n && n.id) || '');
     if (seenIds.has(id)) continue;
@@ -247,6 +267,21 @@ function sampleGraphNodes(nodes, limit) {
     items.push(toItem(n));
   }
   return items;
+}
+
+function sampleGraphEdges(edges, itemIds, limit) {
+  if (!Array.isArray(edges) || !edges.length || !itemIds || !itemIds.size) return { edges: [], truncated: false };
+  const out = [];
+  for (const e of edges) {
+    if (!e) continue;
+    const s = String(e.source || e.from || '');
+    const t = String(e.target || e.to || '');
+    if (itemIds.has(s) && itemIds.has(t)) {
+      out.push({ source: s, target: t, relation: String(e.relation || e.type || 'rel') });
+      if (out.length >= limit) return { edges: out, truncated: true };
+    }
+  }
+  return { edges: out, truncated: out.length < edges.length && edges.length > limit };
 }
 
 function buildGraphs(projectRoot) {
@@ -275,6 +310,7 @@ function buildGraphs(projectRoot) {
     const gj = path.join(dir, 'graph.json');
     const gh = path.join(dir, 'graph.html');
     const st = statSafe(gj);
+    const ghSt = statSafe(gh);
     const g = readJsonSafe(projectRoot, gj, null);
     if (!g || typeof g !== 'object') continue;
 
@@ -286,9 +322,14 @@ function buildGraphs(projectRoot) {
       nodeTypes[t] = (nodeTypes[t] || 0) + 1;
     }
 
-    const htmlExists = Boolean(builtMap[id] || fs.existsSync(gh));
+    const htmlExists = Boolean(builtMap[id] || ghSt);
+    const htmlBuilt = ghSt ? new Date(ghSt.mtimeMs).toISOString().slice(0, 16) : null;
+    const htmlStale = Boolean(htmlExists && st && ghSt && ghSt.mtimeMs + 1000 < st.mtimeMs);
     const corpusInfo = (graphifyBundle.graphifyByCorpus && graphifyBundle.graphifyByCorpus[id]) || null;
     const meta = GRAPH_META[id] || { code: id.toUpperCase(), title: id, node: 'Describer', desc: '' };
+    const sampledItems = sampleGraphNodes(nodes, 24, edges);
+    const sampledIds = new Set(sampledItems.map((it) => it.id));
+    const sampledEdges = sampleGraphEdges(edges, sampledIds, 60);
 
     catalog.push({
       id,
@@ -301,13 +342,17 @@ function buildGraphs(projectRoot) {
       path: '.forma/living/graphs/' + id + '/graph.json',
       htmlPath: htmlExists ? ('/graphs/' + id + '/graph.html') : null,
       htmlExists,
+      htmlBuilt,
+      htmlStale,
       built: g.built ? String(g.built).slice(0, 16) : null,
       sizeKb: st ? Math.round(st.size / 1024) : 0,
       stale: corpusInfo ? corpusInfo.stale : null,
       runCount: corpusInfo ? corpusInfo.runCount : 0,
       desc: meta.desc,
       nodeTypes,
-      items: sampleGraphNodes(nodes, 24),
+      items: sampledItems,
+      edges: sampledEdges.edges,
+      edgesTruncated: sampledEdges.truncated,
     });
   }
 
@@ -315,11 +360,15 @@ function buildGraphs(projectRoot) {
   const assetEntries = Object.values((assetsDoc && assetsDoc.entries) || {});
   const byClass = {};
   const byState = {};
+  let orphanCount = 0;
+  let undescribedCount = 0;
   for (const e of assetEntries) {
     const c = String((e && e.class) || 'other');
     const s = String((e && e.state) || 'unknown');
     byClass[c] = (byClass[c] || 0) + 1;
     byState[s] = (byState[s] || 0) + 1;
+    if (s === '\u0431\u0435\u0441\u0445\u043e\u0437\u043d\u044b\u0439' || s === 'orphan') orphanCount += 1;
+    if (!e || !e.description) undescribedCount += 1;
   }
   const sortDoc = readJsonSafe(projectRoot, 'project/resources/_sort.json', { count: {} });
 
@@ -328,6 +377,9 @@ function buildGraphs(projectRoot) {
     totalResources: assetEntries.length,
     byClass,
     byState,
+    orphanCount,
+    undescribedCount,
+    describerQueue: undescribedCount,
     sortCounts: (sortDoc && sortDoc.count) || {},
     graphify: graphifyBundle.graphify,
     graphifyPending: graphifyBundle.graphifyPending,
@@ -1102,13 +1154,29 @@ function buildGoals(projectRoot, cards) {
 
   const goalsDir = path.join(projectRoot, 'project', 'goals');
   let goalMapSubgoals = {};
+  let goalMapCards = {};
   try {
     const gmRaw = readTextSafe(projectRoot, path.join(goalsDir, 'goal-map.json'), null);
     if (gmRaw) {
       const gm = JSON.parse(gmRaw);
       if (gm && gm.subgoals && typeof gm.subgoals === 'object') goalMapSubgoals = gm.subgoals;
+      if (gm && gm.cards && typeof gm.cards === 'object') goalMapCards = gm.cards;
     }
   } catch { /* ignore malformed goal-map.json */ }
+  const mappedCardsByGoal = new Map();
+  for (const [k, v] of Object.entries(goalMapCards)) {
+    if (typeof v === 'string' && v.trim()) {
+      const gk = v.trim().toLowerCase();
+      if (!mappedCardsByGoal.has(gk)) mappedCardsByGoal.set(gk, new Set());
+      mappedCardsByGoal.get(gk).add(String(k).trim());
+    } else if (Array.isArray(v)) {
+      const gk = String(k).trim().toLowerCase();
+      if (!mappedCardsByGoal.has(gk)) mappedCardsByGoal.set(gk, new Set());
+      for (const cid of v) {
+        if (cid) mappedCardsByGoal.get(gk).add(String(cid).trim());
+      }
+    }
+  }
   const targetTasks = [];
   const lanes = [];
   const seenGoalKeys = new Set();
@@ -1191,6 +1259,14 @@ function buildGoals(projectRoot, cards) {
       for (const chId of rootGoalCard.children) {
         const ch = cardById.get(chId);
         if (ch) directSeed.push(ch);
+      }
+    }
+    for (const mk of matchKeys) {
+      const mappedSet = mappedCardsByGoal.get(mk);
+      if (!mappedSet) continue;
+      for (const cid of mappedSet) {
+        const mc = cardById.get(cid);
+        if (mc && !(rootGoalCard && mc.id === rootGoalCard.id)) directSeed.push(mc);
       }
     }
 
@@ -1327,10 +1403,38 @@ function buildGoals(projectRoot, cards) {
     || (ideaText ? firstHeading(ideaText, '') : '')
     || projectName;
 
+  const marketMdPath = path.join(projectRoot, 'project', 'ops', 'MARKET.md');
+  const marketSt = statSafe(marketMdPath);
+  let marketInterview = {
+    present: false,
+    status: 'absent',
+    path: 'project/ops/MARKET.md',
+    updatedAt: '',
+  };
+  if (marketSt && marketSt.isFile()) {
+    const marketRaw = readIfExists(marketMdPath, '') || '';
+    const mStatus = marketRaw.match(/(?:^|\n)\s*(?:\*\*(?:Status|\u0421\u0442\u0430\u0442\u0443\u0441)\*\*|status)\s*:\s*`?([a-z0-9_-]+)`?/i);
+    marketInterview = {
+      present: true,
+      status: mStatus ? mStatus[1].trim().toLowerCase() : 'active',
+      path: 'project/ops/MARKET.md',
+      updatedAt: marketSt.mtime.toISOString().slice(0, 10),
+    };
+  }
+  const hasGoalMdFiles = targetTasks.some((t) => t.source === 'goal-md' || t.source === 'goal-md+card');
+  const briefFreeze = {
+    frozen: hasGoalMdFiles,
+    goalsCount: targetTasks.filter((t) => t.source === 'goal-md' || t.source === 'goal-md+card').length,
+    guard: 'guard-brief-freeze',
+    hint: 'human approved',
+  };
+
   return {
     mainGoal,
     interviews,
     interviewCatalog,
+    marketInterview,
+    briefFreeze,
     picture: {
       present: Boolean(liveInterview && liveInterview.present) || Boolean(rawPicture),
       topic: (liveInterview && liveInterview.topic) || (rawPicture && rawPicture.topic) || null,
@@ -1418,15 +1522,18 @@ function scanCardAssets(projectRoot, items) {
       const st = statSafe(abs);
       if (!st || !st.isFile()) continue;
       const rel = relFromRoot(projectRoot, abs);
+      const ext = path.extname(f).slice(1).toLowerCase();
+      const baseName = path.basename(f, path.extname(f));
       items.push({
-        id: cd + '-' + path.basename(f, path.extname(f)),
-        title: cd + ' \u00b7 ' + path.basename(f, path.extname(f)).replace(/[-_]+/g, ' '),
+        id: cd + '-' + baseName + (ext ? '-' + ext : ''),
+        code: cd,
+        title: cd + ' \u00b7 ' + baseName.replace(/[-_]+/g, ' '),
         kind: 'card-asset',
         status: 'done',
         epic: '9. Results',
         wave: null,
         preview: rel,
-        badges: [cd, 'preview'],
+        badges: [cd, ext ? ext.toUpperCase() : 'preview'],
         path: rel,
         sizeKb: Math.max(1, Math.round(st.size / 1024)),
         updatedAt: st.mtime.toISOString().slice(0, 10),
@@ -1477,6 +1584,7 @@ function buildCardChains(cards) {
         }
       }
     }
+    const childIds = Array.from(visited).filter((id) => id !== c.id);
     chains.push({
       rootCode: c.id,
       title: c.title || c.id,
@@ -1484,6 +1592,7 @@ function buildCardChains(cards) {
       doneCards,
       activeCards: visited.size - doneCards,
       returnCount,
+      cards: childIds.slice(0, 60),
     });
   }
 
@@ -1898,6 +2007,7 @@ function buildDocs(projectRoot, cards, summary) {
     livingCount,
     queuedForDocs: queuedCount,
     archivistLastRun: (archState && archState.lastRunAt) || (archQueue && archQueue.lastRunAt) || null,
+    archivistLastError: (archState && archState.lastError) || null,
     coveragePct,
   };
 }

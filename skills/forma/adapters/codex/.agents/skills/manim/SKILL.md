@@ -79,6 +79,6 @@ python -m manim render -ql --format png scene.py Explain
 
 ## Repository checks
 
-For changes to this skill or its examples, follow [the contributing checks](README.md#development-and-verification). The smoke runner renders examples, probes media, and extracts contact sheets. Its report distinguishes skipped optional backends and rendering success from human visual review.
+For changes to this skill or its examples, follow the upstream Manim contributing checks. The smoke runner renders examples, probes media, and extracts contact sheets. Its report distinguishes skipped optional backends and rendering success from human visual review.
 
 Official references: [versioned 0.22 docs](https://docs.manim.community/en/v0.22.0/), [changelog](https://docs.manim.community/en/stable/changelog.html), [source](https://github.com/ManimCommunity/manim).

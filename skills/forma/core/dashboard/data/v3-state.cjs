@@ -86,6 +86,7 @@ function buildV3State(projectRoot, opts) {
   ).trim().toLowerCase();
 
   const normRun = (s) => String(s || '')
+    .replace(/`/g, '')
     .toLowerCase()
     .replace(/^account:[^/]+\//, '')
     .replace(/^[a-z0-9._-]+\//, '')
@@ -100,7 +101,9 @@ function buildV3State(projectRoot, opts) {
     unknown: { cards: 0 },
   };
   for (const card of Array.isArray(boardEconomy.cards) ? boardEconomy.cards : []) {
-    const rawModel = String(card.kitModel || card.model || card.lastModel || '').trim();
+    const kitModel = card.kit && card.kit.parts && card.kit.parts.model ? String(card.kit.parts.model) : '';
+    const spendModel = card.spend && card.spend.model ? String(card.spend.model) : '';
+    const rawModel = String(card.kitModel || card.model || card.lastModel || kitModel || spendModel || '').trim();
     if (!rawModel || !activeRunModel) {
       card.modelSource = 'unknown';
       byModelSource.unknown.cards += 1;

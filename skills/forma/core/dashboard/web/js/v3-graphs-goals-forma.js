@@ -1136,23 +1136,27 @@
   function renderGraphDistributionSvg(catalog) {
     if (!catalog.length) return '<div class="v3ggf-empty">' + esc(tr('v3.graphs.emptyCatalog', 'No graphs found.')) + '</div>';
     var top = catalog.slice(0, 10);
-    var maxV = Math.max(1, Math.max.apply(null, top.map(function (g) { return Number(g.count || 0); })));
+    var maxV = Math.max(1, Math.max.apply(null, top.map(function (g) { return Math.max(Number(g.count || 0), Number(g.edgesCount || 0)); })));
+    var logMax = Math.log1p(maxV) || 1;
     var rowH = 26;
     var h = top.length * rowH + 22;
     var rows = top.map(function (g, idx) {
       var y = 10 + idx * rowH;
-      var w = Math.max(4, Math.round((Number(g.count || 0) / maxV) * 290));
-      var ew = Math.max(2, Math.round((Math.min(Number(g.edgesCount || 0), maxV) / maxV) * 290));
+      var cnt = Number(g.count || 0);
+      var ecnt = Number(g.edgesCount || 0);
+      var w = cnt > 0 ? Math.max(6, Math.round((Math.log1p(cnt) / logMax) * 290)) : 2;
+      var ew = ecnt > 0 ? Math.max(4, Math.round((Math.log1p(ecnt) / logMax) * 290)) : 2;
+      var labelTxt = (g.code || g.id) + ' ' + (g.title || g.id) + ': ' + fmtNum(cnt) + ' nodes, ' + fmtNum(ecnt) + ' edges';
       return (
-        '<g class="v3ggf-node-g" data-open-graph="' + esc(g.id) + '">' +
+        '<g class="v3ggf-node-g" data-open-graph="' + esc(g.id) + '" role="button" tabindex="0" aria-label="' + esc(labelTxt) + '">' +
           '<text x="6" y="' + (y + 14) + '" font-size="11" font-family="var(--font-mono,monospace)" fill="var(--ink,#242019)">' + esc((g.code || g.id).slice(0, 6)) + ' ' + esc(trimText(g.title || g.id, 16)) + '</text>' +
           '<rect x="166" y="' + (y + 3) + '" width="' + w + '" height="9" rx="3" fill="var(--winter,#2b5f8c)"/>' +
           '<rect x="166" y="' + (y + 14) + '" width="' + ew + '" height="5" rx="2" fill="var(--autumn,#b47d28)" opacity="0.8"/>' +
-          '<text x="464" y="' + (y + 13) + '" font-size="10.5" font-family="var(--font-mono,monospace)" fill="var(--muted,#6e6250)">' + esc(fmtNum(g.count || 0)) + ' / ' + esc(fmtNum(g.edgesCount || 0)) + '</text>' +
+          '<text x="464" y="' + (y + 13) + '" font-size="10.5" font-family="var(--font-mono,monospace)" fill="var(--muted,#6e6250)">' + esc(fmtNum(cnt)) + ' / ' + esc(fmtNum(ecnt)) + '</text>' +
         '</g>'
       );
     }).join('');
-    return '<svg viewBox="0 0 540 ' + h + '" xmlns="http://www.w3.org/2000/svg">' + rows + '</svg>';
+    return '<svg viewBox="0 0 540 ' + h + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + esc(tr('v3.graphs.chart.dist', 'Nodes & edges (log scale)')) + '">' + rows + '</svg>';
   }
 
   function renderStatBarsHtml(mapObj, color) {
@@ -1180,6 +1184,9 @@
     var pills = [];
     if (graphObj && graphObj.htmlExists) {
       pills.push('<span class="v3ggf-pill green">' + esc(tr('v3.graphs.built', 'Built')) + '</span>');
+      if (graphObj.htmlStale) {
+        pills.push('<span class="v3ggf-pill amber">' + esc(tr('v3.graphs.htmlStale', 'HTML outdated')) + '</span>');
+      }
     } else {
       pills.push('<span class="v3ggf-pill">' + esc(tr('v3.graphs.notBuilt', 'Not built')) + '</span>');
     }
@@ -1388,9 +1395,17 @@
     if (sInput) {
       sInput.addEventListener('input', function () {
         graphsUi.search = sInput.value;
-        renderGraphsTab(host, st, ctx);
-        var nf = host.querySelector('#v3g-search');
-        if (nf) { nf.focus(); nf.selectionStart = nf.selectionEnd = nf.value.length; }
+        if (graphsUi._searchTimer) clearTimeout(graphsUi._searchTimer);
+        var prevWrap = host.querySelector('.v3ggf-table-wrap');
+        var prevScroll = prevWrap ? prevWrap.scrollTop : 0;
+        graphsUi._searchTimer = setTimeout(function () {
+          graphsUi._searchTimer = null;
+          renderGraphsTab(host, st, ctx);
+          var nf = host.querySelector('#v3g-search');
+          if (nf) { nf.focus(); nf.selectionStart = nf.selectionEnd = nf.value.length; }
+          var nw = host.querySelector('.v3ggf-table-wrap');
+          if (nw && prevScroll) nw.scrollTop = prevScroll;
+        }, 180);
       });
     }
     var tSel = host.querySelector('#v3g-type');
@@ -2208,6 +2223,10 @@
     var renderGoalCardItem = function (g, isUmbrellaCard) {
       var p = g.progressPct != null ? Number(g.progressPct) : (g.pct != null ? Number(g.pct) : pct(g.done, g.total));
       var isDone = p >= 100 && Number(g.total || 0) > 0;
+      var totalNum = Number(g.total || 0);
+      var progressBadgeText = totalNum === 0
+        ? tr('v3.goals.noLinkedCards', 'No linked cards')
+        : ((g.done || 0) + '/' + totalNum + ' \u00b7 ' + p + '%');
       var statusRaw = String(g.status || 'open');
       var sb = g.sourceBrief && typeof g.sourceBrief === 'object' ? g.sourceBrief : null;
       var sourceBriefHtml = sb
@@ -2278,7 +2297,7 @@
               '<span class="v3ggf-pill" data-goal-status="' + esc(statusRaw) + '">' + esc(statusRaw) + '</span>' +
               (g.orphanRisk ? '<span class="v3ggf-pill bad">' + esc(tr('v3.goals.orphanRisk', 'Orphan risk')) + '</span>' : '') +
             '</div>' +
-            '<span class="v3ggf-pill ' + (isDone ? 'green' : 'amber') + '">' + esc((g.done || 0) + '/' + (g.total || 0) + ' \u00b7 ' + p + '%') + '</span>' +
+            '<span class="v3ggf-pill ' + (isDone ? 'green' : (totalNum === 0 ? '' : 'amber')) + '">' + esc(progressBadgeText) + '</span>' +
           '</div>' +
           '<strong>' + esc(parts.title || g.name || g.id) + '</strong>' +
           innerUmbsHtml +
@@ -2369,6 +2388,17 @@
       '</section>';
 
     var activeSubtab = goalsUi.subtab === 'interviews' ? 'interviews' : 'goals';
+    var bf = gData.briefFreeze && typeof gData.briefFreeze === 'object' ? gData.briefFreeze : null;
+    var mi = gData.marketInterview && typeof gData.marketInterview === 'object' ? gData.marketInterview : null;
+    var protocolBadgesHtml = '';
+    if (bf && bf.frozen) {
+      protocolBadgesHtml += '<span class="v3ggf-pill" title="' + esc(tr('v3.goals.briefFreezeHint', 'Unlock requires "human approved" in card History (guard-brief-freeze)')) + '">' + esc(tr('v3.goals.briefFrozen', 'Brief frozen')) + ' (' + esc(bf.guard || 'guard-brief-freeze') + ')</span>';
+    }
+    if (mi) {
+      var miStatus = String(mi.status || 'absent').toLowerCase();
+      var miCls = miStatus === 'active' ? 'green' : (miStatus === 'skipped' ? 'amber' : '');
+      protocolBadgesHtml += '<span class="v3ggf-pill ' + miCls + '" title="' + esc(mi.path || 'project/ops/MARKET.md') + '">' + esc(tr('v3.goals.marketInterview', 'Market interview')) + ': ' + esc(miStatus) + '</span>';
+    }
 
     host.innerHTML =
       '<div class="v3ggf-stack">' +
@@ -2380,6 +2410,7 @@
           '<div class="v3ggf-filters" role="tablist">' +
             '<button type="button" role="tab" aria-selected="' + (activeSubtab === 'goals' ? 'true' : 'false') + '" class="v3ggf-btn' + (activeSubtab === 'goals' ? ' active' : '') + '" data-gl-subtab="goals">' + esc(tr('v3.goals.subtab.goals', 'Goals')) + ' (' + esc(fmtNum(targets.length)) + ')</button>' +
             '<button type="button" role="tab" aria-selected="' + (activeSubtab === 'interviews' ? 'true' : 'false') + '" class="v3ggf-btn' + (activeSubtab === 'interviews' ? ' active' : '') + '" data-gl-subtab="interviews">' + esc(tr('v3.goals.subtab.interviews', 'Interviews')) + ' (' + esc(fmtNum(briefItems.length)) + ')</button>' +
+            protocolBadgesHtml +
           '</div>' +
         '</div>' +
         (activeSubtab === 'interviews' ? part1Html : part2Html) +
@@ -2472,16 +2503,55 @@
         rerender();
       });
     });
+    var bindCardAndWaveButtons = function (scopeEl) {
+      if (!scopeEl) return;
+      scopeEl.querySelectorAll('[data-goal-wave]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var raw = btn.getAttribute('data-goal-wave') || '';
+          var idx = raw.indexOf('::');
+          if (idx === -1) return;
+          var gKey = raw.slice(0, idx);
+          var wId = raw.slice(idx + 2);
+          goalsUi.expandedWaves[gKey] = goalsUi.expandedWaves[gKey] === wId ? null : wId;
+          rerender();
+        });
+      });
+      scopeEl.querySelectorAll('[data-open-card]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          var cid = el.getAttribute('data-open-card');
+          if (cid) openCardInPlace(cid, cardsMap);
+        });
+      });
+    };
     var gs = host.querySelector('#v3gl-search');
     if (gs) {
       gs.addEventListener('input', function () {
         goalsUi.search = gs.value;
-        rerender();
-        var nf = host.querySelector('#v3gl-search');
-        if (nf && typeof nf.focus === 'function') {
-          nf.focus();
-          if (typeof nf.setSelectionRange === 'function') {
-            try { nf.setSelectionRange(nf.value.length, nf.value.length); } catch (_e) { /* ignore */ }
+        q = goalsUi.search.trim().toLowerCase();
+        var primaryBox = host.querySelector('#v3gl-goals-section .v3ggf-panel > .v3ggf-cards, #v3gl-goals-section .v3ggf-panel > .v3ggf-empty');
+        if (primaryBox) {
+          var nextPrimary = primaryGoals.filter(matchesGoalFilter);
+          var pWrap = document.createElement('div');
+          pWrap.innerHTML = nextPrimary.length
+            ? '<div class="v3ggf-cards">' + nextPrimary.map(function (g) { return renderGoalCardItem(g, false); }).join('') + '</div>'
+            : '<div class="v3ggf-empty">' + esc(tr('v3.goals.emptyGoals', 'No goal files found.')) + '</div>';
+          var pNode = pWrap.firstElementChild;
+          if (pNode) {
+            primaryBox.replaceWith(pNode);
+            bindCardAndWaveButtons(pNode);
+          }
+        }
+        var umbBox = host.querySelector('#v3gl-umbrellas-section > .v3ggf-cards, #v3gl-umbrellas-section > .v3ggf-empty');
+        if (umbBox && hasSplit) {
+          var nextUmbs = umbrellaGoals.filter(matchesGoalFilter);
+          var uWrap = document.createElement('div');
+          uWrap.innerHTML = nextUmbs.length
+            ? '<div class="v3ggf-cards">' + nextUmbs.map(function (u) { return renderGoalCardItem(u, true); }).join('') + '</div>'
+            : '<div class="v3ggf-empty">' + esc(tr('v3.goals.emptyGoals', 'No goal files found.')) + '</div>';
+          var uNode = uWrap.firstElementChild;
+          if (uNode) {
+            umbBox.replaceWith(uNode);
+            bindCardAndWaveButtons(uNode);
           }
         }
       });
@@ -2730,6 +2800,12 @@
               '<span class="v3wx-leg-d">' + esc(tr('v3.forma.wuxing.ctrlDesc', 'Cross-checks & elemental balance')) + '</span>' +
             '</span>' +
           '</div>' +
+          '<div class="v3wx-leg-item">' +
+            '<span class="v3wx-leg-txt">' +
+              '<span class="v3wx-leg-t">' + esc(tr('v3.forma.wuxing.seasonTitle', 'Element \u2194 Season layout')) + '</span>' +
+              '<span class="v3wx-leg-d">' + esc(tr('v3.forma.wuxing.seasonDesc', 'Spec: Wood \u00b7 Kit: Water (Autumn) \u00b7 Intent: Fire \u00b7 Run: Earth (Winter) \u00b7 Core: Metal (Center)')) + '</span>' +
+            '</span>' +
+          '</div>' +
         '</div>' +
       '</div>'
     );
@@ -2864,6 +2940,16 @@
       renderGroupPanel(tr('v3.forma.proc.prodGroup', '2 Production contours (Intent #9, Run #7)'), groups.production || [], '#2d7d57') +
       renderGroupPanel(tr('v3.forma.proc.gwGroup', '2 Short gateways (Plumb #8, Kit #3)'), groups.gateways || [], '#2b5f8c') +
       renderGroupPanel(tr('v3.forma.proc.wsGroup', '6 Trigger workshops (#1, #2, #4, #5, #6, #10)'), groups.workshops || [], '#b47d28') +
+      '<div class="v3ggf-panel">' +
+        '<div class="v3ggf-panel-head"><h3>' + esc(tr('v3.forma.proc.posMarkers', 'Position markers (AGENTS.md \u00a74)')) + '</h3><span class="v3ggf-pill">4</span></div>' +
+        '<div class="v3ggf-sub">' + esc(tr('v3.forma.proc.posMarkersSub', 'First line of every handoff, outside the card. Receiver asks its loss question before starting.')) + '</div>' +
+        '<div class="v3ggf-cards" style="margin-top:8px;">' +
+          '<div class="v3ggf-card"><strong>holding course</strong><div class="v3ggf-sub">' + esc(tr('v3.forma.proc.pm.holding', 'Direction fixed, everything else negotiable.')) + '</div></div>' +
+          '<div class="v3ggf-card"><strong>counting cost</strong><div class="v3ggf-sub">' + esc(tr('v3.forma.proc.pm.cost', 'Price negotiable, deadline fixed.')) + '</div></div>' +
+          '<div class="v3ggf-card"><strong>assembling</strong><div class="v3ggf-sub">' + esc(tr('v3.forma.proc.pm.assembling', 'Who takes it and how equipped matters most.')) + '</div></div>' +
+          '<div class="v3ggf-card"><strong>preserving</strong><div class="v3ggf-sub">' + esc(tr('v3.forma.proc.pm.preserving', 'Spending forbidden, deferring allowed.')) + '</div></div>' +
+        '</div>' +
+      '</div>' +
       '<div class="v3ggf-grid-2">' +
         '<div class="v3ggf-panel"><div class="v3ggf-panel-head"><h3>' + esc(tr('v3.forma.proc.lawSections', 'AGENTS.md sections')) + '</h3></div>' +
           (sections.length ? '<div class="v3ggf-stack">' + sections.map(function (s) {

@@ -112,21 +112,21 @@
     'v3.city.autumn.chartSkills': 'Skill layers (core / proj / harness)',
     'v3.city.autumn.chartConnectors': 'Transports (MCP \u2192 CLI \u2192 REST)',
     'v3.city.winter.title': 'WINTER \u00b7 Forest',
-    'v3.city.winter.sub': 'Live lines \u00b7 Waves & runners',
+    'v3.city.winter.sub': 'Live lines \u00b7 Waves & Run',
     'v3.city.winter.kpiProd': 'Live Waves',
-    'v3.city.winter.kpiRunners': 'Runners & Roles',
+    'v3.city.winter.kpiRunners': 'Run & Roles',
     'v3.city.winter.kpiDocs': 'Docs \u00b7 Exp.',
     'v3.city.winter.boxProd': 'Production waves & standalone',
     'v3.city.winter.boxDocs': 'Documentation & experience',
     'v3.city.winter.chartProd': 'Active & newest waves',
-    'v3.city.winter.chartRunners': 'Live workload by role / runner',
+    'v3.city.winter.chartRunners': 'Live workload by role / Run',
     'v3.city.winter.chartDocs': 'Docs sections coverage',
     'v3.city.winter.inWork': 'in work',
     'v3.city.winter.liveWaves': 'live',
     'v3.city.winter.waitShort': 'wait',
     'v3.city.winter.rolesShort': 'roles',
     'v3.city.winter.live': 'Running',
-    'v3.city.winter.noActiveRunners': 'No active runners',
+    'v3.city.winter.noActiveRunners': 'No active Run tasks',
     'v3.city.winter.openCardHint': 'Open card',
     'v3.city.hud.spendTitle': 'Spend \u00b7 Time & Treasury',
     'v3.city.hud.time': 'Time',
@@ -260,21 +260,21 @@
     'v3.city.autumn.chartSkills': '\u0421\u043b\u043e\u0438 \u0441\u043a\u0438\u043b\u043b\u043e\u0432 (core / proj / harness)',
     'v3.city.autumn.chartConnectors': '\u0422\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442\u044b (MCP \u2192 CLI \u2192 REST)',
     'v3.city.winter.title': '\u0417\u0418\u041c\u0410 \u00b7 \u041b\u0435\u0441 \u0438 \u0431\u043e\u043b\u043e\u0442\u0430',
-    'v3.city.winter.sub': '\u0416\u0438\u0432\u044b\u0435 \u043b\u0438\u043d\u0438\u0438 \u00b7 \u0412\u043e\u043b\u043d\u044b \u0438 \u0440\u0430\u043d\u043d\u0435\u0440\u044b',
+    'v3.city.winter.sub': '\u0416\u0438\u0432\u044b\u0435 \u043b\u0438\u043d\u0438\u0438 \u00b7 \u0412\u043e\u043b\u043d\u044b \u0438 Run',
     'v3.city.winter.kpiProd': '\u0416\u0438\u0432\u044b\u0435 \u0432\u043e\u043b\u043d\u044b',
-    'v3.city.winter.kpiRunners': '\u0420\u0430\u043d\u043d\u0435\u0440\u044b \u0438 \u0440\u043e\u043b\u0438',
+    'v3.city.winter.kpiRunners': 'Run \u0438 \u0440\u043e\u043b\u0438',
     'v3.city.winter.kpiDocs': '\u0414\u043e\u043a\u0438 \u00b7 \u041e\u043f\u044b\u0442',
     'v3.city.winter.boxProd': '\u0412\u043e\u043b\u043d\u044b \u043f\u0440\u043e\u0438\u0437\u0432\u043e\u0434\u0441\u0442\u0432\u0430 \u0438 \u043e\u0434\u0438\u043d\u043e\u0447\u043d\u044b\u0435',
     'v3.city.winter.boxDocs': '\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u0446\u0438\u044f \u0438 \u043e\u043f\u044b\u0442',
     'v3.city.winter.chartProd': '\u0410\u043a\u0442\u0438\u0432\u043d\u044b\u0435 \u0438 \u0441\u0432\u0435\u0436\u0438\u0435 \u0432\u043e\u043b\u043d\u044b',
-    'v3.city.winter.chartRunners': '\u041d\u0430\u0433\u0440\u0443\u0437\u043a\u0430 \u043f\u043e \u0440\u043e\u043b\u044f\u043c \u0438 \u0440\u0430\u043d\u043d\u0435\u0440\u0430\u043c',
+    'v3.city.winter.chartRunners': '\u041d\u0430\u0433\u0440\u0443\u0437\u043a\u0430 \u043f\u043e \u0440\u043e\u043b\u044f\u043c \u0438 Run',
     'v3.city.winter.chartDocs': '\u041f\u043e\u043a\u0440\u044b\u0442\u0438\u0435 \u0440\u0430\u0437\u0434\u0435\u043b\u043e\u0432 \u0434\u043e\u043a\u043e\u0432',
     'v3.city.winter.inWork': '\u0432 \u0440\u0430\u0431\u043e\u0442\u0435',
     'v3.city.winter.liveWaves': '\u0430\u043a\u0442.',
     'v3.city.winter.waitShort': '\u0436\u0434\u0443\u0442',
     'v3.city.winter.rolesShort': '\u0440\u043e\u043b.',
     'v3.city.winter.live': '\u0412 \u0440\u0430\u0431\u043e\u0442\u0435',
-    'v3.city.winter.noActiveRunners': '\u041d\u0435\u0442 \u0437\u0430\u043f\u0443\u0449\u0435\u043d\u043d\u044b\u0445 \u0440\u0430\u043d\u043d\u0435\u0440\u043e\u0432',
+    'v3.city.winter.noActiveRunners': '\u041d\u0435\u0442 \u0437\u0430\u043f\u0443\u0449\u0435\u043d\u043d\u044b\u0445 \u0437\u0430\u0434\u0430\u0447 Run',
     'v3.city.winter.openCardHint': '\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0443',
     'v3.city.hud.spendTitle': '\u0417\u0430\u0442\u0440\u0430\u0442\u044b \u00b7 \u0412\u0440\u0435\u043c\u044f \u0438 \u041a\u0430\u0437\u043d\u0430',
     'v3.city.hud.time': '\u0412\u0440\u0435\u043c\u044f',
@@ -639,14 +639,14 @@
     if (!compass || !links || !pins) return;
 
     compass.innerHTML =
-      '<rect x="448" y="14" width="104" height="28" rx="14" fill="rgba(36, 30, 22, 0.86)" stroke="#d9b26a" stroke-width="1.5"/>' +
-      '<text x="500" y="33" text-anchor="middle" fill="#fbf3e0" font-size="13" font-weight="700" font-family="IBM Plex Mono, monospace">\u25b2 ' + esc(tr('v3.city.compass.south', 'SOUTH')) + '</text>' +
-      '<rect x="438" y="958" width="124" height="28" rx="14" fill="rgba(36, 30, 22, 0.86)" stroke="#d9b26a" stroke-width="1.5"/>' +
-      '<text x="500" y="977" text-anchor="middle" fill="#fbf3e0" font-size="13" font-weight="700" font-family="IBM Plex Mono, monospace">\u25bc ' + esc(tr('v3.city.compass.north', 'NORTH')) + '</text>' +
+      '<rect x="438" y="14" width="124" height="28" rx="14" fill="rgba(36, 30, 22, 0.86)" stroke="#d9b26a" stroke-width="1.5"/>' +
+      '<text x="500" y="33" text-anchor="middle" fill="#fbf3e0" font-size="13" font-weight="700" font-family="IBM Plex Mono, monospace">\u25b2 ' + esc(tr('v3.city.compass.north', 'NORTH')) + '</text>' +
+      '<rect x="448" y="958" width="104" height="28" rx="14" fill="rgba(36, 30, 22, 0.86)" stroke="#d9b26a" stroke-width="1.5"/>' +
+      '<text x="500" y="977" text-anchor="middle" fill="#fbf3e0" font-size="13" font-weight="700" font-family="IBM Plex Mono, monospace">\u25bc ' + esc(tr('v3.city.compass.south', 'SOUTH')) + '</text>' +
       '<rect x="14" y="486" width="94" height="28" rx="14" fill="rgba(36, 30, 22, 0.78)" stroke="#cfc3ab" stroke-width="1.2"/>' +
-      '<text x="61" y="505" text-anchor="middle" fill="#f5efe2" font-size="11.5" font-weight="600" font-family="IBM Plex Mono, monospace">' + esc(tr('v3.city.compass.east', 'EAST')) + '</text>' +
+      '<text x="61" y="505" text-anchor="middle" fill="#f5efe2" font-size="11.5" font-weight="600" font-family="IBM Plex Mono, monospace">' + esc(tr('v3.city.compass.west', 'WEST')) + '</text>' +
       '<rect x="892" y="486" width="94" height="28" rx="14" fill="rgba(36, 30, 22, 0.78)" stroke="#cfc3ab" stroke-width="1.2"/>' +
-      '<text x="939" y="505" text-anchor="middle" fill="#f5efe2" font-size="11.5" font-weight="600" font-family="IBM Plex Mono, monospace">' + esc(tr('v3.city.compass.west', 'WEST')) + '</text>' +
+      '<text x="939" y="505" text-anchor="middle" fill="#f5efe2" font-size="11.5" font-weight="600" font-family="IBM Plex Mono, monospace">' + esc(tr('v3.city.compass.east', 'EAST')) + '</text>' +
       '<rect x="20" y="20" width="170" height="32" rx="8" fill="rgba(49, 89, 57, 0.88)" stroke="#d8e6c9" stroke-width="1.2"/>' +
       '<text x="105" y="41" text-anchor="middle" fill="#f5faf0" font-size="12.5" font-weight="700" font-family="IBM Plex Sans, sans-serif">' + esc(tr('v3.city.quad.spring', 'SPRING')) + '</text>' +
       '<rect x="810" y="20" width="170" height="32" rx="8" fill="rgba(166, 98, 40, 0.9)" stroke="#f0d9b5" stroke-width="1.2"/>' +
@@ -721,7 +721,12 @@
       g.appendChild(txt);
 
       function activate() {
+        var epicToStep = {
+          1: 'profit', 2: 'result', 3: 'roles', 4: 'resource', 5: 'tools',
+          6: 'streams', 7: 'production', 8: 'routes', 9: 'goals', 10: 'models'
+        };
         uiState.selectedEpic = ep.id;
+        if (epicToStep[ep.id]) uiState.activePath = epicToStep[ep.id];
         onRedraw();
       }
       g.addEventListener('click', activate);
@@ -1598,7 +1603,7 @@
           '</button>';
         }).join('');
       } else {
-        winGridHtml = '<div class="sum-item"><div class="sum-item-top"><span class="sum-item-name">' + esc(tr('v3.city.winter.noActiveRunners', 'No active runners')) + '</span><span class="sum-item-cnt">0</span></div><div class="sum-item-bar"><i style="width:0%"></i></div></div>';
+        winGridHtml = '<div class="sum-item"><div class="sum-item-top"><span class="sum-item-name">' + esc(tr('v3.city.winter.noActiveRunners', 'No active Run tasks')) + '</span><span class="sum-item-cnt">0</span></div><div class="sum-item-bar"><i style="width:0%"></i></div></div>';
       }
     } else {
       winGridHtml = sortedWaves.slice(0, 4).map(function (w) {
@@ -1627,7 +1632,7 @@
     var winterHtml =
       '<section class="q-card winter" aria-label="Winter">' +
         '<div class="q-head">' +
-          '<div class="q-title"><h2>' + esc(tr('v3.city.winter.title', 'WINTER')) + '</h2><span>' + esc(tr('v3.city.winter.sub', 'Live lines \u00b7 Waves & runners')) + '</span></div>' +
+          '<div class="q-title"><h2>' + esc(tr('v3.city.winter.title', 'WINTER')) + '</h2><span>' + esc(tr('v3.city.winter.sub', 'Live lines \u00b7 Waves & Run')) + '</span></div>' +
           '<span class="q-pill">7 \u00b7 2</span>' +
         '</div>' +
         '<div class="season-kpis">' +
@@ -1637,7 +1642,7 @@
             '<span class="ckpi-sub">' + fmtNum(liveRunningCards.length) + ' ' + esc(tr('v3.city.winter.inWork', 'in work')) + ' \u00b7 ' + fmtNum(inProgressWavesCount) + ' ' + esc(tr('v3.city.winter.liveWaves', 'live')) + '</span>' +
           '</button>' +
           '<button type="button" class="ckpi' + (winterMode === 'runners' ? ' active' : '') + '" data-season-toggle="winter:runners">' +
-            '<span class="ckpi-top"><span>' + esc(tr('v3.city.winter.kpiRunners', 'Runners & Roles')) + '</span><span class="ckpi-dot" style="background:#30485c"></span></span>' +
+            '<span class="ckpi-top"><span>' + esc(tr('v3.city.winter.kpiRunners', 'Run & Roles')) + '</span><span class="ckpi-dot" style="background:#30485c"></span></span>' +
             '<span class="ckpi-val">' + fmtNum(liveRunningCards.length) + ' \u00b7 ' + fmtNum(liveWaitingCards.length) + '</span>' +
             '<span class="ckpi-sub">' + fmtNum(liveWaitingCards.length) + ' ' + esc(tr('v3.city.winter.waitShort', 'wait')) + ' \u00b7 ' + fmtNum(distinctActiveRoles) + ' ' + esc(tr('v3.city.winter.rolesShort', 'roles')) + '</span>' +
           '</button>' +
@@ -1646,7 +1651,7 @@
           '<div class="sum-grid">' + winGridHtml + '</div>' +
         '</div>' +
         '<div class="pop-chart">' +
-          '<div class="pop-head"><strong>' + esc(winterMode === 'runners' ? tr('v3.city.winter.chartRunners', 'Live workload by role / runner') : tr('v3.city.winter.chartProd', 'Active & newest waves')) + '</strong></div>' +
+          '<div class="pop-head"><strong>' + esc(winterMode === 'runners' ? tr('v3.city.winter.chartRunners', 'Live workload by role / Run') : tr('v3.city.winter.chartProd', 'Active & newest waves')) + '</strong></div>' +
           renderMiniBarSvg(winBars, '#4b6f8a', '#2d7d57') +
         '</div>' +
         '<div class="sp-foot-links sum-foot-links">' +

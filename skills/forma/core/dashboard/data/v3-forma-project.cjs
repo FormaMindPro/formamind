@@ -1888,7 +1888,7 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
 
   // Roles: ONLY real roles backed by role files (roles.cjs catalog + .forma/roles/*.md).
   // Historical resource-timeline stats are merged onto real roles by normalized alias;
-  // ghost residents (route-1, workshop, main, independent-auditor, etc.) are never synthesized.
+  // ghost residents without backing role files are never synthesized.
   const activePresetForRoles = buildActivePreset(modelsCfg, projectRoot);
   const MEDIA_SPECIALIZED_ROLES = new Set([
     'run-image',
@@ -2231,6 +2231,72 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
   };
 }
 
+function parseLatestJournalCycle(projectRoot) {
+  const journalPath = path.join(projectRoot, 'project', 'ops', 'JOURNAL.md');
+  const txt = readIfExists(journalPath, '');
+  if (!txt) return null;
+  const headings = [];
+  for (const line of txt.split(/\r?\n/)) {
+    const m = line.match(/^##\s+(.+)$/);
+    if (!m) continue;
+    const raw = m[1].trim();
+    const dateM = raw.match(/(\d{4}-\d{2}-\d{2})/);
+    headings.push({
+      title: raw,
+      date: dateM ? dateM[1] : null,
+    });
+  }
+  if (!headings.length) return null;
+  // Pick the entry with the latest date if dates exist; otherwise first heading
+  let latest = headings[0];
+  for (const h of headings) {
+    if (h.date && (!latest.date || h.date > latest.date)) latest = h;
+  }
+  return {
+    title: latest.title,
+    date: latest.date,
+    cyclesCount: headings.length,
+  };
+}
+
+function parseExecutorRunsTail(projectRoot, limit) {
+  const rows = readJsonlSafe(path.join(projectRoot, '.forma', 'living', 'executor-runs.jsonl'));
+  const cap = limit > 0 ? limit : 10;
+  const items = rows.slice(-cap).reverse().map((r) => ({
+    ts: r.ts || null,
+    status: r.status || 'unknown',
+    mode: r.mode || null,
+    epic: r.epic || null,
+    cards: r.cards != null ? Number(r.cards) : null,
+    volumeThreshold: r.volumeThreshold != null ? Number(r.volumeThreshold) : null,
+    readyForCore: r.readyForCore != null ? Boolean(r.readyForCore) : null,
+    formFindings: r.formFindings != null ? Number(r.formFindings) : null,
+    durationMs: r.duration_ms != null ? Number(r.duration_ms) : null,
+    summary: r.summary || null,
+  }));
+  return { total: rows.length, items };
+}
+
+function parseReadinessMeta(projectRoot) {
+  const setupPath = projectFile(projectRoot, 'SETUP.md');
+  const routePath = projectFile(projectRoot, 'ROUTE.md');
+  const tplPath = projectFile(projectRoot, 'TEMPLATE.json');
+  const setupSt = statSafe(setupPath);
+  const routeSt = statSafe(routePath);
+  const tpl = statSafe(tplPath) ? readJson(tplPath, null) : null;
+  return {
+    setupPresent: Boolean(setupSt && setupSt.isFile()),
+    setupBytes: setupSt ? setupSt.size : 0,
+    routePresent: Boolean(routeSt && routeSt.isFile()),
+    routeBytes: routeSt ? routeSt.size : 0,
+    template: tpl && typeof tpl === 'object' ? {
+      name: tpl.name || null,
+      version: tpl.version || null,
+      status: tpl.status || null,
+    } : null,
+  };
+}
+
 function buildAdapters(projectRoot, cards, economyData, modelsCfg, adapters) {
   const enginesJson = readJson(path.join(projectRoot, '.forma', 'engines.json'), { engines: [] }) || { engines: [] };
   const modelEngines = new Map(((modelsCfg && modelsCfg.engines) || []).map((e) => [e.id, e]));
@@ -2310,6 +2376,9 @@ function collectFormaAndProject(projectRoot, ctx) {
   const releases = parseReleases(root);
   const envKeys = collectEnvKeysSafe(modelsCfg);
   const envKeysMap = new Map(envKeys.map((k) => [k.name, k.set]));
+  const latestCycle = parseLatestJournalCycle(root);
+  const executorRunsData = parseExecutorRunsTail(root, 10);
+  const readinessMeta = parseReadinessMeta(root);
 
   const forma = buildForma(root, cards, boardsCfg, economyData, guardSummary, modelsCfg, adaptersList, envKeysMap);
   const adapters = buildAdapters(root, cards, economyData, modelsCfg, adaptersList);
@@ -2331,6 +2400,10 @@ function collectFormaAndProject(projectRoot, ctx) {
     adapters,
     hygiene,
     releases,
+    latestCycle,
+    executorRuns: executorRunsData.items,
+    executorRunsCount: executorRunsData.total,
+    readinessMeta,
     cleanZone: {
       ok: hygiene.ok,
       guardsCount: forma.guards.length,

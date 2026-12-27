@@ -24,8 +24,8 @@ const GRAPHIFY_HEAD_RE =
   /^(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s*\|\s*mode=(\S+)\s*\|\s*agents=(\d+)\s*\|\s*tokens=(\d+)\s*\|\s*\$([\d.]+)\s*\|\s*(.*)$/;
 const GRAPHIFY_EXTRA_KEY_RE = /^(corpus|trigger|nodes|edges|communities|warnings)=(.+)$/;
 
-/** The graph corpora - the same names as the tabs. */
-const GRAPHIFY_CORPORA = ['project', 'manual', 'site', 'engine'];
+/** The graph corpora - all active corpora plus optional site. */
+const GRAPHIFY_CORPORA = ['central', 'goals', 'arsenal', 'structure', 'resources', 'board', 'manual', 'project', 'engine', 'site'];
 
 function parseGraphifyLine(trimmed) {
   const m = GRAPHIFY_HEAD_RE.exec(trimmed);
@@ -103,11 +103,19 @@ function readGraphifyLog(projectRoot) {
 const readGraphifyPending = (projectRoot) => readJson(cachePath(projectRoot, 'graphify-pending.json'), null);
 
 // The corpus directory on disk for each tab name.
-const CORPUS_SOURCE_DIR = { project: 'project', manual: '.forma/manual' };
+const CORPUS_SOURCE_DIR = {
+  project: 'project',
+  manual: '.forma/manual',
+  resources: 'project/resources',
+  board: '.devtool/features',
+  goals: 'project/ops',
+  engine: '.forma/scripts',
+};
 // Service subdirectories are not counted as corpus content: they change with cache and versions, not with content edits.
 const FINGERPRINT_SKIP_DIRS = new Set(['.cache', 'node_modules', '.git']);
 
 function hashCorpus(dirAbs) {
+  if (!fs.existsSync(dirAbs)) return null;
   const skip = (e) => e.name.startsWith('.') || FINGERPRINT_SKIP_DIRS.has(e.name);
   const parts = walk(dirAbs, { symlinks: true, skip }).map((rel) => {
     const stat = fs.statSync(path.join(dirAbs, rel));
@@ -118,29 +126,27 @@ function hashCorpus(dirAbs) {
 }
 
 /**
- * The corpus content's hash (project/ or .forma/manual/) at the moment of the last graph build, compared with the current one -
- * "stale" without a continuous event count. The reference point is the mtime of .forma/living/graphs/<corpus>/graph.json:
- * when it changes (a new /graphify build), the corpus content and the hash match by definition, and then
- * the hash snapshot is overwritten anew. While graph.json has not changed - the current hash is checked against the stored snapshot.
- * The state - .forma/dashboard/.cache/corpus-fingerprint-<corpus>.json; only this function reads and writes it.
+ * Strictly read-only staleness check for a corpus.
+ * Compares the current corpus hash against the stored snapshot (if its graphMtimeAtBuild matches graph.json).
+ * Never writes to disk during GET /api/v3/state.
  */
 function checkCorpusStale(projectRoot, corpus) {
   const dirName = CORPUS_SOURCE_DIR[corpus];
   if (!dirName) return null;
+  const dirAbs = path.join(projectRoot, dirName);
+  if (!fs.existsSync(dirAbs)) return null;
   const graphFile = path.join(projectRoot, '.forma/living', 'graphs', corpus, 'graph.json');
   if (!fs.existsSync(graphFile)) return null; // the graph has never been built yet
 
   const stateFile = cachePath(projectRoot, `corpus-fingerprint-${corpus}.json`);
   const graphMtime = fs.statSync(graphFile).mtimeMs;
   const state = readJson(stateFile, null);
-  const currentHash = hashCorpus(path.join(projectRoot, dirName));
-
   if (!state || state.graphMtimeAtBuild !== graphMtime) {
-    // graph.json is newer than the last snapshot (or there was no snapshot yet) - a new reference point.
-    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
-    fs.writeFileSync(stateFile, JSON.stringify({ graphMtimeAtBuild: graphMtime, hashAtBuild: currentHash }, null, 2), 'utf8');
+    // No matching snapshot yet; stay strictly read-only on GET.
     return false;
   }
+  const currentHash = hashCorpus(dirAbs);
+  if (!currentHash) return null;
   return state.hashAtBuild !== currentHash;
 }
 

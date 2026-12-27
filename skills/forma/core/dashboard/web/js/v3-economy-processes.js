@@ -45,7 +45,7 @@
     "v3.ep.none": "none",
     "v3.ep.noMatches": "No matching rows",
     "v3.ep.kpi.totalTokens": "Total tokens",
-    "v3.ep.kpi.cache": "cache {pct}%",
+    "v3.ep.kpi.cache": "cache {pct}% (of cache-tracked)",
     "v3.ep.kpi.telemetryCov": "Telemetry coverage: {pct}% cards \u00b7 {calls} calls",
     "v3.ep.kpi.tariffFact": "Tariff fact (est.)",
     "v3.ep.kpi.notCap": "NOT a cap",
@@ -112,17 +112,17 @@
     "v3.ep.chart.mpCenterHarnesses": "by engines",
     "v3.ep.chart.mpCenterModels": "by models",
     "v3.ep.chart.mpCenterPlans": "by plans",
-    "v3.ep.chart.unitTitle": "5. Cost per 1 task (highest to lowest)",
+    "v3.ep.chart.unitTitle": "4. Cost per 1 task (highest to lowest)",
     "v3.ep.chart.unitSubUsd": "* Marks one-off tariff outliers.",
     "v3.ep.chart.unitSubOther": "Average spend per card with telemetry.",
     "v3.ep.chart.unitRoutes": "Contours",
     "v3.ep.chart.unitWaves": "Waves",
     "v3.ep.chart.unitWeeks": "Weeks",
     "v3.ep.chart.unitAria": "Cost per task descending",
-    "v3.ep.chart.nodesTitle": "4. Spend by 5+5 nodes",
+    "v3.ep.chart.nodesTitle": "5. Spend by 5+5 nodes",
     "v3.ep.chart.nodesSub": "5 core nodes (Intent, Spec, Kit, Run, Core) \u00b7 5 helpers",
     "v3.ep.chart.nodesAria": "Spend by 5+5 nodes",
-    "v3.ep.chart.rolesTitle": "4b. Spend by top-10 roles",
+    "v3.ep.chart.rolesTitle": "5b. Spend by top-10 roles",
     "v3.ep.chart.rolesSub": "Green: runners \u00b7 terracotta: node roles",
     "v3.ep.chart.rolesAria": "Spend by top roles",
     "v3.ep.chart.paretoTitle": "6. Pareto top-10 highest-spend cards",
@@ -1964,7 +1964,7 @@
       var nMatch = nodesList.find(function (x) { return x.node === econState.node; });
       if (nMatch) {
         sliceLabel = tr('v3.ep.slice.node', 'Node {name}', { name: nMatch.node });
-        kTok = num(nMatch.tokens); kUsd = num(nMatch.estUsd); kCards = num(nMatch.cards); kDone = kCards;
+        kTok = num(nMatch.tokens); kUsd = num(nMatch.estUsd); kCards = num(nMatch.cards); kDone = nMatch.doneCards != null ? num(nMatch.doneCards) : null;
         kSpendCards = kCards; kSec = num(nMatch.seconds); kCache = num(nMatch.cacheSharePct);
       }
       activeFilters.push(tr('v3.ep.filter.node', 'Node') + ': ' + econState.node);
@@ -1972,7 +1972,7 @@
       var hMatch = harnessAgg.find(function (x) { return x.id === econState.harness; });
       if (hMatch) {
         sliceLabel = tr('v3.ep.slice.harness', 'Engine {name}', { name: hMatch.label });
-        kTok = num(hMatch.tokens); kUsd = num(hMatch.estUsd); kCards = num(hMatch.cards); kDone = kCards;
+        kTok = num(hMatch.tokens); kUsd = num(hMatch.estUsd); kCards = num(hMatch.cards); kDone = hMatch.doneCards != null ? num(hMatch.doneCards) : null;
         kSpendCards = kCards; kSec = num(hMatch.seconds);
         kCache = hMatch.tokens > 0 ? Math.round((hMatch.cacheRead / hMatch.tokens) * 1000) / 10 : 0;
       }
@@ -2481,7 +2481,7 @@
 
         '<div class="ep-kpis">' +
           '<article class="ep-kpi spring">' +
-            '<div class="ep-kpi-top"><span class="ep-kl">' + esc(tr('v3.ep.kpi.totalTokens', 'Total tokens')) + '</span><span class="ep-kp">' + esc(tr('v3.ep.kpi.cache', 'cache {pct}%', { pct: kCache || 0 })) + '</span></div>' +
+            '<div class="ep-kpi-top"><span class="ep-kl">' + esc(tr('v3.ep.kpi.totalTokens', 'Total tokens')) + '</span><span class="ep-kp">' + esc(tr('v3.ep.kpi.cache', 'cache {pct}% (of cache-tracked)', { pct: kCache != null ? kCache : '\u2014' })) + '</span></div>' +
             '<div class="ep-kv">' + esc(fmtTok(kTok)) + '</div>' +
             '<div class="ep-ks">' + esc(tr('v3.ep.kpi.telemetryCov', 'Telemetry coverage: {pct}% cards \u00b7 {calls} calls', { pct: num(T.covTokCardsPct), calls: fmtInt(T.ledgerCalls) })) + ' \u00b7 ' + esc(tr('v3.ep.unknownShare', 'unknown: {pct}%', { pct: unknownSharePct })) + '</div>' +
             '<div class="ep-mini-bar"><i style="width:' + Math.min(100, Math.max(5, kCache || 0)) + '%"></i></div>' +
@@ -2494,7 +2494,7 @@
           '<article class="ep-kpi winter">' +
             '<div class="ep-kpi-top"><span class="ep-kl">' + esc(tr('v3.ep.kpi.totalTasks', 'Total tasks')) + '</span><span class="ep-kp">' + esc(tr('v3.ep.kpi.closedPct', '{pct}% done', { pct: closedPct })) + '</span></div>' +
             '<div class="ep-kv">' + esc(fmtInt(kCards)) + '</div>' +
-            '<div class="ep-ks">' + esc(tr('v3.ep.kpi.doneTelemetryTime', 'Done: {done} \u00b7 w/ telemetry: {spent} \u00b7 time {dur}', { done: kDone, spent: kSpendCards, dur: fmtDur(kSec) })) + '</div>' +
+            '<div class="ep-ks">' + esc(tr('v3.ep.kpi.doneTelemetryTime', 'Done: {done} \u00b7 w/ telemetry: {spent} \u00b7 time {dur}', { done: kDone != null ? kDone : '\u2014', spent: kSpendCards, dur: fmtDur(kSec) })) + '</div>' +
             '<div class="ep-mini-bar"><i style="width:' + closedPct + '%;background:#30485c"></i></div>' +
           '</article>' +
           '<article class="ep-kpi amber">' +
@@ -2615,7 +2615,7 @@
           '</section>' +
           '<section class="ep-panel">' +
             '<div class="ep-phead">' +
-              '<div><h3>' + esc(tr('v3.ep.chart.unitTitle', '5. Cost per 1 task (highest to lowest)')) + '</h3><div class="ep-phead-sub">' + esc(m === 'usd' ? tr('v3.ep.chart.unitSubUsd', '* Marks one-off tariff outliers.') : tr('v3.ep.chart.unitSubOther', 'Average spend per card with telemetry.')) + '</div></div>' +
+              '<div><h3>' + esc(tr('v3.ep.chart.unitTitle', '4. Cost per 1 task (highest to lowest)')) + '</h3><div class="ep-phead-sub">' + esc(m === 'usd' ? tr('v3.ep.chart.unitSubUsd', '* Marks one-off tariff outliers.') : tr('v3.ep.chart.unitSubOther', 'Average spend per card with telemetry.')) + '</div></div>' +
               '<div class="ep-seg" data-econ-unit>' +
                 '<button type="button" data-val="routes" aria-pressed="' + (econState.unitMode === 'routes') + '">' + esc(tr('v3.ep.chart.unitRoutes', 'Routes')) + '</button>' +
                 '<button type="button" data-val="waves" aria-pressed="' + (econState.unitMode === 'waves') + '">' + esc(tr('v3.ep.chart.unitWaves', 'Waves')) + '</button>' +
@@ -2628,11 +2628,11 @@
 
         '<div class="ep-grid-2">' +
           '<section class="ep-panel">' +
-            '<div class="ep-phead"><div><h3>' + esc(tr('v3.ep.chart.nodesTitle', '4. Spend by 5+5 nodes')) + '</h3><div class="ep-phead-sub">' + esc(tr('v3.ep.chart.nodesSub', '5 core nodes (Intent, Spec, Kit, Run, Core) \u00b7 5 helpers')) + '</div></div><span class="ep-badge blue">5 + 5</span></div>' +
+            '<div class="ep-phead"><div><h3>' + esc(tr('v3.ep.chart.nodesTitle', '5. Spend by 5+5 nodes')) + '</h3><div class="ep-phead-sub">' + esc(tr('v3.ep.chart.nodesSub', '5 core nodes (Intent, Spec, Kit, Run, Core) \u00b7 5 helpers')) + '</div></div><span class="ep-badge blue">5 + 5</span></div>' +
             '<div class="ep-chart-box">' + chartNodesSvg + '</div>' +
           '</section>' +
           '<section class="ep-panel">' +
-            '<div class="ep-phead"><div><h3>' + esc(tr('v3.ep.chart.rolesTitle', '4b. Spend by top-10 roles')) + '</h3><div class="ep-phead-sub">' + esc(tr('v3.ep.chart.rolesSub', 'Green: runners \u00b7 terracotta: node roles')) + '</div></div><span class="ep-badge amber">' + esc(tr('v3.ep.drivers.rolesCount', '{n} roles', { n: byRole.length })) + '</span></div>' +
+            '<div class="ep-phead"><div><h3>' + esc(tr('v3.ep.chart.rolesTitle', '5b. Spend by top-10 roles')) + '</h3><div class="ep-phead-sub">' + esc(tr('v3.ep.chart.rolesSub', 'Green: runners \u00b7 terracotta: node roles')) + '</div></div><span class="ep-badge amber">' + esc(tr('v3.ep.drivers.rolesCount', '{n} roles', { n: byRole.length })) + '</span></div>' +
             '<div class="ep-chart-box">' + chartRolesSvg + '</div>' +
           '</section>' +
         '</div>' +
@@ -2822,6 +2822,8 @@
     waveFilter: 'auto',
     routeMode: 'classes',
     taskFilter: 'all',
+    taskSearch: '',
+    taskLimit: 60,
     statusData: null,
     statusFetchedAt: 0,
     statusFetching: false
@@ -3121,6 +3123,13 @@
       var w = flatWaveMap[wk];
       w.running = w.run + w.review;
       w.active = w.total - w.done;
+      var apiWave = Array.isArray(S.waves) ? S.waves.filter(function (aw) { return aw && (aw.id === w.waveId || aw.waveId === w.waveId); })[0] : null;
+      w.readyCount = (apiWave && apiWave.readyCount != null)
+        ? num(apiWave.readyCount)
+        : w.tasks.filter(function (t) { return t.state !== 'done' && t.afterCount === 0; }).length;
+      w.blockedCount = (apiWave && apiWave.blockedCount != null)
+        ? num(apiWave.blockedCount)
+        : w.tasks.filter(function (t) { return t.state !== 'done' && t.afterCount > 0; }).length;
       w.status = w.running > 0 ? 'run' : (w.assigned > 0 ? 'asgn' : (w.backlog > 0 ? 'backlog' : 'done'));
       w.completionPct = w.total ? Math.round((w.done / w.total) * 100) : 100;
       var gKeys = Object.keys(w.goalSet);
@@ -3170,29 +3179,32 @@
   }
 
   function buildFunnelSvg(stages) {
-    var W = 540, H = 220;
+    var revCnt = num(stages.review);
+    var totalCnt = num(stages.backlog) + num(stages.assigned) + num(stages.run) + revCnt + num(stages.done);
+    var W = 540, H = 256;
     var rows = [
-      { label: tr('v3.ep.proc.funnel.total', 'Total tasks'), count: stages.backlog + stages.assigned + stages.run + stages.done, color: '#6f5a42', tip: tr('v3.ep.proc.funnel.totalTip', 'Total cards on the board') },
-      { label: tr('v3.ep.proc.funnel.done', 'Done'), count: stages.done, color: '#2f8f54', tip: tr('v3.ep.proc.funnel.doneTip', 'Closed and accepted cards') },
-      { label: tr('v3.ep.proc.funnel.run', 'In Progress (Run)'), count: stages.run, color: '#d4762a', tip: tr('v3.ep.proc.funnel.runTip', 'Cards currently in execution') },
-      { label: tr('v3.ep.proc.funnel.asgn', 'Assigned'), count: stages.assigned, color: '#3b6d96', tip: tr('v3.ep.proc.funnel.asgnTip', 'Assigned to a node/runner, awaiting start') },
-      { label: tr('v3.ep.proc.funnel.backlog', 'Backlog (Queue)'), count: stages.backlog, color: '#9b927f', tip: tr('v3.ep.proc.funnel.backlogTip', 'Awaiting slicing or assignment') }
+      { label: tr('v3.ep.proc.funnel.total', 'Total tasks'), count: totalCnt, color: '#6f5a42', tip: tr('v3.ep.proc.funnel.totalTip', 'Total cards on the board') },
+      { label: tr('v3.ep.proc.funnel.backlog', 'Backlog (Queue)'), count: num(stages.backlog), color: '#9b927f', tip: tr('v3.ep.proc.funnel.backlogTip', 'Awaiting slicing or assignment') },
+      { label: tr('v3.ep.proc.funnel.asgn', 'Assigned'), count: num(stages.assigned), color: '#3b6d96', tip: tr('v3.ep.proc.funnel.asgnTip', 'Assigned to a node/runner, awaiting start') },
+      { label: tr('v3.ep.proc.funnel.run', 'In Progress (Run)'), count: num(stages.run), color: '#d4762a', tip: tr('v3.ep.proc.funnel.runTip', 'Cards currently in execution') },
+      { label: tr('v3.ep.proc.funnel.review', 'Review'), count: revCnt, color: '#a8602c', tip: tr('v3.ep.proc.funnel.reviewTip', 'Cards awaiting review or acceptance') },
+      { label: tr('v3.ep.proc.funnel.done', 'Done'), count: num(stages.done), color: '#2f8f54', tip: tr('v3.ep.proc.funnel.doneTip', 'Closed and accepted cards') }
     ];
     var maxC = Math.max(rows[0].count, 1);
     var ml = 128, mr = 86, pw = W - ml - mr;
     var g = '';
     for (var i = 0; i < rows.length; i += 1) {
       var r = rows[i];
-      var y = 18 + i * 39;
+      var y = 14 + i * 39;
       var bw = Math.max(r.count > 0 ? 12 : 4, (r.count / maxC) * pw);
       var x = ml + (pw - bw) / 2;
       var pct = Math.round((r.count / maxC) * 100);
-      var tip = [r.label, tr('v3.ep.proc.funnel.ofAll', 'Cards: {count} ({pct}% of total)', { count: r.count, pct: pct }), r.tip].join('|');
+      var tip = [r.label, tr('v3.ep.proc.funnel.ofAll', 'Cards: {count} ({pct}% of total)', { count: r.count, pct: pct }), r.tip].join(' \u00b7 ');
       g += '<g class="ep-svg-hit" data-ep-tip="' + esc(tip) + '">';
-      g += '<text x="' + (ml - 10) + '" y="' + (y + 18) + '" text-anchor="end" font-size="11" font-weight="600" fill="#242019">' + esc(r.label) + '</text>';
-      g += '<rect x="' + ml + '" y="' + (y + 4) + '" width="' + pw + '" height="22" rx="6" fill="#efe7d7"/>';
+      g += '<text x="' + (ml - 10) + '" y="' + (y + 18) + '" text-anchor="end" font-size="11" font-weight="600" fill="var(--ink, #242019)">' + esc(r.label) + '</text>';
+      g += '<rect x="' + ml + '" y="' + (y + 4) + '" width="' + pw + '" height="22" rx="6" fill="var(--paper-2, #efe7d7)"/>';
       g += '<rect x="' + x.toFixed(1) + '" y="' + (y + 4) + '" width="' + bw.toFixed(1) + '" height="22" rx="6" fill="' + r.color + '"/>';
-      g += '<text x="' + (W - mr + 8) + '" y="' + (y + 19) + '" font-size="10.5" font-weight="700" font-family="IBM Plex Mono, monospace" fill="#242019">' + r.count + ' \u00b7 ' + pct + '%</text>';
+      g += '<text x="' + (W - mr + 8) + '" y="' + (y + 19) + '" font-size="10.5" font-weight="700" font-family="IBM Plex Mono, monospace" fill="var(--ink, #242019)">' + r.count + ' \u00b7 ' + pct + '%</text>';
       g += '</g>';
     }
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(tr('v3.ep.proc.chart1Aria', 'Task stage funnel')) + '">' + g + '</svg>';
@@ -3214,8 +3226,9 @@
     var programWaves = progModel.programWaves;
     var soloProg = progModel.solo;
 
-    var totalCards = stages.backlog + stages.assigned + stages.run + stages.done;
-    var activeCards = stages.backlog + stages.assigned + stages.run;
+    var reviewCount = num(stages.review);
+    var totalCards = stages.backlog + stages.assigned + stages.run + reviewCount + stages.done;
+    var activeCards = stages.backlog + stages.assigned + stages.run + reviewCount;
     var donePct = totalCards ? Math.round((stages.done / totalCards) * 100) : 0;
 
     var waveGroups = programWaves;
@@ -3254,9 +3267,10 @@
     // Live red/yellow gates banner
     var stGates = (procState.statusData && procState.statusData.gates) || {};
     var sumWarns = (S.summary && Array.isArray(S.summary.warnings)) ? S.summary.warnings : [];
+    var doneOutsideCnt = (S.summary && num(S.summary.doneOutsideDirCount)) || 0;
     var redGatesCnt = num(stGates.redCount);
     var blocks24hCnt = num(stGates.guardBlocks24h);
-    var yellowGatesCnt = blocks24hCnt + sumWarns.length;
+    var yellowGatesCnt = blocks24hCnt + sumWarns.length + (doneOutsideCnt > 0 ? 1 : 0);
     var gStatus = stGates.status || (redGatesCnt > 0 ? 'red' : (yellowGatesCnt > 0 ? 'warn' : 'ok'));
     var gBadgeCls = gStatus === 'red' ? 'rust' : (gStatus === 'warn' ? 'amber' : 'green');
     var gStatusLbl = gStatus === 'red'
@@ -3273,6 +3287,7 @@
           '<span class="ep-badge ' + (redGatesCnt > 0 ? 'rust' : 'green') + '">' + esc(tr('v3.ep.proc.gatesRedCnt', 'Red: {n}', { n: redGatesCnt })) + '</span>' +
           '<span class="ep-badge ' + (blocks24hCnt > 0 ? 'amber' : '') + '">' + esc(tr('v3.ep.proc.gatesBlocks', 'Blocks (24h): {n}', { n: blocks24hCnt })) + '</span>' +
           '<span class="ep-badge ' + (sumWarns.length > 0 ? 'amber' : '') + '">' + esc(tr('v3.ep.proc.gatesWarns', 'Warnings: {n}', { n: sumWarns.length })) + '</span>' +
+          (doneOutsideCnt > 0 ? '<span class="ep-badge amber">' + esc(tr('v3.ep.proc.doneOutsideDir', 'Done outside done/: {n}', { n: doneOutsideCnt })) + '</span>' : '') +
         '</div>' +
       '</div>';
 
@@ -3341,13 +3356,24 @@
         + repeat('<i class="ep-slot"></i>', sBack);
 
       var allTasks = curWave.tasks || [];
-      var shownTasks = allTasks.filter(function (t) {
-        return procState.taskFilter === 'all' || t.state === procState.taskFilter;
-      }).slice(0, 60);
+      var q = String(procState.taskSearch || '').toLowerCase().trim();
+      var filteredTasks = allTasks.filter(function (t) {
+        if (procState.taskFilter !== 'all' && t.state !== procState.taskFilter) return false;
+        if (!q) return true;
+        return String(t.code || '').toLowerCase().indexOf(q) >= 0 ||
+          String(t.title || '').toLowerCase().indexOf(q) >= 0 ||
+          String(t.who || '').toLowerCase().indexOf(q) >= 0;
+      });
+      var limit = Math.max(20, num(procState.taskLimit) || 60);
+      var shownTasks = filteredTasks.slice(0, limit);
+      var remaining = Math.max(0, filteredTasks.length - shownTasks.length);
       var econMeta = curWave.tokens > 0 ? '<span class="ep-badge">' + esc(fmtTok(curWave.tokens)) + ' \u00b7 ' + esc(fmtUsdExact(curWave.estUsd)) + '</span>' : '';
-      var countSub = allTasks.length > 60
-        ? tr('v3.ep.proc.shownFirst60', 'Showing first 60 cards')
-        : tr('v3.ep.proc.shownTotal', 'Cards in group: {n}', { n: allTasks.length });
+      var countSub = filteredTasks.length > shownTasks.length
+        ? tr('v3.ep.proc.shownRange', 'Showing {shown} of {total} cards', { shown: shownTasks.length, total: filteredTasks.length })
+        : tr('v3.ep.proc.shownTotal', 'Cards in group: {n}', { n: filteredTasks.length });
+      var moreBtnHtml = remaining > 0
+        ? '<div class="ep-wd-more-wrap"><button type="button" class="ep-btn ep-wd-more" id="ep-wd-more">' + esc(tr('v3.ep.proc.showMore', 'Show more ({n} remaining)', { n: remaining })) + '</button></div>'
+        : '';
 
       drawerHtml =
         '<div class="ep-drawer" role="region" aria-label="' + esc(tr('v3.ep.proc.drawerAria', 'Selected wave cards')) + '">' +
@@ -3355,6 +3381,8 @@
             '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">' +
               '<span class="ep-drawer-title">' + esc(curWave.title) + '</span>' +
               econMeta +
+              (curWave.readyCount > 0 ? '<span class="ep-badge green">' + esc(tr('v3.ep.proc.waveReady', 'ready: {n}', { n: curWave.readyCount })) + '</span>' : '') +
+              (curWave.blockedCount > 0 ? '<span class="ep-badge amber">' + esc(tr('v3.ep.proc.waveBlocked', 'blocked: {n}', { n: curWave.blockedCount })) + '</span>' : '') +
             '</div>' +
             '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px">' +
               (curWave.run ? '<span class="ep-wtag run">' + esc(stateLbl.run) + ': ' + curWave.run + '</span>' : '') +
@@ -3366,13 +3394,14 @@
             '</div>' +
           '</div>' +
           '<div class="ep-slots" title="' + esc(tr('v3.ep.proc.slotsTitle', 'Slots bar')) + '">' + slotsHtml + '</div>' +
-          '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px">' +
+          '<div class="ep-wd-controls">' +
             '<div class="ep-seg" data-proc-tfilter>' +
               ['all', 'run', 'review', 'asgn', 'backlog', 'done'].map(function (st) {
                 var lbl = st === 'all' ? tr('v3.ep.proc.filterAll', 'All ({n})', { n: allTasks.length }) : stateLbl[st];
                 return '<button type="button" data-val="' + st + '" aria-pressed="' + (procState.taskFilter === st) + '">' + esc(lbl) + '</button>';
               }).join('') +
             '</div>' +
+            '<input type="search" id="ep-wd-search" class="ep-wd-search" value="' + esc(procState.taskSearch || '') + '" placeholder="' + esc(tr('v3.ep.proc.searchPlaceholder', 'Search cards...')) + '" aria-label="' + esc(tr('v3.ep.proc.searchPlaceholder', 'Search cards...')) + '" />' +
             '<span class="ep-phead-sub">' + esc(countSub) + '</span>' +
           '</div>' +
           '<div class="ep-tasks-grid">' +
@@ -3380,6 +3409,7 @@
               return renderProcTaskCardHtml(t, stateLbl);
             }).join('') : '<div class="ep-phead-sub" style="padding:8px">' + esc(tr('v3.ep.proc.noTasksStatus', 'No cards with the selected status in this group.')) + '</div>') +
           '</div>' +
+          moreBtnHtml +
         '</div>';
     }
 
@@ -3500,6 +3530,15 @@
       routeItems = BOARDS_V2.map(function (b) {
         var cnt = epicCounts[b.num];
         var laneLbl = tr('v3.ep.lane.' + String(b.laneKey).replace('v3.ep.lane.', ''), b.laneKey);
+        var metaR = epicRoutes.filter(function (r) { return r.epicNum === b.num; })[0] || {};
+        var tipParts = [
+          tr('v3.ep.board.' + b.num, b.num + '. ' + b.owner),
+          tr('v3.ep.tip.laneClass', 'Group: {group} \u00b7 lane: {lane}', { group: b.group, lane: laneLbl }),
+          tr('v3.ep.tip.done', 'Done: {done}/{total}', { done: cnt.done, total: cnt.total })
+        ];
+        if (metaR.approvalMode) tipParts.push(tr('v3.ep.tip.approval', 'Approval: {val}', { val: metaR.approvalMode }));
+        if (metaR.exitGate) tipParts.push(tr('v3.ep.tip.exitGate', 'Exit gate: {val}', { val: metaR.exitGate }));
+        if (metaR.returnTarget) tipParts.push(tr('v3.ep.tip.returnTarget', 'Return: {val}', { val: metaR.returnTarget }));
         return {
           label: b.num + '. ' + b.owner + ' (' + laneLbl + ')',
           value: cnt.total,
@@ -3507,11 +3546,7 @@
           color: '#d4762a',
           color2: b.color,
           rightLabel: cnt.total ? (cnt.done + '/' + cnt.total) : '0',
-          tip: [
-            tr('v3.ep.board.' + b.num, b.num + '. ' + b.owner),
-            tr('v3.ep.tip.laneClass', 'Group: {group} \u00b7 lane: {lane}', { group: b.group, lane: laneLbl }),
-            tr('v3.ep.tip.done', 'Done: {done}/{total}', { done: cnt.done, total: cnt.total })
-          ].join('|')
+          tip: tipParts.join('|')
         };
       });
     }
@@ -3540,15 +3575,19 @@
     });
 
     var roleChips = (Econ.byRole || []).slice(0, 12).map(function (r) {
+      var hasRate = r.okRatePct != null && r.okRatePct !== '';
+      var rateVal = hasRate ? num(r.okRatePct) : null;
+      var dotCls = !hasRate ? 'queue' : (rateVal >= 75 ? 'done' : 'run');
+      var rateLbl = hasRate ? (rateVal + '%') : tr('v3.ep.proc.noData', 'no data');
       var tip = [
         r.role,
-        tr('v3.ep.tip.tasks', 'Tasks: {val}', { val: r.cards }) + ' \u00b7 ' + tr('v3.ep.tip.firstTry', '1st try: {val}%', { val: r.okRatePct != null ? r.okRatePct : '\u2014' }),
+        tr('v3.ep.tip.tasks', 'Tasks: {val}', { val: r.cards }) + ' \u00b7 ' + tr('v3.ep.tip.firstTry', '1st try: {val}', { val: rateLbl }),
         tr('v3.ep.tip.retries', 'retries: {val}', { val: r.retries }) + ' \u00b7 ' + tr('v3.ep.tip.tokens', 'Tokens: {val}', { val: fmtTok(r.tokens) })
       ].join('|');
       return '<span class="ep-rchip" data-ep-tip="' + esc(tip) + '">' +
-        '<span class="ep-wdot ' + (num(r.okRatePct) >= 75 ? 'done' : 'run') + '"></span>' +
+        '<span class="ep-wdot ' + dotCls + '"></span>' +
         '<span>' + esc(r.role) + '</span>' +
-        '<span class="mono">' + r.cards + tr('v3.ep.unit.cardsShort', 't.') + ' \u00b7 ' + (r.okRatePct != null ? (r.okRatePct + '%') : '\u2014') + '</span>' +
+        '<span class="mono">' + r.cards + tr('v3.ep.unit.cardsShort', 't.') + ' \u00b7 ' + esc(rateLbl) + '</span>' +
       '</span>';
     }).join('');
 
@@ -3605,6 +3644,8 @@
               '<span class="ep-wstat asgn"><span class="ep-wdot asgn"></span>' + esc(tr('v3.ep.proc.stage.assigned', 'assigned')) + ' <strong>' + stages.assigned + '</strong></span>' +
               '<span class="ep-path-arrow">\u2192</span>' +
               '<span class="ep-wstat run"><span class="ep-wdot run"></span>' + esc(tr('v3.ep.proc.stage.run', 'in progress')) + ' <strong>' + stages.run + '</strong></span>' +
+              '<span class="ep-path-arrow">\u2192</span>' +
+              '<span class="ep-wstat run"><span class="ep-wdot run"></span>' + esc(tr('v3.ep.proc.stage.review', 'review')) + ' <strong>' + reviewCount + '</strong></span>' +
               '<span class="ep-path-arrow">\u2192</span>' +
               '<span class="ep-wstat ok"><span class="ep-wdot done"></span>' + esc(tr('v3.ep.proc.stage.done', 'done')) + ' <strong>' + stages.done + '/' + totalCards + '</strong> \u00b7 ' + donePct + '%</span>' +
             '</div>' +
@@ -3694,6 +3735,8 @@
           procState.openWaveId = id;
         }
         procState.taskFilter = 'all';
+        procState.taskSearch = '';
+        procState.taskLimit = 60;
         redraw();
       });
     });
@@ -3707,6 +3750,23 @@
       };
     }
 
+    var searchInput = container.querySelector('#ep-wd-search');
+    if (searchInput) {
+      searchInput.oninput = function () {
+        procState.taskSearch = searchInput.value || '';
+        procState.taskLimit = 60;
+        redraw();
+      };
+    }
+
+    var moreBtn = container.querySelector('#ep-wd-more');
+    if (moreBtn) {
+      moreBtn.onclick = function () {
+        procState.taskLimit = (num(procState.taskLimit) || 60) + 60;
+        redraw();
+      };
+    }
+
     container.querySelectorAll('[data-proc-wfilter] button').forEach(function (b) {
       b.onclick = function () { procState.waveFilter = b.getAttribute('data-val'); redraw(); };
     });
@@ -3714,7 +3774,7 @@
       b.onclick = function () { procState.routeMode = b.getAttribute('data-val'); redraw(); };
     });
     container.querySelectorAll('[data-proc-tfilter] button').forEach(function (b) {
-      b.onclick = function () { procState.taskFilter = b.getAttribute('data-val'); redraw(); };
+      b.onclick = function () { procState.taskFilter = b.getAttribute('data-val'); procState.taskLimit = 60; redraw(); };
     });
   }
 
