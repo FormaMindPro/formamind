@@ -1,6 +1,6 @@
 ---
 name: project-setup
-description: Initial setup wizard for a new project in the Forma protocol. Guides step-by-step mandatory opening and closing of setup card on the board, configuration of virtual RAM disk, project thresholds (volume=25, attempts=3), route settings (enabled routes, route-0 threshold, over-2 model and limit, over-4 batch, dispatcher), the Claude Code auto-compact window (250000 or off), Plumb calibration and models (the external executor from project/config/PROJECT.md or the engine zone's builtin fallback, calibration thresholds, and .env key), and language localization (ru, en, or package generation). Invoke when starting the protocol in a new project, when "STOP START" appears in the session start report, or upon project configuration requests.
+description: Initial setup wizard for a new project in the Forma protocol. Guides step-by-step mandatory opening and closing of setup card on the board, configuration of virtual RAM disk, project thresholds (volume=25, attempts=3), route settings (enabled routes, route-0 threshold, over-2 model and limit, over-4 batch, dispatcher), the Claude Code auto-compact window (250000 or off), Plumb calibration and models (the external executor from project/config/PROJECT.md or the engine zone's builtin fallback, calibration thresholds, and .env key), language localization (ru, en, or package generation), and the market & promotion interview (market-interview, with explicit opt-out for purely internal/technical projects). Invoke when starting the protocol in a new project, when "STOP START" appears in the session start report, or upon project configuration requests.
 ---
 
 # project-setup — initial project setup wizard
@@ -20,10 +20,10 @@ Without clearing the start gate, no production cycles can open: all work remains
 
 ---
 
-## 7 Setup Steps
+## 8 Setup Steps
 
 ```
-0. Open setup card ➔ 1. RAM disk (vdisk-setup) ➔ 2. Thresholds (25 / 3) ➔ 3. Routes (route table) ➔ 4. Plumb (role fit / model) ➔ 5. Localization (i18n) ➔ 6. Close setup card & Clear STOP START
+0. Open setup card ➔ 1. RAM disk (vdisk-setup) ➔ 2. Thresholds (25 / 3) ➔ 3. Routes (route table) ➔ 4. Plumb (role fit / model) ➔ 5. Localization (i18n) ➔ 6. Market interview (market-interview) ➔ 7. Close setup card & Clear STOP START
 ```
 
 ### Step 0. Open setup task card on the board
@@ -96,6 +96,18 @@ Configure Plumb in `project/config/PROJECT.md` under `## Routes` (`<!-- k:routes
    - Verify OpenRouter API key presence in `.env` (`OPENROUTER_API_KEY`).
    - If absent and external Plumb is chosen, prompt user to supply key.
 
+### Step 4b. Active harness model preset (5 nodes + 5 helpers)
+
+Select the active model preset for the current harness in `project/config/models.json` (`harness_presets.<activeEngine>.active_preset`) and verify the active engine marker in `.forma/living/active-engine.json` (`node .forma/scripts/active-engine.cjs --get`).
+
+Present the 4 preset choices to the user (never pick silently):
+1. `default` - baseline balanced preset for the active harness (5 nodes: Intent, Spec, Kit, Run, Core + 5 helpers: Plumb, Broker, Archivist, Describer, Executor).
+2. `tier2` - secondary preset (e.g. faster or economy tier depending on harness).
+3. `tier3` - tertiary / external API preset.
+4. `custom` - explicit per-node and per-helper model mapping chosen by the user.
+
+Note: a card-level `## Kit -> - Model:` override (non-empty and non-`inherit`) takes Priority 1 over the active preset (Priority 2).
+
 ### Step 5. Language localization
 
 Verify `<!-- k:language -->` in `project/config/PROJECT.md`:
@@ -103,7 +115,14 @@ Verify `<!-- k:language -->` in `project/config/PROJECT.md`:
 - `English` for English (`en`).
 - For unbundled languages (e.g. `de`, `fr`), verify `.forma/translation-pending.json` schedule.
 
-### Step 6. Verify and close setup card, clear STOP START gate
+### Step 6. Market & Promotion Interview (`market-interview`)
+
+Invoke [`market-interview`](../market-interview/SKILL.md) as the standard second interview for product projects (paired with the product interview):
+1. Run the five structured rounds via [`forma-grill-with-ui`](../forma-grill-with-ui/SKILL.md) (**Market interview** preset) or terminal `grilling`: audience & dominant stake, territory & listening channels, offer & proof before commitment, content & distribution formats, and feedback loop back to product.
+2. Record the resulting brief in `project/ops/MARKET.md`, create initial market/promotion goal(s) in `project/goals/`, and optionally hand off `market.scan_requested` to Epic 4 `Describer`.
+3. **Explicit opt-out (purely internal / technical / infrastructure projects):** if the project has no external audience or market offer, the human may explicitly skip this step. Never omit it silently — write `project/ops/MARKET.md` with `status: skipped` and a one-line reason.
+
+### Step 7. Verify and close setup card, clear STOP START gate
 
 1. Verify thresholds and configuration integrity:
    ```bash

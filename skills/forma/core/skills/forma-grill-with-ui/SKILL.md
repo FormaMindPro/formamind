@@ -46,6 +46,11 @@ node $SKILL/server.mjs patch --session <session> --file <patch.json>
 4. Voice input auto-discovers `%LOCALAPPDATA%\VibeForma\location.json` (`GET /voice/status`); server keeps the token off the page.
 5. On Finish, write final doc/visual, patch `finished`, and report completion.
 
+## Interview presets
+
+- **Product interview** (default): what we build — end-image, architecture, constraints, and acceptance criteria.
+- **Market interview** ([`market-interview`](../market-interview/SKILL.md)): who we build for — five barriers ([`acceptance-market`](../acceptance-market/SKILL.md)), territory and listening channels, offer and proof before commitment, content formats, and feedback loop back to product → `project/ops/MARKET.md`.
+
 ## Reference
 
 - Operational procedure: `$SKILL/references/procedure.md`

@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "schema": "forma.skills-catalog.v1",
+  "owner": "Describer",
+  "epic": 4,
+  "ownership_layers": {
+    "core": {
+      "path": ".forma/skills",
+      "managed_by": "protocol",
+      "synced_to_adapters": true,
+      "copy_external": false
+    },
+    "project": {
+      "path": "project/skills",
+      "fallback_paths": [
+        "project/extensions/custom/skills",
+        "project/extensions/{custom,template}/*/skills"
+      ],
+      "managed_by": "project",
+      "synced_to_adapters": false,
+      "copy_external": false,
+      "notes": "Canonical project skills live in project/skills/<name>/SKILL.md; legacy project/extensions paths are read as fallback."
+    },
+    "harness": {
+      "path": null,
+      "search_paths": [
+        "~/.agents/skills",
+        "~/.gemini/config/skills",
+        "~/.claude/skills"
+      ],
+      "managed_by": "harness",
+      "discovery_only": true,
+      "copy_external": false,
+      "notes": "Read-only discovery of active harness/IDE global skills; never copied into .forma/skills."
+    }
+  },
+  "precedence": [
+    "project",
+    "core",
+    "harness"
+  ],
+  "shadowing_policy": "warn_and_protect_core",
+  "protected_core_prefixes": [
+    "forma-",
+    "project-setup",
+    "human-register",
+    "acceptance-",
+    "market-",
+    "feedback-",
+    "content-factory",
+    "video-blueprint"
+  ],
+  "categories": [
+    {
+      "id": "protocol-core",
+      "title": "Protocol Core",
+      "description": "Foundational Forma protocol setup, environment acceleration, skill authoring, context pruning, and configuration security."
+    },
+    {
+      "id": "interview-intent",
+      "title": "Interview and Intent",
+      "description": "Human-facing interviews, speech registers, kinship tone, and acceptance-vector alignment used by Intent."
+    },
+    {
+      "id": "market-growth",
+      "title": "Market and Growth",
+      "description": "External market intelligence, outward acceptance-market strategy, and closed-loop customer feedback conversion."
+    },
+    {
+      "id": "content-media",
+      "title": "Content and Media",
+      "description": "Barrier-driven content pipelines, scripts, storyboards, and guarded media publication packages."
+    },
+    {
+      "id": "quality-engineering",
+      "title": "Quality and Engineering",
+      "description": "UI matrix verification, architectural anti-slop review, terse token-saving mode, and project knowledge capture."
+    }
+  ],
+  "skills": [
+    {
+      "id": "project-setup",
+      "category": "protocol-core",
+      "origin": "core",
+      "protected": true,
+      "summary": "Initial setup wizard for configuring thresholds, routes, RAM disk, Plumb calibration, localization, and market interview."
+    },
+    {
+      "id": "vdisk-setup",
+      "category": "protocol-core",
+      "origin": "core",
+      "protected": false,
+      "summary": "Mounts and verifies an in-memory virtual RAM disk to accelerate high-volume I/O, builds, and test suites."
+    },
+    {
+      "id": "skill-authoring",
+      "category": "protocol-core",
+      "origin": "core",
+      "protected": false,
+      "summary": "Guidelines for authoring new SKILL.md files and concise agent-facing protocol instructions."
+    },
+    {
+      "id": "tool-pruning",
+      "category": "protocol-core",
+      "origin": "core",
+      "protected": false,
+      "summary": "Context and tool-surface discipline that loads only task-relevant tools, MCP servers, and skills on demand."
+    },
+    {
+      "id": "safe-anything",
+      "category": "protocol-core",
+      "origin": "core",
+      "protected": false,
+      "summary": "Security and supply-chain audit for AI coding agent configs, MCP servers, permissions, secrets, and lockfiles."
+    },
+    {
+      "id": "grilling",
+      "category": "interview-intent",
+      "origin": "core",
+      "protected": false,
+      "summary": "Structured multi-round terminal interview along the decision tree frontier for shaping a goal's intent."
+    },
+    {
+      "id": "forma-grill-with-ui",
+      "category": "interview-intent",
+      "origin": "core",
+      "protected": true,
+      "summary": "Local browser UI workflow for answering grilling interview questions in any order with per-question discussion."
+    },
+    {
+      "id": "market-interview",
+      "category": "interview-intent",
+      "origin": "core",
+      "protected": true,
+      "summary": "Second interview defining target audience, distribution, and five-barrier market strategy into MARKET.md and goals."
+    },
+    {
+      "id": "human-register",
+      "category": "interview-intent",
+      "origin": "core",
+      "protected": true,
+      "summary": "Intent's speech register, tone selection, node voices, and attribution of human utterances to protocol nodes."
+    },
+    {
+      "id": "acceptance-vector",
+      "category": "interview-intent",
+      "origin": "core",
+      "protected": true,
+      "summary": "Acceptance layer over barriers, extremes, moods, feelings, and guards used when presenting proposals to a human."
+    },
+    {
+      "id": "kinship",
+      "category": "interview-intent",
+      "origin": "core",
+      "protected": false,
+      "summary": "Everyday conversational manner and subtle rapport cues used by Intent alongside human-register."
+    },
+    {
+      "id": "acceptance-market",
+      "category": "market-growth",
+      "origin": "core",
+      "protected": true,
+      "summary": "Outward marketing research, positioning, and campaign tactics built on acceptance barriers under strict honesty guards."
+    },
+    {
+      "id": "market-radar",
+      "category": "market-growth",
+      "origin": "core",
+      "protected": true,
+      "summary": "External territory intelligence scanning public channels and ad libraries into structured market research outputs."
+    },
+    {
+      "id": "feedback-to-goals",
+      "category": "market-growth",
+      "origin": "core",
+      "protected": true,
+      "summary": "Closed-loop conversion of support tickets, public comments, and refusal logs into structured goal candidates."
+    },
+    {
+      "id": "content-factory",
+      "category": "content-media",
+      "origin": "core",
+      "protected": true,
+      "summary": "Six-stage barrier-driven content pipeline from verbatim market quotes to guarded media and publication packages."
+    },
+    {
+      "id": "video-blueprint",
+      "category": "content-media",
+      "origin": "core",
+      "protected": true,
+      "summary": "Reference deconstruction, internal asset grounding (_assets.json/docs/cards), video-blueprint.json schema, local-cloud assembly (Voice Studio, HyperFrames, GreenLight, Colab, FFmpeg), and QC frames."
+    },
+    {
+      "id": "ui-verify",
+      "category": "quality-engineering",
+      "origin": "core",
+      "protected": false,
+      "summary": "Structured UI verification matrix across light/dark themes, viewports, and accessibility trees writing report.json."
+    },
+    {
+      "id": "deslop-please",
+      "category": "quality-engineering",
+      "origin": "core",
+      "protected": false,
+      "summary": "Architectural anti-slop review targeting module cycles, shallow wrappers, tangles, leaked internals, and dead code."
+    },
+    {
+      "id": "caveman",
+      "category": "quality-engineering",
+      "origin": "core",
+      "protected": false,
+      "summary": "Terse token-saving communication mode (Lite, Full, Ultra) for protocol nodes without compressing code or invariants."
+    },
+    {
+      "id": "project-knowledge",
+      "category": "quality-engineering",
+      "origin": "core",
+      "protected": false,
+      "summary": "Routing and deduplication rules for recording ADRs, environment facts, glossary terms, and schema decisions."
+    }
+  ]
+}

@@ -1,5 +1,16 @@
 {
   "version": 1,
+  "contract_version": "2.0",
+  "stage_model": "stage:executor",
+  "universal_stages": [
+    "intent",
+    "spec",
+    "kit",
+    "run",
+    "intent",
+    "human",
+    "core"
+  ],
   "defaults": {
     "archivist_interval": 25,
     "hygiene_interval": 25,
@@ -12,6 +23,26 @@
       "code": "analytics",
       "owner": "Broker",
       "class": "helper",
+      "lane_class": "workshop",
+      "mono_function": "only configures models, presets, and routing economics",
+      "stage_chain": [
+        "spec:broker",
+        "kit:broker",
+        "run:broker",
+        "intent:intent",
+        "human:human",
+        "core:core"
+      ],
+      "side_helpers": [
+        "executor"
+      ],
+      "approval_mode": "human_required",
+      "exit_gate": "model_registry_valid",
+      "return_target": 1,
+      "feeds": [
+        6,
+        7
+      ],
       "triggers": [
         "project.start",
         "human.invoke",
@@ -27,6 +58,20 @@
       "code": "structure",
       "owner": "Archivist",
       "class": "helper",
+      "lane_class": "workshop",
+      "mono_function": "only collects and maintains project documentation",
+      "stage_chain": [
+        "spec:archivist",
+        "kit:archivist",
+        "run:archivist",
+        "core:core"
+      ],
+      "side_helpers": [
+        "executor"
+      ],
+      "approval_mode": "core_auto_human_on_alert",
+      "exit_gate": "archivist_auto_gate",
+      "return_target": 5,
       "triggers": [
         "cycle.volume_reached",
         "goal.closed"
@@ -38,6 +83,18 @@
       "code": "protocol",
       "owner": "Kit",
       "class": "node",
+      "lane_class": "gateway",
+      "mono_function": "only creates and extends Run roles",
+      "stage_chain": [
+        "spec:plumb",
+        "kit:kit",
+        "run:kit"
+      ],
+      "side_helpers": [],
+      "approval_mode": "gateway_no_human",
+      "exit_gate": "role_quality_gate",
+      "return_target": 8,
+      "protocol_routing_note": "Protocol and infra edits route outside Epic 3: project hygiene/config -> Epic 10 (Executor); protocol engineering -> Epic 6 -> Epic 7 (Run); micro-edits -> Epic 9 (Intent).",
       "triggers": [
         "plumb.wave_misses",
         "stack.new",
@@ -50,8 +107,25 @@
       "code": "resources",
       "owner": "Describer",
       "class": "helper",
+      "lane_class": "workshop",
+      "mono_function": "only describes and indexes internal project assets and external territory (market signals, channels, feedback)",
+      "stage_chain": [
+        "spec:cards",
+        "kit:describer",
+        "run:describer",
+        "core:core"
+      ],
+      "side_helpers": [
+        "executor"
+      ],
+      "approval_mode": "core_auto_human_on_alert",
+      "exit_gate": "describer_auto_gate",
+      "return_target": 5,
       "triggers": [
-        "assets.unindexed"
+        "assets.unindexed",
+        "market.scan_requested",
+        "feedback.incoming",
+        "channel.updated"
       ]
     },
     {
@@ -59,6 +133,23 @@
       "code": "balance",
       "owner": "Core",
       "class": "node",
+      "lane_class": "workshop",
+      "mono_function": "only audits cycle balance and systemic order",
+      "stage_chain": [
+        "spec:core",
+        "kit:core",
+        "run:core",
+        "human:human",
+        "core:core"
+      ],
+      "side_helpers": [
+        "archivist",
+        "describer",
+        "executor"
+      ],
+      "approval_mode": "human_on_verdict",
+      "exit_gate": "core_cycle_verdict",
+      "return_target": null,
       "triggers": [
         "cycle.volume_reached",
         "cycle.accept",
@@ -71,6 +162,29 @@
       "code": "discussion",
       "owner": "Spec",
       "class": "node",
+      "lane_class": "workshop",
+      "mono_function": "only slices goals into executable tasks and waves",
+      "stage_chain": [
+        "intent:intent",
+        "spec:spec",
+        "kit:spec",
+        "run:spec",
+        "core:core"
+      ],
+      "side_helpers": [
+        "broker",
+        "plumb",
+        "archivist",
+        "describer",
+        "executor"
+      ],
+      "approval_mode": "core_only",
+      "exit_gate": "spec_slice_ready",
+      "return_target": 9,
+      "feeds": [
+        8,
+        7
+      ],
       "triggers": [
         "goal.opened",
         "task.incoming",
@@ -82,6 +196,32 @@
       "code": "channels",
       "owner": "Run",
       "class": "node",
+      "lane_class": "production",
+      "mono_function": "only executes production work by card and kit",
+      "stage_chain": [
+        "spec:spec/intent",
+        "kit:plumb/kit?",
+        "run:run",
+        "intent:intent",
+        "human:human",
+        "core:core"
+      ],
+      "conditional_stages": [
+        "kit"
+      ],
+      "side_helpers": [
+        "broker",
+        "plumb",
+        "archivist",
+        "describer",
+        "executor"
+      ],
+      "approval_mode": "human_on_accept",
+      "exit_gate": "check_ready_green",
+      "return_target": {
+        "role_defect": 8,
+        "slicing_or_budget": 6
+      },
       "triggers": [
         "plumb.matched",
         "kit.role_ready"
@@ -92,6 +232,21 @@
       "code": "competencies",
       "owner": "Plumb",
       "class": "helper",
+      "lane_class": "gateway",
+      "mono_function": "only matches tasks to catalog roles",
+      "stage_chain": [
+        "spec:spec/kit",
+        "kit:plumb",
+        "run:plumb"
+      ],
+      "side_helpers": [],
+      "approval_mode": "gateway_no_human",
+      "exit_gate": "plumb_reading_recorded",
+      "return_target": {
+        "matched": 7,
+        "missing": 3,
+        "unclear": 6
+      },
       "triggers": [
         "spec.sliced",
         "intent.packaged",
@@ -103,6 +258,25 @@
       "code": "results",
       "owner": "Intent",
       "class": "node",
+      "lane_class": "production",
+      "mono_function": "only runs solo production, umbrella checklists, and human decisions",
+      "stage_chain": [
+        "intent:intent",
+        "spec:intent",
+        "kit:intent",
+        "run:intent",
+        "intent:intent",
+        "human:human",
+        "core:core"
+      ],
+      "side_helpers": [
+        "archivist",
+        "describer",
+        "executor"
+      ],
+      "approval_mode": "human_required",
+      "exit_gate": "human_confirmed",
+      "return_target": 6,
       "triggers": [
         "human.input",
         "flag.needs_human",
@@ -114,6 +288,18 @@
       "code": "template",
       "owner": "Executor",
       "class": "helper",
+      "lane_class": "workshop",
+      "mono_function": "only maintains project hygiene, config order, and template export",
+      "stage_chain": [
+        "spec:core",
+        "kit:executor",
+        "run:executor",
+        "core:core"
+      ],
+      "side_helpers": [],
+      "approval_mode": "core_only",
+      "exit_gate": "hygiene_check_green",
+      "return_target": 5,
       "triggers": [
         "core.cycle_closed",
         "hygiene.alert",
@@ -126,35 +312,51 @@
     {
       "id": "kit_to_plumb",
       "pair": "Kit <-> Plumb",
-      "boards": [3, 8],
+      "boards": [
+        3,
+        8
+      ],
       "target": "Displace Kit into Plumb: Kit calls per cycle -> 0, Plumb hit rate -> 100%",
       "kpi_key": "plumb_hit_rate"
     },
     {
       "id": "spec_broker_efficiency",
       "pair": "Spec <-> Broker -> Run & Archivist",
-      "boards": [6, 1, 7, 2],
+      "boards": [
+        6,
+        1,
+        7,
+        2
+      ],
       "target": "Lower cost and increase execution speed while preserving quality through model selection and role reuse",
       "kpi_key": "run_cost_per_closed_card"
     },
     {
       "id": "intent_describer_run_graphs",
       "pair": "Intent <-> Describer -> Run",
-      "boards": [9, 4, 7],
+      "boards": [
+        9,
+        4,
+        7
+      ],
       "target": "Maximize indexed input resources so Run reads resource graphs directly with zero orphan assets",
       "kpi_key": "resource_coverage"
     },
     {
       "id": "core_constructive_ratio",
       "pair": "Core <-> Constructive",
-      "boards": [5],
+      "boards": [
+        5
+      ],
       "target": "Shift repeatable checks from LLM reasoning into deterministic zero-token scripts and gates",
       "kpi_key": "constructive_ratio"
     },
     {
       "id": "executor_hygiene_template",
       "pair": "Executor <-> Hygiene & Template",
-      "boards": [10],
+      "boards": [
+        10
+      ],
       "target": "Maintain zero hygiene violations on a configurable interval and keep the project exportable as a template",
       "kpi_key": "hygiene_score"
     }

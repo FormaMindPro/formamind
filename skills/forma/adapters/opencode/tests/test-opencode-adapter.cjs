@@ -200,13 +200,13 @@ async function check(name, fn) {
     }
   });
 
-  await check('all 68 canonical roles exist with zero (Claude Engine) leaks', () => {
+  await check('all 73 canonical roles exist with zero (Claude Engine) leaks', () => {
     const allMd = walkFiles(path.join(adapterDir, 'agents'), '.md');
     const onDemandMd = walkFiles(path.join(adapterDir, 'agents', 'on-demand'), '.md');
     const runMd = walkFiles(path.join(adapterDir, 'agents', 'run'), '.md');
-    assert.equal(allMd.length, 68, 'expected 68 roles total, got ' + allMd.length);
+    assert.equal(allMd.length, 73, 'expected 73 roles total, got ' + allMd.length);
     assert.equal(onDemandMd.length, 33, 'expected 33 on-demand docs, got ' + onDemandMd.length);
-    assert.equal(runMd.length, 25, 'expected 25 run profiles, got ' + runMd.length);
+    assert.equal(runMd.length, 30, 'expected 30 run profiles, got ' + runMd.length);
     assert.ok(fs.existsSync(path.join(adapterDir, 'agents', 'executor.md')), 'executor.md must exist');
     for (const f of allMd) {
       const text = fs.readFileSync(f, 'utf8');

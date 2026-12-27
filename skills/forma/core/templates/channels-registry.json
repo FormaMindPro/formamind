@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "schema": "forma.channels-registry.v1",
+  "owner": "Describer",
+  "epic": 4,
+  "zone": "project/resources/channels",
+  "policy": {
+    "public_only": true,
+    "store_secrets": false,
+    "notes": "Baseline external channels registry template. Store only env var names in auth_env; keep real credentials in .env or VARS/credentials.md."
+  },
+  "categories": {
+    "research": [
+      {
+        "id": "scrapecreators",
+        "name": "ScrapeCreators",
+        "category": "research",
+        "purpose": "Primary multi-platform public social API (30+ networks: TikTok, Instagram, YouTube, Telegram, Reddit, X, LinkedIn, Meta/Google/TikTok/LinkedIn Ad Libraries), including comments and video transcripts",
+        "status": "not_configured",
+        "auth_env": "SCRAPECREATORS_API_KEY",
+        "public_only": true,
+        "notes": "Prepaid non-expiring credits, zero-credit cached queries, direct REST JSON endpoints for trend search and language mining."
+      },
+      {
+        "id": "treg",
+        "name": "Treg",
+        "category": "research",
+        "purpose": "Unified pay-per-call agent API proxy and MCP gateway for cross-platform social trend search (TikTok, Instagram, YouTube, X, Reddit) with BYOK support",
+        "status": "not_configured",
+        "auth_env": "TREG_API_TOKEN",
+        "public_only": true,
+        "notes": "Single token (X-Treg-Token) across curated public trend and search providers without per-platform subscriptions."
+      },
+      {
+        "id": "apify",
+        "name": "Apify",
+        "category": "research",
+        "purpose": "Public social media, product reviews, and audience comments collection via Apify actors",
+        "status": "not_configured",
+        "auth_env": "APIFY_API_TOKEN",
+        "public_only": true,
+        "notes": "Use public-facing actors only; preserve source URLs and verbatim quotes."
+      },
+      {
+        "id": "firecrawl",
+        "name": "Firecrawl",
+        "category": "research",
+        "purpose": "Competitor websites, pricing pages, and public landing page extraction",
+        "status": "not_configured",
+        "auth_env": "FIRECRAWL_API_KEY",
+        "public_only": true,
+        "notes": "Respect robots rules and public pages only; store structured markdown snapshots."
+      },
+      {
+        "id": "tgstat",
+        "name": "TGStat",
+        "category": "research",
+        "purpose": "Public Telegram channels monitoring, category benchmarks, and brand mentions",
+        "status": "not_configured",
+        "auth_env": "TGSTAT_API_TOKEN",
+        "public_only": true,
+        "notes": "Tracks open Telegram channels and public post metrics only."
+      },
+      {
+        "id": "youtube-data-api",
+        "name": "YouTube Data API",
+        "category": "research",
+        "purpose": "Public video metadata, comment threads, and audience language mining",
+        "status": "not_configured",
+        "auth_env": "YOUTUBE_API_KEY",
+        "public_only": true,
+        "notes": "Extract verbatim public viewer comments with video ID and timestamp references."
+      },
+      {
+        "id": "ad-libraries",
+        "name": "Public Ad Libraries",
+        "category": "research",
+        "purpose": "Competitor creative and offer monitoring via Meta Ad Library, TikTok Creative Center, and Google Ads Transparency",
+        "status": "available",
+        "auth_env": null,
+        "public_only": true,
+        "notes": "Open web libraries for inspecting active public ad creatives and landing offers."
+      }
+    ],
+    "production": [
+      {
+        "id": "greenlight",
+        "name": "GreenLight Dash / Forge",
+        "category": "production",
+        "purpose": "3D scenes, product visualizations, reels edits, lookdev, and reusable video styles",
+        "status": "available",
+        "auth_env": null,
+        "public_only": true,
+        "notes": "Connected via local GreenLight Forge / Dash workflow; no raw secrets stored here."
+      },
+      {
+        "id": "openmotion",
+        "name": "OpenMotion",
+        "category": "production",
+        "purpose": "Motion graphics, editable video templates, and reference video recreation",
+        "status": "available",
+        "auth_env": null,
+        "public_only": true,
+        "notes": "Supports template-to-video, director, and production workflows."
+      },
+      {
+        "id": "magnific",
+        "name": "Magnific",
+        "category": "production",
+        "purpose": "Image generation, upscaling, retouching, and visual asset variations",
+        "status": "available",
+        "auth_env": "MAGNIFIC_API_KEY",
+        "public_only": true,
+        "notes": "Available via Magnific MCP or API key in environment."
+      }
+    ],
+    "feedback": [
+      {
+        "id": "support-and-refusals",
+        "name": "Support and Refusals Log",
+        "category": "feedback",
+        "purpose": "Owned customer tickets, public comments, and refusal interview logs",
+        "status": "available",
+        "auth_env": null,
+        "public_only": true,
+        "notes": "Index anonymized or public verbatim feedback without exposing personal credentials or PII."
+      }
+    ]
+  }
+}
