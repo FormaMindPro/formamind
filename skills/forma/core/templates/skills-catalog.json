@@ -205,6 +205,13 @@
       "summary": "Sleeping skill for Manim Community Edition 0.22.x programmatic explanatory animations (math, algorithms, flowcharts, state diagrams, exploded layers, Typst formulas, portrait layouts; MIT, upstream awesome-skills/manim-skill)."
     },
     {
+      "id": "motion-design",
+      "category": "content-media",
+      "origin": "core",
+      "protected": false,
+      "summary": "Engine-agnostic motion direction skill (emotional intent, visual narrative, Disney UI principles, personalities, timing/easing tables, choreography, 8-step checklist; MIT, upstream LottieFiles/motion-design-skill)."
+    },
+    {
       "id": "ui-verify",
       "category": "quality-engineering",
       "origin": "core",
