@@ -40,12 +40,37 @@ const COMMON_DIR = gitDirOf(root, '--git-common-dir');
 const LINKED = GIT_DIR !== COMMON_DIR;
 const MAIN_ROOT = LINKED ? path.dirname(COMMON_DIR) : root;
 
-// The protocol clone: the worktree's own copy once its submodule is initialized, otherwise the main clone's -
-// a linked worktree starts without one. No clone in either place is still a stop.
+// The protocol clone resolution (no machine-specific paths in the repository):
+//   1. FORMA_PROTOCOL_REPO env var (external shared author repo)
+//   2. .forma/protocol-source.json ({ "mode": "external", "path": "..." } or { "mode": "local" })
+//   3. Embedded .forma/protocol/.git (or main worktree's copy for a linked worktree)
+//   4. None -> author mode disabled (fail-closed stub for regular users)
 const protoLocal = path.join(root, '.forma/protocol');
 const protoMain = path.join(MAIN_ROOT, '.forma/protocol');
-const proto = fs.existsSync(path.join(protoLocal, '.git')) ? protoLocal
-  : LINKED && fs.existsSync(path.join(protoMain, '.git')) ? protoMain : protoLocal;
+function resolveProtocolRepo() {
+  const envRepo = (process.env.FORMA_PROTOCOL_REPO || '').trim();
+  if (envRepo) return { dir: path.resolve(envRepo), mode: 'external', source: 'FORMA_PROTOCOL_REPO' };
+  const cfgPath = path.join(root, '.forma', 'protocol-source.json');
+  if (fs.existsSync(cfgPath)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      if (cfg && cfg.mode === 'external' && cfg.path) {
+        return { dir: path.resolve(root, String(cfg.path)), mode: 'external', source: '.forma/protocol-source.json' };
+      }
+      if (cfg && cfg.mode === 'local') {
+        const dir = fs.existsSync(path.join(protoLocal, '.git')) ? protoLocal
+          : LINKED && fs.existsSync(path.join(protoMain, '.git')) ? protoMain : protoLocal;
+        return { dir, mode: 'local', source: '.forma/protocol-source.json' };
+      }
+    } catch { /* invalid JSON falls through to local detection */ }
+  }
+  if (fs.existsSync(path.join(protoLocal, '.git'))) return { dir: protoLocal, mode: 'local', source: '.forma/protocol' };
+  if (LINKED && fs.existsSync(path.join(protoMain, '.git'))) return { dir: protoMain, mode: 'local', source: 'main:.forma/protocol' };
+  return { dir: '', mode: 'disabled', source: 'none' };
+}
+const PROTO_INFO = resolveProtocolRepo();
+const proto = PROTO_INFO.dir;
+const isExternal = PROTO_INFO.mode === 'external';
 const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
 const HELP = `
@@ -76,6 +101,12 @@ Flags:
   --sync-plugin       Update Claude Code plugin from GitHub and verify versions
   --install-hook      Install .git/hooks/pre-commit
   --help              Print this help
+
+Author repo resolution (external mode keeps no hardcoded paths in the repo):
+  1. FORMA_PROTOCOL_REPO env var (recommended for a shared local author repo)
+  2. .forma/protocol-source.json ({ "mode": "external", "path": "..." })
+  3. Embedded .forma/protocol/.git (legacy local mode)
+  If none is configured, author mode stays disabled.
 `.trim();
 if (has('--help') || has('-h')) { console.log(HELP); process.exit(0); }
 const toAt = args.indexOf('--to'); // --release --to X.Y.Z: release with the named version instead of +1 to the patch
@@ -106,7 +137,24 @@ const pgit = (...a) => gitRun(proto, ...a);
 const stop = (m, code = 1) => { console.error(tr('commit.stop_prefix') + m); process.exit(code); };
 const ok = (m) => console.log('✓ ' + m);
 
-if (!fs.existsSync(path.join(proto, '.git'))) stop(tr('commit.no_git'), 2);
+if (PROTO_INFO.mode === 'disabled') {
+  console.error('Author mode disabled: set FORMA_PROTOCOL_REPO (or configure .forma/protocol-source.json, or clone FormaMindPro/formamind into .forma/protocol) to contribute protocol changes.');
+  process.exit(2);
+}
+if (!fs.existsSync(path.join(proto, '.git'))) {
+  stop(isExternal
+    ? `External protocol repo not found (no .git): ${proto} (from ${PROTO_INFO.source})`
+    : tr('commit.no_git'), 2);
+}
+if (isExternal) {
+  const originUrl = pgit('remote', 'get-url', 'origin').out.trim();
+  if (!/FormaMindPro[\/:]formamind(?:\.git)?$/i.test(originUrl)) {
+    stop(`External protocol repo origin mismatch: expected FormaMindPro/formamind, got "${originUrl || 'none'}" in ${proto}`, 2);
+  }
+  if (!has('--sync-staged')) {
+    console.log(`[external] protocol repo: ${proto} (source: ${PROTO_INFO.source})`);
+  }
+}
 
 // Release by volume: commits accumulate in `dev`, the version is raised once per release.
 // N - PROJECT.md, the "Protocol release" line; no line - 10.
@@ -258,7 +306,7 @@ function release() {
     console.log(tr('commit.gh_missing'));
   }
   if (!has('--no-plugin')) syncPlugin(nv);
-  git('add', '.forma/protocol');
+  if (!isExternal && fs.existsSync(path.join(root, '.forma/protocol'))) git('add', '.forma/protocol');
   if (manifestRefreshed) git('add', '.forma/install-manifest.json');
   if (git('diff', '--cached', '--quiet').code) git('commit', '-q', '-m', `Protocol release v${nv}: ${list.length} commit(s)\n\n${CO}`);
 }
@@ -394,6 +442,9 @@ if (bad.length) stop(tr('commit.core_mismatch_fix', { list: bad.join('\n  ') }))
 ok(tr('commit.core_ok'));
 
 // 2. the engine -> the protocol source
+if (isExternal && pgit('status', '--porcelain').out.trim()) {
+  stop(`External protocol repo has uncommitted changes; commit or clean it first: ${proto}`);
+}
 let s = e2p();
 if (s.template || s.conflict) stop(tr('commit.template_ahead_stop', { template: s.template, conflict: s.conflict, out: s.out }));
 if (s.engine) {
@@ -431,7 +482,7 @@ if (pgit('status', '--porcelain').out.trim()) {
 // Without --files/--card only what is already staged is committed; --all is the explicit whole-tree opt-in.
 const pointer = '.forma/protocol';
 const stagePointer = () => {
-  if (fs.existsSync(path.join(root, pointer))) git('add', '--', pointer);
+  if (!isExternal && fs.existsSync(path.join(root, pointer))) git('add', '--', pointer);
   if (manifestRefreshed) git('add', '--', '.forma/install-manifest.json');
 };
 if (filesList && filesList.length) {

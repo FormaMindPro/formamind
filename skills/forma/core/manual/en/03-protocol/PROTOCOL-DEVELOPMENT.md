@@ -8,11 +8,24 @@ Any project can improve the protocol, not only receive it. An improvement made a
 - **Stays:** `project/`, `.forma/living/`, the board, cards, goals; scripts tied to one product (card codes, site paths); model and effort settings chosen for this project only.
 - **A project in another language** differs from the template by translation, not by improvement. Never run `--apply` over it whole: it would overwrite the template with translated text. Move chosen files with `--add`.
 
+## Configuring the source repository
+
+Regular users who only run the protocol do **not** configure a source repository: author mode stays disabled (`forma-commit.cjs` exits with a notice and touches nothing).
+
+Developers who contribute improvements to `FormaMindPro/formamind` point `forma-commit.cjs` at a **single local clone** so multiple projects do not drift across separate copies. Resolution order (no machine-specific paths are ever committed to the repository):
+
+1. **User/environment variable `FORMA_PROTOCOL_REPO`** (recommended for multiple projects on one machine): set `FORMA_PROTOCOL_REPO=<path-to-formamind>` once in your OS environment. Every project picks up that single clone automatically.
+2. **Project-local file `.forma/protocol-source.json`** (add it to `.gitignore`): `{ "mode": "external", "path": "<path-to-formamind>" }` (or `{ "mode": "local" }`). Relative paths resolve from the project root.
+3. **Legacy nested clone `.forma/protocol/.git`**: used if neither of the above is set.
+4. **None configured**: author mode is disabled (fail-closed).
+
+In external mode, `forma-commit.cjs` verifies that the target's `origin` points to `FormaMindPro/formamind` and that its working tree is clean before applying changes from a project.
+
 ## Steps
 
-1. **Deploy the clone** (once per project). From the project root:
-   `git clone https://github.com/FormaMindPro/formamind .forma/protocol`
-   and add `.forma/protocol/` to `.gitignore`. The clone is a nested repository; it must not enter the project's commits.
+1. **Deploy the clone** (once per machine for the shared external repo, or once per project for the legacy nested layout):
+   `git clone https://github.com/FormaMindPro/formamind <path-to-formamind>`
+   and set `FORMA_PROTOCOL_REPO=<path-to-formamind>` (recommended). For the legacy nested layout, clone into `.forma/protocol` and add `.forma/protocol/` to `.gitignore` so the nested repository does not enter the project's commits.
 2. **Prove the change in work** in the project's engine (`.claude/`, `.forma/`, `AGENTS.md`).
 3. **Align the other engines** with Claude, the reference: `node .claude/scripts/sync-engines.cjs --check` (`--diff` shows lines). Each engine fixes its own zone — Codex in `.codex/` and `.agents/skills/`, Gemini in `.agents/` — from a written prompt; Claude does not edit them by hand. Run the check again after they finish: no `✗ Drift` row, no Codex or Gemini remarks.
 4. **Dry run:** `node .forma/protocol/scripts/engine-to-protocol.cjs` — writes nothing, sorts every file:
