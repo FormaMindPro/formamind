@@ -3821,6 +3821,46 @@ body.theme-dark .p-chip {
   color: var(--ink);
 }
 
+body.theme-dark .wave-pill:hover {
+  background: rgba(58, 66, 80, 0.90);
+  border-color: rgba(208, 216, 228, 0.28);
+}
+
+body.theme-dark .wave-pill[aria-expanded="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: #f4f8fc;
+}
+
+body.theme-dark .path-step {
+  background: rgba(42, 47, 56, 0.82);
+  border-color: rgba(208, 216, 228, 0.16);
+  color: var(--ink);
+}
+
+body.theme-dark .path-step:hover {
+  background: rgba(58, 66, 80, 0.92);
+  border-color: rgba(208, 216, 228, 0.30);
+}
+
+body.theme-dark .path-step.active {
+  background: var(--theme-accent-soft, rgba(78, 197, 224, 0.22));
+  border-color: var(--theme-accent, #4ec5e0);
+  color: #f4f8fc;
+}
+
+body.theme-dark .path-step.active .ps-name {
+  color: #f4f8fc;
+}
+
+body.theme-dark .path-step.active .ps-val {
+  color: #d6e4f0;
+}
+
+body.theme-dark .ps-mini-bar {
+  background: rgba(208, 216, 228, 0.18);
+}
+
 body.theme-dark .v3-kpi-pill {
   background: rgba(42, 47, 56, 0.82);
   border-color: var(--line);
@@ -3907,8 +3947,81 @@ body.theme-dark .b-card {
 
 body.theme-dark.mode-city-hud .waves-drawer.open,
 body.theme-dark .waves-drawer.open {
-  background: rgba(30, 34, 41, 0.92);
+  background: rgba(28, 33, 41, 0.94);
   border-color: var(--line);
+  color: var(--ink);
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+body.theme-dark .wave-pill.is-filter-active {
+  background: var(--theme-accent-soft, rgba(78, 197, 224, 0.22));
+  border-color: var(--theme-accent, #4ec5e0);
+  color: #f4f8fc;
+}
+
+body.theme-dark .wave-pill.is-filter-active .w-cnt {
+  color: #d6e4f0;
+}
+
+.wave-pill.is-filter-active {
+  background: #242019;
+  color: #fbf6eb;
+  border-color: #242019;
+}
+
+.wave-pill.is-filter-active .w-cnt {
+  color: #e6c280;
+}
+
+body.theme-dark .wd-task {
+  background: rgba(40, 46, 56, 0.86);
+  border-color: rgba(208, 216, 228, 0.14);
+  color: var(--ink);
+}
+
+body.theme-dark .wd-task:hover {
+  background: rgba(54, 62, 76, 0.94);
+  border-color: rgba(208, 216, 228, 0.28);
+}
+
+body.theme-dark .wd-slot.ready {
+  background: rgba(208, 216, 228, 0.22);
+}
+
+body.theme-dark .wd-tag {
+  background: rgba(54, 61, 74, 0.86);
+  border-color: rgba(208, 216, 228, 0.18);
+  color: var(--muted);
+}
+
+body.theme-dark .wd-tag.run {
+  background: var(--warn-soft);
+  border-color: rgba(219, 176, 102, 0.36);
+  color: var(--warn);
+}
+
+body.theme-dark .wd-tag.asgn {
+  background: var(--winter-soft);
+  border-color: rgba(142, 178, 207, 0.36);
+  color: var(--winter);
+}
+
+body.theme-dark .wd-tag.done {
+  background: var(--ok-soft);
+  border-color: rgba(130, 196, 148, 0.36);
+  color: var(--ok);
+}
+
+body.theme-dark .wd-tag.blk {
+  background: var(--bad-soft);
+  border-color: rgba(221, 130, 120, 0.36);
+  color: var(--bad);
+}
+
+body.theme-dark .wd-close {
+  background: rgba(42, 47, 56, 0.86);
+  border-color: rgba(208, 216, 228, 0.18);
   color: var(--ink);
 }
 
