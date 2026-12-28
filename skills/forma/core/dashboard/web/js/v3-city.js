@@ -894,8 +894,9 @@
       var filterHtml = '<span class="waves-filter-group" style="display:inline-flex;gap:3px;align-items:center;margin-right:4px">' +
         filterDefs.map(function (f) {
           var isOn = activeWaveFilter === f.k;
-          return '<button type="button" class="wave-pill' + (isOn ? ' is-run' : '') + '" data-wave-filter="' + f.k + '" aria-pressed="' + (isOn ? 'true' : 'false') + '" style="padding:2px 7px;font-size:10px;border-width:1px;' + (isOn ? 'background:#242019;color:#fbf6eb;border-color:#242019;' : '') + '">' +
-            '<span>' + esc(f.lbl) + '</span><span class="w-cnt" style="' + (isOn ? 'color:#e6c280;' : '') + '">' + fmtNum(f.n) + '</span>' +
+          var isExp = uiState.openDrawerKey === 'filter:' + f.k;
+          return '<button type="button" class="wave-pill' + (isOn ? ' is-run is-filter-active' : '') + '" data-wave-filter="' + f.k + '" aria-pressed="' + (isOn ? 'true' : 'false') + '" aria-expanded="' + (isExp ? 'true' : 'false') + '" style="padding:2px 7px;font-size:10px;border-width:1px;">' +
+            '<span>' + esc(f.lbl) + '</span><span class="w-cnt">' + fmtNum(f.n) + '</span>' +
           '</button>';
         }).join('') +
       '</span>';
@@ -937,6 +938,31 @@
         drawerCards = allCards.filter(function (c) { return !c.wave; });
         drawerBd = computeStageBreakdown(drawerCards);
         drawerTitle = tr('v3.city.ctx.standalone', 'Standalone') + ' (' + fmtNum(drawerBd.done) + '/' + fmtNum(drawerBd.total) + ')';
+      } else if (uiState.openDrawerKey && uiState.openDrawerKey.indexOf('filter:') === 0) {
+        var fKey = uiState.openDrawerKey.slice(7);
+        if (fKey === 'auto') fKey = activeWaveFilter;
+        var fDef = filterDefs.filter(function (x) { return x.k === fKey; })[0];
+        var matchedWaves = enrichedWaves.filter(function (ew) {
+          if (fKey === 'current') return ew.running > 0;
+          if (fKey === 'incomplete') return ew.done < ew.total;
+          if (fKey === 'done') return ew.total > 0 && ew.done >= ew.total;
+          return true;
+        });
+        var seenIds = {};
+        for (var mi = 0; mi < matchedWaves.length; mi += 1) {
+          drawerTok += Number(matchedWaves[mi].tokens || 0);
+          var mCards = matchedWaves[mi].resolvedCards || [];
+          for (var mc = 0; mc < mCards.length; mc += 1) {
+            var cid = mCards[mc].id || mCards[mc].code || ('idx-' + mi + '-' + mc);
+            if (!seenIds[cid]) {
+              seenIds[cid] = true;
+              drawerCards.push(mCards[mc]);
+            }
+          }
+        }
+        drawerBd = computeStageBreakdown(drawerCards);
+        var fLabel = fDef ? fDef.lbl : fKey;
+        drawerTitle = fLabel + ' (' + fmtNum(matchedWaves.length) + ' \u00b7 ' + fmtNum(drawerBd.done) + '/' + fmtNum(drawerBd.total) + ')';
       } else if (uiState.openDrawerKey && uiState.openDrawerKey.indexOf('wave:') === 0) {
         var targetId = uiState.openDrawerKey.slice(5);
         var found = enrichedWaves.filter(function (x) { return x.id === targetId; })[0];
@@ -950,6 +976,19 @@
 
       if (drawerTitle && drawerBd) {
         var sortedCards = sortWaveCardsActiveFirst(drawerCards);
+        var slotsCap = Math.min(drawerBd.total || 0, 40);
+        var slotsHtml = '';
+        if (slotsCap > 0) {
+          var sTot = Math.max(1, drawerBd.total);
+          var sDone = Math.round((drawerBd.done / sTot) * slotsCap);
+          var sRun = Math.round(((drawerBd.inProgress + drawerBd.review) / sTot) * slotsCap);
+          var sAsgn = Math.round((drawerBd.assigned / sTot) * slotsCap);
+          var sBack = Math.max(0, slotsCap - sDone - sRun - sAsgn);
+          for (var si = 0; si < sDone; si += 1) slotsHtml += '<i class="wd-slot done"></i>';
+          for (var sr = 0; sr < sRun; sr += 1) slotsHtml += '<i class="wd-slot run"></i>';
+          for (var sa2 = 0; sa2 < sAsgn; sa2 += 1) slotsHtml += '<i class="wd-slot asgn"></i>';
+          for (var sb = 0; sb < sBack; sb += 1) slotsHtml += '<i class="wd-slot ready"></i>';
+        }
         var bdChips =
           (drawerBd.inProgress ? '<span class="w-stat run">' + esc(tr('v3.city.ctx.inProgress', 'In Progress')) + ' <strong>' + fmtNum(drawerBd.inProgress) + '</strong></span>' : '') +
           (drawerBd.review ? '<span class="w-stat run">' + esc(tr('v3.city.ctx.review', 'Review')) + ' <strong>' + fmtNum(drawerBd.review) + '</strong></span>' : '') +
@@ -982,6 +1021,7 @@
               '<button type="button" class="wd-close" data-drawer-close="1" aria-label="' + esc(tr('v3.city.ctx.close', 'Close')) + '">\u00d7</button>' +
             '</span>' +
           '</div>' +
+          (slotsHtml ? '<div class="wd-slots">' + slotsHtml + '</div>' : '') +
           (cardsList
             ? '<div class="wd-tasks" style="max-height:220px;overflow-y:auto">' + cardsList + '</div>'
             : '<div class="wd-tasks"><span class="w-stat">' + esc(tr('v3.city.ctx.emptyDrawer', 'No cards in this group')) + '</span></div>') +
@@ -1919,7 +1959,19 @@
 
       var pathBtn = target.closest('[data-path-step]');
       if (pathBtn) {
-        uiState.activePath = pathBtn.getAttribute('data-path-step');
+        var clickedStep = pathBtn.getAttribute('data-path-step');
+        if (clickedStep === 'streams' || clickedStep === 'production') {
+          var defaultFilterKey = 'filter:' + (uiState.waveFilter || 'auto');
+          if (clickedStep === uiState.activePath) {
+            uiState.openDrawerKey = uiState.openDrawerKey ? null : defaultFilterKey;
+          } else {
+            uiState.activePath = clickedStep;
+            uiState.openDrawerKey = defaultFilterKey;
+          }
+          redraw();
+          return;
+        }
+        uiState.activePath = clickedStep;
         uiState.openDrawerKey = null;
         redraw();
         return;
@@ -1927,8 +1979,10 @@
 
       var wfBtn = target.closest('[data-wave-filter]');
       if (wfBtn) {
-        uiState.waveFilter = wfBtn.getAttribute('data-wave-filter') || 'all';
-        uiState.openDrawerKey = null;
+        var nextFilter = wfBtn.getAttribute('data-wave-filter') || 'all';
+        var filterDrawerKey = 'filter:' + nextFilter;
+        uiState.waveFilter = nextFilter;
+        uiState.openDrawerKey = uiState.openDrawerKey === filterDrawerKey ? null : filterDrawerKey;
         redraw();
         return;
       }

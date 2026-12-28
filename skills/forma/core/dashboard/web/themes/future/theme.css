@@ -1,4 +1,9 @@
 /* Built-in Theme Pack: future (cool slate-titanium, cerulean, ice-cyan & mint-teal) */
+body[data-location="future"]:not(.theme-dark) {
+  --paper: #eef4f7;
+  --card: #f6fafc;
+}
+
 body[data-location="future"] {
   --theme-pack-id: "future";
   --theme-accent: #1d6f8a;
@@ -8,8 +13,6 @@ body[data-location="future"] {
   --spring: #1f8a7f;
   --winter: #3b6ea5;
   --line: rgba(140, 168, 186, 0.48);
-  --paper: #eef4f7;
-  --card: #f6fafc;
 }
 
 body[data-location="future"] .nav-tab.active {
