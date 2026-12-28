@@ -3,6 +3,14 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.3] - 2026-12-28
+### Added
+- **External shared author repo (`scripts/forma-commit.cjs`, `skills/forma/core/manual/{en,ru}/03-protocol/PROTOCOL-DEVELOPMENT.md`):** resolve the protocol source repository in priority order: `FORMA_PROTOCOL_REPO` env var → `.forma/protocol-source.json` → legacy `.forma/protocol/.git` → disabled fail-closed stub for regular users. Verifies `origin` matches `FormaMindPro/formamind`, checks for a clean working tree before applying changes in external mode, and documents the setup in both EN and RU manuals with no machine-specific paths in the repo.
+- **Gemini subagent card binding (`skills/forma/adapters/gemini/hooks/guard-subagent-card.cjs`, `tests/test-guard-subagent-card.cjs`, `skills/forma/core/i18n/messages/{en,ru}.json`):** bind subagent cards per session and prompt the `ask_question` dialog when needed.
+
+### Fixed
+- **Dashboard v3 dark theme & city HUD (`skills/forma/core/dashboard/web/css/v3-hub-theme.css`, `web/js/v3-city.js`, `web/themes/future/theme.css`):** polish dark theme styles for wave pills, path steps, and the city HUD drawer.
+
 ## [0.1.2] - 2026-12-27
 ### Added
 - **Media, Motion & HyperFrames Skills (`skills/forma/core/skills/`, `adapters/`, `templates/skills-catalog.json`):** added MIT `ffmpeg-skill`, sleeping MIT `manim`, MIT LottieFiles `motion-design`, MIT `documentary-collage-motion`, and all 9 Apache-2.0 HyperFrames skills (`hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `reverse-any-video`, `style-sampling`, `slideshow`, `media-use`, `remotion-to-hyperframes`, `figma`) to the protocol library and `run-media-producer`.
