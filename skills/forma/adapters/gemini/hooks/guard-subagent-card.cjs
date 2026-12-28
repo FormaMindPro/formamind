@@ -199,6 +199,63 @@ function normalizePayload(payload) {
   return { toolName, toolArgs };
 }
 
+/** Extract session/conversation ID from hook payload when provided by the host engine. */
+function extractSessionId(payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const raw = p.conversationId || p.conversation_id || p.sessionId || p.session_id || '';
+  const safe = String(raw).trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  return safe ? safe.slice(0, 128) : '';
+}
+
+function sessionCardPath(root, sessionId) {
+  return path.join(root, '.agents', '.state', 'session-' + sessionId + '.card');
+}
+
+/** Read a bound card-NNN for the given session when it is still active (or no board exists). */
+function readSessionCard(root, sessionId) {
+  if (!sessionId) return '';
+  const file = sessionCardPath(root, sessionId);
+  try {
+    if (!fs.existsSync(file)) return '';
+    const raw = fs.readFileSync(file, 'utf8').trim();
+    if (!raw) return '';
+    let candidate = raw;
+    if (raw.startsWith('{')) {
+      const parsed = JSON.parse(raw);
+      candidate = parsed && parsed.card ? String(parsed.card) : '';
+    }
+    const m = candidate.match(/\b(card-\d{1,4})\b/i);
+    if (!m) return '';
+    const cardCode = m[1].toLowerCase();
+    const status = findCardStatus(root, cardCode);
+    if (status === 'active' || status === 'no-board') return cardCode;
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+/** Persist an active card-NNN binding for the given session. */
+function writeSessionCard(root, sessionId, cardCode) {
+  if (!sessionId || !cardCode) return false;
+  const safe = String(sessionId).trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  const m = String(cardCode).match(/\b(card-\d{1,4})\b/i);
+  if (!safe || !m) return false;
+  const code = m[1].toLowerCase();
+  const dir = path.join(root, '.agents', '.state');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      sessionCardPath(root, safe),
+      JSON.stringify({ card: code, updatedAt: new Date().toISOString() }) + '\n',
+      'utf8'
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Evaluate one PreToolUse payload.
  * Returns { decision: "allow" } or { decision: "deny", reason: string }.
@@ -206,49 +263,31 @@ function normalizePayload(payload) {
 function evaluate(payload) {
   const { toolName, toolArgs } = normalizePayload(payload);
   if (toolName !== 'invoke_subagent') {
-    // 5. Helper trigger gate (v0.0.98): Broker, Describer, Archivist, Executor require an active trigger event.
-  //    Rollout default is `warn` (stderr notice); FORMA_TRIGGERS_MODE=enforce denies without a trigger.
-  const triggerMod = loadGuardTriggers(root);
-  if (triggerMod) {
-    const helper = triggerMod.normalizeHelper(typeName || role) || triggerMod.normalizeHelper(role);
-    if (helper) {
-      const trg = triggerMod.evaluateHelperTrigger({
-        root,
-        helper,
-        card: cardCode,
-        engine: 'gemini',
-      });
-      if (trg.decision === 'deny') {
-        return {
-          decision: 'deny',
-          reason: 'Blocked invoke_subagent (guard-triggers): ' + trg.reason,
-        };
-      }
-      if (trg.decision === 'warn') {
-        process.stderr.write('[guard-triggers warn] ' + trg.reason + '\n');
-      }
-    }
-  }
-
-  return { decision: 'allow' };
+    return { decision: 'allow' };
   }
 
   const prompt = String(toolArgs.Prompt || '');
   const role = String(toolArgs.Role || '');
   const typeName = String(toolArgs.TypeName || '');
   const root = resolveRoot(payload);
+  const sessionId = extractSessionId(payload);
 
-  // 1. A card number (card-NNN) must be named in the prompt or the role
+  // 1. Use explicit card-NNN from Prompt/Role, or inherit the active card bound to this session.
   const cardMatch = (prompt + ' ' + role).match(/\b(card-\d{1,4})\b/i);
-  if (!cardMatch) {
+  let cardCode = cardMatch ? cardMatch[1].toLowerCase() : '';
+  const fromSession = !cardCode && sessionId ? readSessionCard(root, sessionId) : '';
+  if (fromSession) {
+    cardCode = fromSession;
+  }
+
+  if (!cardCode) {
     return {
       decision: 'deny',
       reason: msg('hook.subagent_no_card', {},
-        'Blocked invoke_subagent (AGENTS.md section 6): every subagent call (including browser, research, etc.) must be tied to its own card to record the work. If a card already exists, pass "Card: card-NNN" (or "card-NNN") in Prompt or Role and retry. If no card exists yet, ask the user whether to open a task to continue and what to name it, create the card, and retry with its number.'),
+        'Blocked invoke_subagent (AGENTS.md section 6): this new session has no active card bound yet. Immediately open an interactive dialog using the ask_question tool offering to create a task card (card-NNN) and confirm its title/route (e.g. Epic 9 Intent). After confirmation, create the card in .devtool/features/, bind it to the current session (node .agents/hooks/guard-subagent-card.cjs --bind <conversationId> card-NNN), report "Task created: Card-NNN Title" to the user, and retry invoke_subagent. Once bound, subsequent calls in this active session are allowed without blocking.'),
     };
   }
 
-  const cardCode = cardMatch[1].toLowerCase();
   const isCore = isCoreNode(typeName, role);
 
   // 2. When .devtool/features/ exists, verify card-NNN exists as an active card (Core may also read done/)
@@ -266,6 +305,11 @@ function evaluate(payload) {
       reason: 'Blocked invoke_subagent (AGENTS.md section 6): card "' + cardCode
         + '" is already closed in .devtool/features/done/. Only Core may reference a done card when closing a cycle.',
     };
+  }
+
+  // Bind valid explicit active card to this working session so subsequent calls are not blocked.
+  if (cardMatch && sessionId && (cardStatus === 'active' || cardStatus === 'no-board')) {
+    writeSessionCard(root, sessionId, cardCode);
   }
 
   // 3. Delegated nodes (Spec, Kit, Run, Core, or run-*) require a lawful position marker on the first non-empty line
@@ -321,6 +365,15 @@ function evaluate(payload) {
 }
 
 function main() {
+  const args = process.argv.slice(2);
+  if (args[0] === '--bind') {
+    const sessionId = args[1] || '';
+    const cardCode = args[2] || '';
+    const root = args[3] ? path.resolve(args[3]) : path.resolve(process.cwd());
+    const ok = writeSessionCard(root, sessionId, cardCode);
+    process.stdout.write(JSON.stringify({ ok, sessionId, card: String(cardCode).toLowerCase() }) + '\n');
+    process.exit(ok ? 0 : 1);
+  }
   let inputData = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (chunk) => {
@@ -346,6 +399,9 @@ module.exports = {
   isCoreNode,
   findCardStatus,
   catalogRoleNames,
+  extractSessionId,
+  readSessionCard,
+  writeSessionCard,
 };
 
 if (require.main === module) main();
