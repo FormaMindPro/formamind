@@ -463,6 +463,239 @@
       ],
       "public_only": true,
       "notes": "Generic CMS publishing connector for web articles, landing pages, and public media assets."
+    },
+    {
+      "id": "postiz",
+      "name": "Postiz",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "scheduled-publishing",
+        "cross-posting",
+        "social-analytics"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "postiz",
+          "auth_env": "POSTIZ_API_KEY"
+        },
+        {
+          "kind": "rest",
+          "ref": "https://api.postiz.com",
+          "auth_env": "POSTIZ_API_KEY"
+        }
+      ],
+      "public_only": true,
+      "notes": "Open-source and cloud social scheduler supporting X, LinkedIn, Instagram, TikTok, YouTube, Reddit, Telegram, Threads, and Bluesky."
+    },
+    {
+      "id": "buffer",
+      "name": "Buffer",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "scheduled-publishing",
+        "queue-management",
+        "post-metrics"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "https://api.bufferapp.com",
+          "auth_env": "BUFFER_ACCESS_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Scheduled social publishing queue and post performance tracking across global social networks."
+    },
+    {
+      "id": "smmplanner",
+      "name": "SMMplanner",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "scheduled-publishing",
+        "cross-posting"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "https://smmplanner.com/api",
+          "auth_env": "SMMPLANNER_API_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Scheduled publishing across regional and global social channels including Telegram, VK, and short-form video feeds."
+    },
+    {
+      "id": "vk-publishing",
+      "name": "VK Publishing",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "community-posts",
+        "scheduled-publishing",
+        "post-metrics"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "https://api.vk.com/method",
+          "auth_env": "VK_ACCESS_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Publishes approved posts to owned VK communities and reads public post engagement metrics."
+    },
+    {
+      "id": "email-campaigns",
+      "name": "Email Campaigns",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "transactional-email",
+        "newsletter-broadcasts",
+        "deliverability-metrics"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "email-provider-api",
+          "auth_env": "EMAIL_PROVIDER_API_KEY"
+        }
+      ],
+      "public_only": true,
+      "notes": "Generic outbound email provider connector (Resend, toSend, Brevo, or SMTP relay) for newsletters and onboarding sequences."
+    },
+    {
+      "id": "google-search-console",
+      "name": "Google Search Console",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "search-queries",
+        "ctr-analytics",
+        "index-coverage"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "google-search-console",
+          "auth_env": "GSC_API_TOKEN"
+        },
+        {
+          "kind": "rest",
+          "ref": "https://www.googleapis.com/webmasters/v3",
+          "auth_env": "GSC_API_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Reads owned site organic search queries, impressions, clicks, and indexing status."
+    },
+    {
+      "id": "google-analytics-4",
+      "name": "Google Analytics 4",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "web-traffic",
+        "utm-attribution",
+        "funnel-events"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "google-analytics",
+          "auth_env": "GA4_API_TOKEN"
+        },
+        {
+          "kind": "rest",
+          "ref": "https://analyticsdata.googleapis.com/v1beta",
+          "auth_env": "GA4_API_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Reads owned web traffic, UTM campaign attribution, and barrier pass-rate events."
+    },
+    {
+      "id": "yandex-metrika",
+      "name": "Yandex Metrika",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "web-traffic",
+        "goal-conversions",
+        "utm-attribution"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "https://api-metrika.yandex.net",
+          "auth_env": "YANDEX_METRIKA_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Reads owned site traffic, UTM campaigns, and conversion goal pass-rates."
+    },
+    {
+      "id": "yandex-webmaster",
+      "name": "Yandex Webmaster",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "search-queries",
+        "index-coverage",
+        "site-diagnostics"
+      ],
+      "transports": [
+        {
+          "kind": "rest",
+          "ref": "https://api.webmaster.yandex.net/v4",
+          "auth_env": "YANDEX_WEBMASTER_TOKEN"
+        }
+      ],
+      "public_only": true,
+      "notes": "Reads owned site search queries, indexing status, and SEO diagnostics."
+    },
+    {
+      "id": "dataforseo",
+      "name": "DataForSEO",
+      "category": "research-trends",
+      "capabilities": [
+        "keyword-demand",
+        "serp-analysis",
+        "backlink-intelligence"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "dataforseo",
+          "auth_env": "DATAFORSEO_API_KEY"
+        },
+        {
+          "kind": "rest",
+          "ref": "https://api.dataforseo.com/v3",
+          "auth_env": "DATAFORSEO_API_KEY"
+        }
+      ],
+      "public_only": true,
+      "notes": "Pay-per-request public search volume, SERP competition, and backlink data for market sizing."
+    },
+    {
+      "id": "posthog",
+      "name": "PostHog",
+      "category": "publishing-analytics",
+      "capabilities": [
+        "product-analytics",
+        "funnel-pass-rates",
+        "retention-cohorts"
+      ],
+      "transports": [
+        {
+          "kind": "mcp",
+          "ref": "posthog",
+          "auth_env": "POSTHOG_API_KEY"
+        },
+        {
+          "kind": "rest",
+          "ref": "https://app.posthog.com/api",
+          "auth_env": "POSTHOG_API_KEY"
+        }
+      ],
+      "public_only": true,
+      "notes": "Open-source product analytics for measuring barrier pass-rates, onboarding activation, and retention."
     }
   ]
 }

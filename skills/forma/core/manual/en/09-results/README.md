@@ -12,4 +12,12 @@ Every project starts here and ends here: it defines what we are after and what t
 
 The end-image and the final acceptance may differ — this section keeps the difference visible without rewriting the goal.
 
+## Market-Driven Goals (`Intent` ↔ `Describer`)
+
+Building only from internal assumptions is not enough for product projects. `Intent` connects external territory facts from Epic 4 `Describer` (`project/resources/market/`) with human decisions:
+
+1. **Market interview (`market-interview`):** runs as the mandatory second interview (or explicit `status: skipped` for internal/infra projects) and writes `project/ops/MARKET.md` from `.forma/templates/market/MARKET.md`.
+2. **Product & offer package:** grounded in `Describer`'s verbatim evidence (`competitors.md`, `language-bank.md`, `trends.md`), `Intent` confirms `icp.md`, `cjm.md`, and `offer.md` with the human before slicing campaigns or product features.
+3. **Closed-loop feedback (`feedback-to-goals`):** `Describer` indexes support tickets, public comments, and refusal interviews; `run-distribution-analyst` delivers structured goal candidates to `Intent` (Epic 9), and only the human approves turning a candidate into a new `GOAL.md` (Prohibition 8).
+
 Later: a graph of events, agreeing every point with the human, creating new tasks when a goal is not reached.

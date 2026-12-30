@@ -20,14 +20,14 @@ Epic 4 `Describer` (`asset-describer`) runs as a short service contour under `Co
 
 ## Connectors Library (`connectors-catalog.json`)
 
-Alongside `channels-registry.json` and `skills-catalog.json`, Epic 4 `Describer` maintains the Connectors Library (`connectors-catalog.json`, canonical template in `.forma/templates/connectors-catalog.json`, 19 connectors total) covering 4 categories:
+Alongside `channels-registry.json` and `skills-catalog.json`, Epic 4 `Describer` maintains the stack-agnostic Connectors Library (`connectors-catalog.json`, canonical template in `.forma/templates/connectors-catalog.json`, 30 connectors total; analogous to Epic 1 `Broker` for LLM providers) covering 4 categories:
 
-- **`research-trends`** — public social listening, audience language mining, web extraction, and competitor ad transparency.
+- **`research-trends`** — public social listening, audience language mining, web extraction, keyword/SERP demand (`dataforseo`), and competitor ad transparency.
 - **`media-production`** — 3D visualization, motion templates, image generation, upscaling, visual asset workflows, and the 5 video-stack connectors (`voice-studio`, `hyperframes`, `ffmpeg`, `google-colab`, `whisper-stt`).
 - **`feedback-crm`** — owned customer tickets, public comments, and refusal interview logs without exposing PII.
-- **`publishing-analytics`** — outbound content distribution and performance tracking across social, video, and web channels.
+- **`publishing-analytics`** — scheduled social posting (`postiz`, `buffer`, `smmplanner`, `telegram-publishing`, `vk-publishing`, `youtube-publishing`, `web-cms-publishing`, `email-campaigns`) and SEO/web/product analytics (`google-search-console`, `google-analytics-4`, `yandex-metrika`, `yandex-webmaster`, `posthog`).
 
-Video production presets live alongside the catalog in `video-formats.json` (canonical template in `.forma/templates/video-formats.json`, 5 base video formats: `feature-demo-30s`, `build-in-public`, `problem-real-fix`, `before-after`, `myth-vs-reality`).
+Video production presets live alongside the catalog in `video-formats.json` (canonical template in `.forma/templates/video-formats.json`, 5 base video formats: `feature-demo-30s`, `build-in-public`, `problem-real-fix`, `before-after`, `myth-vs-reality`). Starter market document templates live in `.forma/templates/market/` (`MARKET.md`, `icp.md`, `cjm.md`, `offer.md`). Setup and guarded publishing guides live in the core skills `external-connectors` and `social-publishing`.
 
 **Transport chain & secret hygiene:** each connector resolves transports in `mcp -> cli -> rest` order (harness-native MCP and CLI transports take priority over direct REST fallbacks). The catalog stores only env var names and boolean availability checks — zero raw secrets are ever stored or printed. Validate both libraries with `node .forma/scripts/catalog-sync.cjs --check`.
 

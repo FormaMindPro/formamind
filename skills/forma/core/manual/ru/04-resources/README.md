@@ -20,14 +20,14 @@
 
 ## Библиотека коннекторов (`connectors-catalog.json`)
 
-Наряду с `channels-registry.json` и `skills-catalog.json` Эпик 4 `Describer` ведёт библиотеку коннекторов (`connectors-catalog.json`, канонический шаблон в `.forma/templates/connectors-catalog.json`, всего 19 коннекторов) по 4 категориям:
+Наряду с `channels-registry.json` и `skills-catalog.json` Эпик 4 `Describer` ведёт универсальную библиотеку коннекторов (`connectors-catalog.json`, канонический шаблон в `.forma/templates/connectors-catalog.json`, всего 30 коннекторов; по аналогии с Эпиком 1 `Broker` для LLM-провайдеров) по 4 категориям:
 
-- **`research-trends`** — открытый мониторинг соцсетей, сбор языка аудитории, веб-экстракция и прозрачность рекламы конкурентов.
+- **`research-trends`** — открытый мониторинг соцсетей, сбор языка аудитории, веб-экстракция, поисковый спрос (`dataforseo`) и прозрачность рекламы конкурентов.
 - **`media-production`** — 3D-визуализация, шаблоны моушн-графики, генерация и апскейл изображений, работа с визуальными активами и 5 коннекторов видео-стека (`voice-studio`, `hyperframes`, `ffmpeg`, `google-colab`, `whisper-stt`).
 - **`feedback-crm`** — собственные тикеты клиентов, публичные комментарии и журналы интервью отказов без раскрытия ПДн.
-- **`publishing-analytics`** — дистрибуция контента и трекинг эффективности по социальным, видео- и веб-каналам.
+- **`publishing-analytics`** — отложенный постинг и дистрибуция (`postiz`, `buffer`, `smmplanner`, `telegram-publishing`, `vk-publishing`, `youtube-publishing`, `web-cms-publishing`, `email-campaigns`) и SEO/веб-/продуктовая аналитика (`google-search-console`, `google-analytics-4`, `yandex-metrika`, `yandex-webmaster`, `posthog`).
 
-Пресеты видео-производства хранятся рядом с каталогом в `video-formats.json` (канонический шаблон в `.forma/templates/video-formats.json`, 5 базовых видео-форматов: `feature-demo-30s`, `build-in-public`, `problem-real-fix`, `before-after`, `myth-vs-reality`).
+Пресеты видео-производства хранятся рядом с каталогом в `video-formats.json` (канонический шаблон в `.forma/templates/video-formats.json`, 5 базовых видео-форматов: `feature-demo-30s`, `build-in-public`, `problem-real-fix`, `before-after`, `myth-vs-reality`). Шаблоны пакета маркетинговых документов лежат в `.forma/templates/market/` (`MARKET.md`, `icp.md`, `cjm.md`, `offer.md`). Инструкции подключения и безопасной публикации вынесены в базовые скилы ядра `external-connectors` и `social-publishing`.
 
 **Цепочка транспортов и гигиена секретов:** каждый коннектор разрешает транспорт в порядке `mcp -> cli -> rest` (нативные MCP и CLI хост-среды имеют приоритет над прямым REST-фоллбэком). Каталог хранит только имена переменных окружения и булеву проверку их наличия — сами секреты никогда не сохраняются и не выводятся. Проверка обеих библиотек выполняется командой `node .forma/scripts/catalog-sync.cjs --check`.
 

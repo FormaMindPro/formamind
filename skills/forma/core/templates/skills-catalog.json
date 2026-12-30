@@ -177,6 +177,20 @@
       "summary": "Closed-loop conversion of support tickets, public comments, and refusal logs into structured goal candidates."
     },
     {
+      "id": "external-connectors",
+      "category": "market-growth",
+      "origin": "core",
+      "protected": true,
+      "summary": "Unified setup, transport resolution (mcp -> cli -> rest), and health-check guide for Epic 4 Describer external marketing, research, analytics, publishing, and media connectors."
+    },
+    {
+      "id": "social-publishing",
+      "category": "market-growth",
+      "origin": "core",
+      "protected": true,
+      "summary": "Guarded outbound distribution and scheduled posting workflow across connected social, video, email, and web channels under acceptance-market checks and UTM attribution."
+    },
+    {
       "id": "content-factory",
       "category": "content-media",
       "origin": "core",
