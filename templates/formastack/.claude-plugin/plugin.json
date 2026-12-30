@@ -1,0 +1,7 @@
+{
+  "name": "formastack",
+  "displayName": "FormaStack (Coolify + WordPress Business Stack)",
+  "description": "Built-in Forma project template for Coolify + WordPress + business plugins (Fluent*, Independent Analytics, Novamira MCP): skills, scripts, Run profiles, and config stubs (ROUTE.md, SITE.md).",
+  "version": "0.2.0",
+  "license": "MIT"
+}

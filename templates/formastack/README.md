@@ -1,6 +1,6 @@
-# Forma: WordPress development (Novamira)
+# FormaStack (Coolify + WordPress Business Stack)
 
-An optional companion plugin to [Forma](../../README.md), kept in its `templates/` directory — WordPress development with Novamira MCP (+ Elementor), a ready set with Aura/Magnific included. Installed separately, on top of base `forma`, only if the work is of exactly this kind.
+Built-in project template for [Forma](../../README.md), kept in `templates/formastack/` (formerly `forma-wordpress-novamira`) — business infrastructure stack on Coolify + WordPress with business plugins (FluentCRM, FluentCommunity, FluentCart, Fluent Forms, FluentSMTP, Independent Analytics, Novamira MCP). Installed on top of base `forma` when working on this stack (`--template formastack`).
 
 ## What is inside
 

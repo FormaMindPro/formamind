@@ -60,7 +60,8 @@ const HELP = `forma ${VERSION} init \u2014 install/update the Forma protocol in 
                                      On an update without the flag the recorded engines are reinstalled, not claude alone
   --all                              every component the project records, one run: the engines of its install manifest
                                      (no manifest yet \u2014 a first install: every active engine); --engines wins over --all
-  --template <name>|none             project template from templates/ (default: none)
+  --template <name|external>|none    built-in template (default/none, formastack) or custom external template
+                                     (github:<owner>/<repo>[#ref][//subdir], git/https URL, or local path; default: none)
   --board    auto|skip               Kanban Markdown: find editor CLIs and install (default: auto)
   --lang     <code>                  project document language (default: en). Catalogs shipped: en, ru; any other code (fr, de, ...)
                                      works too: the agent translates the scaffold after install, hook messages stay English

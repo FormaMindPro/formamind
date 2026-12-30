@@ -12,6 +12,7 @@ const adoptExisting = require('../layout/adopt-existing.cjs')
 const tui = require('../lib/tui-prompt.cjs')
 const { ENGINE_ROWS, DORMANT, ACTIVE_ENGINES } = require('./args.cjs')
 const { isFirstInstall, scaffoldLangs, langName } = require('./core.cjs')
+const templateCli = require('../../skills/forma/core/extensions/template-cli.cjs')
 
 const COMPACT_KEY = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
 const COMPACT_DEFAULT = '250000'
@@ -180,8 +181,9 @@ async function chooseEngines(o, ask, root, { useRawTui = false, allowBack = fals
 
 async function chooseTemplate(o, ask, templates, { useRawTui = false, allowBack = false } = {}) {
   if (o.template) {
-    if (o.template !== 'none' && !templates.some((t) => t.name === o.template)) {
-      console.error(`No such template: ${o.template}. Available: ${templates.map((t) => t.name).join(', ') || '\u2014'}`)
+    if (o.template === 'default') return { value: 'none', back: false }
+    if (o.template !== 'none' && !templates.some((t) => t.name === o.template) && !templateCli.isExternalTemplateSpec(o.template, o.dir)) {
+      console.error(`No such template: ${o.template}. Built-in: none, ${templates.map((t) => t.name).join(', ') || '\u2014'}. Custom external: github:<owner>/<repo>[#ref][//subdir], git/https URL, or local path.`)
       process.exit(2)
     }
     return { value: o.template, back: false }

@@ -1,8 +1,8 @@
 {
   "schema": "forma-template@1",
-  "name": "forma-wordpress-novamira",
-  "version": "0.1.0",
-  "description": "WordPress development with Novamira MCP (+ Elementor): skills, site and translation scripts, Run profiles, and config stubs (ROUTE.md, SITE.md).",
+  "name": "formastack",
+  "version": "0.2.0",
+  "description": "FormaStack - Coolify + WordPress business stack with business plugins (Fluent*, Independent Analytics, Novamira MCP): skills, site and translation scripts, Run profiles, and config stubs (ROUTE.md, SITE.md).",
   "route": "project/config/ROUTE.md",
   "extensionsLayer": "template",
   "configStubs": [
@@ -19,7 +19,7 @@
     "mcp",
     "scripts"
   ],
-  "treeDigest": "sha256:9af15841e4b613851d03597459dc87e7f3cf413c367bac363496f203ee38d4b9",
+  "treeDigest": "sha256:1dc1d928f49de3bbf20d978e26b31c045eb796e8418f442a33727c3d7c296d72",
   "anonymize": {
     "scrubber": "plumb-scrub",
     "counts": {}
