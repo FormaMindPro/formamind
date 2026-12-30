@@ -338,7 +338,7 @@ test('the menu: Claude Code is the frozen default, another number only adds to i
 // The template ships whole (v0.0.10): the template's own SKILL.md and its mcp.json lie down into
 // .claude/skills/<name>/ (mcp.json connects nothing by itself), the template's Run roles into
 // .claude/agents/run/ with the names recorded in .claude/project-layer.txt.
-const TEMPLATE = 'forma-wordpress-novamira';
+const TEMPLATE = 'formastack';
 
 test('the template ships whole: SKILL.md, mcp.json, and the run roles via forma-template@1', () => {
   const d5 = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-template-'));
