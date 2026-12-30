@@ -19,7 +19,7 @@
     "mcp",
     "scripts"
   ],
-  "treeDigest": "sha256:1dc1d928f49de3bbf20d978e26b31c045eb796e8418f442a33727c3d7c296d72",
+  "treeDigest": "sha256:79dadbd350e0fb48e7246a80c43de2b70971621f2406a0985746cf53e29b3978",
   "anonymize": {
     "scrubber": "plumb-scrub",
     "counts": {}
