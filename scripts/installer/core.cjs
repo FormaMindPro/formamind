@@ -182,6 +182,7 @@ function installCore(root, protectedPaths, lang = 'en', state) {
   if (fs.existsSync(path.join(forma, 'bin'))) keepExistingTree(path.join(forma, 'bin'))
   copyTree(path.join(CORE, 'i18n'), path.join(forma, 'i18n'))
   copyTree(path.join(CORE, 'extensions'), path.join(forma, 'extensions'), { skip: (d) => path.basename(d) === 'PROJECT-README.md' })
+  copyTree(path.join(CORE, 'templates'), path.join(forma, 'templates'))
   copyTree(path.join(CORE, 'skills'), path.join(forma, 'skills'), { skip })
   copyTree(path.join(CORE, 'dashboard'), path.join(forma, 'dashboard'), {
     skip: (d) => /graphify\.config\.json$/.test(d) && fs.existsSync(d),

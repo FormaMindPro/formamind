@@ -11,7 +11,7 @@ const SCRIPTS_DIR = path.resolve(
   __dirname,
   '..',
   'templates',
-  'forma-wordpress-novamira',
+  'formastack',
   'extensions',
   'shared',
   'scripts'

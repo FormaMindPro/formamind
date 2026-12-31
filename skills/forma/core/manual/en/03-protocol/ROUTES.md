@@ -46,12 +46,15 @@ Routing is governed purely by **10 specialized epics** (`.forma/board/boards.jso
 
 ### Two short gateways (no `intent`, no `human`, no `core`)
 
-3. **Epic 8 `Plumb` (`competencies`) — *only matches tasks to catalog roles***
-   - **Chain:** `spec:spec/kit -> kit:plumb -> run:plumb` (`approval_mode: gateway_no_human`, exit gate `plumb_reading_recorded`).
-   - Exits: `matched` -> **Epic 7 `Run`**; `missing` -> **Epic 3 `Kit`**; `unclear` -> **Epic 6 `Spec`** (once).
-4. **Epic 3 `Kit` (`protocol`) — *only creates and extends `Run` roles***
-   - **Chain:** `spec:plumb -> kit:kit -> run:kit` -> mandatory constructive **`role_quality_gate`** (valid role format, clean zone, no duplicate) -> return to **Epic 8 `Plumb`** (`approval_mode: gateway_no_human`).
-   - **Protocol and infrastructure edits route outside Epic 3:** project hygiene and config order -> **Epic 10 `Executor`** (`template`); protocol engineering -> **Epic 6 `Spec` -> Epic 7 `Run`**; micro-edits -> **Epic 9 `Intent`** (`results`).
+**Card residency (`card_stays_in_epic`):** cards **never jump** between epics — a production task is born, lives, and closes in Epic 7 `Run`; a standalone card in Epic 6 (`Spec`), Epic 8 (`Plumb`), or Epic 3 (`Kit`) is opened only when that contour has its own standalone professional front of work.
+
+3. **Epic 8 `Plumb` (`competencies`) — *matches tasks to catalog roles and runs serial evaluations (batch tasks led by `Kit`)***
+   - **Chain:** `spec:spec/kit -> kit:kit/plumb -> run:plumb` (`approval_mode: gateway_no_human`, exit gate `plumb_reading_recorded`).
+   - Holds standalone/batch serial evaluation cards (e.g. bulk role matching for a wave of 10 cards, led by `Kit` while `Plumb` executes serial comparisons) and candidate list selection (`List mode`).
+   - Reading outcomes: `matched` -> `Run` (in Epic 7); `missing` -> create/extend role in **Epic 3 `Kit`**; `unclear` -> restate once with `Spec`.
+4. **Epic 3 `Kit` (`protocol`) — *only creates and extends `Run` roles* (and leads batch evaluations in Epic 8)**
+   - **Chain:** `spec:plumb -> kit:kit -> run:kit` -> mandatory constructive **`role_quality_gate`** (valid role format, clean zone, no duplicate) -> re-check in **Epic 8 `Plumb`** (`approval_mode: gateway_no_human`).
+   - **Protocol and infrastructure edits route outside Epic 3:** project hygiene and config order -> **Epic 10 `Executor`** (`template`); protocol engineering, scripts, and hooks -> **Epic 7 `Run`** (with a standalone Epic 6 `Spec` card only for substantial spec/decomposition work); micro-edits -> **Epic 9 `Intent`** (`results`).
 
 ### Six trigger workshops
 

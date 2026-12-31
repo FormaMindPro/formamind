@@ -6,6 +6,7 @@ const path = require('node:path')
 const { walk, projectFile } = require('../../skills/forma/core/dashboard/lib/fs.cjs')
 const i18n = require('../../skills/forma/core/i18n/index.cjs')
 const extensions = require('../../skills/forma/core/extensions/extensions.cjs')
+const templateCli = require('../../skills/forma/core/extensions/template-cli.cjs')
 const { TEMPLATES } = require('./args.cjs')
 
 function listTemplates() {
@@ -41,7 +42,19 @@ function isManifestTemplate(name) {
   return fs.existsSync(path.join(TEMPLATES, name, 'template.json'))
 }
 
-function assertManifestTemplate(name) {
+function assertManifestTemplate(name, root = process.cwd()) {
+  const extSpec = templateCli.parseExternalTemplateSpec(name, root)
+  if (extSpec) {
+    const fetched = templateCli.fetchExternalTemplate(extSpec)
+    const mf = path.join(fetched.dir, 'template.json')
+    if (!fs.existsSync(mf)) {
+      fetched.cleanup()
+      throw new Error(
+        `external template "${name}" is missing template.json (schema forma-template@1 required)`
+      )
+    }
+    return { tDir: fetched.dir, mf, source: fetched.source, cleanup: fetched.cleanup }
+  }
   const tDir = path.join(TEMPLATES, name)
   if (!fs.existsSync(tDir)) {
     throw new Error(`template "${name}" not found at ${tDir}`)
@@ -52,11 +65,10 @@ function assertManifestTemplate(name) {
       `template "${name}" is missing template.json (schema forma-template@1 required); legacy plugin template layout is no longer supported`
     )
   }
-  return { tDir, mf }
+  return { tDir, mf, source: null, cleanup: () => {} }
 }
 
-function templateFiles(name) {
-  const { tDir } = assertManifestTemplate(name)
+function templateFilesFromDir(tDir) {
   const out = []
   const add = (src, dst) => {
     for (const rel of walk(src, { symlinks: true })) out.push([path.join(src, rel), path.join(dst, rel)])
@@ -68,6 +80,15 @@ function templateFiles(name) {
   if (fs.existsSync(path.join(tDir, 'mcp.json'))) out.push([path.join(tDir, 'mcp.json'), path.join('project', 'config', 'template-mcp.json')])
   if (fs.existsSync(path.join(tDir, 'extensions'))) add(path.join(tDir, 'extensions'), path.join(extensions.ROOT_DIR, 'template'))
   return out
+}
+
+function templateFiles(name) {
+  const { tDir, cleanup } = assertManifestTemplate(name)
+  try {
+    return templateFilesFromDir(tDir)
+  } finally {
+    cleanup()
+  }
 }
 
 function protectedTemplatePaths(root, existingTemplate) {
@@ -85,38 +106,44 @@ function isRunRoleRel(rel) {
 
 function installTemplate(root, name, projectCreated, state) {
   const { copyFile, writeExtFile, keptFiles } = state
-  const { mf } = assertManifestTemplate(name)
-  const runRoles = { written: [], kept: [] }
-  let written = 0
-  let kept = 0
-  const files = templateFiles(name)
-  for (const [src, rel] of files) {
-    const dst = path.join(root, rel)
-    const inProject = rel.split(path.sep)[0] === 'project' && !rel.startsWith(path.join(extensions.ROOT_DIR) + path.sep)
-    const isRunRole = isRunRoleRel(rel)
-    if (!projectCreated && fs.existsSync(dst)) {
-      keptFiles.add(dst)
-      kept++
-      if (isRunRole) runRoles.kept.push(path.basename(rel))
-      continue
+  const { tDir, mf, source, cleanup } = assertManifestTemplate(name, root)
+  try {
+    const runRoles = { written: [], kept: [] }
+    let written = 0
+    let kept = 0
+    const files = templateFilesFromDir(tDir)
+    for (const [src, rel] of files) {
+      const dst = path.join(root, rel)
+      const inProject = rel.split(path.sep)[0] === 'project' && !rel.startsWith(path.join(extensions.ROOT_DIR) + path.sep)
+      const isRunRole = isRunRoleRel(rel)
+      if (!projectCreated && fs.existsSync(dst)) {
+        keptFiles.add(dst)
+        kept++
+        if (isRunRole) runRoles.kept.push(path.basename(rel))
+        continue
+      }
+      if (inProject) copyFile(src, dst)
+      else writeExtFile(src, dst)
+      written++
+      if (isRunRole) runRoles.written.push(path.basename(rel))
     }
-    if (inProject) copyFile(src, dst)
-    else writeExtFile(src, dst)
-    written++
-    if (isRunRole) runRoles.written.push(path.basename(rel))
+    extensions.sync(root)
+    if (projectCreated) {
+      let meta = {}
+      try { meta = JSON.parse(fs.readFileSync(mf, 'utf8')) } catch { /* ignore */ }
+      const tplName = meta.name || name
+      const ver = meta.version || null
+      const f = projectFile(root, 'PROJECT.md')
+      let t = fs.readFileSync(f, 'utf8')
+      t = i18n.setRow(t, 'name', `\`${tplName}\``)
+      t = i18n.setRow(t, 'source', source ? `\`${source}\`` : (ver ? `\`${tplName}@${ver}\`` : `forma template, \`${tplName}\``))
+      t = i18n.setRow(t, 'status', '`forming with the human`')
+      fs.writeFileSync(f, t)
+    }
+    return { written, kept, runRoles }
+  } finally {
+    cleanup()
   }
-  extensions.sync(root)
-  if (projectCreated) {
-    let ver = null
-    try { ver = JSON.parse(fs.readFileSync(mf, 'utf8')).version } catch { /* ignore */ }
-    const f = projectFile(root, 'PROJECT.md')
-    let t = fs.readFileSync(f, 'utf8')
-    t = i18n.setRow(t, 'name', `\`${name}\``)
-    t = i18n.setRow(t, 'source', ver ? `\`${name}@${ver}\`` : `forma template, \`${name}\``)
-    t = i18n.setRow(t, 'status', '`forming with the human`')
-    fs.writeFileSync(f, t)
-  }
-  return { written, kept, runRoles }
 }
 
 function installTemplateStep({ root, template, existingTemplate }, core, report, state) {

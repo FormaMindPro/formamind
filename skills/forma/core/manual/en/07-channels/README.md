@@ -1,20 +1,20 @@
-# 7. Production channels
+# 7. Production channels (`Run`)
 
 Code of the kind: `channels` · main goal: `project/goals/goal-channels/GOAL.md`
 
-The place where the product itself is made — as the way it is realized, not as the final result. Channels that start production and deliver the product; tasks are predetermined by roles; one board or several; runners (`Run`) work. The main goal `goal-channels` and subgoals `goal-NN` are the parts of the product; `Kit`, using the roles, reproduces the result.
+Primary production contour of the **`Run`** node (`boards.json`, `contract_version: "2.0"`): where the product itself is built and engineering tasks (including protocol code, scripts, and hooks), content, media, and external market research/analytics are executed by specialized roles (`run-*.md`, including `run-market-scout`, `run-offer-architect`, `run-content-director`, `run-distribution-analyst`).
 
 | | |
 |---|---|
-| **Who forms the goal** | `Intent` derives stages from the end-image, the human adds to it |
-| **Route** | by default the full route `route-7`: `Intent` → `Spec` → `Kit` → `Run` → `Intent` → the human → `Core` (`AGENTS.md` §2); each card's route is named by its label |
-| **Who confirms** | the task — `Intent`, the cycle — `Core`, the goal is closed by the human |
+| **Epic owner** | **`Run`** (`approval_mode: human_on_accept`, `exit_gate: check_ready_green`) |
+| **Contour and entries** | `spec:spec/intent -> [kit:plumb/kit?] -> run:run -> intent:intent -> human:human -> core:core` (side helpers: `broker`, `plumb`, `archivist`, `describer`, `executor`). Dual entry: from `Spec` (sliced task/wave) or directly from `Intent` (`spec:intent`). Conditional `kit` stage is skipped when `Plumb` matches a ready role |
+| **Card residency** | production tasks are born, live, and close directly in Epic 7 (`card_stays_in_epic`) — they **never jump** into Epics 6, 8, or 3. Returns never go directly to `Run`: role defects go via `Plumb` → `Kit` (create/extend role), slicing or budget defects via `Spec` |
+| **Who confirms** | `Intent` checks the task result, the human accepts, and `Core` closes the cycle as a whole |
 
 ## Why so — where it's explained
 
-- [SCHEME.md](../03-protocol/SCHEME.md) — "6. Cycles"
-- [SCHEME.md](../03-protocol/SCHEME.md) — "3. Cycle cache"
-- [PROTOCOL.md](../03-protocol/PROTOCOL.md) — "Why a zero goal, not a zero cycle"
-- [PROTOCOL.md](../03-protocol/PROTOCOL.md) — "What each one does"
+- [ROUTES.md](../03-protocol/ROUTES.md) — contour choice and dual `spec:spec/intent` entry
+- [SCHEME.md](../03-protocol/SCHEME.md) — "6. Cycles", "3. Cycle cache"
+- [PROTOCOL.md](../03-protocol/PROTOCOL.md) — "Why a zero goal, not a zero cycle", "What each one does"
 
-The goal of the card is the label `goal-NN` in `labels`; the epic is only a lane of the kind.
+The goal of the card is the label `goal-NN` in `labels`; the epic defines the execution contour.

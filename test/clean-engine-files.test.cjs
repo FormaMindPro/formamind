@@ -182,15 +182,15 @@ test('template files survive the clean: written this pass, kept as is, expected 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-clean-template-'))
   w(dir, '.claude/skills/forma-core/SKILL.md', 'engine skill written this pass')
   w(dir, '.claude/skills/novamira-wp-elementor/SKILL.md', 'template skill written this pass')
-  w(dir, '.claude/skills/forma-wordpress-novamira/SKILL.md', 'template skill installed by an earlier release')
-  w(dir, '.claude/skills/forma-wordpress-novamira/mcp.json', '{}')
+  w(dir, '.claude/skills/formastack/SKILL.md', 'template skill installed by an earlier release')
+  w(dir, '.claude/skills/formastack/mcp.json', '{}')
   w(dir, '.claude/skills/novamira-wp-deploy/SKILL.md', 'template skill the manifest does not list')
   w(dir, '.claude/skills/old-skill/SKILL.md', 'skill the current template no longer ships')
   w(dir, '.forma/install-manifest.json', JSON.stringify({
     manifestVersion: 1,
     files: {
-      '.claude/skills/forma-wordpress-novamira/SKILL.md': 'a',
-      '.claude/skills/forma-wordpress-novamira/mcp.json': 'b',
+      '.claude/skills/formastack/SKILL.md': 'a',
+      '.claude/skills/formastack/mcp.json': 'b',
       '.claude/skills/old-skill/SKILL.md': 'c',
     },
   }))
@@ -199,8 +199,8 @@ test('template files survive the clean: written this pass, kept as is, expected 
     abs(dir, '.claude', 'skills', 'novamira-wp-elementor', 'SKILL.md'),
   ])
   const template = new Set([
-    abs(dir, '.claude', 'skills', 'forma-wordpress-novamira', 'SKILL.md'),
-    abs(dir, '.claude', 'skills', 'forma-wordpress-novamira', 'mcp.json'),
+    abs(dir, '.claude', 'skills', 'formastack', 'SKILL.md'),
+    abs(dir, '.claude', 'skills', 'formastack', 'mcp.json'),
     abs(dir, '.claude', 'skills', 'novamira-wp-deploy', 'SKILL.md'),
     abs(dir, '.claude', 'skills', 'novamira-wp-elementor', 'SKILL.md'),
   ])
@@ -209,8 +209,8 @@ test('template files survive the clean: written this pass, kept as is, expected 
   assert.equal(r.deleted, 1)
   assert.match(r.report, /1 stale forma files removed/)
   assert.ok(fs.existsSync(abs(dir, '.claude', 'skills', 'novamira-wp-elementor', 'SKILL.md')), 'a template skill written this pass survives')
-  assert.ok(fs.existsSync(abs(dir, '.claude', 'skills', 'forma-wordpress-novamira', 'SKILL.md')), 'a manifest-listed template skill kept as is survives')
-  assert.ok(fs.existsSync(abs(dir, '.claude', 'skills', 'forma-wordpress-novamira', 'mcp.json')))
+  assert.ok(fs.existsSync(abs(dir, '.claude', 'skills', 'formastack', 'SKILL.md')), 'a manifest-listed template skill kept as is survives')
+  assert.ok(fs.existsSync(abs(dir, '.claude', 'skills', 'formastack', 'mcp.json')))
   assert.ok(fs.existsSync(abs(dir, '.claude', 'skills', 'novamira-wp-deploy', 'SKILL.md')), 'a template skill the manifest does not list survives')
   assert.ok(!fs.existsSync(abs(dir, '.claude', 'skills', 'old-skill', 'SKILL.md')), 'a skill the template no longer ships is still removed as stale')
   assert.ok(fs.existsSync(abs(dir, '.claude', 'skills', 'forma-core', 'SKILL.md')), 'the engine skill written this pass stays')
@@ -270,7 +270,7 @@ test('an update finds nothing foreign; the rollback CLI restores the archive and
 // The wiring in bin/forma.cjs: the recorded template's set (the same protectedTemplatePaths the engines get)
 // reaches the clean. The live reinstall that exposed the defect ran a plain init --yes: the template step did
 // not run ("kept the recorded"), and the clean removed the template's skill files as stale. Now they survive.
-const TEMPLATE = 'forma-wordpress-novamira'
+const TEMPLATE = 'formastack'
 test('a plain --yes update on a template project keeps the template files the clean used to remove', () => {
   const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-clean-tpl-'))
   try {

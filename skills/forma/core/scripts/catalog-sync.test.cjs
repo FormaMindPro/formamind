@@ -18,7 +18,10 @@ const {
 function findRepoRoot(startDir) {
   let dir = path.resolve(startDir);
   for (;;) {
-    if (fs.existsSync(path.join(dir, '.forma', 'templates', 'skills-catalog.json'))) {
+    if (
+      fs.existsSync(path.join(dir, '.forma', 'templates', 'skills-catalog.json')) ||
+      fs.existsSync(path.join(dir, 'skills', 'forma', 'core', 'templates', 'skills-catalog.json'))
+    ) {
       return dir;
     }
     const parent = path.dirname(dir);
@@ -150,16 +153,16 @@ function createFixtureRepo(root) {
   fs.mkdirSync(path.join(root, '.forma', 'skills', 'tool-pruning'), { recursive: true });
 }
 
-test('1. live repo --check passes with 0 errors and discovers 33 core skills and 19 connectors', () => {
+test('1. live repo --check passes with 0 errors and discovers 35 core skills and 30 connectors', () => {
   const res = runCli(['--check', '--root', REPO_ROOT, '--json']);
   assert.equal(res.status, 0, 'Expected exit 0, got stderr: ' + res.stderr + ' stdout: ' + res.stdout);
   const data = JSON.parse(res.stdout);
   assert.equal(data.ok, true);
   assert.deepEqual(data.errors, []);
   assert.equal(data.skills.layers.project.path, 'project/skills');
-  assert.equal(data.skills.counts.core, 33);
-  assert.equal(data.skills.counts.catalogRegistered, 33);
-  assert.equal(data.connectors.counts.total, 19);
+  assert.equal(data.skills.counts.core, 35);
+  assert.equal(data.skills.counts.catalogRegistered, 35);
+  assert.equal(data.connectors.counts.total, 30);
 });
 
 test('2. 3-layer discovery (core, project, harness) merges without copying external files', () => {

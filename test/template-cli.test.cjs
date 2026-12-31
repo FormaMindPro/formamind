@@ -351,3 +351,26 @@ test('pack refuses dirty workspace with hygiene violations unless exempted or --
   assert.equal(exemptedDoc.ok, true);
   assert.equal(exemptedDoc.hygiene_override, undefined);
 });
+
+test('parseExternalTemplateSpec parses github, git URL, and local path specs while ignoring built-in names', () => {
+  assert.equal(tplCli.parseExternalTemplateSpec('none'), null);
+  assert.equal(tplCli.parseExternalTemplateSpec('default'), null);
+  assert.equal(tplCli.parseExternalTemplateSpec('formastack'), null);
+
+  const gh = tplCli.parseExternalTemplateSpec('github:Acme/my-stack#v1.2.0//templates/saas');
+  assert.equal(gh.kind, 'git');
+  assert.equal(gh.url, 'https://github.com/Acme/my-stack.git');
+  assert.equal(gh.ref, 'v1.2.0');
+  assert.equal(gh.subdir, 'templates/saas');
+  assert.equal(gh.defaultName, 'saas');
+
+  const url = tplCli.parseExternalTemplateSpec('https://example.com/team/tpl.git#main');
+  assert.equal(url.kind, 'git');
+  assert.equal(url.url, 'https://example.com/team/tpl.git');
+  assert.equal(url.ref, 'main');
+  assert.equal(url.defaultName, 'tpl');
+
+  const rel = tplCli.parseExternalTemplateSpec('./my-local-template', process.cwd());
+  assert.equal(rel.kind, 'path');
+  assert.equal(rel.defaultName, 'my-local-template');
+});

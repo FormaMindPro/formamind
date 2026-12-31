@@ -129,11 +129,31 @@ function discoverProjectSkillMap(root, projectRelPath, fallbackPatterns) {
   return map;
 }
 
+function resolveTemplateFile(root, filename) {
+  const installed = path.join(root, '.forma', 'templates', filename);
+  if (fs.existsSync(installed)) return installed;
+  const source = path.join(root, 'skills', 'forma', 'core', 'templates', filename);
+  if (fs.existsSync(source)) return source;
+  return installed;
+}
+
+function resolveCoreSkillsDir(root, coreRelPath) {
+  const primary = path.join(root, coreRelPath);
+  if (fs.existsSync(primary)) return { absDir: primary, relPath: coreRelPath };
+  if (coreRelPath === '.forma/skills') {
+    const sourceRel = 'skills/forma/core/skills';
+    const sourceAbs = path.join(root, sourceRel);
+    if (fs.existsSync(sourceAbs)) return { absDir: sourceAbs, relPath: sourceRel };
+  }
+  return { absDir: primary, relPath: coreRelPath };
+}
+
 function findRepoRoot(startDir) {
   let dir = path.resolve(startDir || process.cwd());
   for (;;) {
     if (
       fs.existsSync(path.join(dir, '.forma', 'templates', 'skills-catalog.json')) ||
+      fs.existsSync(path.join(dir, 'skills', 'forma', 'core', 'templates', 'skills-catalog.json')) ||
       fs.existsSync(path.join(dir, '.git'))
     ) {
       return dir;
@@ -323,11 +343,13 @@ function discoverSkills(options) {
   const root = path.resolve(opts.root || findRepoRoot());
   const catalogPath = opts.catalogPath
     ? path.resolve(opts.catalogPath)
-    : path.join(root, '.forma', 'templates', 'skills-catalog.json');
+    : resolveTemplateFile(root, 'skills-catalog.json');
 
   const catalog = readJsonFile(catalogPath);
   const layersCfg = catalog.ownership_layers || {};
-  const coreRelPath = (layersCfg.core && layersCfg.core.path) || '.forma/skills';
+  const coreRelPathCfg = (layersCfg.core && layersCfg.core.path) || '.forma/skills';
+  const resolvedCore = resolveCoreSkillsDir(root, coreRelPathCfg);
+  const coreRelPath = resolvedCore.relPath;
   const projectRelPath = (layersCfg.project && layersCfg.project.path) || DEFAULT_PROJECT_PATH;
   const fallbackPatterns = (layersCfg.project && Array.isArray(layersCfg.project.fallback_paths))
     ? layersCfg.project.fallback_paths.slice()
@@ -506,7 +528,7 @@ function resolveConnectors(options) {
   const root = path.resolve(opts.root || findRepoRoot());
   const catalogPath = opts.catalogPath
     ? path.resolve(opts.catalogPath)
-    : path.join(root, '.forma', 'templates', 'connectors-catalog.json');
+    : resolveTemplateFile(root, 'connectors-catalog.json');
 
   const catalog = readJsonFile(catalogPath);
   const policy = catalog.policy || {};
@@ -616,10 +638,10 @@ function checkCatalogs(options) {
   const root = path.resolve(opts.root || findRepoRoot());
   const skillsCatalogPath = opts.skillsCatalogPath
     ? path.resolve(opts.skillsCatalogPath)
-    : path.join(root, '.forma', 'templates', 'skills-catalog.json');
+    : resolveTemplateFile(root, 'skills-catalog.json');
   const connectorsCatalogPath = opts.connectorsCatalogPath
     ? path.resolve(opts.connectorsCatalogPath)
-    : path.join(root, '.forma', 'templates', 'connectors-catalog.json');
+    : resolveTemplateFile(root, 'connectors-catalog.json');
 
   const errors = [];
   const warnings = [];

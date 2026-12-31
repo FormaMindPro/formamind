@@ -1,6 +1,6 @@
-# Forma: WordPress development (Novamira)
+# FormaStack (Coolify + WordPress Business Stack)
 
-An optional companion plugin to [Forma](../../README.md), kept in its `templates/` directory — WordPress development with Novamira MCP (+ Elementor), a ready set with Aura/Magnific included. Installed separately, on top of base `forma`, only if the work is of exactly this kind.
+Built-in project template for [Forma](../../README.md), kept in `templates/formastack/` (formerly `formastack`) — business infrastructure stack on Coolify + WordPress with business plugins (FluentCRM, FluentCommunity, FluentCart, Fluent Forms, FluentSMTP, Independent Analytics, Novamira MCP). Installed on top of base `forma` when working on this stack (`--template formastack`).
 
 ## What is inside
 
@@ -11,11 +11,11 @@ Three skills are active right after the plugin is installed — nothing to copy:
 | `novamira-wp-deploy` | safe work with WordPress through Novamira MCP — authentication, sandbox→production, cache, persistence |
 | `novamira-wp-elementor` | building pages in Elementor through MCP — containers, widths, Theme Builder conditions |
 
-The third — `forma-wordpress-novamira` — is not a ready recipe but an installer: it puts into the current project an empty `project/config/SITE.md` stub (the architectural snapshot of a specific site — its own for every project, so it cannot be one common file for everyone who installs this plugin; the site's product data lives only in `project/`).
+The third — `formastack` — is not a ready recipe but an installer: it puts into the current project an empty `project/config/SITE.md` stub (the architectural snapshot of a specific site — its own for every project, so it cannot be one common file for everyone who installs this plugin; the site's product data lives only in `project/`).
 
 ## Version and contents
 
-The version lives in `template.json` (`schema: "forma-template@1"`); every change is a line in [CHANGELOG.md](CHANGELOG.md). The installer writes the installed version into the project (`project/config/PROJECT.md`, «Project template» → source: `forma-wordpress-novamira@<version>`), so a project always shows which template version it stands on. The block below is rebuilt from the real file tree by `scripts/template-push.cjs --apply` — never edited by hand.
+The version lives in `template.json` (`schema: "forma-template@1"`); every change is a line in [CHANGELOG.md](CHANGELOG.md). The installer writes the installed version into the project (`project/config/PROJECT.md`, «Project template» → source: `formastack@<version>`), so a project always shows which template version it stands on. The block below is rebuilt from the real file tree by `scripts/template-push.cjs --apply` — never edited by hand.
 
 <!-- inventory:start -->
 Template version **0.0.3**, assembled against protocol **0.0.36**. History — [CHANGELOG.md](CHANGELOG.md).
@@ -24,7 +24,7 @@ Template version **0.0.3**, assembled against protocol **0.0.36**. History — [
 
 | Skill | What it is for |
 |---|---|
-| `forma-wordpress-novamira` | Puts into the current project this template's route (project/config/ROUTE.md — the reference for the fifth interview position) and an empty project/config/SITE.md stub — the architectural snapshot of the site Novamira MCP is connected to. The plugin's other skills (novamira-wp-deploy, novamira-wp-elementor) are already active on their own, this call is not needed for them. Call it when starting a new site project on this stack, or explicitly via /forma-wordpress-novamira. |
+| `formastack` | Puts into the current project this template's route (project/config/ROUTE.md — the reference for the fifth interview position) and an empty project/config/SITE.md stub — the architectural snapshot of the site Novamira MCP is connected to. The plugin's other skills (novamira-wp-deploy, novamira-wp-elementor) are already active on their own, this call is not needed for them. Call it when starting a new site project on this stack, or explicitly via /formastack. |
 | `novamira-wp-deploy` | Safe, project-neutral deployment workflow for a WordPress site reached through a live Novamira MCP connection. |
 | `novamira-wp-elementor` | Project-neutral rules for working with Elementor through a live, project-configured MCP connection. |
 
@@ -87,16 +87,16 @@ Names and types only — never values; the credentials stay in the project `.env
 
 ```
 claude plugin marketplace add FormaMindPro/formamind   # if not added yet
-claude plugin install forma-wordpress-novamira@forma
+claude plugin install formastack@forma
 # in the project:
-"deploy the project/config/SITE.md stub" (or /forma-wordpress-novamira)
+"deploy the project/config/SITE.md stub" (or /formastack)
 ```
 
-**If Forma is installed as a git clone (way 1)** — the template already lies in `protocol/templates/forma-wordpress-novamira/`, the plugin is not needed. In the project's session:
+**If Forma is installed as a git clone (way 1)** — the template already lies in `protocol/templates/formastack/`, the plugin is not needed. In the project's session:
 
 ```
-copy the skills from protocol/templates/forma-wordpress-novamira/skills/ into .claude/skills/ (except forma-wordpress-novamira)
-read protocol/templates/forma-wordpress-novamira/skills/forma-wordpress-novamira/SKILL.md and install the project template by it
+copy the skills from protocol/templates/formastack/skills/ into .claude/skills/ (except formastack)
+read protocol/templates/formastack/skills/formastack/SKILL.md and install the project template by it
 ```
 
 ## MCP servers of this stack
@@ -116,10 +116,10 @@ The plugin does not connect them itself — Claude Code has no way to install an
 | `.claude-plugin/plugin.json` | the manifest of this plugin |
 | `skills/novamira-wp-deploy/SKILL.md` | rules for working with WordPress through Novamira MCP |
 | `skills/novamira-wp-elementor/SKILL.md` | rules for building in Elementor through MCP |
-| `skills/forma-wordpress-novamira/SKILL.md` | the installer — puts the `project/config/SITE.md` stub into the target project |
-| `skills/forma-wordpress-novamira/template/project/config/SITE.md` | the stub itself: an empty skeleton of the site's architectural snapshot |
+| `skills/formastack/SKILL.md` | the installer — puts the `project/config/SITE.md` stub into the target project |
+| `skills/formastack/template/project/config/SITE.md` | the stub itself: an empty skeleton of the site's architectural snapshot |
 | `extensions/shared/scripts/` | site and translation scripts → the project's `.claude/scripts/`: `site.cjs` (novamira CLI on `SITE_SLUG` from `.env`), `site-php.cjs` (a PHP file to the site via execute-php, a JSON report), `loco-pipeline.cjs` (translating the ru_RU.po of Loco plugins in one run), `tokenator_translator.cjs` (auto-translating .po through `TOKENATOR_API_KEY`), `po_shift_check.cjs` (finding shifted translations in .po), `report-extract.cjs` (a string field from a `site-php.cjs` report into a local file inside `project/`), and the block translation scripts: `extract-ru-strings.cjs`, `translate-blocks-pipeline.cjs`, `split-translations.cjs`, `apply-line-strings.cjs`, `apply-json-pointer.cjs`, `apply-comment-translations.cjs`, `apply-shell-translation.cjs`, `assemble-home-blocks.cjs`, `build-core-html-payload.cjs`, `build-page-payload.cjs`. Keys and site — only from `.env` |
-| `skills/forma-wordpress-novamira/template/agents/run/` | ready `Run` profiles of this stack → the project's `.claude/agents/run/`: `run-site-upload` (replace a binary file on the site with a checksum), `run-schema-markup` (JSON-LD / schema.org written into a local file from local data, validator-checked, no site access), `run-image-audit` (view an image's pixels and report text baked into it), `run-pillow-translate` (translate text on a raster image with Pillow/OpenCV by the card's script), `run-theme-local` (edit local theme files and build tooling, run the local builds, never write to the site), `run-css-audit` (inventory CSS literals into a report, read-only) |
+| `skills/formastack/template/agents/run/` | ready `Run` profiles of this stack → the project's `.claude/agents/run/`: `run-site-upload` (replace a binary file on the site with a checksum), `run-schema-markup` (JSON-LD / schema.org written into a local file from local data, validator-checked, no site access), `run-image-audit` (view an image's pixels and report text baked into it), `run-pillow-translate` (translate text on a raster image with Pillow/OpenCV by the card's script), `run-theme-local` (edit local theme files and build tooling, run the local builds, never write to the site), `run-css-audit` (inventory CSS literals into a report, read-only) |
 
 ## Known limitations
 

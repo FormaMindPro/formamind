@@ -405,17 +405,139 @@ function listTemplates(opts = {}) {
   return { ok: true, root, current, templates };
 }
 
+function parseExternalTemplateSpec(target, root = process.cwd()) {
+  if (!target) return null;
+  const raw = String(target).trim();
+  if (!raw || raw === 'none' || raw === 'default') return null;
+
+  // 1. github:<owner>/<repo>[#ref][//subdir]
+  const ghMatch = /^github:([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:#([^/\s#]+))?(?:\/\/(.+))?$/.exec(raw);
+  if (ghMatch) {
+    const owner = ghMatch[1];
+    const repo = ghMatch[2];
+    const ref = ghMatch[3] || null;
+    const subdir = ghMatch[4] ? ghMatch[4].replace(/^\/+|\/+$/g, '') : null;
+    return {
+      kind: 'git',
+      url: `https://github.com/${owner}/${repo}.git`,
+      ref,
+      subdir,
+      display: raw,
+      defaultName: subdir ? path.basename(subdir) : repo,
+    };
+  }
+
+  // 2. https://... / http://... / git@... (optional #ref and //subdir)
+  if (/^(?:https?:\/\/|git@)/i.test(raw)) {
+    let base = raw;
+    let subdir = null;
+    const protoEnd = raw.indexOf('://');
+    const searchFrom = protoEnd >= 0 ? protoEnd + 3 : 0;
+    const subIdx = raw.indexOf('//', searchFrom);
+    if (subIdx >= 0) {
+      subdir = raw.slice(subIdx + 2).replace(/^\/+|\/+$/g, '') || null;
+      base = raw.slice(0, subIdx);
+    }
+    let ref = null;
+    const hashIdx = base.indexOf('#');
+    if (hashIdx >= 0) {
+      ref = base.slice(hashIdx + 1).trim() || null;
+      base = base.slice(0, hashIdx);
+    }
+    const cleanName = path.basename(base.replace(/\.git$/i, '').replace(/\/+$/, '')) || 'custom-template';
+    return {
+      kind: 'git',
+      url: base,
+      ref,
+      subdir,
+      display: raw,
+      defaultName: subdir ? path.basename(subdir) : cleanName,
+    };
+  }
+
+  // 3. Explicit relative/absolute local path or existing directory
+  const looksLikePath = path.isAbsolute(raw) || raw.startsWith('./') || raw.startsWith('../') || raw.startsWith('.\\') || raw.startsWith('..\\');
+  const asPath = path.isAbsolute(raw) ? raw : path.resolve(root, raw);
+  if (looksLikePath || (fs.existsSync(asPath) && fs.statSync(asPath).isDirectory())) {
+    return {
+      kind: 'path',
+      dir: asPath,
+      display: raw,
+      defaultName: path.basename(asPath),
+    };
+  }
+
+  return null;
+}
+
+function isExternalTemplateSpec(target, root = process.cwd()) {
+  return parseExternalTemplateSpec(target, root) !== null;
+}
+
+function fetchExternalTemplate(spec) {
+  if (!spec) return null;
+  if (spec.kind === 'path') {
+    if (!fs.existsSync(spec.dir) || !fs.statSync(spec.dir).isDirectory()) {
+      throw new Error(`external template directory not found: ${spec.display}`);
+    }
+    return {
+      dir: spec.dir,
+      name: spec.defaultName,
+      source: spec.display,
+      resolvedBy: 'path',
+      cleanup: () => {},
+    };
+  }
+  if (spec.kind === 'git') {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-tpl-'));
+    const args = ['clone', '--depth', '1'];
+    if (spec.ref) args.push('--branch', spec.ref);
+    args.push(spec.url, tmpDir);
+    const res = spawnSync('git', args, {
+      encoding: 'utf8',
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      timeout: 120000,
+    });
+    if (res.status !== 0) {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      const detail = (res.stderr || res.stdout || (res.error && res.error.message) || 'git clone failed').trim();
+      throw new Error(`failed to fetch external template "${spec.display}": ${detail}`);
+    }
+    let targetDir = tmpDir;
+    if (spec.subdir) {
+      const candidate = path.resolve(tmpDir, spec.subdir);
+      const rel = path.relative(tmpDir, candidate);
+      if (rel.startsWith('..') || path.isAbsolute(rel) || !fs.existsSync(candidate) || !fs.statSync(candidate).isDirectory()) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        throw new Error(`subdir "${spec.subdir}" not found in external template "${spec.display}"`);
+      }
+      targetDir = candidate;
+    }
+    return {
+      dir: targetDir,
+      name: spec.defaultName,
+      source: spec.display,
+      resolvedBy: 'git',
+      cleanup: () => fs.rmSync(tmpDir, { recursive: true, force: true }),
+    };
+  }
+  return null;
+}
+
 function resolveTemplateDir(target, root, opts = {}) {
   if (!target) return null;
   const raw = String(target).trim();
-  const asPath = path.isAbsolute(raw) ? raw : path.resolve(root, raw);
-  if (fs.existsSync(asPath) && fs.statSync(asPath).isDirectory()) {
-    return { dir: asPath, name: path.basename(asPath), resolvedBy: 'path' };
+  const extSpec = parseExternalTemplateSpec(raw, root);
+  if (extSpec && extSpec.kind === 'path' && fs.existsSync(extSpec.dir) && fs.statSync(extSpec.dir).isDirectory()) {
+    return { dir: extSpec.dir, name: extSpec.defaultName, source: extSpec.display, resolvedBy: 'path', cleanup: () => {} };
+  }
+  if (extSpec && extSpec.kind === 'git') {
+    return fetchExternalTemplate(extSpec);
   }
   for (const { dir } of templateSearchDirs(root, opts)) {
     const cand = path.join(dir, raw);
     if (fs.existsSync(cand) && fs.statSync(cand).isDirectory()) {
-      return { dir: cand, name: raw, resolvedBy: 'name' };
+      return { dir: cand, name: raw, source: null, resolvedBy: 'name', cleanup: () => {} };
     }
   }
   return null;
@@ -1188,6 +1310,16 @@ function applyTemplate(target, opts = {}) {
   if (!resolved) {
     throw new Error(`template not found: ${target}`);
   }
+  try {
+    return applyTemplateResolved(resolved, root, opts, yes);
+  } finally {
+    if (resolved && typeof resolved.cleanup === 'function') {
+      try { resolved.cleanup(); } catch { /* ignore cleanup error */ }
+    }
+  }
+}
+
+function applyTemplateResolved(resolved, root, opts, yes) {
   const tplDir = resolved.dir;
   scanTree(tplDir, { throwOnSymlink: true });
   const mfPath = path.join(tplDir, 'template.json');
@@ -1572,6 +1704,10 @@ module.exports = {
   tryNativeTreeDigest,
   detectRequiredConsents,
   normalizeConsents,
+  parseExternalTemplateSpec,
+  isExternalTemplateSpec,
+  fetchExternalTemplate,
+  resolveTemplateDir,
   listTemplates,
   checkTemplate,
   evaluateExport,

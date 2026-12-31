@@ -1,4 +1,4 @@
-# Project route — `forma-wordpress-novamira`
+# Project route — `formastack`
 
 **The route defines what kind of project this is.** Not the stack and not the set of plugins: the sequence of steps *is* the template. This file is the route of the template the project stands on; it is installed together with the template and read by `Intent` at the fifth position of the interview.
 

@@ -47,4 +47,15 @@
 - `forma template list [--root <dir>] [--json]` — показывает доступные встроенные и локальные шаблоны, а также текущий статус блока `k:template` (`name`, `source`, `status`) в `project/config/PROJECT.md`.
 - `forma template check [--root <dir>] [--dir <templateDir>] [--json]` — проверяет наличие и структуру `ROUTE.md`, валидность `template.json` / `TEMPLATE.json` по схеме `forma-template@1`, а также чистоту `project/extensions/template/` (или `<templateDir>`) от секретов, почты, локальных путей и немаскированных доменов через `plumb-scrub.cjs`.
 - `forma template pack --name <name> [--root <dir>] [--out <dir>]` — упаковывает переносимый пакет шаблона (`template.json`, `ROUTE.md`, обезличенные `goals/`, содержимое `project/extensions/template/` и `mcp.json` без секретов) с отказом при любом остатке секрета.
-- `forma template apply <name-or-path> [--root <dir>] [--yes]` — применяет шаблон к проекту, укладывает расширения в `project/extensions/template/`, вызывает `extensions.sync(root)` для синхронизации во все активные движки, обновляет зеркала ролей и записывает статус в `k:template` файла `project/config/PROJECT.md`.
+- `forma template apply <имя-или-источник> [--root <dir>] [--yes]` — применяет встроенный (`formastack`) или кастомный внешний шаблон (`github:<owner>/<repo>[#ref][//subdir]`, git/https URL или локальный путь) к проекту, укладывает расширения в `project/extensions/template/`, вызывает `extensions.sync(root)` для синхронизации во все активные движки, обновляет зеркала ролей и записывает статус в `k:template` файла `project/config/PROJECT.md`.
+
+### Встроенные и кастомные внешние шаблоны
+
+В поставке движка Формы идут два встроенных варианта: `none` / `default` (нулевой шаблон, маршрут формируется в интервью) и `formastack` (стек Coolify + WordPress + бизнес-плагины). Дополнительно любой пользователь или команда может подключать собственные кастомные шаблоны вне состава движка по контракту `forma-template@1` при установке или позже:
+
+- `npx formamind@latest init --template formastack` (встроенный FormaStack)
+- `npx formamind@latest init --template github:<owner>/<repo>[#ref][//subdir]` (кастомный шаблон с GitHub)
+- `npx formamind@latest init --template https://github.com/<owner>/<repo>.git` (git URL)
+- `npx formamind@latest init --template ../my-custom-template` (локальная папка)
+
+Внешние шаблоны загружаются во временную папку, проходят проверку `template.json` (`forma-template@1`), запрета симлинков и обязательных согласий (`consents`) перед раскладкой в `project/extensions/template/`. Локальные правки в `project/extensions/custom/` всегда имеют высший приоритет.

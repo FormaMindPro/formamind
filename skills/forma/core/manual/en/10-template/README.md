@@ -12,9 +12,11 @@ View code: `template` · the template is what a project starts from and relies o
 
 `templates/_scaffold/en` and `templates/_scaffold/ru` are the starting `project/` tree in two languages: `adr`, `brief`, `cards`, `config`, `docs`, `experience`, `extensions`, `goals`, `mockups`, `ops`, `reference`, `VARS`. `config/` holds the stubs `PROJECT.md`, `CONFIG.md`, `models.json`, `STRUCTURE.md`, `resources.rules.json`. The skeleton carries no trace of a concrete project (prohibition 16): everything project-specific is born inside the project.
 
-## Template plugins
+## Template plugins & workspace hygiene (`Executor`)
 
-An optional set for one kind of work, installed separately on top of base Forma. Example: `forma-wordpress-novamira` - WordPress development through Novamira MCP (+ Elementor), three skills (`novamira-wp-deploy`, `novamira-wp-elementor` and the installer `forma-wordpress-novamira`). The installer puts `project/config/ROUTE.md` and an empty `project/config/SITE.md` stub into the project; site data lives only in `project/`.
+Epic 10 is owned by the **`Executor`** helper under `Core` (`core_only`): it maintains project directory order and hygiene (`HYGIENE.json`, `hygiene-check.cjs`), config cleanliness, and template export readiness.
+
+Built-in engine templates: the bare scaffold (`default`/`none`) and `formastack` (`FormaStack` — WordPress + Coolify business stack, `templates/formastack/`). Custom external templates outside the engine attach via `forma init --template <spec>` or `forma template apply <spec>` (local path, `github:<owner>/<repo>[#ref][//subdir]`, or git URL; see `02-setup/TEMPLATES.md`). Concrete project and site data lives only in `project/`.
 
 ## Template version
 

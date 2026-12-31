@@ -106,7 +106,8 @@
       "include": [
         "templates/**/*.md",
         "test/fixture/**/*.md",
-        "skills/forma/core/project/**/*.md"
+        "skills/forma/core/project/**/*.md",
+        "skills/forma/core/templates/**/*.md"
       ],
       "exclude": []
     },

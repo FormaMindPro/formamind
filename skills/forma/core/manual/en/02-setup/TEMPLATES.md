@@ -47,4 +47,15 @@ All template operations are exposed through `forma template` (and `.forma/extens
 - `forma template list [--root <dir>] [--json]` — lists available built-in and local templates alongside the current `k:template` state (`name`, `source`, `status`) from `project/config/PROJECT.md`.
 - `forma template check [--root <dir>] [--dir <templateDir>] [--json]` — validates `ROUTE.md` presence and heading structure, checks `template.json` / `TEMPLATE.json` against `forma-template@1`, and scans `project/extensions/template/` (or `<templateDir>`) through `plumb-scrub.cjs` for secret values, emails, local home paths, and unmasked site hosts.
 - `forma template pack --name <name> [--root <dir>] [--out <dir>]` — packs a portable template package (`template.json`, `ROUTE.md`, anonymized `goals/`, `extensions/` from `project/extensions/template/`, and secret-free `mcp.json`), failing closed if any secret residue remains.
-- `forma template apply <name-or-path> [--root <dir>] [--yes]` — applies a template to a project, installs its extensions into `project/extensions/template/`, runs `extensions.sync(root)` to populate every active engine folder, refreshes role mirrors, and updates `k:template` in `project/config/PROJECT.md`.
+- `forma template apply <name-or-spec> [--root <dir>] [--yes]` — applies a built-in (`formastack`) or custom external template (`github:<owner>/<repo>[#ref][//subdir]`, git/https URL, or local path) to a project, installs its extensions into `project/extensions/template/`, runs `extensions.sync(root)` to populate every active engine folder, refreshes role mirrors, and updates `k:template` in `project/config/PROJECT.md`.
+
+### Built-in vs. Custom External Templates
+
+Forma ships with two built-in options: `none` / `default` (zero template, route formed in the interview) and `formastack` (Coolify + WordPress business stack). Any user or team can also pass their own external `forma-template@1` template outside the engine during installation or later:
+
+- `npx formamind@latest init --template formastack` (built-in FormaStack)
+- `npx formamind@latest init --template github:<owner>/<repo>[#ref][//subdir]` (custom GitHub template)
+- `npx formamind@latest init --template https://github.com/<owner>/<repo>.git` (git URL)
+- `npx formamind@latest init --template ../my-custom-template` (local directory)
+
+External templates are cloned into a temporary directory, checked for `template.json` (`forma-template@1`), symlink safety, and required consents before writing into `project/extensions/template/`. Local overrides in `project/extensions/custom/` always take precedence.

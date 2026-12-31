@@ -1,6 +1,6 @@
 ---
 name: market-radar
-description: External territory intelligence for Epic 4 Describer and run-market-scout - scans public channels from channels-registry.json (ScrapeCreators, Treg, Apify, Firecrawl, TGStat, YouTube Data API, public ad libraries) under acceptance-market research guards and writes structured outputs into project/resources/market/.
+description: External territory intelligence for Epic 7 Run (run-market-scout) and Epic 9 Intent - scans public channels from channels-registry.json (ScrapeCreators, Treg, Apify, Firecrawl, TGStat, YouTube Data API, public ad libraries) under acceptance-market research guards and writes structured outputs into project/resources/market/.
 ---
 
 # market-radar - external territory intelligence

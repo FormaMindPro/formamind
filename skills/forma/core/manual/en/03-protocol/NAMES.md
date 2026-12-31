@@ -15,11 +15,11 @@ Under the clean v2.0 `stage:executor` contour model (`contract_version: "2.0"`),
 | 5 | `balance` | `Core` | node | workshop | `human_on_verdict` | only audits cycle balance and systemic order (internal slots `spec:core -> kit:core -> run:core -> human:human -> core:core`) |
 | 6 | `discussion` | `Spec` | node | workshop | `core_only` | only slices goals into executable tasks and waves |
 | 7 | `channels` | `Run` | node | production | `human_on_accept` | only executes production work by card and kit (`spec:spec/intent`, conditional `kit:plumb/kit?`) |
-| 8 | `competencies` | `Plumb` | helper | gateway | `gateway_no_human` | only matches tasks to catalog roles |
+| 8 | `competencies` | `Plumb` | helper | gateway | `gateway_no_human` | only matches tasks to catalog roles and runs serial role evaluations (batch tasks in Epic 8 are led by `Kit`) |
 | 9 | `results` | `Intent` | node | production | `human_required` | only runs solo production, umbrella checklists, and human decisions |
 | 10 | `template` | `Executor` | helper | workshop | `core_only` | only maintains project hygiene, config order, and template export |
 
-**Protocol and infrastructure edits outside Epic 3:** because Epic 3 `Kit` (`protocol`) exclusively creates and extends `Run` roles, protocol/infra changes route by domain: project hygiene and config order -> Epic 10 `Executor` (`template`); protocol engineering -> Epic 6 `Spec` -> Epic 7 `Run`; micro-edits -> Epic 9 `Intent` (`results`).
+**Card residency (`card_stays_in_epic`) & protocol edits outside Epic 3:** cards never jump between epics — a card born in Epic 6 (`Spec`), Epic 7 (`Run`), or Epic 8 (`Plumb`) lives and closes in its own epic. Epic 3 `Kit` (`protocol`) exclusively creates and extends `Run` roles (and leads batch role-evaluation tasks in Epic 8 `Plumb`); protocol/infra changes route by domain: project hygiene and config order -> Epic 10 `Executor` (`template`); protocol engineering, scripts, and hooks -> Epic 7 `Run` (with a standalone Epic 6 `Spec` card only for substantial spec/decomposition work); micro-edits -> Epic 9 `Intent` (`results`).
 
 ## Optimization vectors (`boards.json`)
 
