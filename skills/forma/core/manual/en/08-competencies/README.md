@@ -7,7 +7,7 @@ The roles are the store of experience (`project/experience/`): the history, the 
 | | |
 |---|---|
 | **Who sets the goal** | the core, by default |
-| **Route** | `Kit` forms the roles (`route-4`); it builds graphs as cheaply as possible (`kit-graphs.md`) |
+| **Route** | **`Plumb`** gateway (`gateway_no_human`, `boards.json`): serial role-fit evaluations (and candidate list scoring). Production cards never jump from Epic 7 into Epic 8 — Epic 8 holds standalone/batch evaluation cards (e.g. bulk role matching for a wave of 10 tasks) **led by `Kit`**, while `Plumb` executes the serial comparisons; creating/extending roles belongs to Epic 3 `Kit` |
 | **Who confirms** | `Intent` or the human |
 
 ## Why this way — where it's explained

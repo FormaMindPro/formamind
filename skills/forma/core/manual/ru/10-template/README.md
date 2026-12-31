@@ -12,9 +12,11 @@
 
 `templates/_scaffold/en` и `templates/_scaffold/ru` — стартовое дерево `project/` на двух языках: `adr`, `brief`, `cards`, `config`, `docs`, `experience`, `extensions`, `goals`, `mockups`, `ops`, `reference`, `VARS`. В `config/` лежат заготовки `PROJECT.md`, `CONFIG.md`, `models.json`, `STRUCTURE.md`, `resources.rules.json`. Каркас не содержит следов конкретного проекта (запрет 16): всё проектное рождается уже в проекте.
 
-## Шаблонные плагины
+## Шаблонные плагины и гигиена каталога (`Executor`)
 
-Необязательный набор для одного рода работ, ставится отдельно поверх базовой «Формы». Пример — `forma-wordpress-novamira`: разработка WordPress через Novamira MCP (+ Elementor), три навыка (`novamira-wp-deploy`, `novamira-wp-elementor` и установщик `forma-wordpress-novamira`). Установщик кладёт в проект `project/config/ROUTE.md` и пустую заглушку `project/config/SITE.md`; данные сайта живут только в `project/`.
+Эпик 10 курирует помощник **`Executor`** под надзором `Core` (`core_only`): он следит за порядком в структуре проектного каталога (`HYGIENE.json`, `hygiene-check.cjs`), чистотой конфигов и готовностью проекта к экспорту как шаблона.
+
+Встроенные шаблоны движка: базовый пустой каркас (`default`/`none`) и `formastack` (`FormaStack` — стек WordPress + Coolify с бизнес-плагинами, `templates/formastack/`). Пользовательские шаблоны вне движка подключаются через `forma init --template <spec>` или `forma template apply <spec>` (локальный путь, `github:<owner>/<repo>[#ref][//subdir]` или git URL; см. `02-setup/TEMPLATES.md`). Данные конкретного проекта и сайта живут только в `project/`.
 
 ## Версия шаблона
 

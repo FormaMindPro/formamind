@@ -7,7 +7,7 @@ Statistics of spend and token movement over time; every resource that is counted
 | | |
 |---|---|
 | **Who forms the goal** | the core, by default: economics as it is — the price is not set in advance, but recorded as work progresses |
-| **Route** | each task's route is named by its `route-N` label; `Core` writes the spend remark when a cycle closes |
+| **Route** | Epic 1 is owned by **`Broker`** (`human_required`): configures model registry, presets, provider health, and routing economics (zero-token routine via `broker-preset.cjs` / `broker-sync.cjs`, LLM on anomalies only); `Core` writes the spend remark when a cycle closes |
 | **Who confirms** | verdict — `Core`, the human closes the goal |
 
 ## Why this way — where it's explained

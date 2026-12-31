@@ -2,6 +2,7 @@
   "version": 1,
   "contract_version": "2.0",
   "stage_model": "stage:executor",
+  "card_stays_in_epic": true,
   "universal_stages": [
     "intent",
     "spec",
@@ -108,7 +109,7 @@
       "owner": "Describer",
       "class": "helper",
       "lane_class": "workshop",
-      "mono_function": "only describes and indexes internal project assets and external territory (market signals, channels, feedback)",
+      "mono_function": "only describes and indexes project resources and assets",
       "stage_chain": [
         "spec:cards",
         "kit:describer",
@@ -122,10 +123,7 @@
       "exit_gate": "describer_auto_gate",
       "return_target": 5,
       "triggers": [
-        "assets.unindexed",
-        "market.scan_requested",
-        "feedback.incoming",
-        "channel.updated"
+        "assets.unindexed"
       ]
     },
     {
@@ -233,10 +231,10 @@
       "owner": "Plumb",
       "class": "helper",
       "lane_class": "gateway",
-      "mono_function": "only matches tasks to catalog roles",
+      "mono_function": "only matches tasks to catalog roles and runs serial role evaluations (batch tasks led by Kit)",
       "stage_chain": [
         "spec:spec/kit",
-        "kit:plumb",
+        "kit:kit/plumb",
         "run:plumb"
       ],
       "side_helpers": [],

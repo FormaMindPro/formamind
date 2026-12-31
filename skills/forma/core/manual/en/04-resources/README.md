@@ -12,15 +12,14 @@ Everything needed to realize the project: references, assets, images, ideas, pro
 
 ## Epic 4 `Describer` Scope (`project/resources/`)
 
-Epic 4 `Describer` (`asset-describer`) runs as a short service contour under `Core` (`core_auto_human_on_alert`, no routine human approval; human is involved only on alerts or exceptions) on triggers `assets.unindexed`, `market.scan_requested`, `feedback.incoming`, and `channel.updated`. It observes, structures, and indexes three zones under `project/resources/` without making positioning decisions or writing marketing copy:
+Epic 4 `Describer` (`asset-describer`) runs as a short service contour under `Core` (`core_auto_human_on_alert`, no routine human approval; human is involved only on alerts or exceptions) on trigger `assets.unindexed`. Its **pure mono-function** is describing and indexing project resources and assets on a lightweight model (`light` tier resolved by `Broker` for the active harness) using read-only inspection (`Read`), without external API calls, positioning decisions, or market analysis:
 
-- **`internal/`** — internal project assets (screenshots, photos, diagrams, mockups, banners, documents, text briefs) indexed in JSON v2.
-- **`channels/`** — registry of connected and available external research, production, and feedback channels (`channels-registry.json`, seeded from the canonical template with status and env var names only — never raw secrets).
-- **`market/`** — external territory intelligence gathered directly or via `market-radar` workflows: competitor snapshots, verbatim audience quotes and language mining, category trends, and customer feedback or refusal logs. Every external collection is guarded by `acceptance-market`: open and public sources only, verbatim quotes with source URLs or references, no covert scraping, no auth-wall bypass, and no invented quotes.
+- **`internal/`** — internal project assets (screenshots, photos, diagrams, mockups, banners, documents, text briefs) indexed in JSON v2 for the resource graph.
+- **`market/`** — already-collected market intelligence files (`competitors.md`, `language-bank.md`, `trends.md`, feedback logs) that `Describer` only indexes into the resource graph. Actual **market research, audience analysis, and promotion** run as production cycles in **Epic 9 `Intent`** (market interview, goals, offer alignment) and **Epic 7 `Run`** (`run-market-scout`, `run-offer-architect`, `run-content-director`, `run-distribution-analyst`).
 
-## Connectors Library (`connectors-catalog.json`)
+## Resource Infrastructure & Connectors Library (`connectors-catalog.json`)
 
-Alongside `channels-registry.json` and `skills-catalog.json`, Epic 4 `Describer` maintains the stack-agnostic Connectors Library (`connectors-catalog.json`, canonical template in `.forma/templates/connectors-catalog.json`, 30 connectors total; analogous to Epic 1 `Broker` for LLM providers) covering 4 categories:
+Alongside project resources, the protocol core provides `channels-registry.json`, `skills-catalog.json`, and the stack-agnostic Connectors Library (`connectors-catalog.json`, canonical template in `.forma/templates/connectors-catalog.json`, 30 connectors total; used by **Epic 7 `Run`** and **Epic 9 `Intent`**) covering 4 categories:
 
 - **`research-trends`** — public social listening, audience language mining, web extraction, keyword/SERP demand (`dataforseo`), and competitor ad transparency.
 - **`media-production`** — 3D visualization, motion templates, image generation, upscaling, visual asset workflows, and the 5 video-stack connectors (`voice-studio`, `hyperframes`, `ffmpeg`, `google-colab`, `whisper-stt`).

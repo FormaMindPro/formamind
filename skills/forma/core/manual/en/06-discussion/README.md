@@ -7,7 +7,7 @@ All communication: incoming tasks, discussions, reviews, interviews (all of them
 | | |
 |---|---|
 | **Who forms the goal** | the core, by default: as is in fact, not provided for |
-| **Route** | `Intent` resolves it itself (`route-0`, `route-1`, holds `in-progress`) or sends it into the route of its kind — for kind 7 that is `Spec`; the goal label is kept (`AGENTS.md` §7); interviews are held here |
+| **Route** | **`Spec`** workshop (`core_only`, `boards.json`): a standalone card is opened in Epic 6 **only** when `Spec` has a substantial front of work (writing a specification or decomposing a large goal into waves and tasks). Cards never jump between epics: production tasks are born and live in Epic 7 `Run`, while `Spec` serves their `spec:spec` stage. Human interviews and intent shaping are led by `Intent` (Epic 9) |
 | **Who confirms** | `Intent` decided — only the human accepts (prohibition 1) |
 
 This also includes a card without slicing and a defect outside the current goal.
