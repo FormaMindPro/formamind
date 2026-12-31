@@ -47,6 +47,9 @@ function install(root, choice, state) {
     const clean = cleanEngineFiles(root, { owned: writtenOrKept, extensionPaths, templatePaths: protectedPaths, mirrors })
     report.push(clean.report)
     if (clean.rollbackCmd) report.push(`  undo: ${clean.rollbackCmd}`)
+    if (clean.deleted > 0 || clean.archived > 0) {
+      report.push(...rebuildMirrors(root, 'stale engine files cleaned'))
+    }
   }
 
   if (core.projectCreated) {
