@@ -53,6 +53,13 @@ module.exports = {
     Run: { model: 'claude-haiku-5-5', effort: 'medium' },
     Core: { model: 'claude-sonnet-5-5', effort: 'medium' },
   },
+  helperModels: {
+    plumb: { model: 'claude-haiku-5-5', effort: 'low' },
+    broker: { model: 'claude-haiku-5-5', effort: 'low' },
+    archivist: { model: 'claude-haiku-5-5', effort: 'low' },
+    'asset-describer': { model: 'claude-haiku-5-5', effort: 'low' },
+    executor: { model: 'claude-haiku-5-5', effort: 'low' },
+  },
   writeZones: ['.claude', '.devtool/features'],
 
   // The instruction weight per call step and the step count by cache read.

@@ -418,6 +418,13 @@ module.exports = {
     Run: { model: 'GLM-5.3-Flash', effort: 'high' },
     Core: { model: 'GLM-5.3-Flash', effort: 'high' },
   },
+  helperModels: {
+    plumb: { model: 'glm-5.3-flash', effort: 'low' },
+    broker: { model: 'glm-5.3-flash', effort: 'low' },
+    archivist: { model: 'glm-5.3-flash', effort: 'low' },
+    'asset-describer': { model: 'glm-5.3-flash', effort: 'low' },
+    executor: { model: 'glm-5.3-flash', effort: 'low' },
+  },
   writeZones: ['.zcode', '.devtool/features'],
   rolesDir: '.zcode/agents',
   onDemandRolesDir: '.zcode/agents/on-demand',

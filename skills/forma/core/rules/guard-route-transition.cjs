@@ -31,6 +31,9 @@
  * Pure functions over card/prompt text: no file system, no engine paths, no network.
  */
 
+const fs = require('fs');
+const path = require('path');
+
 const POSITION_MARKERS = ['holding course', 'counting cost', 'assembling', 'preserving'];
 // The nodes that may hold an executing card (`in-progress`): Run, and Kit/Intent on the short routes.
 const EXECUTORS = ['Run', 'Kit', 'Intent'];
@@ -152,6 +155,111 @@ function normalize(value) {
   return s && s !== 'null' ? s : null;
 }
 
+/** Read `card_stays_in_epic` policy from boards.json (defaults to true when contract_version === "2.0"). */
+function readCardStaysInEpicPolicy(root) {
+  const candidates = [];
+  if (root) {
+    candidates.push(path.join(root, '.forma', 'board', 'boards.json'));
+    candidates.push(path.join(root, 'skills', 'forma', 'core', 'board', 'boards.json'));
+  }
+  candidates.push(path.resolve(__dirname, '../board/boards.json'));
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (raw && typeof raw.card_stays_in_epic === 'boolean') return raw.card_stays_in_epic;
+      if (raw && String(raw.contract_version || '') === '2.0') return true;
+      return false;
+    } catch { /* try next candidate */ }
+  }
+  return true;
+}
+
+/** Normalize an epic value to a comparable identity ({ number, code, key, raw }) or null when absent. */
+function normalizeEpicId(epic) {
+  const raw = normalize(epic);
+  if (!raw) return null;
+  const lane = resolveEpicLane(epic);
+  if (lane) {
+    return { number: lane.number, code: lane.code, key: String(lane.number), raw };
+  }
+  const numM = /^(\d+)(?:\b|\.)/.exec(raw);
+  if (numM) {
+    return { number: Number(numM[1]), code: null, key: String(Number(numM[1])), raw };
+  }
+  return { number: null, code: raw.toLowerCase(), key: raw.toLowerCase(), raw };
+}
+
+/**
+ * Enforce `card_stays_in_epic` (boards.json contract_version 2.0):
+ * an existing card cannot change its epic to a different epic.
+ * New cards (no previous epic) and same-epic transitions are allowed.
+ */
+function checkCardStaysInEpic({ previousEpic, nextEpic, previousCard, nextCard, root, cardStaysInEpic } = {}) {
+  const enforced = typeof cardStaysInEpic === 'boolean'
+    ? cardStaysInEpic
+    : readCardStaysInEpicPolicy(root);
+  if (!enforced) return { allowed: true, enforced: false };
+
+  const prevRaw = previousEpic !== undefined
+    ? previousEpic
+    : (previousCard != null ? frontmatterField(previousCard, 'epic') : null);
+  const hasNextInput = nextEpic !== undefined || nextCard != null;
+  const nextRaw = nextEpic !== undefined
+    ? nextEpic
+    : (nextCard != null ? frontmatterField(nextCard, 'epic') : null);
+
+  const prev = normalizeEpicId(prevRaw);
+  // New card creation or legacy card without a prior epic is allowed.
+  if (!prev) return { allowed: true, enforced: true };
+  if (!hasNextInput) return { allowed: true, enforced: true };
+
+  const next = normalizeEpicId(nextRaw);
+  if (!next) {
+    return {
+      allowed: false,
+      enforced: true,
+      code: 'epic_change_forbidden',
+      rule: 'card_stays_in_epic',
+      fromEpic: prev.raw,
+      toEpic: null,
+      reason: 'card_stays_in_epic (epic_change_forbidden): existing card epic "' + prev.raw
+        + '" cannot be cleared; a card stays in its original epic (boards.json contract_version 2.0)',
+    };
+  }
+  if (prev.key !== next.key) {
+    return {
+      allowed: false,
+      enforced: true,
+      code: 'epic_change_forbidden',
+      rule: 'card_stays_in_epic',
+      fromEpic: prev.raw,
+      toEpic: next.raw,
+      fromNumber: prev.number,
+      toNumber: next.number,
+      reason: 'card_stays_in_epic (epic_change_forbidden): cannot move existing card from epic "'
+        + prev.raw + '" to "' + next.raw + '"; a card stays in its original epic (boards.json contract_version 2.0)',
+    };
+  }
+  return {
+    allowed: true,
+    enforced: true,
+    fromEpic: prev.raw,
+    toEpic: next.raw,
+  };
+}
+
+/**
+ * Validate a card edit/write against `card_stays_in_epic`.
+ * New card creation (`previousCard` empty/null) is allowed; changing `epic` on an existing card is blocked.
+ */
+function checkCardEdit({ previousCard, nextCard, root, cardStaysInEpic } = {}) {
+  if (previousCard == null || String(previousCard).trim() === '') {
+    return { allowed: true, isNewCard: true };
+  }
+  return checkCardStaysInEpic({ previousCard, nextCard, root, cardStaysInEpic });
+}
+
 /**
  * The route gate for a handover to execution (and 10-epic stage/lane invariants).
  *   checkTransition({ to: 'run', status: 'review', assignee: 'Intent', epic: '7. Channels' })
@@ -159,7 +267,35 @@ function normalize(value) {
  *   to 'accept'|'close' from backlog/todo on Epic 7 (production)
  *     -> { allowed: false, reason: '...' }
  */
-function checkTransition({ to, status, assignee, hasKit, epic, plumbMatched, roleQualityGatePassed } = {}) {
+function checkTransition({
+  to,
+  status,
+  assignee,
+  hasKit,
+  epic,
+  previousEpic,
+  nextEpic,
+  previousCard,
+  nextCard,
+  root,
+  cardStaysInEpic,
+  plumbMatched,
+  roleQualityGatePassed,
+} = {}) {
+  if (previousEpic !== undefined || nextEpic !== undefined || (previousCard != null && nextCard != null)) {
+    const epicStay = checkCardStaysInEpic({
+      previousEpic: previousEpic !== undefined
+        ? previousEpic
+        : (previousCard != null ? frontmatterField(previousCard, 'epic') : epic),
+      nextEpic: nextEpic !== undefined
+        ? nextEpic
+        : (nextCard != null ? frontmatterField(nextCard, 'epic') : epic),
+      root,
+      cardStaysInEpic,
+    });
+    if (!epicStay.allowed) return epicStay;
+  }
+
   const s = normalize(status);
   const a = normalize(assignee);
   const lane = resolveEpicLane(epic);
@@ -378,6 +514,10 @@ module.exports = {
   resolveEpicLane,
   frontmatterField,
   readCardState,
+  readCardStaysInEpicPolicy,
+  normalizeEpicId,
+  checkCardStaysInEpic,
+  checkCardEdit,
   checkTransition,
   checkReturnRoute,
   checkRunDispatch,

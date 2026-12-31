@@ -6,18 +6,20 @@ Every code carries a human name beside it; the code is the address, the name rid
 
 Under the clean v2.0 `stage:executor` contour model (`contract_version: "2.0"`), each epic on the board is a contour template over the universal spine `intent -> spec -> kit -> run -> intent -> human -> core` — organized into **2 production contours** (`Intent` #9, `Run` #7), **2 short gateways** (`Plumb` #8, `Kit` #3), and **6 trigger workshops** (`Broker` #1, `Archivist` #2, `Describer` #4, `Core` #5, `Spec` #6, `Executor` #10):
 
+<!-- gen:epics-table:start -->
 | № | Code | Owner | Class | Lane class | Approval mode | Mono-function |
 |---|---|---|---|---|---|---|
 | 1 | `analytics` | `Broker` | helper | workshop | `human_required` | only configures models, presets, and routing economics |
 | 2 | `structure` | `Archivist` | helper | workshop | `core_auto_human_on_alert` | only collects and maintains project documentation |
-| 3 | `protocol` | `Kit` | node | gateway | `gateway_no_human` | only creates and extends `Run` roles (mandatory `role_quality_gate` before returning to Epic 8 `Plumb`) |
-| 4 | `resources` | `Describer` | helper | workshop | `core_auto_human_on_alert` | only describes and indexes project assets |
-| 5 | `balance` | `Core` | node | workshop | `human_on_verdict` | only audits cycle balance and systemic order (internal slots `spec:core -> kit:core -> run:core -> human:human -> core:core`) |
+| 3 | `protocol` | `Kit` | node | gateway | `gateway_no_human` | only creates and extends Run roles |
+| 4 | `resources` | `Describer` | helper | workshop | `core_auto_human_on_alert` | only describes and indexes project resources and assets |
+| 5 | `balance` | `Core` | node | workshop | `human_on_verdict` | only audits cycle balance and systemic order |
 | 6 | `discussion` | `Spec` | node | workshop | `core_only` | only slices goals into executable tasks and waves |
-| 7 | `channels` | `Run` | node | production | `human_on_accept` | only executes production work by card and kit (`spec:spec/intent`, conditional `kit:plumb/kit?`) |
-| 8 | `competencies` | `Plumb` | helper | gateway | `gateway_no_human` | only matches tasks to catalog roles and runs serial role evaluations (batch tasks in Epic 8 are led by `Kit`) |
+| 7 | `channels` | `Run` | node | production | `human_on_accept` | only executes production work by card and kit |
+| 8 | `competencies` | `Plumb` | helper | gateway | `gateway_no_human` | only matches tasks to catalog roles and runs serial role evaluations (batch tasks led by Kit) |
 | 9 | `results` | `Intent` | node | production | `human_required` | only runs solo production, umbrella checklists, and human decisions |
 | 10 | `template` | `Executor` | helper | workshop | `core_only` | only maintains project hygiene, config order, and template export |
+<!-- gen:epics-table:end -->
 
 **Card residency (`card_stays_in_epic`) & protocol edits outside Epic 3:** cards never jump between epics — a card born in Epic 6 (`Spec`), Epic 7 (`Run`), or Epic 8 (`Plumb`) lives and closes in its own epic. Epic 3 `Kit` (`protocol`) exclusively creates and extends `Run` roles (and leads batch role-evaluation tasks in Epic 8 `Plumb`); protocol/infra changes route by domain: project hygiene and config order -> Epic 10 `Executor` (`template`); protocol engineering, scripts, and hooks -> Epic 7 `Run` (with a standalone Epic 6 `Spec` card only for substantial spec/decomposition work); micro-edits -> Epic 9 `Intent` (`results`).
 

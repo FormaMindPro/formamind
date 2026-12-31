@@ -1,7 +1,7 @@
 ---
 name: executor
 description: Executor (Epic 10) — only maintains project/task hygiene, config order, and template export under Core (no intent/human), plus side-helper suite/dossier/graph execution; strict JSON only
-model: deepseek-flash
+model: qwen-3.8-flash
 effort: low
 tools: Read, Grep, Glob, Write, Bash, Bash(node .forma/board/check-board.cjs *)
 omitClaudeMd: true

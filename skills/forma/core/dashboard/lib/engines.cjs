@@ -87,7 +87,7 @@ const TRANSCRIPT_FIELDS = ['findSubagent', 'stepOf', 'mainSessions', 'mainStepOf
  * provider report, and a project whose provider has none simply gets no cost block. The strict
  * "the whole shape is declared" check (the adapters' tests) skips this group as well.
  */
-const OPTIONAL_FIELDS = ['cost', 'isolation', 'antigravityModelMap'];
+const OPTIONAL_FIELDS = ['cost', 'isolation', 'antigravityModelMap', 'helperModels'];
 
 /** The type of every shape field; `validateAdapter` checks it. */
 const SHAPE = {
@@ -119,6 +119,7 @@ const SHAPE = {
   capabilities: 'object',
   isolation: 'object',
   nodeModels: 'object',
+  helperModels: 'object',
   antigravityModelMap: 'object',
   writeZones: 'array',
 };
@@ -138,6 +139,8 @@ const SOURCE_FIELDS = {
 const CAPABILITY_FIELDS = ['subagents', 'sendMessage', 'hooks', 'mcp'];
 /** The five nodes of the `nodeModels` table. */
 const NODES = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
+/** The five lightweight helper roles of the optional `helperModels` table. */
+const HELPERS = ['plumb', 'broker', 'archivist', 'asset-describer', 'executor'];
 // The mode labels are canonical ru strings of the dictionary; the byte-exact values are pinned by tests.
 const MODE_FULL = ruMsg('engines.mode_full');
 const MODE_DEGRADED = ruMsg('engines.mode_degraded');
@@ -157,7 +160,7 @@ function validateAdapter(adapter) {
   for (const field of Object.keys(adapter)) {
     if (field !== 'dir' && !(field in SHAPE)) problems.push(ruMsg('engines.field_unknown', { field }));
   }
-  const { sources, capabilities, nodeModels, writeZones } = adapter;
+  const { sources, capabilities, nodeModels, helperModels, writeZones } = adapter;
   if (typeOf(sources) === 'object') {
     for (const [k, v] of Object.entries(sources)) {
       if (!(k in SOURCE_FIELDS)) problems.push(ruMsg('engines.sources_field_unknown', { key: k }));
@@ -175,6 +178,12 @@ function validateAdapter(adapter) {
     for (const [node, row] of Object.entries(nodeModels)) {
       if (!NODES.includes(node)) problems.push(ruMsg('engines.node_unknown', { node }));
       else if (typeOf(row) !== 'object' || typeof row.model !== 'string' || typeof row.effort !== 'string') problems.push(ruMsg('engines.node_shape', { node }));
+    }
+  }
+  if (typeOf(helperModels) === 'object') {
+    for (const [helper, row] of Object.entries(helperModels)) {
+      if (!HELPERS.includes(helper)) problems.push(ruMsg('engines.node_unknown', { node: helper }));
+      else if (typeOf(row) !== 'object' || typeof row.model !== 'string' || typeof row.effort !== 'string') problems.push(ruMsg('engines.node_shape', { node: helper }));
     }
   }
   if (Array.isArray(writeZones) && writeZones.some((x) => typeof x !== 'string')) problems.push(ruMsg('engines.writezones_strings'));

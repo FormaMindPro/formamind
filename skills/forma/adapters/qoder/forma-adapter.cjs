@@ -190,6 +190,14 @@ const NODE_MODELS = {
   Core: { model: 'deepseek-flash', effort: 'max' },
 };
 
+const HELPER_MODELS = {
+  plumb: { model: 'qwen-3.8-flash', effort: 'low' },
+  broker: { model: 'qwen-3.8-flash', effort: 'low' },
+  archivist: { model: 'qwen-3.8-flash', effort: 'low' },
+  'asset-describer': { model: 'qwen-3.8-flash', effort: 'low' },
+  executor: { model: 'qwen-3.8-flash', effort: 'low' },
+};
+
 module.exports = {
   engine: 'qoder',
   id: 'qoder',
@@ -207,6 +215,7 @@ module.exports = {
   },
   capabilities: { subagents: false, sendMessage: false, hooks: true, mcp: true },
   nodeModels: NODE_MODELS,
+  helperModels: HELPER_MODELS,
   writeZones: ['.qoder', '.devtool/features'],
   engineRulesFile: '.qoder/engine/qoder-8.md',
 
