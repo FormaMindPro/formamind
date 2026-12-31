@@ -6,7 +6,7 @@ effort: high
 
 Read this file at the moment of choosing a lane/epic: `Intent` before the first call on a task, `Spec` while slicing a wave or segment. The law it serves — `AGENTS.md` §2 "Route", §6 card labels, §7 board and 10 epics (`boards.json` v2.0); details — `.forma/manual/en/03-protocol/ROUTES.md`. Project settings — small-task limit, external mechanical model, batch acceptance, parallel `Run` per wave, the dispatcher — live in `project/config/PROJECT.md`, "Routes".
 
-**Pure 10-epic contract (v2.0):** routing is defined solely by `epic` and `boards.json` (`stage:executor`). Legacy `route-0..8` and `over-1..4` labels are retired from active use.
+**Pure 10-epic contract (v2.0) & card residency (`card_stays_in_epic`):** routing is defined solely by `epic` and `boards.json` (`stage:executor`). Legacy `route-0..8` and `over-1..4` labels are retired from active use. Cards **never jump** between epics: a production task lives and closes in Epic 7 (`Run`); standalone cards in Epic 6 (`Spec`), Epic 8 (`Plumb`, led by `Kit` for batch serial evaluations), or Epic 3 (`Kit`) are opened only for that workshop's own standalone work.
 
 ## 10-Epic `stage:executor` Model
 
@@ -29,7 +29,8 @@ Each of the **10 epics in `boards.json`** defines a concrete card template (`sta
 | Asset indexing and resource graphs (under `Core`, human on alert only) | **Epic 4 `Describer`** (`resources`) | `spec:cards -> kit:describer -> run:describer -> core:core` |
 | Cycle balance audit and systemic verdict | **Epic 5 `Core`** (`balance`) | `spec:core -> kit:core -> run:core -> human -> core:core` (never `intent`) |
 | Project hygiene, config order, template export (under `Core`, no human) | **Epic 10 `Executor`** (`template`) | `spec:core -> kit:executor -> run:executor -> core:core` |
-| Protocol/engine engineering (scripts, hooks, adapters, law) | **Epic 6 `Spec` -> Epic 7 `Run`** (or **Epic 9 `Intent`** for micro-edits) | Production chain with `goal-protocol` label |
+| Protocol/engine engineering (scripts, hooks, adapters, law) | **Epic 7 `Run`** (standalone **Epic 6 `Spec`** card only for large specs; **Epic 9 `Intent`** for micro-edits) | Production chain with `goal-protocol` label |
+| Batch/serial role evaluation across a wave of cards | **Epic 8 `Plumb`** (`competencies`, led by `Kit`) | `spec:spec/kit -> kit:kit/plumb -> run:plumb` (no `intent`/`human`/`core`) |
 
 **Returns on failure:** never return directly to `Run` — role/kit defects return via **Epic 8 `Plumb` -> Epic 3 `Kit`**; slicing, criteria, or exhausted-budget defects return to **Epic 6 `Spec`**.
 
