@@ -6,8 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const { buildFormaTreeModel } = require(path.join(REPO_ROOT, '.forma/dashboard/data/forma-tree-model.cjs'));
+const PROTO_ROOT = path.resolve(__dirname, '..');
+const LIVE_ROOT = path.resolve(__dirname, '..', '..', '..');
+const HAS_LIVE_PROJECT = fs.existsSync(path.join(LIVE_ROOT, '.forma', 'board', 'boards.json'))
+  && fs.existsSync(path.join(LIVE_ROOT, 'AGENTS.md'));
+const { buildFormaTreeModel } = require(path.join(PROTO_ROOT, 'skills', 'forma', 'core', 'dashboard', 'data', 'forma-tree-model.cjs'));
 
 function tmpBase() {
   const base = process.env.FORMA_TEST_TMP || os.tmpdir();
@@ -15,8 +18,42 @@ function tmpBase() {
   return fs.mkdtempSync(path.join(base, 'forma-tree-model-'));
 }
 
+let sharedFixtureRoot = null;
+function getProjectRoot() {
+  if (HAS_LIVE_PROJECT) return LIVE_ROOT;
+  if (sharedFixtureRoot) return sharedFixtureRoot;
+  const fx = tmpBase();
+  const coreSrc = path.join(PROTO_ROOT, 'skills', 'forma', 'core');
+  fs.copyFileSync(path.join(coreSrc, 'AGENTS.md'), path.join(fx, 'AGENTS.md'));
+  fs.mkdirSync(path.join(fx, '.forma', 'board'), { recursive: true });
+  fs.copyFileSync(path.join(coreSrc, 'board', 'boards.json'), path.join(fx, '.forma', 'board', 'boards.json'));
+  fs.copyFileSync(path.join(coreSrc, 'engines.json'), path.join(fx, '.forma', 'engines.json'));
+  const pkg = JSON.parse(fs.readFileSync(path.join(PROTO_ROOT, 'package.json'), 'utf8'));
+  fs.writeFileSync(path.join(fx, '.forma', 'install-manifest.json'), JSON.stringify({ version: pkg.version }));
+  fs.mkdirSync(path.join(fx, '.forma', 'protocol'), { recursive: true });
+  fs.copyFileSync(path.join(PROTO_ROOT, 'package.json'), path.join(fx, '.forma', 'protocol', 'package.json'));
+  fs.cpSync(path.join(coreSrc, 'agents-canon'), path.join(fx, '.forma', 'protocol', 'skills', 'forma', 'core', 'agents-canon'), { recursive: true });
+  fs.mkdirSync(path.join(fx, 'project', 'config'), { recursive: true });
+  fs.writeFileSync(path.join(fx, 'project', 'config', 'PROJECT.md'), '# Project Config\n\nAttempts: 3\nVolume: 25\n');
+  fs.writeFileSync(path.join(fx, 'project', 'config', 'RULES.md'), '# Project Rules\n\nRule 1.\n');
+  fs.mkdirSync(path.join(fx, '.opencode', 'rules'), { recursive: true });
+  fs.copyFileSync(
+    path.join(PROTO_ROOT, 'skills', 'forma', 'adapters', 'opencode', 'rules', 'opencode-8.md'),
+    path.join(fx, '.opencode', 'rules', 'opencode-8.md')
+  );
+  sharedFixtureRoot = fx;
+  return fx;
+}
+
+test.after(() => {
+  if (sharedFixtureRoot) {
+    try { fs.rmSync(sharedFixtureRoot, { recursive: true, force: true }); } catch {}
+    sharedFixtureRoot = null;
+  }
+});
+
 test('buildFormaTreeModel returns 25 subsystems across 4 layers with version drift check', () => {
-  const model = buildFormaTreeModel(REPO_ROOT);
+  const model = buildFormaTreeModel(getProjectRoot());
 
   assert.equal(model.subsystems.length, 25);
   assert.equal(model.layers.length, 4);
@@ -35,7 +72,7 @@ test('buildFormaTreeModel returns 25 subsystems across 4 layers with version dri
 });
 
 test('AGENTS.md section lines sum to total lines and startup budget is exact', () => {
-  const model = buildFormaTreeModel(REPO_ROOT);
+  const model = buildFormaTreeModel(getProjectRoot());
   const sum = model.meta.agentsSections.reduce((acc, s) => acc + s.lines, 0);
   assert.equal(sum, model.meta.agentsMdLines);
   assert.ok(model.meta.agentsMdLines > 0);
@@ -49,7 +86,7 @@ test('AGENTS.md section lines sum to total lines and startup budget is exact', (
 });
 
 test('Human actor exists and no direct Intent -> Core flow edge exists', () => {
-  const model = buildFormaTreeModel(REPO_ROOT);
+  const model = buildFormaTreeModel(getProjectRoot());
   const byId = new Map(model.items.map((i) => [i.id, i]));
   assert.ok(byId.has('a-human'));
 
@@ -62,7 +99,7 @@ test('Human actor exists and no direct Intent -> Core flow edge exists', () => {
 });
 
 test('all 4 edge types are populated and bidirectional pairs have non-zero distinct pairOffset', () => {
-  const model = buildFormaTreeModel(REPO_ROOT);
+  const model = buildFormaTreeModel(getProjectRoot());
   for (const t of ['flow', 'return', 'data', 'hook']) {
     assert.ok(model.edges.some((e) => e.type === t), 'edge type ' + t + ' must be non-empty');
   }
@@ -85,8 +122,9 @@ test('all 4 edge types are populated and bidirectional pairs have non-zero disti
 });
 
 test('all 10 boards match boards.json contract and 5 KPI vectors are preserved', () => {
-  const boardsJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.forma/board/boards.json'), 'utf8'));
-  const model = buildFormaTreeModel(REPO_ROOT);
+  const root = getProjectRoot();
+  const boardsJson = JSON.parse(fs.readFileSync(path.join(root, '.forma/board/boards.json'), 'utf8'));
+  const model = buildFormaTreeModel(root);
 
   assert.equal(model.vectors.length, boardsJson.vectors.length);
   assert.deepEqual(
@@ -106,7 +144,7 @@ test('all 10 boards match boards.json contract and 5 KPI vectors are preserved',
 });
 
 test('all 6 shared on-demand leaves link to multiple owners and 20 prohibitions are present', () => {
-  const model = buildFormaTreeModel(REPO_ROOT);
+  const model = buildFormaTreeModel(getProjectRoot());
   const odGroup = model.items.find((i) => i.id === 'g-ondemand');
   assert.ok(odGroup && Array.isArray(odGroup.children));
 
@@ -128,22 +166,26 @@ test('all 6 shared on-demand leaves link to multiple owners and 20 prohibitions 
   assert.ok(intent.prohibitions.includes(20));
 });
 
-test('every path and paths[] entry on every item and L1 child exists on disk', () => {
-  const model = buildFormaTreeModel(REPO_ROOT);
+test('every path and paths[] entry on every item and L1 child exists on disk', (t) => {
+  if (!HAS_LIVE_PROJECT) {
+    t.skip('Full disk path check requires an installed project workspace');
+    return;
+  }
+  const model = buildFormaTreeModel(LIVE_ROOT);
 
   for (const item of model.items) {
     if (item.path) {
-      assert.ok(fs.existsSync(path.join(REPO_ROOT, item.path)), 'missing item.path: ' + item.path);
+      assert.ok(fs.existsSync(path.join(LIVE_ROOT, item.path)), 'missing item.path: ' + item.path);
     }
     for (const p of item.paths || []) {
-      assert.ok(fs.existsSync(path.join(REPO_ROOT, p)), 'missing item.paths entry: ' + p);
+      assert.ok(fs.existsSync(path.join(LIVE_ROOT, p)), 'missing item.paths entry: ' + p);
     }
     for (const child of item.children || []) {
       if (child.path) {
-        assert.ok(fs.existsSync(path.join(REPO_ROOT, child.path)), 'missing child.path: ' + child.path);
+        assert.ok(fs.existsSync(path.join(LIVE_ROOT, child.path)), 'missing child.path: ' + child.path);
       }
       for (const p of child.paths || []) {
-        assert.ok(fs.existsSync(path.join(REPO_ROOT, p)), 'missing child.paths entry: ' + p);
+        assert.ok(fs.existsSync(path.join(LIVE_ROOT, p)), 'missing child.paths entry: ' + p);
       }
     }
   }

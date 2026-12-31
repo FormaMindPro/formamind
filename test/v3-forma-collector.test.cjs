@@ -6,8 +6,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const collector = require(path.join(REPO_ROOT, '.forma', 'dashboard', 'data', 'v3-forma-project.cjs'));
+const PROTO_ROOT = path.resolve(__dirname, '..');
+const LIVE_ROOT = path.resolve(__dirname, '..', '..', '..');
+const HAS_LIVE_PROJECT = fs.existsSync(path.join(LIVE_ROOT, '.forma', 'board', 'boards.json'))
+  && fs.existsSync(path.join(LIVE_ROOT, 'AGENTS.md'));
+const collector = require(path.join(PROTO_ROOT, 'skills', 'forma', 'core', 'dashboard', 'data', 'v3-forma-project.cjs'));
 
 function getTmpBase() {
   const envTmp = process.env.FORMA_TEST_TMP;
@@ -192,8 +195,12 @@ test('resolveSec8ForEngine counts lines without trailing-newline +1 bug', () => 
   }
 });
 
-test('live repository collector counts match canon and exclude test scripts', () => {
-  const data = collector.collectFormaAndProject(REPO_ROOT);
+test('live repository collector counts match canon and exclude test scripts', (t) => {
+  if (!HAS_LIVE_PROJECT) {
+    t.skip('Standalone protocol repo checkout (no parent installed project)');
+    return;
+  }
+  const data = collector.collectFormaAndProject(LIVE_ROOT);
   const forma = data.forma;
   assert.ok(forma);
 
@@ -228,7 +235,7 @@ test('live repository collector counts match canon and exclude test scripts', ()
 
   for (const el of forma.engineLaws || []) {
     if (!el.sec8Exists || !el.sec8Path) continue;
-    const raw = fs.readFileSync(path.join(REPO_ROOT, el.sec8Path), 'utf8');
+    const raw = fs.readFileSync(path.join(LIVE_ROOT, el.sec8Path), 'utf8');
     const expected = raw ? raw.replace(/\r?\n$/, '').split(/\r?\n/).length : 0;
     assert.equal(el.lines, expected, 'Line count mismatch for ' + el.sec8Path);
   }

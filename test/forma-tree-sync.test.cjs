@@ -7,9 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const BUILDER_SCRIPT = path.join(REPO_ROOT, '.forma', 'scripts', 'build-forma-tree-html.cjs');
-const CHECK_MODULE = path.join(REPO_ROOT, '.forma', 'board', 'checks', 'forma-tree-sync.cjs');
+const PROTO_ROOT = path.resolve(__dirname, '..');
+const LIVE_ROOT = path.resolve(__dirname, '..', '..', '..');
+const HAS_LIVE_PROJECT = fs.existsSync(path.join(LIVE_ROOT, '.forma', 'board', 'boards.json'))
+  && fs.existsSync(path.join(LIVE_ROOT, 'AGENTS.md'));
+const BUILDER_SCRIPT = path.join(PROTO_ROOT, 'skills', 'forma', 'core', 'scripts', 'build-forma-tree-html.cjs');
+const CHECK_MODULE = path.join(PROTO_ROOT, 'skills', 'forma', 'core', 'board', 'checks', 'forma-tree-sync.cjs');
 
 const builder = require(BUILDER_SCRIPT);
 const formaTreeSync = require(CHECK_MODULE);
@@ -20,9 +23,30 @@ function makeTmpDir(prefix) {
   return fs.mkdtempSync(path.join(base, prefix));
 }
 
+let sharedFixtureRoot = null;
+function getTargetRoot() {
+  if (HAS_LIVE_PROJECT) return LIVE_ROOT;
+  if (sharedFixtureRoot) return sharedFixtureRoot;
+  const fx = makeTmpDir('forma-tree-sync-fx-');
+  const coreSrc = path.join(PROTO_ROOT, 'skills', 'forma', 'core');
+  fs.copyFileSync(path.join(coreSrc, 'AGENTS.md'), path.join(fx, 'AGENTS.md'));
+  fs.mkdirSync(path.join(fx, '.forma', 'board'), { recursive: true });
+  fs.copyFileSync(path.join(coreSrc, 'board', 'boards.json'), path.join(fx, '.forma', 'board', 'boards.json'));
+  fs.copyFileSync(path.join(coreSrc, 'engines.json'), path.join(fx, '.forma', 'engines.json'));
+  sharedFixtureRoot = fx;
+  return fx;
+}
+
+test.after(() => {
+  if (sharedFixtureRoot) {
+    try { fs.rmSync(sharedFixtureRoot, { recursive: true, force: true }); } catch {}
+    sharedFixtureRoot = null;
+  }
+});
+
 function runBuilder(args) {
   return spawnSync(process.execPath, [BUILDER_SCRIPT, ...args], {
-    cwd: REPO_ROOT,
+    cwd: PROTO_ROOT,
     encoding: 'utf8'
   });
 }
@@ -38,10 +62,11 @@ test('forma-tree-sync returns [] when project/docs/forma-tree-board.html is abse
 });
 
 test('build-forma-tree-html.cjs --write generates deterministic HTML with 25 subsystems, markers, Human, 4 toggles, and no false n-intent->n-core flow edge', () => {
+  const targetRoot = getTargetRoot();
   const tmp = makeTmpDir('forma-tree-gen-');
   try {
     const outPath = path.join(tmp, 'project', 'docs', 'forma-tree-board.html');
-    const writeRes = runBuilder(['--write', '--root', REPO_ROOT, '--out', outPath]);
+    const writeRes = runBuilder(['--write', '--root', targetRoot, '--out', outPath]);
     assert.equal(writeRes.status, 0, writeRes.stderr || writeRes.stdout);
     assert.ok(fs.existsSync(outPath), 'HTML output file should exist');
 
@@ -68,33 +93,36 @@ test('build-forma-tree-html.cjs --write generates deterministic HTML with 25 sub
     assert.equal(falseEdge, undefined, 'must NOT contain false n-intent -> n-core flow edge');
 
     // --check against identical file must pass
-    const checkRes = runBuilder(['--check', '--root', REPO_ROOT, '--out', outPath]);
+    const checkRes = runBuilder(['--check', '--root', targetRoot, '--out', outPath]);
     assert.equal(checkRes.status, 0, checkRes.stderr || checkRes.stdout);
 
     // Determinism: building twice yields byte-for-byte identical HTML
-    const a = builder.buildFormaTreeHtml(REPO_ROOT).html;
-    const b = builder.buildFormaTreeHtml(REPO_ROOT).html;
+    const a = builder.buildFormaTreeHtml(targetRoot).html;
+    const b = builder.buildFormaTreeHtml(targetRoot).html;
     assert.equal(a, b, 'buildFormaTreeHtml must be deterministic');
 
     // Board gate on live repo must pass when synced
-    assert.deepEqual(formaTreeSync.run({ root: REPO_ROOT }), []);
+    if (HAS_LIVE_PROJECT) {
+      assert.deepEqual(formaTreeSync.run({ root: LIVE_ROOT }), []);
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
 test('tampering with generated HTML causes --check exit 1 and forma-tree-sync finding', () => {
+  const targetRoot = getTargetRoot();
   const tmp = makeTmpDir('forma-tree-drift-');
   try {
     const outPath = path.join(tmp, 'project', 'docs', 'forma-tree-board.html');
-    const writeRes = runBuilder(['--write', '--root', REPO_ROOT, '--out', outPath]);
+    const writeRes = runBuilder(['--write', '--root', targetRoot, '--out', outPath]);
     assert.equal(writeRes.status, 0, writeRes.stderr || writeRes.stdout);
 
     // Tamper with generated HTML
     const original = fs.readFileSync(outPath, 'utf8');
     fs.writeFileSync(outPath, original + '\n<!-- tampered -->\n', 'utf8');
 
-    const checkRes = runBuilder(['--check', '--root', REPO_ROOT, '--out', outPath]);
+    const checkRes = runBuilder(['--check', '--root', targetRoot, '--out', outPath]);
     assert.equal(checkRes.status, 1, '--check must exit 1 on drift');
     assert.match(checkRes.stderr + checkRes.stdout, /DRIFT/);
 
