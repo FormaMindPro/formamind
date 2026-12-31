@@ -8,18 +8,19 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+const PROTO_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const INSTALLED_SCRIPT = path.join(REPO_ROOT, '.forma', 'scripts', 'check-model-heterogeneity.cjs');
 const CANONICAL_SCRIPT = path.join(
-  REPO_ROOT,
-  '.forma',
-  'protocol',
+  PROTO_ROOT,
   'skills',
   'forma',
   'core',
   'scripts',
   'check-model-heterogeneity.cjs'
 );
+const HAS_INSTALLED = fs.existsSync(INSTALLED_SCRIPT);
+const SCRIPT_PATH = HAS_INSTALLED ? INSTALLED_SCRIPT : CANONICAL_SCRIPT;
 
 const {
   classifyFamily,
@@ -27,7 +28,7 @@ const {
   checkModelsHeterogeneity,
   checkProjectMdNodeDefaultsSync,
   runCheck,
-} = require(INSTALLED_SCRIPT);
+} = require(SCRIPT_PATH);
 
 function sha256File(filePath) {
   const buf = fs.readFileSync(filePath);
@@ -50,7 +51,11 @@ function writeProjectFixture(dir, modelsObj, projectMdText) {
 }
 
 describe('check-model-heterogeneity', () => {
-  it('maintains 1:1 SHA-256 parity between installed script and canonical core mirror', () => {
+  it('maintains 1:1 SHA-256 parity between installed script and canonical core mirror', (t) => {
+    if (!HAS_INSTALLED) {
+      t.skip('Installed .forma/scripts not present in standalone protocol checkout');
+      return;
+    }
     assert.equal(fs.existsSync(INSTALLED_SCRIPT), true, 'installed script must exist');
     assert.equal(fs.existsSync(CANONICAL_SCRIPT), true, 'canonical mirror must exist');
     assert.equal(sha256File(INSTALLED_SCRIPT), sha256File(CANONICAL_SCRIPT));
@@ -163,7 +168,7 @@ describe('check-model-heterogeneity', () => {
 
       const cli = spawnSync(
         process.execPath,
-        [INSTALLED_SCRIPT, '--check', '--require-cross-arbiter', '--root', tmp, '--json'],
+        [SCRIPT_PATH, '--check', '--require-cross-arbiter', '--root', tmp, '--json'],
         { cwd: tmp, encoding: 'utf8', windowsHide: true }
       );
       assert.equal(cli.status, 0);
@@ -207,7 +212,7 @@ describe('check-model-heterogeneity', () => {
 
       const cli = spawnSync(
         process.execPath,
-        [INSTALLED_SCRIPT, '--check', '--require-cross-arbiter', '--root', tmp],
+        [SCRIPT_PATH, '--check', '--require-cross-arbiter', '--root', tmp],
         { cwd: tmp, encoding: 'utf8', windowsHide: true }
       );
       assert.equal(cli.status, 1);
@@ -258,7 +263,7 @@ describe('check-model-heterogeneity', () => {
 
       const cli = spawnSync(
         process.execPath,
-        [INSTALLED_SCRIPT, '--check', '--require-cross-arbiter', '--root', tmp, '--json'],
+        [SCRIPT_PATH, '--check', '--require-cross-arbiter', '--root', tmp, '--json'],
         { cwd: tmp, encoding: 'utf8', windowsHide: true }
       );
       assert.equal(cli.status, 1);
@@ -268,9 +273,13 @@ describe('check-model-heterogeneity', () => {
     }
   });
 
-  it('validates live models.json and PROJECT.md in workspace', () => {
+  it('validates live models.json and PROJECT.md in workspace', (t) => {
     const modelsFile = path.join(REPO_ROOT, 'project', 'config', 'models.json');
     const projectMdFile = path.join(REPO_ROOT, 'project', 'config', 'PROJECT.md');
+    if (!fs.existsSync(modelsFile) || !fs.existsSync(projectMdFile)) {
+      t.skip('Live project/config not present in standalone protocol checkout');
+      return;
+    }
     assert.equal(fs.existsSync(modelsFile), true);
     assert.equal(fs.existsSync(projectMdFile), true);
 

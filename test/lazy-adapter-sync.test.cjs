@@ -14,7 +14,11 @@ const GEN_ROLES_LIVE = path.join(REPO_ROOT, '.forma', 'verify', 'gen-adapter-rol
 const GEN_ROLES_PROTO = path.join(PROTO_ROOT, 'skills', 'forma', 'core', 'verify', 'gen-adapter-roles.cjs');
 const SYNC_ENGINES_LIVE = path.join(REPO_ROOT, '.claude', 'scripts', 'sync-engines.cjs');
 const SYNC_ENGINES_PROTO = path.join(PROTO_ROOT, 'skills', 'forma', 'adapters', 'claude', 'scripts', 'sync-engines.cjs');
-const ACTIVE_ENGINE_SRC = path.join(REPO_ROOT, '.forma', 'scripts', 'active-engine.cjs');
+const ACTIVE_ENGINE_LIVE = path.join(REPO_ROOT, '.forma', 'scripts', 'active-engine.cjs');
+const ACTIVE_ENGINE_PROTO = path.join(PROTO_ROOT, 'skills', 'forma', 'core', 'scripts', 'active-engine.cjs');
+const HAS_LIVE = fs.existsSync(GEN_ROLES_LIVE) && fs.existsSync(SYNC_ENGINES_LIVE) && fs.existsSync(ACTIVE_ENGINE_LIVE);
+const GEN_ROLES_BIN = HAS_LIVE ? GEN_ROLES_LIVE : GEN_ROLES_PROTO;
+const ACTIVE_ENGINE_SRC = HAS_LIVE ? ACTIVE_ENGINE_LIVE : ACTIVE_ENGINE_PROTO;
 const FORMA_BIN = path.join(PROTO_ROOT, 'bin', 'forma.cjs');
 
 function tmpBaseDir() {
@@ -91,8 +95,8 @@ function runGenRoles(args, envOverrides = {}) {
   if (Object.prototype.hasOwnProperty.call(envOverrides, 'FORMA_ENGINE') && envOverrides.FORMA_ENGINE === undefined) {
     delete env.FORMA_ENGINE;
   }
-  return spawnSync(process.execPath, [GEN_ROLES_LIVE, ...args], {
-    cwd: REPO_ROOT,
+  return spawnSync(process.execPath, [GEN_ROLES_BIN, ...args], {
+    cwd: HAS_LIVE ? REPO_ROOT : PROTO_ROOT,
     encoding: 'utf8',
     env,
   });
@@ -208,13 +212,6 @@ test('(d) gen-adapter-roles --apply --adapter all --target project populates all
 });
 
 test('(e) sync-engines --help and --apply --active-only honor active engine without dirtying non-active gemini zone', () => {
-  const helpRes = spawnSync(process.execPath, [SYNC_ENGINES_LIVE, '--help'], {
-    cwd: REPO_ROOT,
-    encoding: 'utf8',
-  });
-  assert.equal(helpRes.status, 0, helpRes.stdout + helpRes.stderr);
-  assert.match(helpRes.stdout, /--active-only/);
-
   const base = fs.mkdtempSync(path.join(tmpBaseDir(), 'lazy-sync-engines-'));
   const proj = path.join(base, 'project');
   const home = path.join(base, 'home');
@@ -226,19 +223,28 @@ test('(e) sync-engines --help and --apply --active-only honor active engine with
     ], { encoding: 'utf8', env });
     assert.equal(init.status, 0, init.stdout + init.stderr);
 
+    const installedSyncEngines = path.join(proj, '.claude', 'scripts', 'sync-engines.cjs');
+    const helpRes = spawnSync(process.execPath, [installedSyncEngines, '--help'], {
+      cwd: proj,
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(helpRes.status, 0, helpRes.stdout + helpRes.stderr);
+    assert.match(helpRes.stdout, /--active-only/);
+
     const geminiIntent = path.join(proj, '.agents', 'plugins', 'forma', 'agents', 'intent.md');
     const sentinel = fs.readFileSync(geminiIntent, 'utf8') + '\n<!-- sentinel-drift -->\n';
     fs.writeFileSync(geminiIntent, sentinel, 'utf8');
 
     const skipRes = spawnSync(process.execPath, [
-      path.join(proj, '.claude', 'scripts', 'sync-engines.cjs'), '--apply', '--active-only',
+      installedSyncEngines, '--apply', '--active-only',
     ], { cwd: proj, encoding: 'utf8', env: { ...env, FORMA_ENGINE: 'claude' } });
     assert.equal(skipRes.status, 0, skipRes.stdout + skipRes.stderr);
     assert.match(skipRes.stdout, /sync-engines: active-only: active engine is "claude"/);
     assert.equal(fs.readFileSync(geminiIntent, 'utf8'), sentinel, 'gemini zone must stay untouched when active engine is claude');
 
     const applyRes = spawnSync(process.execPath, [
-      path.join(proj, '.claude', 'scripts', 'sync-engines.cjs'), '--apply', '--active-only',
+      installedSyncEngines, '--apply', '--active-only',
     ], { cwd: proj, encoding: 'utf8', env: { ...env, FORMA_ENGINE: 'gemini' } });
     assert.equal(applyRes.status, 0, applyRes.stdout + applyRes.stderr);
     assert.notEqual(fs.readFileSync(geminiIntent, 'utf8'), sentinel, 'gemini zone must resync when active engine is gemini');
@@ -247,7 +253,11 @@ test('(e) sync-engines --help and --apply --active-only honor active engine with
   }
 });
 
-test('(f) 1:1 SHA-256 parity between live scripts and .forma/protocol/ canonical mirrors', () => {
+test('(f) 1:1 SHA-256 parity between live scripts and .forma/protocol/ canonical mirrors', (t) => {
+  if (!HAS_LIVE) {
+    t.skip('Installed workspace mirrors not present in standalone protocol checkout');
+    return;
+  }
   assert.equal(sha256(GEN_ROLES_LIVE), sha256(GEN_ROLES_PROTO), 'gen-adapter-roles.cjs must match protocol mirror');
   assert.equal(sha256(SYNC_ENGINES_LIVE), sha256(SYNC_ENGINES_PROTO), 'sync-engines.cjs must match protocol mirror');
 });

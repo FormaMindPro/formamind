@@ -16,14 +16,19 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
+const PROTO_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const ARBITER_INSTALLED = path.join(REPO_ROOT, '.forma', 'scripts', 'blind-arbiter.cjs');
-const ARBITER_MIRROR = path.join(REPO_ROOT, '.forma', 'protocol', 'skills', 'forma', 'core', 'scripts', 'blind-arbiter.cjs');
+const ARBITER_MIRROR = path.join(PROTO_ROOT, 'skills', 'forma', 'core', 'scripts', 'blind-arbiter.cjs');
 const AUTOPILOT_INSTALLED = path.join(REPO_ROOT, '.forma', 'scripts', 'forma-autopilot.cjs');
-const AUTOPILOT_MIRROR = path.join(REPO_ROOT, '.forma', 'protocol', 'skills', 'forma', 'core', 'scripts', 'forma-autopilot.cjs');
+const AUTOPILOT_MIRROR = path.join(PROTO_ROOT, 'skills', 'forma', 'core', 'scripts', 'forma-autopilot.cjs');
 
-const arbiter = require(ARBITER_INSTALLED);
-const autopilot = require(AUTOPILOT_INSTALLED);
+const HAS_INSTALLED = fs.existsSync(ARBITER_INSTALLED) && fs.existsSync(AUTOPILOT_INSTALLED);
+const ARBITER_BIN = HAS_INSTALLED ? ARBITER_INSTALLED : ARBITER_MIRROR;
+const AUTOPILOT_BIN = HAS_INSTALLED ? AUTOPILOT_INSTALLED : AUTOPILOT_MIRROR;
+
+const arbiter = require(ARBITER_BIN);
+const autopilot = require(AUTOPILOT_BIN);
 
 function sha256File(filePath) {
   return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
@@ -51,7 +56,11 @@ function writeTestCard(dir, num, fm, body) {
   return cid;
 }
 
-test('1:1 SHA-256 parity between installed .forma/scripts and .forma/protocol mirrors', () => {
+test('1:1 SHA-256 parity between installed .forma/scripts and .forma/protocol mirrors', (t) => {
+  if (!HAS_INSTALLED) {
+    t.skip('Installed .forma/scripts not present in standalone protocol checkout');
+    return;
+  }
   assert.equal(fs.existsSync(ARBITER_INSTALLED), true);
   assert.equal(fs.existsSync(ARBITER_MIRROR), true);
   assert.equal(
@@ -261,7 +270,7 @@ test('blind-arbiter CLI: --dry-packet, --fixture-response (file & string), and v
 
     const dryRes = spawnSync(
       process.execPath,
-      [ARBITER_INSTALLED, '--card', cid, '--root', tmpRoot, '--engine', 'gemini', '--diff-file', diffPath, '--check-log', logPath, '--dry-packet', '--json'],
+      [ARBITER_BIN, '--card', cid, '--root', tmpRoot, '--engine', 'gemini', '--diff-file', diffPath, '--check-log', logPath, '--dry-packet', '--json'],
       { encoding: 'utf8', windowsHide: true },
     );
     assert.equal(dryRes.status, 0, dryRes.stderr);
@@ -278,7 +287,7 @@ test('blind-arbiter CLI: --dry-packet, --fixture-response (file & string), and v
     const outPath = path.join(tmpRoot, 'out.json');
     const fixRes = spawnSync(
       process.execPath,
-      [ARBITER_INSTALLED, '--card', cid, '--root', tmpRoot, '--engine', 'gemini', '--diff-file', diffPath, '--check-log', logPath, '--fixture-response', fixPath, '--out', outPath, '--json'],
+      [ARBITER_BIN, '--card', cid, '--root', tmpRoot, '--engine', 'gemini', '--diff-file', diffPath, '--check-log', logPath, '--fixture-response', fixPath, '--out', outPath, '--json'],
       { encoding: 'utf8', windowsHide: true },
     );
     assert.equal(fixRes.status, 0, fixRes.stderr);
@@ -406,7 +415,7 @@ test('forma-autopilot: normal progression, --plan --dry-run, --step, --status, -
     // --plan --dry-run must NOT write autopilot-state.json
     const planRes = spawnSync(
       process.execPath,
-      [AUTOPILOT_INSTALLED, '--root', tmpRoot, '--goal', 'goal-wave', '--plan', '--dry-run', '--json'],
+      [AUTOPILOT_BIN, '--root', tmpRoot, '--goal', 'goal-wave', '--plan', '--dry-run', '--json'],
       { encoding: 'utf8', windowsHide: true },
     );
     assert.equal(planRes.status, 0, planRes.stderr);
@@ -419,7 +428,7 @@ test('forma-autopilot: normal progression, --plan --dry-run, --step, --status, -
     // --step persists state
     const stepRes = spawnSync(
       process.execPath,
-      [AUTOPILOT_INSTALLED, '--root', tmpRoot, '--goal', 'goal-wave', '--step', '--json'],
+      [AUTOPILOT_BIN, '--root', tmpRoot, '--goal', 'goal-wave', '--step', '--json'],
       { encoding: 'utf8', windowsHide: true },
     );
     assert.equal(stepRes.status, 0, stepRes.stderr);
@@ -430,7 +439,7 @@ test('forma-autopilot: normal progression, --plan --dry-run, --step, --status, -
     // --status reads state
     const statusRes = spawnSync(
       process.execPath,
-      [AUTOPILOT_INSTALLED, '--root', tmpRoot, '--status', '--json'],
+      [AUTOPILOT_BIN, '--root', tmpRoot, '--status', '--json'],
       { encoding: 'utf8', windowsHide: true },
     );
     assert.equal(statusRes.status, 0, statusRes.stderr);
@@ -439,7 +448,7 @@ test('forma-autopilot: normal progression, --plan --dry-run, --step, --status, -
     // --reset clears counters
     const resetRes = spawnSync(
       process.execPath,
-      [AUTOPILOT_INSTALLED, '--root', tmpRoot, '--reset', '--json'],
+      [AUTOPILOT_BIN, '--root', tmpRoot, '--reset', '--json'],
       { encoding: 'utf8', windowsHide: true },
     );
     assert.equal(resetRes.status, 0, resetRes.stderr);
