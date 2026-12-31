@@ -3,6 +3,18 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.4] - 2026-12-31
+### Added
+- **Built-in marketing connectors, skills, and market document templates (`skills/forma/core/templates/`, `skills/forma/core/skills/`, `.env.example`):** expanded `connectors-catalog.json` to 30 stack-agnostic connectors (adding `postiz`, `buffer`, `smmplanner`, `vk-publishing`, `email-campaigns`, `google-search-console`, `google-analytics-4`, `yandex-metrika`, `yandex-webmaster`, `dataforseo`, `posthog`), added core skills `external-connectors` and `social-publishing` (35 core skills total), and shipped starter market templates (`templates/market/{MARKET.md,icp.md,cjm.md,offer.md}`).
+- **Custom external project templates (`skills/forma/core/extensions/template-cli.cjs`, `scripts/installer/{templates,tui,args}.cjs`):** kept two built-in engine templates (`default`/`none` and `formastack`) and added external `forma-template@1` resolution (`github:<owner>/<repo>[#ref][//subdir]`, git/https URLs, local paths) for `forma init --template <spec>` and `forma template apply <spec>`.
+
+### Changed
+- **Renamed built-in WordPress/Coolify template to `FormaStack` (`templates/formastack/`):** separated stack-specific WordPress + Coolify business tooling from the stack-agnostic engine core (`template.json` v0.2.0, refreshed `treeDigest`, updated tests and manuals).
+- **Unified 10-epic node boundaries and card residency (`AGENTS.md`, `boards.json`, `agents-canon/`, `adapters/`, `manual/{ru,en}/`):** restored Epic 4 `Describer` to its pure lightweight-model asset description/indexing mono-function; moved market research, analysis, and external connector workflows into Epic 9 `Intent` and Epic 7 `Run`; added `card_stays_in_epic` across all manuals and roles; documented `Kit`-led batch serial evaluations in Epic 8 `Plumb`; fixed Epic 2 `Archivist`, Epic 6 `Spec`, Epic 7 `Run`, and Epic 10 `Executor` manual desyncs; and regenerated all 6 engine adapter role mirrors.
+
+### Fixed
+- **Core templates delivery and catalog sync (`scripts/installer/core.cjs`, `skills/forma/core/scripts/catalog-sync.cjs`):** installer now copies `skills/forma/core/templates/` into `.forma/templates/` during `init`/`update`, and `catalog-sync.cjs` resolves templates cleanly both in installed projects and in the protocol source repo.
+
 ## [0.1.3] - 2026-12-28
 ### Added
 - **External shared author repo (`scripts/forma-commit.cjs`, `skills/forma/core/manual/{en,ru}/03-protocol/PROTOCOL-DEVELOPMENT.md`):** resolve the protocol source repository in priority order: `FORMA_PROTOCOL_REPO` env var → `.forma/protocol-source.json` → legacy `.forma/protocol/.git` → disabled fail-closed stub for regular users. Verifies `origin` matches `FormaMindPro/formamind`, checks for a clean working tree before applying changes in external mode, and documents the setup in both EN and RU manuals with no machine-specific paths in the repo.
