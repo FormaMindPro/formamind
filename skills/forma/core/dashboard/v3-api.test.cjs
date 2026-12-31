@@ -381,7 +381,7 @@ it('Prohibition 16 & 19: zero project traces and zero Cyrillic outside comments/
       assert.ok(state.forma.guards.some((g) => g.id === 'guard-delete'), 'executable guard must be present');
       assert.ok(!state.forma.guards.some((g) => ['.test', 'guard-matrix', 'protected-paths'].some((b) => String(g.id || g.name || '').includes(b))), 'tests and JSON configs must be excluded from forma.guards');
       assert.deepEqual(state.forma.subtabs.map((t) => t.id), [
-        'overview', 'processes', 'nodes', 'cards', 'roles', 'boards', 'laws', 'models', 'skills', 'mcp', 'scripts', 'hooks', 'guards', 'engines', 'core',
+        'overview', 'tree', 'processes', 'nodes', 'cards', 'roles', 'boards', 'laws', 'models', 'skills', 'mcp', 'scripts', 'hooks', 'guards', 'engines', 'core',
       ]);
       // Pure v2.0 contours model in forma & economy (zero legacy route-0..8 / over-1..4)
       assert.equal(state.forma.contours.contractVersion, '2.0');

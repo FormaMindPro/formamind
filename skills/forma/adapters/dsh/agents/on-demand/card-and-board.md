@@ -14,7 +14,7 @@ Sections 6 and 7 of the law, verbatim; numbers kept, so "§6" and "§7" elsewher
 
 All five fields are mandatory. **Every card also carries exactly one goal label** in `labels` — `goal-NN` (a subgoal) or `goal-<code>` (a kind's main goal): the true link between the card and its goal; the epic is only its kind's lane (`intent-goal-opening.md`, "Epic"). Required of cards created from the day the rule entered the project (`.forma/living/checks.json`) on; `sync-engines --check` reports a missing or second label and an epic that doesn't match the goal's kind.
 
-**Wave and dependency labels sit beside the goal label** — labels, because the board rewrites the frontmatter to a fixed set of keys and erases any other (`ROUTES.md`, §9). Under contract v2.0 (`boards.json`), routing is defined solely by `epic` — legacy `route-0..8` and `over-1..4` labels are retired from active use:
+**Wave and dependency labels sit beside the goal label** — labels, because the board rewrites the frontmatter to a fixed set of keys and erases any other (`ROUTES.md`, §9). Under contract v2.0 (`boards.json`), routing is defined solely by `epic`:
 
 | Label | How many | Meaning |
 | --- | --- | --- |
@@ -153,7 +153,7 @@ Every card follows the universal 7-stage spine (`intent -> spec -> kit -> run ->
 4. **Epic 5 `Core`** owns all of its internal slots (`spec:core -> kit:core -> run:core -> human -> core:core`), never `intent`.
 5. **Epic 4 `Describer` and Epic 2 `Archivist`** run as short service contours under `Core` without routine `human` approval (`human` only on alert/exception). **Epic 1 `Broker`** keeps `human` approval for model/budget choices. **Epic 10 `Executor`** stays short under `Core`.
 
-**Pure 10-epic contract (v2.0):** routing is defined solely by `epic` and `boards.json` (`stage:executor`). Legacy `route-0..8` and `over-1..4` labels are retired from active use.
+**Pure 10-epic contract (v2.0):** routing is defined solely by `epic` and `boards.json` (`stage:executor`).
 
 - **Protocol, hygiene, and infrastructure routing:** under `boards.json` v2.0, **the epic defines the `stage:executor` template**. Epic 3 `Kit` *only creates or extends `Run` roles* (short gateway `spec:plumb -> kit:kit -> run:kit` + `role_quality_gate` -> return to Epic 8 `Plumb`). Other non-role work routes by domain: project hygiene/config/template -> **Epic 10 `Executor`** (`core_only`, short contour under `Core`), protocol engineering -> **Epic 6 `Spec` -> Epic 7 `Run`**, micro-edits -> **Epic 9 `Intent`**.
 - **Cards `Intent` executes itself (Epic 9 `Intent`):** `in-progress` is held by `"Intent"` in **Epic 9 `Intent` (`results`)** — solo production within threshold, umbrella checklists, and human decisions; the confirmer is the human, never `Intent` (prohibition 1). See `intent.md`, `intent-goal-opening.md`.

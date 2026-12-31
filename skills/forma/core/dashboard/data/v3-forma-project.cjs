@@ -2182,6 +2182,7 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
 
   const subtabs = [
     { id: 'overview', i18nKey: 'v3.forma.tab.overview', label: '\u041e\u0431\u0449\u0430\u044f', count: nodes.length + helpers.length },
+    { id: 'tree', i18nKey: 'v3.forma.tab.tree', label: '\u0414\u0435\u0440\u0435\u0432\u043e', count: nodes.length + helpers.length },
     { id: 'processes', i18nKey: 'v3.forma.tab.processes', label: '\u041f\u0440\u043e\u0446\u0435\u0441\u0441\u044b', count: contours.total },
     { id: 'nodes', i18nKey: 'v3.forma.tab.nodes', label: '\u0423\u0437\u043b\u044b 5+5', count: nodes.length + helpers.length },
     { id: 'cards', i18nKey: 'v3.forma.tab.cards', label: '\u041a\u0430\u0440\u0442\u043e\u0447\u043a\u0438', count: boards.length },

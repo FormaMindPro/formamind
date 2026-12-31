@@ -4,6 +4,29 @@ Rules of conduct: where to hand off, return, stop, and what never to do. Engine 
 
 ---
 
+## Orientation: 5 nodes + 5 helpers
+
+Forma is **lightweight, flexible, and simple** by design -- not a heavy framework. Every role owns one narrow function and wakes only when an event calls it.
+
+- **5 control nodes** (`class: node` in `.forma/board/boards.json` -- load `AGENTS.md`):
+  - `Intent` (Epic 9 `results`): holds the end-image, runs solo production, umbrella checklists, and human decisions.
+  - `Spec` (Epic 6 `discussion`): slices goals into executable tasks and waves.
+  - `Kit` (Epic 3 `protocol`): creates and extends `Run` roles (short gateway).
+  - `Run` (Epic 7 `channels`): executes production work by card and kit.
+  - `Core` (Epic 5 `balance`): audits cycle balance and systemic order.
+- **5 workshop helpers** (`class: helper` in `.forma/board/boards.json` -- do NOT load `AGENTS.md`, `omitClaudeMd: true`, strict JSON output):
+  - `Broker` (Epic 1 `analytics`): configures models, presets, and routing economics.
+  - `Archivist` (Epic 2 `structure`): collects and maintains project documentation.
+  - `Describer` (Epic 4 `resources`): describes and indexes project resources and assets.
+  - `Plumb` (Epic 8 `competencies`): matches tasks to catalog roles and runs serial role evaluations (short gateway).
+  - `Executor` (Epic 10 `template`): maintains project hygiene, config order, template export, and deterministic suites/gates.
+
+**What loads at session start (~265 lines):** only this law (`AGENTS.md`), your engine's §8 file, and the main agent file (`intent.md`). On-demand files, `Run` roles, and engine mirrors stay on disk and enter context **only when an event calls them**.
+
+**Start small, scale only when needed:** a small or straightforward task runs solo in **Epic 9 `Intent`** (open card -> execute -> close; memory lives in the card, no heavier than normal chat). The full multi-node route (slicing, waves, role matching, returns, attempt budget, cycle audit) engages only as task scale or complexity requires it. Key project settings (`attempts`, `volume`, `parallel`, `Plumb` thresholds, routes, node defaults) ship with recommended editable defaults in `project/config/PROJECT.md`.
+
+---
+
 ## 1. Five pairs
 
 The five are **one body**. Five passed checks judge the parts; the whole is judged separately by `Core`.
@@ -18,9 +41,9 @@ The five are **one body**. Five passed checks judge the parts; the whole is judg
 
 **Minimal Core — five invariants under every epic:** (1) independent confirmation — only the receiving node confirms work (prohibition 1); (2) a readiness criterion written before execution (§6); (3) an attempt budget per card, each node stopping at its own limit (§3); (4) no direct return to `Run` — defects return through `Plumb` -> `Kit` or `Spec` (§2); (5) the whole-cycle verdict belongs to `Core`, on the cycle's cards together (§7). An epic varies the `stage:executor` chain, never these five.
 
-**Who speaks to the human:** `Intent` always; `Core` on a breached threshold, stop, or verdict; `Kit` only when human authority is needed; `Spec` and `Run` never. **Main session is `Intent`** (`intent.md`); character shapes human speech (`human-register`), never rules.
+**Who speaks to the human:** `Intent` always; `Core` on a breached threshold, stop, or verdict; `Kit` only when human authority is needed; `Spec` and `Run` never. **Main session is `Intent`** (`intent.md`) -- once on session open, read `on-demand/intent-session-start.md` before handling requests; character shapes human speech (`human-register`), never rules.
 
-**Human hears names, not bare codes** (prohibition 20): every card (`Card-12 "Title"`), epic, route/overlay (`03-protocol/NAMES.md`), goal (`GOAL.md`), and prohibition travels with its human name. **`project/brief` is frozen** (`guard-brief-freeze.cjs`). **`Plumb` is a measure/gateway, not a sixth node** — it matches roles and confirms nothing.
+**Human hears names, not bare codes** (prohibition 20): every card (`Card-12 "Title"`), epic (`03-protocol/NAMES.md`), goal (`GOAL.md`), and prohibition travels with its human name. **`project/brief` is frozen** (`guard-brief-freeze.cjs`). **All five helpers (`Broker`, `Archivist`, `Describer`, `Plumb`, `Executor`) are not nodes** -- none loads this law (`omitClaudeMd: true`), each runs its single function on event and returns strict JSON; `Plumb` is one of the five (a measure/gateway that matches roles and confirms nothing).
 
 ---
 
@@ -28,7 +51,7 @@ The five are **one body**. Five passed checks judge the parts; the whole is judg
 
 **Universal spine (`stage:executor`) & 10 epics = route templates (`boards.json`).** Every card follows the vertical spine `intent -> spec -> kit -> run -> intent -> human -> core`, instantiated per epic as `stage:executor` steps (`route-choice.md`, `card-and-board.md`):
 
-- **Production (2):** **Epic 9 `Intent`** (`results`) — solo production, umbrella checklists, market/product interviews, and human decisions (absorbs former `route-3`); **Epic 7 `Run`** (`channels`) — mass production (including engineering, protocol code/scripts/hooks, content, and market research/analysis) with two entries `spec:spec/intent` (from `Spec` or direct from `Intent`, former `route-2`) and conditional `kit:plumb/kit?` (skipped when `Plumb` matches).
+- **Production (2):** **Epic 9 `Intent`** (`results`) — solo production, umbrella checklists, market/product interviews, and human decisions; **Epic 7 `Run`** (`channels`) — mass production (including engineering, protocol code/scripts/hooks, content, and market research/analysis) with two entries `spec:spec/intent` (from `Spec` or direct from `Intent`) and conditional `kit:plumb/kit?` (skipped when `Plumb` matches).
 - **Short gateways (2, no `intent`/`human`/`core`):** **Epic 8 `Plumb`** (`competencies`) — *only matches tasks to catalog roles and runs serial evaluations* (`spec:spec/kit -> kit:kit/plumb -> run:plumb`; batch/global Plumb evaluation tasks are led by `Kit`); **Epic 3 `Kit`** (`protocol`) — *only creates/extends `Run` roles* (`spec:plumb -> kit:kit -> run:kit` + mandatory constructive role-quality exit gate before re-checking in `Plumb`). Protocol/infra edits route outside Epic 3: hygiene/config -> **Epic 10 `Executor`**, protocol engineering/scripts/hooks -> **Epic 7 `Run`** (with a standalone Epic 6 `Spec` card only for substantial spec/decomposition), micro-edits -> **Epic 9 `Intent`**.
 - **Specialized workshops (6):** **Epic 6 `Spec`** (`discussion`, standalone specification and goal/wave decomposition cards); **Epic 1 `Broker`** (`analytics`, models/presets with `human` approval); **Epic 5 `Core`** (`balance`, cycle audit — internal slots `spec:core -> kit:core -> run:core -> human -> core:core`, never `intent`); **Epic 4 `Describer`** (`resources`, lightweight-model asset/resource description and indexing only) and **Epic 2 `Archivist`** (`structure`) — short service contours under `Core` (`human` only on alert/exception); **Epic 10 `Executor`** (`template`) — short hygiene/template contour under `Core` (no `intent`/`human`).
 - **Card stays in its epic (`card_stays_in_epic`):** cards never jump between epics — a card born in Epic 6, 7, or 8 lives and closes in that epic; nodes serve stages on an Epic 7 production card without moving it, and open a separate card in Epic 6 (`Spec`), Epic 8 (`Plumb`, led by `Kit` for batch evaluations), or Epic 3 (`Kit`) only when that workshop has its own standalone task.
@@ -52,7 +75,7 @@ The five are **one body**. Five passed checks judge the parts; the whole is judg
 - **Don't fix what isn't yours** (`guard-kit-scope.cjs`). Name unclarities at your own node.
 - **Below-threshold kit belongs to `Kit`** (`kit-role-delta.cjs`): `Spec` leaves `## Kit` empty below threshold; every role-creation call in Epic 3 leaves `role created:` / `role extended:` in `## History` and passes the role-quality gate before returning to `Plumb`.
 - **An exhausted budget reads as a slicing failure** unless `Core` overturns it.
-- **Legacy `route-0..8` compatibility:** existing `route-N` labels and `over-1..4` overlays map directly to the 10-epic model (`boards.json`, `route-choice.md`). Human approves the five fields before solo/direct execution (`Intent` solo or `spec:intent` direct entry); `Kit` may lengthen a route, never shorten it.
+- **Routing authority:** routing is defined solely by the 10-epic model (`boards.json`, `route-choice.md`). Human approves the five fields before solo/direct execution (`Intent` solo or `spec:intent` direct entry); `Kit` may lengthen a route, never shorten it.
 - **Node defaults** live in the engine zone; model registry revisions are human-decided and executed via Epic 1 `Broker` (`boards.json`).
 - **Code phrase "Отключи сенсорику"** (literal password) lifts the delete-guard / route lock for one named action once; prohibition 11 holds (`intent-housekeeping.md`).
 - **Degraded mode:** an engine unable to invoke separate agents says so to the human first (`degraded-mode.md`).
@@ -115,7 +138,7 @@ Numbering is permanent (referenced as "prohibition N"):
 
 ## 6. Card and form check
 
-A card holds five fields (`kind | delivers | readiness criterion | attempt budget | where next`), one goal label, its epic lane (plus legacy `route-N` label while active), four zones (`Task`, `Kit`, `History`, `Result`), six `## Kit` units (`kit-completeness-gate.cjs`), and a `card-NNN` code (`card-and-board.md`).
+A card holds five fields (`kind | delivers | readiness criterion | attempt budget | where next`), one goal label, its epic lane, four zones (`Task`, `Kit`, `History`, `Result`), six `## Kit` units (`kit-completeness-gate.cjs`), and a `card-NNN` code (`card-and-board.md`).
 
 - **Gate & verdict:** machine `check:` clauses run via `check-ready.cjs`; judgment stays with the checker. No close on red without an `exception:` line naming that gate.
 - **English keys:** headings, kinds, Kit units, and history verbs follow `keys.json` (`migrate-keys.cjs`).

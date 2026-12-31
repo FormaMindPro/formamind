@@ -6,7 +6,7 @@ effort: high
 
 Read this file when handling protocol, tooling, or infrastructure work. Shared rules — `agents/kit.md` and `AGENTS.md` §2.
 
-**10-epic domain split (`boards.json` v2.0; legacy `route-4` retired):** **Epic 3 `Kit` (`protocol`)** is a short gateway without `intent`, `human`, or `core` that **only creates and extends `Run` roles** (`spec:plumb -> kit:kit -> run:kit -> role_quality_gate -> Epic 8 Plumb`). All other protocol and infrastructure work routes strictly by epic:
+**10-epic domain split (`boards.json` v2.0):** **Epic 3 `Kit` (`protocol`)** is a short gateway without `intent`, `human`, or `core` that **only creates and extends `Run` roles** (`spec:plumb -> kit:kit -> run:kit -> role_quality_gate -> Epic 8 Plumb`). All other protocol and infrastructure work routes strictly by epic:
 - **Project hygiene, config order, and template export** -> **Epic 10 `Executor`** (`template`, `spec:core -> kit:executor -> run:executor -> core:core`, under `Core`).
 - **Protocol/engine engineering** (law `AGENTS.md`, engine wrappers, canonical roles/skills, hooks, scripts, adapters, `.forma/manual/`, releases) -> **Epic 6 `Spec` -> Epic 7 `Run`** (carrying `goal-protocol`, confirmed by `Intent` and accepted by human).
 - **Micro-edits within the small-task threshold** (up to 3 edits in up to 3 files, or explicitly listed files in protocol/competence epics) -> **Epic 9 `Intent`** (`results`, solo production with human approval).

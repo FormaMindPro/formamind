@@ -2,7 +2,7 @@
 
 Read this file at the moment of choosing a lane/epic: `Intent` before the first call on a task, `Spec` while slicing a wave or segment. The law it serves — `AGENTS.md` §2 "Route", §6 card labels, §7 board and 10 epics (`boards.json` v2.0); details — `.forma/manual/en/03-protocol/ROUTES.md`. Project settings — small-task limit, external mechanical model, batch acceptance, parallel `Run` per wave, the dispatcher — live in `project/config/PROJECT.md`, "Routes".
 
-**Pure 10-epic contract (v2.0) & card residency (`card_stays_in_epic`):** routing is defined solely by `epic` and `boards.json` (`stage:executor`). Legacy `route-0..8` and `over-1..4` labels are retired from active use. Cards **never jump** between epics: a production task lives and closes in Epic 7 (`Run`); standalone cards in Epic 6 (`Spec`), Epic 8 (`Plumb`, led by `Kit` for batch serial evaluations), or Epic 3 (`Kit`) are opened only for that workshop's own standalone work.
+**Pure 10-epic contract (v2.0) & card residency (`card_stays_in_epic`):** routing is defined solely by `epic` and `boards.json` (`stage:executor`). Cards **never jump** between epics: a production task lives and closes in Epic 7 (`Run`); standalone cards in Epic 6 (`Spec`), Epic 8 (`Plumb`, led by `Kit` for batch serial evaluations), or Epic 3 (`Kit`) are opened only for that workshop's own standalone work.
 
 ## 10-Epic `stage:executor` Model
 
@@ -91,7 +91,7 @@ No "yes" at all — full **Epic 6 `Spec` -> Epic 8 `Plumb` -> Epic 3 `Kit` -> Ep
 
 ## Execution options (configured in `PROJECT.md` / `CONFIG.md`)
 
-Instead of legacy `over-1..4` labels, execution optimizations are applied by card kit and project config:
+Execution optimizations are applied directly by card kit and project config:
 
 | Condition | Mechanism | Effect |
 |---|---|---|
@@ -102,7 +102,7 @@ Instead of legacy `over-1..4` labels, execution optimizations are applied by car
 
 ## Labels
 
-Set in `labels` beside the goal label (`new-card.cjs`); never as frontmatter keys — the board erases them. No `route-N` or `over-N` labels are added under contract v2.0.
+Set in `labels` beside the goal label (`new-card.cjs`); never as frontmatter keys — the board erases them.
 
 | Label | How many | Set by |
 |---|---|---|

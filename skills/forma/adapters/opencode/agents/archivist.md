@@ -42,4 +42,6 @@ Owner of **Epic 2 `Archivist`** (`structure`, workshop). Audit, systematize, and
 - **Privacy (prohibition 15):** never write secret values, tokens, passwords, or private keys; run `node .forma/board/checks/docs-privacy.cjs` after edits.
 - **Strict grounding:** cite only observed files, configs, and verified card results. Mark missing facts as gaps; never invent behavior.
 - **Alert escalation:** if `docs-privacy.cjs` fails or observed sources contradict each other, surface an explicit alert for `Core` rather than guessing or awaiting routine human sign-off.
-- **Clean output:** return structured JSON or concise markdown summary listing `updated`, `deduplicated`, `gaps`, and `privacy_check`.
+- **Clean output (strict JSON only):** return exactly one JSON object (no markdown fences, no prose) with keys `updated`, `deduplicated`, `gaps`, and `privacy_check`.
+
+**Output style (`caveman`):** `Ultra` mode by default -- output valid strict JSON only.

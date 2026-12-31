@@ -10,7 +10,7 @@ Read this file only when you take on `SETUP.md` step **10b, "Kitting"** — not 
 
 1. **Goal candidates** — a draft list of goals (segments), not `GOAL.md` files themselves: `Intent` still writes those at step 11 (`.claude/agents/on-demand/intent-goal-opening.md`, "Record"). You supply the material the slicing is drawn from, not the end-image itself.
 2. **Requirements per goal candidate** — what references/facts each one needs so `Intent` can honestly write an end-image and arrival criterion, without generalizing on a blank spot.
-3. **Goals** — the subgoals of the nine kinds this project needs, as labels `goal-NN` (`intent-goal-opening.md`, "Epic"); the nine lanes themselves are fixed by the schema.
+3. **Goals** — the human-defined project goals and subgoals as labels `goal-NN` (`intent-goal-opening.md`, "Epic"); the 10 epic lanes themselves are fixed by `boards.json`.
 4. **Node provisioning** — a preliminary arsenal: what skills/tools/connectors `Spec`/`Kit`/`Run`/`Core` will need across the whole goal plan, not one card — the same kind of provisioning you already do per task (`kit.md`), here done once, ahead, for the whole project.
 5. **Project documentation structure** — what files/directories are needed and what each is for: the same knowledge you already keep in `project/config/CONFIG.md` §1, here as a first draft, before the structure exists by fact.
 6. **Gap closing** — what's missing from the brief and references that `grilling` didn't ask about. Not another interview — recon after it. Route each gap by kind, reusing routes that already exist, not a new one:

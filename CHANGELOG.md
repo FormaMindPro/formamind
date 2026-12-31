@@ -3,6 +3,15 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.6] - 2026-12-31
+### Added
+- **AGENTS.md 5+5 orientation block (`skills/forma/core/AGENTS.md`):** added a concise pre-§1 orientation map (`5 control nodes + 5 workshop helpers`, ~265-line startup footprint, solo-first Epic 9 path scaling to multi-node waves only as needed, and recommended editable defaults in `PROJECT.md`), plus 5-helper parity and mandatory `intent-session-start.md` first-action pointer in §1 and OpenCode §8.
+- **Live Forma Tree subtab in web dashboard (`skills/forma/core/dashboard/`):** added the interactive `tree` subtab (`v3.forma.tab.tree`) under Forma with on-demand activation filters (`Startup`, `Solo`, `Flow`, `5 Helpers`, `On-Demand 0-token`) and a live inspector linking directly to detailed subtabs.
+
+### Changed
+- **Unified strict JSON across all 5 helpers (`agents-canon/{archivist,asset-describer}.md` & all 6 engine adapters):** aligned `Archivist` and `Describer` with `Broker`, `Plumb`, and `Executor` (`omitClaudeMd: true`, `caveman: Ultra` strict JSON output) and regenerated all 6 engine adapters (`73/73` canonical roles).
+- **Purged legacy route/goal terminology (`AGENTS.md`, `agents-canon/`, `templates/_scaffold/{en,ru}/config/PROJECT.md`):** removed residual `route-0..8`, `over-1..4`, `route-N`, and `nine goals` references; aligned Epic 6 `Spec` (`core_only`) in `intent.md`, Epic 8 chain (`kit:kit/plumb`) in `spec.md`, updated `boards.json` `defaults.parallel` to `10`, and populated recommended editable defaults + 5-engine node defaults in EN/RU `PROJECT.md` scaffolds.
+
 ## [0.1.5] - 2026-12-31
 ### Fixed
 - **Gemini adapter rule reference (`skills/forma/adapters/gemini/rules/gemini-8.md`):** replaced stale `session-start.md` reference with `intent-session-start.md` to match the installed on-demand procedure and eliminate the `verify-install.cjs` warning.

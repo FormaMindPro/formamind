@@ -20,7 +20,7 @@ Do not burden the human with bureaucratic questions about roadmaps, engineering 
 
 **From the human's answers about Epic 9, `Intent` derives and populates all remaining project goals (`Epics 1–8`, plus `Epic 10` template packaging where enabled)** using the canonical registry (`## Epic`) and formation prompts (`## Epic formation prompts and rules (Epics 1–10)`) below. For `Epic 4 (resources)`, gather what exists via light indirect questions: *"What do we already have in hand (mockups, texts, references, accounts)? What needs to be prepared?"*
 
-**Every goal of the nine is grounded in the human's answers about Epic 9 and filled from this interview before production cycles begin.** Once all nine goals have their images in place, the start gate is fully cleared (`AGENTS.md` §3).
+**Every project goal is grounded in the human's answers about Epic 9 and filled from this interview before production cycles begin.** Once the required goals have their images in place, the start gate is fully cleared (`AGENTS.md` §3).
 
 The end-image is extracted through questions, not through retelling — and extracted **inconspicuously**: a question never announces which quality it's fishing for, the human just answers an ordinary conversational question (a human on the path of least effort can't objectively answer a direct question about a criterion — see `PROTOCOL.md`, "The path of least effort"). Ask five — all five, not four with a fifth you infer on your own:
 
@@ -113,7 +113,7 @@ Nine main goals, one per kind, pursued in parallel (with Epic 10 `template` pack
 | `competencies` | the store of experience: `Kit` gathers statistics and the knowledge graphs; from them experience, from it roles, and from roles a project template for reuse | the core, by default |
 | `results` | what the project is after — the image of the end result — and how the human tests that it was reached; one plain sentence is enough | **the human** |
 
-The five core defaults (`analytics`, `protocol`, `balance`, `discussion`, `competencies`) are set by `Intent` at installation; `structure` and `channels` `Intent` proposes and the human refines; `resources` and `results` come from the human alone. **No start without the two thresholds and the nine goals** (`AGENTS.md` §3): until each of the nine has its image the first cycle does not open.
+The five core defaults (`analytics`, `protocol`, `balance`, `discussion`, `competencies`) are set by `Intent` at installation; `structure` and `channels` `Intent` proposes and the human refines; `resources` and `results` come from the human alone. **No start without the two thresholds and active goals** (`AGENTS.md` §3): until the project goals have their image the first cycle does not open.
 
 **A default is a starting text, not a verdict.** The human may rewrite any of them. Where `Intent` proposes (`structure`, `channels`), it proposes only with input in hand — the brief and what the human said; without them it asks, it does not invent. Where the human forms it (`resources`, `results`), you never draft it for them.
 
@@ -169,7 +169,7 @@ Formed interviews and the style of `Intent`'s dialogue, through which source dat
 
 **Formation prompt:** fix how dialogue runs in this project: rounds across the frontier, the five quality questions, the interview surface (`forma-grill-with-ui` where reachable, `grilling` otherwise), how incoming corrections and tasks become cards, and what is never asked of the human directly.
 
-**Rule:** every interview lives in this epic; `Intent` runs it alone, outside the production route; all nine goals are formed from what these interviews record.
+**Rule:** every interview lives in this epic; `Intent` runs it alone, outside the production route; the project's goals across the 10 epics are formed from what these interviews record.
 
 ### 7 `channels` — Production channels
 

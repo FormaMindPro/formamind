@@ -16,7 +16,7 @@
     "archivist_interval": 25,
     "hygiene_interval": 25,
     "kit_batch_wave": true,
-    "parallel": 6
+    "parallel": 10
   },
   "boards": [
     {

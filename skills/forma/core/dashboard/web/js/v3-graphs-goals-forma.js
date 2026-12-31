@@ -129,6 +129,7 @@
     "v3.forma.title": "Forma \u00b7 {project}",
     "v3.forma.sub": "Canonical Wu-Xing 5-element square, 5+5 nodes & helpers, roles, 10 boards, laws, models, skills, connectors, scripts & guards",
     "v3.forma.tab.overview": "Overview",
+    "v3.forma.tab.tree": "Tree",
     "v3.forma.tab.processes": "Contours",
     "v3.forma.tab.nodes": "Nodes 5+5",
     "v3.forma.tab.cards": "Cards",
@@ -430,6 +431,7 @@
     "v3.forma.title": "\u0424\u043e\u0440\u043c\u0430 \u00b7 {project}",
     "v3.forma.sub": "\u041a\u0430\u043d\u043e\u043d\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u043a\u0432\u0430\u0434\u0440\u0430\u0442 5 \u0441\u0442\u0438\u0445\u0438\u0439 Wu-Xing, \u0443\u0437\u043b\u044b 5+5, \u0433\u043e\u0440\u043e\u0434 \u0440\u043e\u043b\u0435\u0439, 10 \u0434\u043e\u0441\u043e\u043a, \u0437\u0430\u043a\u043e\u043d\u044b, \u043c\u043e\u0434\u0435\u043b\u0438, \u0441\u043a\u0438\u043b\u043b\u044b, \u043a\u043e\u043d\u043d\u0435\u043a\u0442\u043e\u0440\u044b, \u0441\u043a\u0440\u0438\u043f\u0442\u044b \u0438 \u0441\u0442\u0440\u0430\u0436\u0438",
     "v3.forma.tab.overview": "\u041e\u0431\u0449\u0430\u044f",
+    "v3.forma.tab.tree": "\u0414\u0435\u0440\u0435\u0432\u043e",
     "v3.forma.tab.processes": "\u041a\u043e\u043d\u0442\u0443\u0440\u044b",
     "v3.forma.tab.nodes": "\u0423\u0437\u043b\u044b 5+5",
     "v3.forma.tab.cards": "\u041a\u0430\u0440\u0442\u043e\u0447\u043a\u0438",
@@ -2581,6 +2583,7 @@
 
   var FORMA_SUBTABS = [
     { id: 'overview', key: 'v3.forma.tab.overview', fb: 'Overview' },
+    { id: 'tree', key: 'v3.forma.tab.tree', fb: 'Tree' },
     { id: 'processes', key: 'v3.forma.tab.processes', fb: 'Processes' },
     { id: 'nodes', key: 'v3.forma.tab.nodes', fb: 'Nodes 5+5' },
     { id: 'cards', key: 'v3.forma.tab.cards', fb: 'Cards' },
@@ -2599,6 +2602,8 @@
 
   var formaUi = {
     subtab: 'overview',
+    treeFilter: 'all',
+    treeSelected: 'agents',
     selectedNodeId: 'Intent',
     cardsLaneFilter: 'all',
     roleFilter: 'all',
@@ -4995,6 +5000,234 @@
     );
   }
 
+  function renderFormaTree(forma, nodes) {
+    var helpers = Array.isArray(forma && forma.helpers) ? forma.helpers.filter(Boolean) : [];
+    var boards = Array.isArray(forma && forma.boards) ? forma.boards.filter(Boolean) : [];
+    var roles = Array.isArray(forma && forma.roles) ? forma.roles.filter(Boolean) : [];
+    var skills = Array.isArray(forma && forma.skills) ? forma.skills.filter(Boolean) : [];
+    var scripts = Array.isArray(forma && forma.scripts) ? forma.scripts.filter(Boolean) : [];
+    var hooks = Array.isArray(forma && forma.hooks) ? forma.hooks.filter(Boolean) : [];
+    var guards = Array.isArray(forma && forma.guards) ? forma.guards.filter(Boolean) : [];
+    var engineLaws = Array.isArray(forma && forma.engineLaws) ? forma.engineLaws.filter(Boolean) : [];
+    var conns = Array.isArray(forma && forma.connectors) ? forma.connectors.filter(Boolean) : [];
+    var mBundle = getFormaModelsBundle(forma);
+    var nodeMap = {};
+    (nodes || []).forEach(function (n) { if (n && n.id) nodeMap[n.id] = n; });
+    var helperMap = {};
+    helpers.forEach(function (h) { if (h && (h.id || h.name)) helperMap[String(h.id || h.name).toLowerCase()] = h; });
+
+    var nodeModelStr = function (id) {
+      var n = nodeMap[id];
+      if (!n) return '-';
+      var m = n.model || '-';
+      return n.effort ? (m + ' (' + n.effort + ')') : m;
+    };
+
+    var treeItems = [
+      // Trunk
+      {
+        id: 'agents', group: 'trunk', title: 'AGENTS.md',
+        sub: '~265 \u0441\u0442\u0440\u043e\u043a \u043d\u0430 \u0441\u0442\u0430\u0440\u0442\u0435 \u00b7 5 \u0438\u043d\u0432\u0430\u0440\u0438\u0430\u043d\u0442\u043e\u0432 + 20 \u0437\u0430\u043f\u0440\u0435\u0442\u043e\u0432',
+        tags: ['startup', 'solo', 'flow'], jump: 'laws',
+        when: '\u0412\u0441\u0435\u0433\u0434\u0430 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u043d\u0430 \u0441\u0442\u0430\u0440\u0442\u0435 (1 \u0438\u0437 3 \u0441\u0442\u0430\u0440\u0442\u043e\u0432\u044b\u0445 \u0444\u0430\u0439\u043b\u043e\u0432 \u0441\u0435\u0441\u0441\u0438\u0438).',
+        desc: '\u0421\u0442\u0432\u043e\u043b \u0441\u0438\u0441\u0442\u0435\u043c\u044b: \u043e\u0440\u0438\u0435\u043d\u0442\u0430\u0446\u0438\u044f 5+5, \u043c\u0430\u0440\u0448\u0440\u0443\u0442\u044b 10 \u044d\u043f\u0438\u043a\u043e\u0432, \u043f\u043e\u0440\u043e\u0433\u0438, 20 \u0437\u0430\u043f\u0440\u0435\u0442\u043e\u0432 \u0438 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0434\u043e\u0441\u043a\u0438.',
+        meta: 'AGENTS.md'
+      },
+      // 5 Control Nodes
+      {
+        id: 'Intent', group: 'node', title: 'Intent (\u042d\u043f\u0438\u043a 9)',
+        sub: nodeModelStr('Intent'), tags: ['startup', 'solo', 'flow'], jump: 'nodes',
+        when: '\u0413\u043b\u0430\u0432\u043d\u0430\u044f \u0441\u0435\u0441\u0441\u0438\u044f. \u041a\u043e\u0440\u043e\u0442\u043a\u0438\u0435 \u0437\u0430\u0434\u0430\u0447\u0438 \u0432\u044b\u043f\u043e\u043b\u043d\u044f\u0435\u0442 \u0441\u043e\u043b\u043e \u0432 \u042d\u043f\u0438\u043a\u0435 9; \u043f\u0440\u0438 \u043e\u0442\u043a\u0440\u044b\u0442\u0438\u0438 1 \u0440\u0430\u0437 \u0447\u0438\u0442\u0430\u0435\u0442 intent-session-start.md.',
+        desc: '\u0414\u0435\u0440\u0436\u0438\u0442 \u043e\u0431\u0440\u0430\u0437 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u0430, \u043f\u0440\u0438\u043d\u0438\u043c\u0430\u0435\u0442 \u0440\u0435\u0448\u0435\u043d\u0438\u044f \u0441 \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u043e\u043c, \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u0442 \u0433\u043e\u0442\u043e\u0432\u044b\u0435 \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0438.',
+        meta: 'class: node \u00b7 Epic 9 results'
+      },
+      {
+        id: 'Spec', group: 'node', title: 'Spec (\u042d\u043f\u0438\u043a 6)',
+        sub: nodeModelStr('Spec'), tags: ['flow'], jump: 'nodes',
+        when: '\u041f\u0440\u043e\u0441\u044b\u043f\u0430\u0435\u0442\u0441\u044f \u0422\u041e\u041b\u042c\u041a\u041e \u0434\u043b\u044f \u043a\u0440\u0443\u043f\u043d\u044b\u0445 \u0437\u0430\u0434\u0430\u0447, \u0442\u0440\u0435\u0431\u0443\u044e\u0449\u0438\u0445 \u043d\u0430\u0440\u0435\u0437\u043a\u0438 \u043d\u0430 \u0432\u043e\u043b\u043d\u044b.',
+        desc: '\u041d\u0430\u0440\u0435\u0437\u0430\u0435\u0442 \u0446\u0435\u043b\u0438 \u043d\u0430 \u0438\u0441\u043f\u043e\u043b\u043d\u0438\u043c\u044b\u0435 \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0438 \u0438 \u0432\u043e\u043b\u043d\u044b \u0434\u043b\u044f \u042d\u043f\u0438\u043a\u0430 7; \u0437\u0430\u043a\u0440\u044b\u0432\u0430\u0435\u0442\u0441\u044f Core (core_only).',
+        meta: 'class: node \u00b7 Epic 6 discussion'
+      },
+      {
+        id: 'Kit', group: 'node', title: 'Kit (\u042d\u043f\u0438\u043a 3 \u00b7 \u0448\u043b\u044e\u0437)',
+        sub: nodeModelStr('Kit'), tags: ['flow'], jump: 'roles',
+        when: '\u041f\u0440\u043e\u0441\u044b\u043f\u0430\u0435\u0442\u0441\u044f \u0422\u041e\u041b\u042c\u041a\u041e \u043f\u0440\u0438 \u043f\u0440\u043e\u043c\u0430\u0445\u0435 Plumb \u0438\u043b\u0438 \u0432\u043e\u0437\u0432\u0440\u0430\u0442\u0435 \u0434\u0435\u0444\u0435\u043a\u0442\u0430 \u0440\u043e\u043b\u0438. \u041f\u0440\u0438 \u0441\u043e\u0432\u043f\u0430\u0434\u0435\u043d\u0438\u0438 \u0440\u043e\u043b\u0438 \u043f\u0440\u043e\u043f\u0443\u0441\u043a\u0430\u0435\u0442\u0441\u044f.',
+        desc: '\u0422\u043e\u043b\u044c\u043a\u043e \u0441\u043e\u0437\u0434\u0430\u0451\u0442/\u0440\u0430\u0441\u0448\u0438\u0440\u044f\u0435\u0442 \u0440\u043e\u043b\u0438 Run (+ role_quality_gate -> Plumb) \u0438 \u0432\u0435\u0434\u0451\u0442 \u043f\u0430\u043a\u0435\u0442\u043d\u044b\u0435 \u0437\u0430\u043c\u0435\u0440\u044b \u0432 \u042d\u043f\u0438\u043a\u0435 8.',
+        meta: 'class: node \u00b7 Epic 3 protocol'
+      },
+      {
+        id: 'Run', group: 'node', title: 'Run (\u042d\u043f\u0438\u043a 7)',
+        sub: nodeModelStr('Run'), tags: ['flow'], jump: 'roles',
+        when: '\u041f\u0440\u043e\u0441\u044b\u043f\u0430\u0435\u0442\u0441\u044f \u043d\u0430 \u043f\u0440\u043e\u0438\u0437\u0432\u043e\u0434\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0445 \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0430\u0445 \u042d\u043f\u0438\u043a\u0430 7 \u0441 1 \u0442\u043e\u0447\u043d\u043e\u0439 \u0440\u043e\u043b\u044c\u044e \u0438\u0437 \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u0430.',
+        desc: '\u041c\u0430\u0441\u0441\u043e\u0432\u043e\u0435 \u043f\u0440\u043e\u0438\u0437\u0432\u043e\u0434\u0441\u0442\u0432\u043e \u0441\u0442\u0440\u043e\u0433\u043e \u043f\u043e \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0435 \u0438 \u043a\u043e\u043c\u043f\u043b\u0435\u043a\u0442\u0443; \u043f\u0440\u044f\u043c\u043e\u0433\u043e \u0432\u043e\u0437\u0432\u0440\u0430\u0442\u0430 \u0432 Run \u043d\u0435\u0442.',
+        meta: 'class: node \u00b7 Epic 7 channels'
+      },
+      {
+        id: 'Core', group: 'node', title: 'Core (\u042d\u043f\u0438\u043a 5)',
+        sub: nodeModelStr('Core'), tags: ['flow'], jump: 'nodes',
+        when: '\u041f\u0440\u043e\u0441\u044b\u043f\u0430\u0435\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u043f\u0440\u0438 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0438 \u043a\u0440\u0443\u0433\u0430 (25 \u043a\u0430\u0440\u0442\u043e\u0447\u0435\u043a), \u0441\u0442\u043e\u043f\u0435 \u0438\u043b\u0438 \u0430\u043b\u0435\u0440\u0442\u0435 \u043a\u043e\u043d\u0442\u0443\u0440\u0430.',
+        desc: '\u0421\u0443\u0434\u044c\u044f \u043a\u0440\u0443\u0433\u0430: \u0430\u0443\u0434\u0438\u0440\u0443\u0435\u0442 \u0431\u0430\u043b\u0430\u043d\u0441, \u0437\u0430\u043a\u0440\u044b\u0432\u0430\u0435\u0442 \u043a\u0440\u0443\u0433 \u0430\u0442\u043e\u043c\u0430\u0440\u043d\u043e \u0438 \u043a\u0443\u0440\u0438\u0440\u0443\u0435\u0442 Archivist, Describer, Executor.',
+        meta: 'class: node \u00b7 Epic 5 balance'
+      },
+      // 5 Workshop Helpers (omitClaudeMd, strict JSON)
+      {
+        id: 'Broker', group: 'helper', title: 'Broker (\u042d\u043f\u0438\u043a 1)',
+        sub: 'JSON \u00b7 ' + fmtNum(mBundle.models.length) + ' \u043c\u043e\u0434\u0435\u043b\u0435\u0439', tags: ['helpers', 'flow'], jump: 'models',
+        when: '\u0420\u0443\u0442\u0438\u043d\u0430 \u0438\u0434\u0451\u0442 \u0437\u0430 0 \u0442\u043e\u043a\u0435\u043d\u043e\u0432 (broker-preset.cjs); LLM \u0432\u044b\u0437\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u043f\u0440\u0438 \u0430\u043d\u043e\u043c\u0430\u043b\u0438\u0438.',
+        desc: '\u041d\u0430\u0441\u0442\u0440\u0430\u0438\u0432\u0430\u0435\u0442 \u043c\u043e\u0434\u0435\u043b\u0438, \u043f\u0440\u0435\u0441\u0435\u0442\u044b \u0438 \u044d\u043a\u043e\u043d\u043e\u043c\u0438\u043a\u0443. \u041d\u0435 \u0433\u0440\u0443\u0437\u0438\u0442 AGENTS.md (omitClaudeMd: true).',
+        meta: 'class: helper \u00b7 Epic 1 analytics'
+      },
+      {
+        id: 'Plumb', group: 'helper', title: 'Plumb (\u042d\u043f\u0438\u043a 8 \u00b7 \u0448\u043b\u044e\u0437)',
+        sub: 'JSON \u00b7 ' + fmtNum(roles.length) + ' \u0440\u043e\u043b\u0435\u0439', tags: ['helpers', 'flow'], jump: 'roles',
+        when: '\u0412\u044b\u0437\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043f\u0435\u0440\u0435\u0434 \u043e\u0442\u043f\u0440\u0430\u0432\u043a\u043e\u0439 \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0438 \u0432 \u042d\u043f\u0438\u043a 7 Run \u0434\u043b\u044f \u043f\u043e\u0434\u0431\u043e\u0440\u0430 \u0440\u043e\u043b\u0438.',
+        desc: '\u0428\u043b\u044e\u0437-\u0438\u0437\u043c\u0435\u0440\u0438\u0442\u0435\u043b\u044c: \u0441\u043e\u0432\u043f\u0430\u043b\u043e -> Run (\u043c\u0438\u043d\u0443\u044f Kit), \u043f\u0440\u043e\u043c\u0430\u0445 -> Kit, \u043d\u0435\u044f\u0441\u043d\u043e\u0441\u0442\u044c -> Spec.',
+        meta: 'class: helper \u00b7 Epic 8 competencies'
+      },
+      {
+        id: 'Archivist', group: 'helper', title: 'Archivist (\u042d\u043f\u0438\u043a 2)',
+        sub: 'JSON \u00b7 \u0440\u0430\u0437 \u0432 25 \u043a\u0430\u0440\u0442.', tags: ['helpers'], jump: 'boards',
+        when: '\u041f\u0440\u043e\u0441\u044b\u043f\u0430\u0435\u0442\u0441\u044f \u043f\u043e \u0438\u043d\u0442\u0435\u0440\u0432\u0430\u043b\u0443 (25 \u043a\u0430\u0440\u0442\u043e\u0447\u0435\u043a) \u0438\u043b\u0438 \u043f\u0440\u0438 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0438 \u0446\u0435\u043b\u0438.',
+        desc: '\u0421\u043e\u0431\u0438\u0440\u0430\u0435\u0442 \u0438 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u0446\u0438\u044e \u043f\u0440\u043e\u0435\u043a\u0442\u0430 \u043f\u043e\u0434 Core \u0431\u0435\u0437 \u0440\u0443\u0442\u0438\u043d\u043d\u043e\u0439 \u043f\u0440\u0438\u0451\u043c\u043a\u0438.',
+        meta: 'class: helper \u00b7 Epic 2 structure'
+      },
+      {
+        id: 'Describer', group: 'helper', title: 'Describer (\u042d\u043f\u0438\u043a 4)',
+        sub: 'JSON v2 \u00b7 \u0430\u043a\u0442\u0438\u0432\u044b', tags: ['helpers'], jump: 'boards',
+        when: '\u041f\u0440\u043e\u0441\u044b\u043f\u0430\u0435\u0442\u0441\u044f \u0422\u041e\u041b\u042c\u041a\u041e \u043f\u0440\u0438 \u043f\u043e\u044f\u0432\u043b\u0435\u043d\u0438\u0438 \u043d\u0435\u0438\u043d\u0434\u0435\u043a\u0441\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0445 \u0444\u0430\u0439\u043b\u043e\u0432/media.',
+        desc: '\u041e\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442 \u0438 \u0438\u043d\u0434\u0435\u043a\u0441\u0438\u0440\u0443\u0435\u0442 \u0430\u043a\u0442\u0438\u0432\u044b \u0432 \u0433\u0440\u0430\u0444\u044b \u0440\u0435\u0441\u0443\u0440\u0441\u043e\u0432 \u043d\u0430 \u043b\u0451\u0433\u043a\u043e\u0439 \u043c\u043e\u0434\u0435\u043b\u0438 \u043f\u043e\u0434 Core.',
+        meta: 'class: helper \u00b7 Epic 4 resources'
+      },
+      {
+        id: 'Executor', group: 'helper', title: 'Executor (\u042d\u043f\u0438\u043a 10)',
+        sub: 'JSON \u00b7 \u0433\u0438\u0433\u0438\u0435\u043d\u0430/\u0433\u0435\u0439\u0442\u044b', tags: ['helpers'], jump: 'core',
+        when: '\u0421\u043a\u0440\u0438\u043f\u0442\u044b \u0438\u0434\u0443\u0442 \u0437\u0430 0 \u0442\u043e\u043a\u0435\u043d\u043e\u0432; LLM \u043f\u0440\u043e\u0441\u044b\u043f\u0430\u0435\u0442\u0441\u044f \u043d\u0430 \u0440\u0430\u0437\u0431\u043e\u0440\u0435 \u043f\u0430\u0434\u0435\u043d\u0438\u0439 \u0438\u043b\u0438 \u044d\u043a\u0441\u043f\u043e\u0440\u0442\u0435 \u0448\u0430\u0431\u043b\u043e\u043d\u0430.',
+        desc: '\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u0433\u0438\u0433\u0438\u0435\u043d\u0443, \u043f\u043e\u0440\u044f\u0434\u043e\u043a \u043a\u043e\u043d\u0444\u0438\u0433\u043e\u0432 \u0438 \u044d\u043a\u0441\u043f\u043e\u0440\u0442 \u0448\u0430\u0431\u043b\u043e\u043d\u0430 \u043f\u043e\u0434 Core.',
+        meta: 'class: helper \u00b7 Epic 10 template'
+      },
+      // On-demand / 0-token shelf
+      {
+        id: 'lz-skills', group: 'lazy', title: '\u0421\u043a\u0438\u043b\u043b\u044b (' + fmtNum(skills.length) + ')',
+        sub: '0 \u0442\u043e\u043a\u0435\u043d\u043e\u0432 \u0432 \u043f\u0440\u043e\u0441\u0442\u043e\u0435', tags: ['lazy'], jump: 'skills',
+        when: '\u0413\u0440\u0443\u0437\u0438\u0442\u0441\u044f \u0422\u041e\u041b\u042c\u041a\u041e \u043a\u043e\u0433\u0434\u0430 \u0443\u0437\u0435\u043b \u0438\u043b\u0438 Kit \u044f\u0432\u043d\u043e \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u043d\u0430\u0432\u044b\u043a.',
+        desc: '\u041c\u043e\u0434\u0443\u043b\u044c\u043d\u044b\u0435 \u043d\u0430\u0432\u044b\u043a\u0438 \u044f\u0434\u0440\u0430, \u043f\u0440\u043e\u0435\u043a\u0442\u0430 \u0438 \u0434\u0432\u0438\u0436\u043a\u0430.',
+        meta: '.forma/skills/'
+      },
+      {
+        id: 'lz-roles', group: 'lazy', title: '\u041a\u0430\u0442\u0430\u043b\u043e\u0433 Run (' + fmtNum(roles.length) + ')',
+        sub: '1 \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0430 = 1 \u0440\u043e\u043b\u044c', tags: ['lazy', 'flow'], jump: 'roles',
+        when: 'Plumb \u0432\u044b\u0431\u0438\u0440\u0430\u0435\u0442 \u041e\u0414\u041d\u0423 \u0440\u043e\u043b\u044c \u043d\u0430 \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0443; \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u0432 \u043a\u043e\u043d\u0442\u0435\u043a\u0441\u0442 \u043d\u0435 \u043f\u043e\u043f\u0430\u0434\u0430\u044e\u0442.',
+        desc: '\u041f\u0440\u0435\u0434\u043c\u0435\u0442\u043d\u044b\u0435 \u043f\u0440\u043e\u0444\u0438\u043b\u0438 \u0438\u0441\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u0435\u0439 Run.',
+        meta: 'agents/run/*.md'
+      },
+      {
+        id: 'lz-scripts', group: 'lazy', title: '\u0421\u043a\u0440\u0438\u043f\u0442\u044b (' + fmtNum(scripts.length) + ')',
+        sub: '\u0414\u0435\u0442\u0435\u0440\u043c\u0438\u043d\u0438\u0441\u0442\u0438\u043a\u0430 \u00b7 0 \u0442\u043e\u043a.', tags: ['lazy', 'solo'], jump: 'scripts',
+        when: '\u0412\u044b\u0437\u044b\u0432\u0430\u044e\u0442\u0441\u044f \u043f\u043e \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044e (card-move, check-ready, broker-preset, tally) \u0432\u043c\u0435\u0441\u0442\u043e LLM.',
+        desc: '\u0412\u0441\u044f \u0440\u0443\u0442\u0438\u043d\u0430 \u0432\u044b\u043d\u0435\u0441\u0435\u043d\u0430 \u0432 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0435 CLI-\u0441\u043a\u0440\u0438\u043f\u0442\u044b.',
+        meta: '.forma/scripts/ + .forma/board/'
+      },
+      {
+        id: 'lz-hooks', group: 'lazy', title: '\u0425\u0443\u043a\u0438 \u0438 \u0421\u0442\u0440\u0430\u0436\u0438 (' + fmtNum(hooks.length) + ' + ' + fmtNum(guards.length) + ')',
+        sub: '\u0424\u043e\u043d\u043e\u0432\u0430\u044f \u0437\u0430\u0449\u0438\u0442\u0430 \u00b7 0 \u0442\u043e\u043a.', tags: ['lazy'], jump: 'guards',
+        when: '\u041c\u043e\u043b\u0447\u0430\u0442, \u043f\u043e\u043a\u0430 \u0432\u0441\u0451 \u0438\u0434\u0451\u0442 \u043f\u043e \u043f\u0440\u0430\u0432\u0438\u043b\u0430\u043c; \u0441\u0440\u0430\u0431\u0430\u0442\u044b\u0432\u0430\u044e\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u043f\u0440\u0438 \u043f\u043e\u043f\u044b\u0442\u043a\u0435 \u043d\u0430\u0440\u0443\u0448\u0438\u0442\u044c \u0437\u0430\u043f\u0440\u0435\u0442.',
+        desc: '\u041d\u0435\u0432\u0438\u0434\u0438\u043c\u0430\u044f \u0441\u0442\u0440\u0430\u0445\u043e\u0432\u043a\u0430 forma-core \u0438 JS-\u0433\u0432\u0430\u0440\u0434\u043e\u0432.',
+        meta: '.forma/rules/ + forma-core'
+      },
+      {
+        id: 'lz-mcp', group: 'lazy', title: '\u041a\u043e\u043d\u043d\u0435\u043a\u0442\u043e\u0440\u044b (' + fmtNum(conns.length) + ')',
+        sub: 'MCP / API \u043f\u043e \u0437\u0430\u0434\u0430\u0447\u0435', tags: ['lazy'], jump: 'mcp',
+        when: '\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u044e\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u0432 \u0442\u043e\u0442 \u043a\u043e\u043c\u043f\u043b\u0435\u043a\u0442, \u0433\u0434\u0435 \u043d\u0443\u0436\u0435\u043d \u0432\u043d\u0435\u0448\u043d\u0438\u0439 \u0441\u0435\u0440\u0432\u0438\u0441.',
+        desc: '\u0412\u043d\u0435\u0448\u043d\u0438\u0435 MCP-\u0441\u0435\u0440\u0432\u0435\u0440\u044b \u0438 \u043a\u043e\u043d\u043d\u0435\u043a\u0442\u043e\u0440\u044b \u043f\u0440\u043e\u0435\u043a\u0442\u0430.',
+        meta: 'MCP / Connectors'
+      },
+      // Roots
+      {
+        id: 'rt-boards', group: 'root', title: 'boards.json (' + fmtNum(boards.length || 10) + ' \u044d\u043f\u0438\u043a\u043e\u0432)',
+        sub: 'stage:executor \u00b7 parallel=10', tags: ['flow', 'helpers'], jump: 'boards',
+        when: '\u0427\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u0441\u043a\u0440\u0438\u043f\u0442\u0430\u043c\u0438 \u0434\u043e\u0441\u043a\u0438 \u0438 \u0445\u0443\u043a\u0430\u043c\u0438 \u0437\u0430 0 \u0442\u043e\u043a\u0435\u043d\u043e\u0432.',
+        desc: '\u0415\u0434\u0438\u043d\u044b\u0439 \u043c\u0430\u0448\u0438\u043d\u043d\u044b\u0439 \u043a\u043e\u043d\u0442\u0440\u0430\u043a\u0442 10 \u044d\u043f\u0438\u043a\u043e\u0432, \u0446\u0435\u043f\u043e\u0447\u0435\u043a \u0441\u0442\u0430\u0434\u0438\u0439 \u0438 \u0442\u0440\u0438\u0433\u0433\u0435\u0440\u043e\u0432.',
+        meta: '.forma/board/boards.json'
+      },
+      {
+        id: 'rt-engines', group: 'root', title: '\u00a78 \u0414\u0432\u0438\u0436\u043a\u0438 (' + fmtNum(engineLaws.length) + ')',
+        sub: '\u0413\u0440\u0443\u0437\u0438\u0442\u0441\u044f 1 \u0430\u043a\u0442\u0438\u0432\u043d\u044b\u0439', tags: ['startup', 'solo'], jump: 'engines',
+        when: '\u041d\u0430 \u0441\u0442\u0430\u0440\u0442\u0435 \u0433\u0440\u0443\u0437\u0438\u0442\u0441\u044f \u0422\u041e\u041b\u042c\u041a\u041e 1 \u0444\u0430\u0439\u043b \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u0434\u0432\u0438\u0436\u043a\u0430 (~27 \u0441\u0442\u0440\u043e\u043a).',
+        desc: '\u041f\u0440\u0438\u0432\u044f\u0437\u043a\u0430 \u0445\u0443\u043a\u043e\u0432, \u0443\u0447\u0451\u0442\u0430 \u0440\u0430\u0441\u0445\u043e\u0434\u0430 \u0438 \u0434\u0435\u0444\u043e\u043b\u0442\u043e\u0432 \u043c\u043e\u0434\u0435\u043b\u0435\u0439 \u043f\u043e \u0434\u0432\u0438\u0436\u043a\u0430\u043c.',
+        meta: 'rules/*-8.md'
+      },
+      {
+        id: 'rt-project', group: 'root', title: 'PROJECT.md (\u0414\u0435\u0444\u043e\u043b\u0442\u044b)',
+        sub: '3 / 25 / 10 \u00b7 \u0438\u0437\u043c\u0435\u043d\u044f\u0435\u043c\u043e', tags: ['solo', 'flow'], jump: 'models',
+        when: '\u0420\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u043e\u0432\u0430\u043d\u043d\u044b\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u043f\u0440\u0438 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0435, \u043c\u0435\u043d\u044f\u044e\u0442\u0441\u044f \u043f\u043e \u0445\u043e\u0434\u0443 \u043f\u0440\u043e\u0435\u043a\u0442\u0430.',
+        desc: '\u041f\u043e\u0440\u043e\u0433\u0438 (3 \u043f\u043e\u043f\u044b\u0442\u043a\u0438, 25 \u043a\u0430\u0440\u0442\u043e\u0447\u0435\u043a, 10 \u043f\u0430\u0440\u0430\u043b\u043b\u0435\u043b\u044c\u043d\u043e), \u0442\u0430\u0431\u043b\u0438\u0446\u0430 10 \u044d\u043f\u0438\u043a\u043e\u0432 \u0438 \u043c\u043e\u0434\u0435\u043b\u0438 5 \u0434\u0432\u0438\u0436\u043a\u043e\u0432.',
+        meta: 'project/config/PROJECT.md'
+      }
+    ];
+
+    var flt = formaUi.treeFilter || 'all';
+    var selId = formaUi.treeSelected || 'agents';
+    var selItem = treeItems.find(function (x) { return x.id === selId; }) || treeItems[0];
+
+    var isHit = function (it) {
+      if (flt === 'all') return true;
+      return Array.isArray(it.tags) && it.tags.indexOf(flt) !== -1;
+    };
+
+    var filters = [
+      { id: 'all', lbl: '\u0412\u0441\u0451 \u0434\u0435\u0440\u0435\u0432\u043e' },
+      { id: 'startup', lbl: '\u0421\u0442\u0430\u0440\u0442 (~265 \u0441\u0442\u0440\u043e\u043a)' },
+      { id: 'solo', lbl: '\u0421\u043e\u043b\u043e (\u042d\u043f\u0438\u043a 9)' },
+      { id: 'flow', lbl: '\u0421\u043b\u043e\u0436\u043d\u0430\u044f (\u041f\u043e\u0442\u043e\u043a)' },
+      { id: 'helpers', lbl: '5 \u041f\u043e\u043c\u043e\u0449\u043d\u0438\u043a\u043e\u0432 (JSON)' },
+      { id: 'lazy', lbl: '\u041f\u043e \u0432\u043e\u0441\u0442\u0440\u0435\u0431\u043e\u0432\u0430\u043d\u043d\u043e\u0441\u0442\u0438 (0 \u0442\u043e\u043a.)' }
+    ];
+
+    var renderCard = function (it) {
+      var active = it.id === selItem.id;
+      var dim = !isHit(it);
+      var bCol = it.group === 'trunk' ? '#d97706' : it.group === 'node' ? '#0284c7' : it.group === 'helper' ? '#059669' : it.group === 'lazy' ? '#6366f1' : '#7c3aed';
+      var bStyle = it.group === 'helper' ? 'dashed' : it.group === 'lazy' ? 'dotted' : 'solid';
+      return '<button type="button" class="v3ggf-card clickable" data-ftree-sel="' + esc(it.id) + '" style="text-align:left;border:2px ' + bStyle + ' ' + bCol + ';' + (active ? 'box-shadow:0 0 0 2px var(--accent,#b85a27);' : '') + (dim ? 'opacity:0.25;' : '') + '">' +
+        '<div class="v3ggf-panel-head"><strong>' + esc(it.title) + '</strong>' + (it.tags.indexOf('startup') !== -1 ? '<span class="v3ggf-pill green">\u0421\u0422\u0410\u0420\u0422</span>' : it.group === 'helper' ? '<span class="v3ggf-pill blue">JSON</span>' : it.group === 'lazy' ? '<span class="v3ggf-pill">0 \u0442\u043e\u043a.</span>' : '') + '</div>' +
+        '<div class="v3ggf-sub">' + esc(it.sub) + '</div>' +
+      '</button>';
+    };
+
+    var byGroup = function (g) { return treeItems.filter(function (x) { return x.group === g; }).map(renderCard).join(''); };
+
+    var jumpLblMap = {};
+    FORMA_SUBTABS.forEach(function (t) { jumpLblMap[t.id] = tr(t.key, t.fb); });
+
+    return (
+      '<div class="v3ggf-panel">' +
+        '<div class="v3ggf-panel-head">' +
+          '<div><h3>\u0414\u0435\u0440\u0435\u0432\u043e Forma \u00b7 FormaMind v0.1.6</h3>' +
+          '<div class="v3ggf-sub">\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a \u0434\u0430\u043d\u043d\u044b\u0445: <code>/api/v3/state</code> (<code>AGENTS.md</code> \u00b7 <code>boards.json</code> \u00b7 <code>agents-canon/</code> \u00b7 <code>PROJECT.md</code>) \u00b7 GitHub <code>FormaMindPro/formamind</code> v0.1.6</div></div>' +
+          '<div class="v3ggf-filters">' + filters.map(function (f) {
+            return '<button type="button" class="v3ggf-tab' + (flt === f.id ? ' active' : '') + '" data-ftree-flt="' + esc(f.id) + '">' + esc(f.lbl) + '</button>';
+          }).join('') + '</div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start;margin-top:10px;">' +
+          '<div style="display:flex;flex-direction:column;gap:12px;">' +
+            '<div><div class="v3ggf-sub" style="font-weight:700;margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px;">\u0412\u0435\u0442\u0432\u0438 \u00b7 5 \u0423\u043f\u0440\u0430\u0432\u043b\u044f\u044e\u0449\u0438\u0445 \u0443\u0437\u043b\u043e\u0432 (\u0447\u0438\u0442\u0430\u044e\u0442 AGENTS.md)</div><div class="v3ggf-cards">' + byGroup('node') + '</div></div>' +
+            '<div><div class="v3ggf-sub" style="font-weight:700;margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px;">\u041e\u0440\u0431\u0438\u0442\u0430 \u00b7 5 \u041f\u043e\u043c\u043e\u0449\u043d\u0438\u043a\u043e\u0432 (\u041d\u0415 \u0447\u0438\u0442\u0430\u044e\u0442 \u0437\u0430\u043a\u043e\u043d \u00b7 \u0441\u0442\u0440\u043e\u0433\u0438\u0439 JSON)</div><div class="v3ggf-cards">' + byGroup('helper') + '</div></div>' +
+            '<div><div class="v3ggf-sub" style="font-weight:700;margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px;">\u0421\u0442\u0432\u043e\u043b \u00b7 \u0415\u0434\u0438\u043d\u044b\u0439 \u0437\u0430\u043a\u043e\u043d</div><div class="v3ggf-cards">' + byGroup('trunk') + '</div></div>' +
+            '<div><div class="v3ggf-sub" style="font-weight:700;margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px;">\u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b \u043f\u043e \u0432\u043e\u0441\u0442\u0440\u0435\u0431\u043e\u0432\u0430\u043d\u043d\u043e\u0441\u0442\u0438 (0 \u0442\u043e\u043a\u0435\u043d\u043e\u0432 \u0432 \u043f\u0440\u043e\u0441\u0442\u043e\u0435)</div><div class="v3ggf-cards">' + byGroup('lazy') + '</div></div>' +
+            '<div><div class="v3ggf-sub" style="font-weight:700;margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px;">\u041a\u043e\u0440\u043d\u0438 \u00b7 \u0422\u043e, \u0447\u0442\u043e \u043f\u0438\u0442\u0430\u0435\u0442 \u0441\u0438\u0441\u0442\u0435\u043c\u0443</div><div class="v3ggf-cards">' + byGroup('root') + '</div></div>' +
+          '</div>' +
+          '<div class="v3ggf-panel" style="position:sticky;top:12px;">' +
+            '<div class="v3ggf-panel-head"><h3>' + esc(selItem.title) + '</h3><span class="v3ggf-pill blue">' + esc(selItem.group) + '</span></div>' +
+            '<div class="v3ggf-sub" style="margin-bottom:8px;"><code>' + esc(selItem.meta) + '</code></div>' +
+            '<div class="v3ggf-note" style="margin-bottom:8px;"><strong>\u041a\u043e\u0433\u0434\u0430 \u0432\u043a\u043b\u044e\u0447\u0430\u0435\u0442\u0441\u044f:</strong> ' + esc(selItem.when) + '</div>' +
+            '<div class="v3ggf-sub" style="color:var(--ink,#242019);margin-bottom:12px;line-height:1.45;">' + esc(selItem.desc) + '</div>' +
+            '<button type="button" class="v3ggf-btn" data-fsub="' + esc(selItem.jump) + '" style="width:100%;">\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0440\u0430\u0437\u0434\u0435\u043b \u00ab' + esc(jumpLblMap[selItem.jump] || selItem.jump) + '\u00bb \u2192</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   function renderFormaTab(container, state, ctx) {
     injectStyles();
     var host = container || document.getElementById('view-forma');
@@ -5013,6 +5246,7 @@
 
     var bodyHtml = '';
     if (formaUi.subtab === 'overview') bodyHtml = renderFormaOverview(forma, nodes);
+    else if (formaUi.subtab === 'tree') bodyHtml = renderFormaTree(forma, nodes);
     else if (formaUi.subtab === 'processes') bodyHtml = renderFormaProcesses(forma);
     else if (formaUi.subtab === 'nodes') bodyHtml = renderFormaNodes(forma, nodes);
     else if (formaUi.subtab === 'cards') bodyHtml = renderFormaCards(forma);
@@ -5046,6 +5280,20 @@
     host.querySelectorAll('[data-fsub]').forEach(function (el) {
       el.addEventListener('click', function () {
         formaUi.subtab = el.getAttribute('data-fsub') || 'overview';
+        renderFormaTab(host, st, { subtab: null });
+      });
+    });
+
+    // Bind Forma Tree filters & selection
+    host.querySelectorAll('[data-ftree-flt]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        formaUi.treeFilter = btn.getAttribute('data-ftree-flt') || 'all';
+        renderFormaTab(host, st, { subtab: null });
+      });
+    });
+    host.querySelectorAll('[data-ftree-sel]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        formaUi.treeSelected = btn.getAttribute('data-ftree-sel') || 'agents';
         renderFormaTab(host, st, { subtab: null });
       });
     });

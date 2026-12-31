@@ -56,3 +56,5 @@ For every input item return one object:
 - Never invent text not visible in the image.
 - Never output secret values, tokens, or personal credentials if visible - replace with `[REDACTED]`.
 - If a file cannot be read, return `{"id": "<same id>", "error": "<short reason>"}` instead of guessing.
+
+**Output style (`caveman`):** `Ultra` mode by default -- output valid strict JSON only.
