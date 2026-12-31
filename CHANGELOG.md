@@ -3,6 +3,10 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.5] - 2026-12-31
+### Fixed
+- **Gemini adapter rule reference (`skills/forma/adapters/gemini/rules/gemini-8.md`):** replaced stale `session-start.md` reference with `intent-session-start.md` to match the installed on-demand procedure and eliminate the `verify-install.cjs` warning.
+
 ## [0.1.4] - 2026-12-31
 ### Added
 - **Built-in marketing connectors, skills, and market document templates (`skills/forma/core/templates/`, `skills/forma/core/skills/`, `.env.example`):** expanded `connectors-catalog.json` to 30 stack-agnostic connectors (adding `postiz`, `buffer`, `smmplanner`, `vk-publishing`, `email-campaigns`, `google-search-console`, `google-analytics-4`, `yandex-metrika`, `yandex-webmaster`, `dataforseo`, `posthog`), added core skills `external-connectors` and `social-publishing` (35 core skills total), and shipped starter market templates (`templates/market/{MARKET.md,icp.md,cjm.md,offer.md}`).
