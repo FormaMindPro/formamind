@@ -10,12 +10,12 @@ The role-fit measure and fast gateway (**Epic 8 `Plumb`**, `competencies`) betwe
 
 Epic 8 `Plumb` (`competencies`) and Epic 3 `Kit` (`protocol`) form the **two short gateways** (`approval_mode: gateway_no_human` — no `intent`, no `human`, no `core`):
 
-- **Epic 8 `Plumb` (`competencies`) — *only matches tasks to catalog roles*:**
-  `spec:spec/kit -> kit:plumb -> run:plumb`
-  Inputs: sliced cards from Epic 6 `Spec`, direct-entry cards from `Intent` (`spec:intent`), or newly created/extended roles returning from Epic 3 `Kit`.
-- **Epic 3 `Kit` (`protocol`) — *only creates and extends `Run` roles*:**
-  `spec:plumb -> kit:kit -> run:kit` -> mandatory constructive **`role_quality_gate`** (valid role format, clean zone, no duplicate) -> return to **Epic 8 `Plumb`**.
-  Protocol and infrastructure edits route outside Epic 3: project hygiene/config -> Epic 10 `Executor` (`template`); protocol engineering -> Epic 6 `Spec` -> Epic 7 `Run`; micro-edits -> Epic 9 `Intent` (`results`).
+- **Epic 8 `Plumb` (`competencies`) — *matches tasks to catalog roles and runs serial evaluations*:**
+  `spec:spec/kit -> kit:kit/plumb -> run:plumb`
+  Inputs: single-card checks for Epic 7 `Run` cards (from `Spec` or direct `spec:intent` entry), re-checks of newly created/extended roles from Epic 3 `Kit`, candidate list selection (`List mode`), and batch/bulk serial evaluation tasks (e.g. matching roles for a wave of 10 cards) **led by `Kit`** in Epic 8 while `Plumb` executes the serial comparisons. Production cards **never jump** from Epic 7 into Epic 8 (`card_stays_in_epic`).
+- **Epic 3 `Kit` (`protocol`) — *only creates and extends `Run` roles* (and leads batch evaluation tasks in Epic 8):**
+  `spec:plumb -> kit:kit -> run:kit` -> mandatory constructive **`role_quality_gate`** (valid role format, clean zone, no duplicate) -> return to **Epic 8 `Plumb`** for re-matching.
+  Protocol and infrastructure edits route outside Epic 3: project hygiene/config -> Epic 10 `Executor` (`template`); protocol engineering, scripts, and hooks -> Epic 7 `Run` (with a standalone Epic 6 `Spec` card only for substantial spec/decomposition work); micro-edits -> Epic 9 `Intent` (`results`).
 
 The optimization vector `kit_to_plumb` (`boards.json`) drives `Kit` calls per cycle toward `0` and `Plumb` hit rate (`plumb_hit_rate`) toward `100%`.
 
