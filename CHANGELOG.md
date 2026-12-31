@@ -3,6 +3,16 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.8] - 2026-12-31
+### Added
+- **Autonomous production contour & Triple-Lock auto-acceptance (`skills/forma/core/board/boards.json`, `skills/forma/core/board/checks/board-steward.cjs`, `skills/forma/core/board/auto-accept.cjs`):** added the `auto_verified_human_on_alert` approval contract on Epics 5 and 7, SHA-256 pre-execution `check:` clause and referenced test-file freeze (`--lock`), and deterministic 3-barrier evaluation (`--evaluate`: physical machine check without `exception:` bypass, frozen SHA-256 lock integrity, and passing cross-family blind arbiter verdict).
+- **Cross-family blind arbiter & autonomous clock engine (`skills/forma/core/scripts/blind-arbiter.cjs`, `skills/forma/core/scripts/forma-autopilot.cjs`):** enforced strict cross-family arbiter model selection (`HOMOGENEOUS_NO_CROSS_FAMILY` fail-closed), epistemic blindness via `## Result`/`## History`/`## Kit` stripping with `plumb-scrub.cjs` secret scrubbing, and `forma-autopilot.cjs` multi-wave tick planning/stepping under explicit `--max-waves` and `--max-cards` autonomy budgets with four hard human-escalation stop triggers (`IRREVERSIBLE_BOUNDARY`, `GATE_BYPASS_OR_HYGIENE`, `LOOP_OR_ARBITER_CONFLICT`, `GOAL_REACHED`).
+- **Model heterogeneity & `PROJECT.md` sync gate (`skills/forma/core/scripts/check-model-heterogeneity.cjs`):** added constructive verification that `helpers.Arbiter` differs in model family from `nodes.Run` and that `k:routes.node_defaults` in `PROJECT.md` stays synchronized with `models.json` active presets.
+- **Cold backlog icebox (`skills/forma/core/board/backlog-icebox.cjs`, `skills/forma/core/board/backlog.cjs`):** added reversible `"icebox"` frontmatter tagging and `project/ops/icebox/icebox-index.json` snapshotting (`--scan`, `--freeze`, `--restore`) for stale backlog cards excluded from active session summaries and tracked via `counts.icebox`.
+
+### Changed
+- **Lazy active-engine role mirror sync (`skills/forma/core/verify/gen-adapter-roles.cjs`, `skills/forma/adapters/claude/scripts/sync-engines.cjs`):** added `--active-only` support (and `resolveActiveEngine` fallback) so daily role synchronization updates only the active engine zone (`--target project` by default under `--active-only`, skipping engines without a generated role zone) instead of churning all multi-engine zones.
+
 ## [0.1.7] - 2026-12-31
 ### Added
 - **Unified zero-token Forma Architecture Tree (`skills/forma/core/dashboard/data/forma-tree-model.cjs`, `skills/forma/core/scripts/build-forma-tree-html.cjs`, `skills/forma/core/board/checks/forma-tree-sync.cjs`):** added the canonical architecture model (25 subsystems, 87 directed edges), standalone HTML generator, constructive sync gate, and unified organic 2D pan/zoom **Tree** subtab (`Forma -> Tree`) with a live 7-adapter engine switcher (dynamic `§8`, startup line counts, zone paths, and wired hooks per engine) in the v3 web dashboard.

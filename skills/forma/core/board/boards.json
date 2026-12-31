@@ -18,6 +18,24 @@
     "kit_batch_wave": true,
     "parallel": 10
   },
+  "autopilot": {
+    "approval_mode": "auto_verified_human_on_alert",
+    "applicable_boards": [
+      7,
+      5
+    ],
+    "triple_lock": [
+      "physical_check_green",
+      "frozen_test_sha256_intact",
+      "blind_cross_family_arbiter_pass"
+    ],
+    "human_escalation_triggers": [
+      "GOAL_REACHED",
+      "LOOP_OR_ARBITER_CONFLICT",
+      "GATE_BYPASS_OR_HYGIENE",
+      "IRREVERSIBLE_BOUNDARY"
+    ]
+  },
   "boards": [
     {
       "number": 1,

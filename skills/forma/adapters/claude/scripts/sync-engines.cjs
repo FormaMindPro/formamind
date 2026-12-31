@@ -18,8 +18,9 @@
  *
  * Usage:
  *   node .claude/scripts/sync-engines.cjs [--check] [--zones-only|--rules-only] [--diff] [--quiet] [--file <path>]
- *   node .claude/scripts/sync-engines.cjs --apply [--dry-run]
+ *   node .claude/scripts/sync-engines.cjs --apply [--dry-run] [--active-only]
  *   node .claude/scripts/sync-engines.cjs --selftest
+ *   node .claude/scripts/sync-engines.cjs --help
  *
  * Flags:
  *   --check    (the default) Reconcile the file pairs and print the status. Code 0 - parity, 1 - drift.
@@ -41,6 +42,11 @@
  *              Code 0 - applied (or already in sync), 1 - there is a `problem` (a new file without
  *              the destination's frontmatter, a one-time manual edit needed).
  *   --dry-run  With `--apply`: show what would be written, without writing.
+ *   --active-only
+ *              With `--apply`: resolve the active engine via `.forma/scripts/active-engine.cjs` (or
+ *              `FORMA_ENGINE`). Only regenerate `.agents/plugins/forma/agents/` when the active
+ *              engine is `gemini`; otherwise skip cleanly with exit 0 so non-active engine zones
+ *              stay untouched.
  *
  * What is checked: the core's integrity (the law, the manual, the economy module and its conformance
  * test) and every installed engine adapter - by its own economy-contract conformance test. An adapter
@@ -148,9 +154,38 @@ function printReport({ problems, info, results, isDiff }) {
   else console.log(msg('sync-engines.diff_hint'));
 }
 
+/** Resolve the current session active engine id via active-engine.cjs with env fallback. */
+function resolveActiveEngine(root) {
+  const candidates = [
+    path.join(root, '.forma', 'scripts', 'active-engine.cjs'),
+    path.join(root, '.forma', 'protocol', 'skills', 'forma', 'core', 'scripts', 'active-engine.cjs'),
+  ];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      const mod = require(candidate);
+      if (mod && typeof mod.readActiveEngine === 'function') {
+        const resolved = String(mod.readActiveEngine(root) || '').trim().toLowerCase();
+        if (resolved) return resolved;
+      }
+    } catch {
+      // Fall through to next candidate or env fallback.
+    }
+  }
+  return String(process.env.FORMA_ENGINE || 'claude').trim().toLowerCase() || 'claude';
+}
+
 /** `--apply`: the roles mirror generation, separate from the law/core reconciliation below. */
 function runApply(args) {
   const dryRun = args.includes('--dry-run');
+  const activeOnly = args.includes('--active-only');
+  if (activeOnly) {
+    const activeEngine = resolveActiveEngine(ROOT);
+    if (activeEngine !== 'gemini') {
+      console.log(`sync-engines: active-only: active engine is "${activeEngine}" (not "gemini") - skipping .agents/plugins/forma/agents/ regeneration`);
+      process.exit(0);
+    }
+  }
   const { written, unchanged, problems } = geminiGen.applyAll(ROOT, { dryRun });
   const rule = '='.repeat(70);
   console.log(rule);
@@ -370,6 +405,12 @@ async function runChecksParallel(checks, ctx) {
 
 async function main() {
   const args = process.argv.slice(2);
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log('Usage: node .claude/scripts/sync-engines.cjs [--check] [--zones-only|--rules-only] [--diff] [--quiet] [--file <path>]');
+    console.log('       node .claude/scripts/sync-engines.cjs --apply [--dry-run] [--active-only]');
+    console.log('       node .claude/scripts/sync-engines.cjs --selftest');
+    process.exit(0);
+  }
   if (args.includes('--selftest')) runSelftest();
   if (args.includes('--apply')) runApply(args);
   const fi = args.indexOf('--file');

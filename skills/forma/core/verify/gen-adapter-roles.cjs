@@ -18,7 +18,7 @@
  *   - zone-relative paths (`agents/`, skills dir, `<engine>-8.md`, `AGENTS.md`, `spendTag:`)
  *
  * Usage:
- *   node gen-adapter-roles.cjs [--check|--apply] [--adapter <id|all>] [--target <protocol|project|both>]
+ *   node gen-adapter-roles.cjs [--check|--apply] [--adapter <id|all>] [--target <protocol|project|both>] [--active-only]
  *                              [--print-paths] [--root <dir>] [--canon <dir>] [--self-test]
  *
  * Exit codes: 0 - ok / in sync; 1 - drift / missing / stale (--check) or self-test failure; 2 - usage/IO error.
@@ -795,11 +795,35 @@ function findCustomCanonCollisions(root, canonDir) {
   return hits.sort((a, b) => a.file.localeCompare(b.file));
 }
 
+function resolveActiveEngine(root) {
+  const candidates = [
+    path.join(root, '.forma', 'scripts', 'active-engine.cjs'),
+    path.resolve(__dirname, '..', 'scripts', 'active-engine.cjs'),
+    path.join(root, '.forma', 'protocol', 'skills', 'forma', 'core', 'scripts', 'active-engine.cjs'),
+  ];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      const mod = require(candidate);
+      if (mod && typeof mod.readActiveEngine === 'function') {
+        const resolved = String(mod.readActiveEngine(root) || '').trim().toLowerCase();
+        if (resolved) return resolved;
+      }
+    } catch {
+      // Fall through to next candidate or env fallback.
+    }
+  }
+  return String(process.env.FORMA_ENGINE || 'claude').trim().toLowerCase() || 'claude';
+}
+
 function parseArgs(argv) {
   const opts = {
     mode: 'check',
     adapter: 'all',
-    target: 'protocol',
+    adapterExplicit: false,
+    target: null,
+    targetExplicit: false,
+    activeOnly: false,
     root: null,
     canon: null,
     printPaths: false,
@@ -810,11 +834,12 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === '--check') opts.mode = 'check';
     else if (a === '--apply') opts.mode = 'apply';
+    else if (a === '--active-only') opts.activeOnly = true;
     else if (a === '--print-paths') opts.printPaths = true;
     else if (a === '--check-custom') opts.checkCustom = true;
     else if (a === '--self-test') opts.selfTest = true;
-    else if (a === '--adapter' && argv[i + 1]) opts.adapter = argv[++i];
-    else if (a === '--target' && argv[i + 1]) opts.target = argv[++i];
+    else if (a === '--adapter' && argv[i + 1]) { opts.adapter = argv[++i]; opts.adapterExplicit = true; }
+    else if (a === '--target' && argv[i + 1]) { opts.target = argv[++i]; opts.targetExplicit = true; }
     else if (a === '--root' && argv[i + 1]) opts.root = path.resolve(argv[++i]);
     else if (a === '--canon' && argv[i + 1]) opts.canon = path.resolve(argv[++i]);
     else if (a === '--help' || a === '-h') opts.help = true;
@@ -945,6 +970,35 @@ function runSelfTest() {
     assert.equal(cols.length, 1);
     assert.equal(cols[0].rel, 'run/run-script.md');
 
+    // --active-only: FORMA_ENGINE=gemini writes only .agents/plugins/forma/agents/ in project root.
+    const prevEngine = process.env.FORMA_ENGINE;
+    try {
+      const lazyGemini = path.join(tmp, 'lazy-gemini');
+      fs.mkdirSync(lazyGemini, { recursive: true });
+      fs.writeFileSync(path.join(lazyGemini, 'AGENTS.md'), '# test\n');
+      process.env.FORMA_ENGINE = 'gemini';
+      const rcGem = run({ mode: 'apply', activeOnly: true, root: lazyGemini, canon });
+      assert.equal(rcGem, 0);
+      assert.equal(fs.existsSync(path.join(lazyGemini, '.agents', 'plugins', 'forma', 'agents', 'intent.md')), true);
+      for (const nonActive of ['.claude', '.zcode', '.dsh', '.qoder', '.opencode']) {
+        assert.equal(fs.existsSync(path.join(lazyGemini, nonActive)), false, `${nonActive} must not be created`);
+      }
+
+      // --active-only: non-ADAPTER_SPECS engine (codex / kimi) skips cleanly with exit 0 and 0 files written.
+      for (const skipEngine of ['codex', 'kimi']) {
+        const lazySkip = path.join(tmp, `lazy-${skipEngine}`);
+        fs.mkdirSync(lazySkip, { recursive: true });
+        fs.writeFileSync(path.join(lazySkip, 'AGENTS.md'), '# test\n');
+        process.env.FORMA_ENGINE = skipEngine;
+        const rcSkip = run({ mode: 'apply', activeOnly: true, root: lazySkip, canon });
+        assert.equal(rcSkip, 0);
+        assert.deepEqual(fs.readdirSync(lazySkip), ['AGENTS.md']);
+      }
+    } finally {
+      if (prevEngine === undefined) delete process.env.FORMA_ENGINE;
+      else process.env.FORMA_ENGINE = prevEngine;
+    }
+
     console.log('gen-adapter-roles --self-test: OK (all assertions passed)');
     return 0;
   } finally {
@@ -952,16 +1006,24 @@ function runSelfTest() {
   }
 }
 
-function main(argv) {
-  let opts;
-  try {
-    opts = parseArgs(argv);
-  } catch (e) {
-    console.error('gen-adapter-roles:', e.message);
-    return 2;
-  }
+function run(rawOpts = {}) {
+  const opts = {
+    mode: 'check',
+    adapter: 'all',
+    adapterExplicit: false,
+    target: null,
+    targetExplicit: false,
+    activeOnly: false,
+    root: null,
+    canon: null,
+    printPaths: false,
+    checkCustom: false,
+    selfTest: false,
+    help: false,
+    ...rawOpts,
+  };
   if (opts.help) {
-    console.log('Usage: node gen-adapter-roles.cjs [--check|--apply|--check-custom] [--adapter <id|all>] [--target <protocol|project|both>] [--print-paths] [--root <dir>] [--canon <dir>] [--self-test]');
+    console.log('Usage: node gen-adapter-roles.cjs [--check|--apply|--check-custom] [--adapter <id|all>] [--target <protocol|project|both>] [--active-only] [--print-paths] [--root <dir>] [--canon <dir>] [--self-test]');
     return 0;
   }
   if (opts.selfTest) {
@@ -983,16 +1045,29 @@ function main(argv) {
     console.log('OK   custom-canon-collisions: 0 collision(s)');
     return 0;
   }
-  const adapterIds = opts.adapter === 'all' ? Object.keys(ADAPTER_SPECS) : opts.adapter.split(',').map((s) => s.trim()).filter(Boolean);
+  let adapterIds;
+  if (opts.activeOnly && (!opts.adapter || opts.adapter === 'all')) {
+    const activeEngineId = resolveActiveEngine(root);
+    if (!ADAPTER_SPECS[activeEngineId]) {
+      console.log(`gen-adapter-roles: active-only: engine "${activeEngineId}" uses no generated role zone (skipped)`);
+      return 0;
+    }
+    adapterIds = [activeEngineId];
+  } else {
+    adapterIds = opts.adapter === 'all'
+      ? Object.keys(ADAPTER_SPECS)
+      : String(opts.adapter).split(',').map((s) => s.trim()).filter(Boolean);
+  }
   for (const id of adapterIds) {
     if (!ADAPTER_SPECS[id]) {
       console.error('gen-adapter-roles: unknown adapter:', id);
       return 2;
     }
   }
-  const targets = opts.target === 'both' ? ['protocol', 'project'] : [opts.target];
+  const targetSetting = opts.target || (opts.activeOnly ? 'project' : 'protocol');
+  const targets = targetSetting === 'both' ? ['protocol', 'project'] : [targetSetting];
   if (targets.some((t) => t !== 'protocol' && t !== 'project')) {
-    console.error('gen-adapter-roles: invalid --target:', opts.target);
+    console.error('gen-adapter-roles: invalid --target:', targetSetting);
     return 2;
   }
 
@@ -1031,6 +1106,17 @@ function main(argv) {
   return problems > 0 ? 1 : 0;
 }
 
+function main(argv) {
+  let opts;
+  try {
+    opts = parseArgs(argv);
+  } catch (e) {
+    console.error('gen-adapter-roles:', e.message);
+    return 2;
+  }
+  return run(opts);
+}
+
 if (require.main === module) {
   process.exitCode = main(process.argv.slice(2));
 }
@@ -1042,6 +1128,8 @@ module.exports = {
   ON_DEMAND_EXCLUDE,
   findProjectRoot,
   defaultCanonDir,
+  resolveActiveEngine,
+  parseArgs,
   splitFrontmatter,
   listCanonFiles,
   renderFile,
@@ -1052,5 +1140,6 @@ module.exports = {
   mapToolsValue,
   transformBody,
   isProjectRoleText,
+  run,
   main,
 };

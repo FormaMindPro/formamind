@@ -22,7 +22,7 @@
  *
  * Exit codes: 0 always, except a failed --selftest (1: a broken core must be named, not muted).
  * Module: require('./backlog.cjs') -> { scanBacklog, lineFor, digestFor, followupTail }:
- *   scanBacklog(root) -> { items: [{source, address, text}], counts: {card, result, journal, total}, lang };
+ *   scanBacklog(root) -> { items: [{source, address, text}], counts: {card, result, journal, icebox, total}, lang };
  *   lineFor(root, lang)   -> '' | the one-line summary (cli.cjs backlog, the start hooks);
  *   digestFor(root, lang) -> the digest text; empty scan - the digest_empty note (the human asked directly);
  *   followupTail(line)    -> '' -> null | the observation text (card-move's close scan shares the matcher).
@@ -75,24 +75,45 @@ function zoneLines(src, key) {
   return out;
 }
 
-/** (a) The board's backlog lane: the live cards with status "backlog" - the mask name and the file address. */
-function cardItems(root, lang) {
+/** True when card frontmatter carries the "icebox" label. */
+function hasIceboxLabel(src) {
+  const fm = String(src || '').match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!fm) return false;
+  const inline = fm[1].match(/^labels:\s*\[([^\]]*)\]/m);
+  if (inline) {
+    return inline[1].split(',').map((s) => s.trim().replace(/^["']|["']$/g, '').toLowerCase()).includes('icebox');
+  }
+  const block = fm[1].match(/^labels:\s*\r?\n((?:[ \t]+-[ \t]+.+\r?\n?)*)/m);
+  if (block) {
+    return block[1].split(/\r?\n/).map((l) => l.replace(/^\s*-\s*/, '').trim().replace(/^["']|["']$/g, '').toLowerCase()).includes('icebox');
+  }
+  return false;
+}
+
+/** (a) The board's backlog lane: active backlog cards (excluding "icebox"-labeled cards) and icebox count. */
+function scanCardLane(root, lang) {
   const dir = path.join(root, '.devtool', 'features');
   let names = [];
-  try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; /* no board yet */ }
-  const out = [];
+  try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return { items: [], icebox: 0 }; /* no board yet */ }
+  const items = [];
+  let icebox = 0;
   for (const e of names) {
     if (!e.isFile() || !/^card-\d+.*\.md$/.test(e.name)) continue;
     let src = '';
     try { src = fs.readFileSync(path.join(dir, e.name), 'utf8'); } catch { continue; }
     if (!/^status:\s*"?backlog"?\s*$/m.test(src)) continue;
+    if (hasIceboxLabel(src)) { icebox++; continue; }
     const head = (src.match(/^#\s+(.+)$/m) || [null, e.name.replace(/\.md$/, '')])[1];
     const m = /^card-(\d+)\s*·\s*/.exec(head);
     const n = m ? m[1] : ((e.name.match(/^card-(\d+)/) || [null, ''])[1]);
     const title = m ? head.slice(m[0].length) : head;
-    out.push({ source: 'card', address: rel(root, path.join(dir, e.name)), text: maskText(lang, n, title) });
+    items.push({ source: 'card', address: rel(root, path.join(dir, e.name)), text: maskText(lang, n, title) });
   }
-  return out;
+  return { items, icebox };
+}
+
+function cardItems(root, lang) {
+  return scanCardLane(root, lang).items;
 }
 
 /** (b) The closed cards: the "Result" text that begins a sentence with a follow-up label of the dictionary
@@ -135,11 +156,16 @@ function journalItems(root) {
 function scanBacklog(root) {
   root = path.resolve(root);
   const lang = i18n.projectLang(root);
-  const card = cardItems(root, lang);
+  const cardLane = scanCardLane(root, lang);
+  const card = cardLane.items;
   const result = resultItems(root);
   const journal = journalItems(root);
   const items = [...card, ...result, ...journal];
-  return { items, counts: { card: card.length, result: result.length, journal: journal.length, total: items.length }, lang };
+  return {
+    items,
+    counts: { card: card.length, result: result.length, journal: journal.length, icebox: cardLane.icebox, total: items.length },
+    lang,
+  };
 }
 
 /** One summary line for the start hooks (cli.cjs backlog): empty scan - '', the hook stays silent. */
@@ -253,6 +279,17 @@ function selftest() {
     const digG = run(g, ['--project']);
     check('g: the ru project renders the card by the ru mask, exit 0', digG.status === 0
       && digG.stdout.includes(mask('ru', 905, 'Probe 905')));
+
+    // h: icebox-labeled backlog card is excluded from active items and counted in counts.icebox
+    const h = path.join(dir, 'h');
+    put(h, path.join('.devtool', 'features', probe(908) + '-proba.md'),
+      ['---', 'id: "' + probe(908) + '-proba"', 'status: "backlog"', 'labels: ["icebox", "legacy"]', '---', '',
+        '# ' + probe(908) + ' \u00b7 Frozen Probe', '', '## Task', '908 \u00b7 tooling | frozen | check: true | 3 | next', ''].join('\n'));
+    put(h, path.join('.devtool', 'features', probe(909) + '-proba.md'), cardMd(909, 'backlog', ''));
+    const scanH = scanBacklog(h);
+    check('h: icebox card excluded from active items and counted in counts.icebox',
+      scanH.counts.card === 1 && scanH.counts.icebox === 1 && scanH.items.length === 1
+      && !scanH.items.some((it) => it.address.includes(probe(908))));
 
     const failed = results.filter((r) => !r.ok);
     return {

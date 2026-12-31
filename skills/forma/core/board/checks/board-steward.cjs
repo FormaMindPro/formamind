@@ -95,12 +95,34 @@ function parseStageSlot(slot) {
   return { stage, executors, optional };
 }
 
+const SUPPORTED_APPROVAL_MODES = new Set([
+  'human_required',
+  'human_on_accept',
+  'human_on_verdict',
+  'gateway_no_human',
+  'core_only',
+  'core_auto_human_on_alert',
+  'auto_verified_human_on_alert',
+]);
+
+function isSupportedApprovalMode(mode) {
+  return SUPPORTED_APPROVAL_MODES.has(String(mode || '').trim());
+}
+
 function isGatewayBoard(board) {
   return Boolean(board && (board.lane_class === 'gateway' || board.approval_mode === 'gateway_no_human'));
 }
 
 function isCoreContourBoard(board) {
   return Boolean(board && (board.approval_mode === 'core_auto_human_on_alert' || board.approval_mode === 'core_only'));
+}
+
+function isAutoVerifiedBoard(board) {
+  return Boolean(board && board.approval_mode === 'auto_verified_human_on_alert');
+}
+
+function isServiceContourBoard(board) {
+  return isCoreContourBoard(board) || isAutoVerifiedBoard(board);
 }
 
 function allowedExecutorsForBoard(board) {
@@ -149,12 +171,16 @@ function loadBoardContract(root) {
       const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
       const list = Array.isArray(raw) ? raw : (Array.isArray(raw && raw.boards) ? raw.boards : null);
       if (list && list.length > 0) {
-        return {
+        const contract = {
           source: file,
           contractVersion: (raw && raw.contract_version) || '2.0',
           stageModel: (raw && raw.stage_model) || 'stage:executor',
           boards: list.map((item, i) => normalizeBoard(item, i)),
         };
+        if (raw && raw.autopilot && typeof raw.autopilot === 'object') {
+          contract.autopilot = raw.autopilot;
+        }
+        return contract;
       }
     } catch { /* fallback to next candidate */ }
   }
@@ -262,6 +288,10 @@ module.exports = {
   allowedExecutorsForBoard,
   isGatewayBoard,
   isCoreContourBoard,
+  isAutoVerifiedBoard,
+  isServiceContourBoard,
+  isSupportedApprovalMode,
+  SUPPORTED_APPROVAL_MODES,
   DEFAULT_BOARDS,
   PIPELINE_NODES,
 };
