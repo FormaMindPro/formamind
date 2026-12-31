@@ -1,7 +1,7 @@
 ---
 name: plumb
 description: Plumb (Epic 8) — short role-matching gateway without intent/human/core; measures role fit for a cleaned task (choice, score, noul) and returns JSON only
-model: gemini-4-hydrogen
+model: gemini-flash-lite
 effort: low
 tools: Read
 omitClaudeMd: true

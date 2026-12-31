@@ -82,7 +82,7 @@ const crypto = require('crypto');
 const { makeCli } = require('../dashboard/lib/cli.cjs');
 const { cardFiles, parseFrontmatter, frontmatterBlock, zoneHeadingIn, labelsOf, createdDay } = require('../dashboard/lib/card.cjs');
 const { cardProblems: routeStageProblems } = require('./checks/route-stage.cjs');
-const { checkTransition, cleanCardForRun } = require('../rules/guard-route-transition.cjs');
+const { checkTransition, checkCardStaysInEpic, cleanCardForRun } = require('../rules/guard-route-transition.cjs');
 const { checkKitPlumbLoop } = require('../rules/guard-triggers.cjs');
 const { checkRunRole } = require('../rules/guard-run-role.cjs');
 const { checkCycleVolume } = require('../rules/guard-cycle-volume.cjs');
@@ -389,6 +389,54 @@ function gitHeadExists() {
     const r = require('child_process').spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
     return r.status === 0;
   } catch { return false; }
+}
+
+/** Read the committed version of a card from git HEAD, or null when untracked or HEAD is unborn. */
+function readCommittedCardText(root, filePath) {
+  if (!gitHeadExists()) return null;
+  try {
+    const rel = path.relative(root, filePath).replace(/\\/g, '/');
+    if (!rel || rel.startsWith('..')) return null;
+    const r = require('child_process').spawnSync('git', ['show', 'HEAD:' + rel], {
+      cwd: root,
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    return r.status === 0 ? r.stdout : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Enforce boards.json `card_stays_in_epic` against --epic, committed HEAD epic, and prospective writes. */
+function enforceCardStaysInEpic({ cardText, filePath, requestedEpic, hasEpicFlag, originalText }) {
+  if (hasEpicFlag) {
+    const flagGate = checkCardStaysInEpic({
+      previousCard: cardText,
+      nextEpic: requestedEpic == null ? '' : requestedEpic,
+      root: ROOT,
+    });
+    if (!flagGate.allowed) die(flagGate.reason);
+  }
+  if (filePath) {
+    const headText = readCommittedCardText(ROOT, filePath);
+    if (headText) {
+      const headGate = checkCardStaysInEpic({
+        previousCard: headText,
+        nextCard: cardText,
+        root: ROOT,
+      });
+      if (!headGate.allowed) die(headGate.reason);
+    }
+  }
+  if (originalText != null && cardText != null) {
+    const writeGate = checkCardStaysInEpic({
+      previousCard: originalText,
+      nextCard: cardText,
+      root: ROOT,
+    });
+    if (!writeGate.allowed) die(writeGate.reason);
+  }
 }
 
 // The board check over the written card(s); while HEAD is unborn the git snapshot has no subject,
@@ -1028,6 +1076,7 @@ if (to === 'core-close') {
   const ids = words.map(cardCode);
   if (!ids.length || ids.some((x) => !x)) die(msg('board.card-move.coreclose_need_ids'));
   if (!note || /[\n]/.test(note)) die(msg('board.card-move.need_note_reason'));
+  if (process.argv.includes('--epic')) die('card_stays_in_epic (epic_change_forbidden): --epic is not allowed on --to core-close; a card stays in its original epic');
   if (['kit', 'result', 'session-spend', 'tokens', 'duration-ms', 'agent-id', 'stage', 'gate-hash', 'allow-no-role', 'allow-partial', 'skip-broker-check', 'force-budget', 'override', 'model', 'role'].some((k) => process.argv.includes('--' + k))) die(msg('board.card-move.coreclose_no_other_flags'));
   const day0 = new Date().toISOString().slice(0, 10);
   const resolved = [];
@@ -1058,7 +1107,9 @@ if (to === 'core-close') {
       tx = tx.slice(0, hAt) + hb + '\n- `Core`, ' + day0 + ': closed — ' + note.replace(/\.?\s*$/, '.') + '\n' + (rAt === -1 ? '' : tx.slice(rAt));
       if (!/^assignee:.*$/m.test(tx)) die(msg('board.card-move.no_assignee_field_nowrite', { cid0 }));
       tx = tx.replace(/^assignee:.*$/m, 'assignee: null');
-      plan.push({ cid: cid0, file: f0, text: tx, before: fs.readFileSync(f0, 'utf8') });
+      const before0 = fs.readFileSync(f0, 'utf8');
+      enforceCardStaysInEpic({ cardText: tx, originalText: before0, filePath: f0 });
+      plan.push({ cid: cid0, file: f0, text: tx, before: before0 });
     }
     // The early parity check - before the write: a numeric drift stops the closing, "the journal does not cover" - a summary.
     {
@@ -1114,6 +1165,8 @@ if (to === 'core-close') {
 const explicitEngineArg = validateMetaArg('engine', arg('engine'), process.argv.includes('--engine'), ENGINE_TAG_RE);
 const modelArg = validateMetaArg('model', arg('model'), process.argv.includes('--model'), MODEL_RE);
 const roleArg = validateMetaArg('role', arg('role'), process.argv.includes('--role'), ROLE_RE);
+const hasEpicFlag = process.argv.includes('--epic');
+const requestedEpic = hasEpicFlag ? arg('epic') : undefined;
 const callMeta = metaTag(modelArg, roleArg);
 const stageCallMeta = metaTag(modelArg, roleArg, explicitEngineArg);
 
@@ -1149,6 +1202,7 @@ if (stage != null && !to) {
     if (!fs.existsSync(fileS)) die(msg('board.card-move.no_card', { id }));
     let textS = fs.readFileSync(fileS, 'utf8');
     const originalTextS = textS;
+    enforceCardStaysInEpic({ cardText: textS, filePath: fileS, requestedEpic, hasEpicFlag });
     if (stage === 'approve') {
       const gh = gateHashOf(zoneText(textS, 'task'));
       if (!gh) {
@@ -1173,6 +1227,7 @@ if (stage != null && !to) {
     textS = textS.slice(0, histAt) + body + '\n' + lineS + '\n' + (resAt === -1 ? '' : textS.slice(resAt));
     const preS = preWriteStageProblems(cardIdS + '.md', textS);
     if (preS.length) die(msg('board.card-move.prewrite_red', { id: cardIdS, problems: preS.join('\n') }));
+    enforceCardStaysInEpic({ cardText: textS, originalText: originalTextS });
     if (flag('dry')) { console.log(path.relative(ROOT, fileS).replace(/\\/g, '/') + '\n' + textS); process.exit(0); }
     try {
       fs.writeFileSync(fileS, textS);
@@ -1471,6 +1526,10 @@ try {
   const originalText = text;
   fm = parseFrontmatter(text);
 
+  // 1-pre. Immutable epic guard (`card_stays_in_epic`, boards.json contract_version 2.0):
+  // block any --epic flag or frontmatter drift that attempts to move an existing card into a different epic.
+  enforceCardStaysInEpic({ cardText: text, filePath: file, requestedEpic, hasEpicFlag });
+
   // 1a. The route gate (AGENTS.md section 2, prohibition 12): no direct return to `run` bypassing `Kit`.
   // Legal from kitting (`Kit`), from `Spec` or `Intent` on Epic 7 with a filled Kit (`kit:plumb/kit?`),
   // from non-Epic-7 owner lanes, and from execution (`in-progress`, the same live call);
@@ -1724,6 +1783,7 @@ try {
   text = text.slice(0, histAt) + body + '\n' + inlineSpend + sessionLines + line + bypass + '\n' + (resAt === -1 ? '' : text.slice(resAt));
 
   // 5b. The pre-write gate: the prospective card's route and stage are judged before any mutation.
+  enforceCardStaysInEpic({ cardText: text, originalText });
   const pre = preWriteStageProblems(cardId + '.md', text);
   if (pre.length) die(msg('board.card-move.prewrite_red', { id: cardId, problems: pre.join('\n') }));
 

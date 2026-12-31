@@ -143,6 +143,13 @@ module.exports = {
     Run: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'high' },
     Core: { model: 'opencode-go/deepseek-v4-pro', effort: 'high' },
   },
+  helperModels: {
+    plumb: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' },
+    broker: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' },
+    archivist: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' },
+    'asset-describer': { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' },
+    executor: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'low' },
+  },
   writeZones: ['.dsh', '.devtool/features'],
   engineRulesFile: '.dsh/rules/dsh-8.md',
 

@@ -373,6 +373,14 @@ const nodeModels = {
   Core: { model: 'opencode-go/muse-ember-1.1', effort: 'high' },
 };
 
+const helperModels = {
+  plumb: { model: 'opencode-go/deepseek-v4.1-flash-fast', effort: 'low' },
+  broker: { model: 'opencode-go/deepseek-v4.1-flash-fast', effort: 'low' },
+  archivist: { model: 'opencode-go/deepseek-v4.1-flash-fast', effort: 'low' },
+  'asset-describer': { model: 'opencode-go/deepseek-v4.1-flash-fast', effort: 'low' },
+  executor: { model: 'opencode-go/deepseek-v4.1-flash-fast', effort: 'low' },
+};
+
 module.exports = {
   engine: 'opencode',
   id: 'opencode',
@@ -393,6 +401,7 @@ module.exports = {
     gap: 'OpenCode DB tracks git worktree strategy; live parallel-wave execution still requires dispatch-node.cjs verification.',
   },
   nodeModels,
+  helperModels,
   writeZones: [ZONE, '.devtool/features'],
   rolesDir: ROLES_DIR,
   onDemandRolesDir: ON_DEMAND_DIR,

@@ -91,7 +91,7 @@ const ADAPTER_SPECS = {
       core: { model: 'gemini-4-hydrogen', effort: 'high' },
     },
     helperModels: {
-      plumb: { model: 'gemini-4-hydrogen', effort: 'low' },
+      plumb: { model: 'gemini-flash-lite', effort: 'low' },
       broker: { model: 'gemini-flash-lite', effort: 'low' },
       archivist: { model: 'gemini-flash-lite', effort: 'low' },
       'asset-describer': { model: 'gemini-flash-lite', effort: 'low' },
@@ -259,7 +259,7 @@ const ADAPTER_SPECS = {
       broker: { model: 'qwen-3.8-flash', effort: 'low' },
       archivist: { model: 'qwen-3.8-flash', effort: 'low' },
       'asset-describer': { model: 'qwen-3.8-flash', effort: 'low' },
-      executor: { model: 'deepseek-flash', effort: 'low' },
+      executor: { model: 'qwen-3.8-flash', effort: 'low' },
     },
     toolTransforms: [
       [/^Bash\(claude plugin \*\)$/, ''],
@@ -427,6 +427,35 @@ function loadNodeModelsForAdapter(root, spec) {
   return models;
 }
 
+function loadHelperModelsForAdapter(root, spec) {
+  const models = {};
+  for (const [k, v] of Object.entries(spec.helperModels)) {
+    models[k] = { model: v.model, effort: v.effort };
+  }
+  const candidates = [
+    path.join(root, spec.zone, 'forma-adapter.cjs'),
+    path.join(root, 'skills', 'forma', 'adapters', spec.id, 'forma-adapter.cjs'),
+  ];
+  for (const adapterFile of candidates) {
+    if (!fs.existsSync(adapterFile)) continue;
+    try {
+      const adapter = require(adapterFile);
+      if (adapter && adapter.helperModels && typeof adapter.helperModels === 'object') {
+        for (const helper of HELPERS) {
+          const row = adapter.helperModels[helper];
+          if (row && typeof row.model === 'string' && row.model.trim() && typeof row.effort === 'string' && row.effort.trim()) {
+            models[helper] = { model: row.model.trim(), effort: row.effort.trim().toLowerCase() };
+          }
+        }
+        break;
+      }
+    } catch {
+      // Keep spec.helperModels when adapter cannot be required outside an installed project.
+    }
+  }
+  return models;
+}
+
 function roleKeyOf(relPosix) {
   if (relPosix.startsWith('run/')) return { kind: 'run', key: 'run' };
   const base = path.posix.basename(relPosix, '.md');
@@ -473,11 +502,12 @@ function mapToolsValue(value, spec, relPosix) {
   return out.join(', ');
 }
 
-function buildFrontmatter(fmLines, relPosix, spec, nodeModels) {
+function buildFrontmatter(fmLines, relPosix, spec, nodeModels, helperModels) {
   const entries = parseFrontmatterEntries(fmLines);
   const info = roleKeyOf(relPosix);
+  const helpers = helperModels || spec.helperModels;
   const modelDecl = info.kind === 'helper'
-    ? spec.helperModels[info.key]
+    ? (helpers[info.key] || spec.helperModels[info.key])
     : (nodeModels[info.key] || nodeModels.run);
 
   const out = [];
@@ -628,7 +658,7 @@ function listCanonFiles(canonDir) {
   });
 }
 
-function renderFile(canonDir, relPosix, spec, nodeModels) {
+function renderFile(canonDir, relPosix, spec, nodeModels, helperModels) {
   const raw = fs.readFileSync(path.join(canonDir, relPosix), 'utf8').replace(/\r\n/g, '\n');
   if (relPosix.startsWith('on-demand/')) {
     const base = path.posix.basename(relPosix);
@@ -648,7 +678,7 @@ function renderFile(canonDir, relPosix, spec, nodeModels) {
   }
   const { fmLines, body } = splitFrontmatter(raw);
   const isTopRole = !relPosix.includes('/');
-  const fm = buildFrontmatter(fmLines, relPosix, spec, nodeModels);
+  const fm = buildFrontmatter(fmLines, relPosix, spec, nodeModels, helperModels);
   const renderedBody = transformBody(body, spec, relPosix, isTopRole);
   return fm + renderedBody;
 }
@@ -679,6 +709,7 @@ function generateForAdapter({ root, canonDir, adapterId, targetKind = 'protocol'
   const spec = ADAPTER_SPECS[adapterId];
   if (!spec) throw new Error(`Unknown adapter: ${adapterId}`);
   const nodeModels = loadNodeModelsForAdapter(root, spec);
+  const helperModels = loadHelperModelsForAdapter(root, spec);
   const canonFiles = listCanonFiles(canonDir);
   const dstDir = targetDirFor(root, spec, targetKind);
 
@@ -694,7 +725,7 @@ function generateForAdapter({ root, canonDir, adapterId, targetKind = 'protocol'
   const stale = [];
 
   for (const rel of canonFiles) {
-    const content = renderFile(canonDir, rel, spec, nodeModels);
+    const content = renderFile(canonDir, rel, spec, nodeModels, helperModels);
     const dst = path.join(dstDir, ...rel.split('/'));
     if (!fs.existsSync(dst)) {
       missing.push(rel);
@@ -1017,6 +1048,7 @@ module.exports = {
   generateForAdapter,
   findCustomCanonCollisions,
   loadNodeModelsForAdapter,
+  loadHelperModelsForAdapter,
   mapToolsValue,
   transformBody,
   isProjectRoleText,
