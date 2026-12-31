@@ -423,6 +423,13 @@ function installDsh(root, state) {
   return out
 }
 
+function rebuildOpencodeRoles(root, why) {
+  const r = spawnSync(process.execPath, [path.join(root, '.opencode', 'scripts', 'gen-roles.cjs')], { encoding: 'utf8' })
+  return r.status === 0
+    ? '  gen-roles: role mirror rebuilt from .claude/agents' + (why ? ` \u2014 ${why}` : '')
+    : '  ! gen-roles exited with code ' + r.status + ': ' + ((r.stdout || '') + (r.stderr || '')).trim().split(/\r?\n/).slice(-3).join(' | ')
+}
+
 function installOpencode(root, state) {
   const A = path.join(ADAPTERS, 'opencode')
   const O = path.join(root, '.opencode')
@@ -440,6 +447,8 @@ function installOpencode(root, state) {
     'OpenCode Harness: .opencode/forma-adapter.cjs, .opencode/rules, .opencode/plugins (forma-hooks.mjs), .opencode/scripts, .opencode/agents, .opencode/tests \u2014 installed (skills are read from .forma/skills)',
     '  checks: node .forma/dashboard/lib/engines.cjs check opencode; node .opencode/tests/test-opencode-adapter.cjs; node .opencode/verify-profile.cjs --check',
   ]
+  if (fs.existsSync(path.join(root, '.claude', 'agents'))) out.push(rebuildOpencodeRoles(root))
+  else out.push('  ! .claude/agents not found \u2014 roles ship as installed; install Claude Code, then run: node .opencode/scripts/gen-roles.cjs')
   return out
 }
 
@@ -507,6 +516,7 @@ function rebuildMirrors(root, why, state) {
   if (!fs.existsSync(path.join(root, '.claude', 'agents'))) return out
   if (fs.existsSync(path.join(root, '.zcode', 'scripts', 'gen-roles.cjs'))) out.push(rebuildZcodeRoles(root, why))
   if (fs.existsSync(path.join(root, '.qoder', 'engine', 'scripts', 'gen-roles.cjs'))) out.push(rebuildQoderRoles(root, why))
+  if (fs.existsSync(path.join(root, '.opencode', 'scripts', 'gen-roles.cjs'))) out.push(rebuildOpencodeRoles(root, why))
   const ggen = path.join(root, '.claude', 'scripts', 'checks', 'support', 'gen-gemini-roles.cjs')
   if (fs.existsSync(ggen) && fs.existsSync(path.join(root, '.agents', 'forma-adapter.cjs'))) out.push(rebuildGeminiRoles(root, ggen, why, state))
   if (fs.existsSync(path.join(root, '.codex', 'scripts', 'sync-codex.cjs'))) out.push(rebuildCodexRoles(root, why))

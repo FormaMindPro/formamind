@@ -1,6 +1,6 @@
 ---
 name: skill-authoring
-description: How to shape a new skill (SKILL.md) when the arsenal lacks one, and how to write text an agent reads (a skill, a role file, a law line, a description). Used by Kit (equipping a task, `kit-limits.md`) and Intent (housekeeping, authoring project skills in `project/skills/`), when no ready skill exists in the arsenal or in the ready-made sources.
+description: How to shape a new skill (SKILL.md) when the arsenal lacks one, and how to write text an agent reads (a skill, a role file, a law line, a description). Used by Kit (equipping a task, `kit.md`) and Intent (housekeeping, authoring project skills in `project/skills/`), when no ready skill exists in the arsenal or in the ready-made sources.
 ---
 
 # skill-authoring - how to shape a new skill
@@ -9,7 +9,7 @@ The official source of the mechanics is https://code.claude.com/docs/en/skills.m
 
 ## When
 
-`Kit` - `kit-limits.md`, "Limits": the skill exists neither in `project/skills/`, nor in `.forma/skills/`, nor in the ready-made sources (the table below) - raises the tier to strongest and designs it itself.
+`Kit` - `kit.md` / `AGENTS.md` §2: the skill exists neither in `project/skills/`, nor in `.forma/skills/`, nor in the ready-made sources (the table below) - raises the tier to strongest and designs it itself.
 
 ## Three-layer ownership standard
 
@@ -31,7 +31,7 @@ The sources differ in who connects them and what may be done with a find:
 | `github.com/anthropics/skills` | via the browser (`new_page` + `take_snapshot`) | - | a template: copy and shape it as your own in `project/skills/<name>/SKILL.md` - ordinary work, no approval needed |
 | Third-party skill catalogs connected per project (e.g., an MCP catalog of design skills) | per project, when equipping specific work | already connected | status first, if the server needs it, then search; the browser (`new_page` + `take_snapshot`) is the fallback path. A find is a template, as above |
 
-A source unavailable - `kit-limits.md`, "Limits" and "Environment limitation".
+A source unavailable - `kit.md` / `AGENTS.md` §2.
 
 ## A skill that will equip `Run` more than once is not written by eye
 
@@ -48,7 +48,7 @@ A source unavailable - `kit-limits.md`, "Limits" and "Environment limitation".
 
 ## This project's specifics
 
-- **Where to put it**: new project skills go to `project/skills/<name>/SKILL.md` (NOT `.claude/skills/`, which is an adapter mirror, NOT personal `~/.claude/skills/`, and NOT `.forma/skills/` unless it is a pure protocol core skill registered in `skills-catalog.json`). Connecting a plugin or a personal directory is not something you arrange yourself: it is a request to the human (`kit-limits.md`, "Limits") - it changes the shared environment of all projects, not only this one.
+- **Where to put it**: new project skills go to `project/skills/<name>/SKILL.md` (NOT `.claude/skills/`, which is an adapter mirror, NOT personal `~/.claude/skills/`, and NOT `.forma/skills/` unless it is a pure protocol core skill registered in `skills-catalog.json`). Connecting a plugin or a personal directory is not something you arrange yourself: it is a request to the human (`kit.md` / `AGENTS.md` §2) - it changes the shared environment of all projects, not only this one.
 - **The name**: Latin script, kebab-case, after the pattern of the existing ones (`grilling`, `excalidraw-diagrams`, `project-knowledge-pattern`) - not a Cyrillic slug. Cyrillic in this project is only for the board's card files (`spec.md`), not for skills.
 - **Language: English only.** Every skill (`SKILL.md`) - frontmatter (`name`, `description`), section headings, instructions, scripts, code, and examples - MUST be authored strictly in English (prohibitions 16 and 19). Skills are cross-engine runtime assets and tooling for AI models. Never author skills in Russian or any other localized language, even if the user or host project uses Russian. Cyrillic in a skill is an immediate stop in `check-english-code.cjs`.
 - **The description** - in English, in the style of the other skills: one line of what it is and when to apply it, no filler.

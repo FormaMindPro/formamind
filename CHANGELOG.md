@@ -3,6 +3,14 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.9] - 2026-12-31
+### Added
+- **OpenCode upgrade & mirror cleanup regression test (`test/opencode-upgrade-cleanup.test.cjs`):** added regression coverage for `forma init` upgrade cleanup, `engine-switch rebuild`, `test-opencode-adapter.cjs`, and `verify-install.cjs`.
+
+### Fixed
+- **Stale `.opencode/agents/` cleanup on upgrade and mirror rebuild (`scripts/layout/clean-engine-files.cjs`, `bin/forma.cjs`, `scripts/installer/adapters.cjs`, `skills/forma/core/verify/engine-switch.cjs`):** added `.opencode` to `ENGINE_ROOTS`, registered the `.opencode/agents` mirror in `bin/forma.cjs`, added `rebuildOpencodeRoles` in `adapters.cjs`, and added `opencode` rebuild steps in `engine-switch.cjs` so stale `.opencode/agents/` (including `on-demand/*.md`) files are removed cleanly.
+- **Broken and stale `on-demand/` documentation references (`skills/forma/adapters/zcode/rules/zcode-8.md`, `skills/forma/adapters/codex/.codex/CODEX-8.md`, `skills/forma/core/agents/on-demand/intent-housekeeping.md`, `skills/forma/core/skills/skill-authoring/SKILL.md`, `skills/forma/core/project/config/CONFIG.md`):** replaced the broken `degraded-mode.md` link in `zcode-8.md` with `AGENTS.md` §2 and cleaned stale references to deleted `on-demand/*.md` files.
+
 ## [0.1.8] - 2026-12-31
 ### Added
 - **Autonomous production contour & Triple-Lock auto-acceptance (`skills/forma/core/board/boards.json`, `skills/forma/core/board/checks/board-steward.cjs`, `skills/forma/core/board/auto-accept.cjs`):** added the `auto_verified_human_on_alert` approval contract on Epics 5 and 7, SHA-256 pre-execution `check:` clause and referenced test-file freeze (`--lock`), and deterministic 3-barrier evaluation (`--evaluate`: physical machine check without `exception:` bypass, frozen SHA-256 lock integrity, and passing cross-family blind arbiter verdict).

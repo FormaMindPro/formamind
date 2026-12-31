@@ -32,7 +32,7 @@ const SETTINGS = path.join('.claude', 'settings.json')
 // named groups holding <event>, zcode hooks.events.<event>.
 const HOOK_FILES = ['.claude/settings.json', '.qoder/settings.json', '.agents/hooks.json', '.zcode/config.json']
 // the engine folders the installer writes into; nothing outside them is ever scanned
-const ENGINE_ROOTS = ['.claude', '.zcode', '.qoder', '.agents', '.codex', '.dsh']
+const ENGINE_ROOTS = ['.claude', '.zcode', '.qoder', '.agents', '.codex', '.dsh', '.opencode']
 // retired engine folders from earlier protocol versions: cleaned on update when present
 const RETIRED_ENGINE_ROOTS = ['.kimi', '.minimax']
 // core skill files removed by earlier releases whose drop pre-dated core stale cleanup

@@ -6,7 +6,7 @@ This is the Codex-specific appendix for the root `AGENTS.md`. It supplies facts 
 
 Custom subagent definitions are in `.codex/agents/*.toml`. For the five nodes, the complete semantic role is `.claude/agents/<name>.md`; `.codex/roles/<name>.md` is its Codex mechanics adapter. `.codex/CLAUDE-COMPAT.md` defines the translation and authority order. The root `AGENTS.md` remains the shared route and card law.
 
-**On-demand layer: `.codex/roles/on-demand/`.** This is the directory the law refers to by bare filename (`intent-goal-opening.md`, `intent-housekeeping.md`, `run-external-model.md`, `kit-recon.md`, `kit-project-kitting.md`, `citing-schema-to-human.md`). A node reads one of these **only** when the law or its own role sends it there — never as standing context.
+**On-demand layer: `.codex/roles/on-demand/`.** This is the directory the law refers to by bare filename (`intent-goal-opening.md`, `intent-housekeeping.md`, `card-and-board.md`, `route-choice.md`, `spend-line.md`). A node reads one of these **only** when the law or its own role sends it there — never as standing context.
 
 Each Codex on-demand file is a stable adapter pointing to the full canonical procedure in `.claude/agents/on-demand/`. The procedure is not copied, so Claude and Codex cannot silently drift into two semantic versions. Only engine mechanics are translated.
 

@@ -88,6 +88,10 @@ const REBUILD = {
     ['.dsh/scripts/gen-roles.cjs'],        // the roles mirror .dsh/agents/ anew from .claude/agents/
     ['.dsh/tests/test-dsh-adapter.cjs'],
   ],
+  opencode: [
+    ['.opencode/scripts/gen-roles.cjs'],        // the roles mirror .opencode/agents/ anew from .claude/agents/
+    ['.opencode/tests/test-opencode-adapter.cjs'],
+  ],
 };
 
 const node = (args) => spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8' });

@@ -42,6 +42,7 @@ function install(root, choice, state) {
       { target: '.zcode/agents', genScript: '.zcode/scripts/gen-roles.cjs' },
       { target: '.qoder/engine/agents', genScript: '.qoder/engine/scripts/gen-roles.cjs' },
       { target: '.dsh/agents', genScript: '.dsh/scripts/gen-roles.cjs' },
+      { target: '.opencode/agents', genScript: '.opencode/scripts/gen-roles.cjs' },
     ]
     const writtenOrKept = new Set([...state.owned, ...state.keptFiles])
     const clean = cleanEngineFiles(root, { owned: writtenOrKept, extensionPaths, templatePaths: protectedPaths, mirrors })
