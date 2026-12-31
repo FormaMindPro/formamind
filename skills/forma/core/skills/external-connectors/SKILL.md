@@ -1,11 +1,11 @@
 ---
 name: external-connectors
-description: Unified setup, discovery, and health-check guide for Epic 4 Describer external marketing, research, analytics, publishing, and media connectors defined in connectors-catalog.json under mcp -> cli -> rest resolution and Prohibition 15 secret hygiene.
+description: Unified setup, discovery, and health-check guide for external marketing, research, analytics, publishing, and media connectors defined in connectors-catalog.json (used by Epic 7 Run and Epic 9 Intent) under mcp -> cli -> rest resolution and Prohibition 15 secret hygiene.
 ---
 
 # external-connectors - connecting external research, analytics, publishing, and media services
 
-Guides projects through enabling and verifying external services registered in `.forma/templates/connectors-catalog.json` and `project/resources/channels/channels-registry.json`. Owned by **Epic 4 `Describer`** (analogous to **Epic 1 `Broker`** for LLM providers).
+Guides projects through enabling and verifying external services registered in `.forma/templates/connectors-catalog.json` and `project/resources/channels/channels-registry.json`. Used by **Epic 7 `Run`** (e.g., `run-market-scout`, `run-offer-architect`, `run-content-director`, `run-distribution-analyst`) and **Epic 9 `Intent`** (analogous to **Epic 1 `Broker`** for LLM providers; Epic 4 `Describer` only indexes local assets/files).
 
 ## Core contract
 

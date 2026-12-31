@@ -181,7 +181,7 @@
       "category": "market-growth",
       "origin": "core",
       "protected": true,
-      "summary": "Unified setup, transport resolution (mcp -> cli -> rest), and health-check guide for Epic 4 Describer external marketing, research, analytics, publishing, and media connectors."
+      "summary": "Unified setup, transport resolution (mcp -> cli -> rest), and health-check guide for external marketing, research, analytics, publishing, and media connectors used by Epic 7 Run and Epic 9 Intent."
     },
     {
       "id": "social-publishing",

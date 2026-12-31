@@ -1,6 +1,6 @@
 ---
 name: market-interview
-description: Mandatory second interview ("Who we sell to & how we reach them") paired with the product interview. Grounded in acceptance-market (five barriers: beauty/image, simplicity/steps, individuality/fit, honesty/proof, naturalness/exit) and runnable via forma-grill-with-ui or terminal grilling. Produces project/ops/MARKET.md, initial market/promotion goals in project/goals/, and an optional market.scan_requested handoff to Epic 4 Describer; includes an explicit opt-out rule for purely internal or infrastructure projects.
+description: Mandatory second interview ("Who we sell to & how we reach them") paired with the product interview. Grounded in acceptance-market (five barriers: beauty/image, simplicity/steps, individuality/fit, honesty/proof, naturalness/exit) and runnable via forma-grill-with-ui or terminal grilling. Produces project/ops/MARKET.md, initial market/promotion goals in project/goals/, and an optional market-scan production card for Epic 7 Run (run-market-scout); includes an explicit opt-out rule for purely internal or infrastructure projects.
 ---
 
 # market-interview — who we sell to and how we reach them
@@ -27,7 +27,7 @@ A product interview clarifies the end-image of what gets built; `market-intervie
 For purely internal, technical, or infrastructure projects with no external audience or market offer, the human may explicitly skip it:
 1. Confirm the opt-out with the human directly.
 2. Write `project/ops/MARKET.md` containing `status: skipped` and a one-line reason (plus date and owner).
-3. Do not create market/promotion goals or emit `market.scan_requested`.
+3. Do not create market/promotion goals or open a market-scan production card.
 
 A missing `project/ops/MARKET.md` means the second interview has not been addressed yet; `status: skipped` makes the decision explicit and auditable.
 
@@ -57,7 +57,7 @@ Establish who needs the product and which barrier stops them first:
 
 Locate where the audience already talks and where structured listening should run:
 - Where does this audience discuss the problem, compare alternatives, and voice refusals (communities, forums, review sites, Telegram/Discord/Reddit, search queries, video comments, support threads)?
-- Which channels should be registered or prioritized in `channels-registry.json` for Epic 4 `Describer` to scan?
+- Which channels should be registered or prioritized in `channels-registry.json` for Epic 7 `Run` (`run-market-scout`) to scan?
 - What public, consensual signals matter most (language mining for barrier words, refusal reasons, competitor complaints)?
 - Confirm compliance with the `acceptance-market` research guard: no covert scraping, no private spaces, nothing that would fail symmetry if read aloud by the audience.
 
@@ -81,7 +81,7 @@ Match message formats to the barrier they carry and the mood the channel can hol
 Close the loop so market contact continuously informs product work:
 - How are refusals, objections, comments, refund/exit events, and drop points captured and reviewed?
 - Which signals trigger a new product goal or backlog card (e.g., repeated drop at fit -> missing use-case; repeated exit after yes -> oversold promise or product gap)?
-- What review cadence connects `Describer` market scans and channel metrics back to `Intent` and `Spec`?
+- What review cadence connects Epic 7 `Run` market scans and channel metrics back to `Intent` and `Spec`?
 - Confirm no dark-pattern KPIs: metrics measure barrier pass-rates and real outcomes of people who stayed, never lowered doubt.
 
 ---
@@ -99,7 +99,7 @@ A completed `market-interview` produces:
    - Content & distribution format map by channel mood;
    - Feedback-to-product loop rules and review cadence.
 2. **Initial market/promotion goal(s) in `project/goals/`** — at least one concrete goal card/file (e.g., initial listening scan, landing/offer proof artifact, or first channel test) ready for `Intent` and `Spec`.
-3. **Optional `market.scan_requested` handoff to Epic 4 `Describer`** — when listening channels are identified and ready to scan, emit or open a `market.scan_requested` handoff referencing `project/ops/MARKET.md` and the target entries in `channels-registry.json` so `Describer` can collect verbatim language and barrier distributions.
+3. **Optional market-scan production card in Epic 7 `Run`** — when listening channels are identified and ready to scan, open a production card in Epic 7 `Run` (`run-market-scout` + `market-radar`) referencing `project/ops/MARKET.md` and the target entries in `channels-registry.json` to collect verbatim language and barrier distributions into `project/resources/market/` (Epic 4 `Describer` then indexes the saved files into the resource graph).
 
 ---
 

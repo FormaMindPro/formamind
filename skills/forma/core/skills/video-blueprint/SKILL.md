@@ -5,7 +5,7 @@ description: Product-grounded video production blueprint connecting market-radar
 
 # video-blueprint - product-grounded video production blueprint
 
-Builds executable, honesty-checked video blueprints before any renderer runs. Bridges both halves of `Describer`:
+Builds executable, honesty-checked video blueprints before any renderer runs. Bridges external market research (**Epic 7 `Run`** / `market-radar`) with internal indexed project assets (**Epic 4 `Describer`**):
 
 - **External truth (`market-radar`):** public video transcripts, hook/pacing structures, trends, and verbatim audience quotes from `project/resources/market/language-bank.md` and `trends.md` (via ScrapeCreators, Treg, or approved public connectors).
 - **Internal truth:** verified records from `project/resources/_assets.json`, `project/docs/`, `project/experience/`, closed board cards, and fresh live UI screen captures.

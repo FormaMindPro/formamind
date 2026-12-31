@@ -1,33 +1,33 @@
-# 2. Project structure
+# 2. Project structure and documentation (`Archivist`)
 
 Card type: `structure` · main goal: `project/goals/goal-structure/GOAL.md`
 
-How the project looks: its items, their order, the roadmap (`ROADMAP.md`). Documentation for the human (`project/docs/`) lives here whole: reading the assembled project shows what the resource was spent on.
+Workshop of the **`Archivist`** helper (`boards.json`, `contract_version: "2.0"`): collecting, systematizing, and maintaining project documentation (`project/docs/01..10`, `project/config/STRUCTURE.md`, `ROADMAP.md`) with zero duplicated sections and zero secret leaks (prohibition 15, `docs-privacy.cjs`).
 
 | | |
 |---|---|
-| **Who forms the goal** | `Intent` proposes a structure from the brief, the human supplements and confirms it |
-| **Route** | `Intent` holds `in-progress` itself (`route-0`, `route-1`): the documentation is addressed to the human, and `Spec` and `Run` do not address the human (`AGENTS.md` §7) |
-| **Who confirms** | only the human — a promise has been given to them |
+| **Epic owner** | **`Archivist`** (`approval_mode: core_auto_human_on_alert`, `exit_gate: archivist_auto_gate`) |
+| **Contour and triggers** | short service contour under `Core` (`spec:archivist -> kit:archivist -> run:archivist -> core:core`, side helper: `executor`) triggered by `cycle.volume_reached` (`archivist_interval`) and `goal.closed`. The human is involved only on alert or exception (`docs-privacy.cjs` failure, source contradiction) |
+| **Card residency** | documentation cards live and close in Epic 2 (`card_stays_in_epic`); production tasks never jump into Epic 2 |
+| **Who confirms** | `Core` via `archivist_auto_gate` (the human only on alert or explicit documentation review via `Intent`) |
 
-The documents themselves live in `project/docs/`, not here: the manual explains how this card type is maintained.
+The documents themselves live in `project/docs/`, not here: the manual explains how this contour is maintained.
 
-## The documentation base: ten sections
+## The documentation base: ten sections (1–10 matching epics)
 
-`project/docs/` is a ten-part base whose sections mirror the ten sections of the Form manual (the same `_toc.json`, the same ten areas of the project's life). The scaffold ships all ten folders at once, each with its own `_toc.json` (`templates/_scaffold/<lang>/docs/`):
+`project/docs/` is a ten-part base whose sections match the ten epics and the ten sections of the Forma manual (`templates/_scaffold/<lang>/docs/`):
 
-| # | Folder | What it documents |
-|---|---|---|
-| 1 | `01-analytics/` | value and resources of creation: the AI agents and models in use, why each, where the spend goes |
-| 2 | `02-structure/` | the base itself: where everything is assembled, the ten parts' state, the roadmap, the directory map |
-| 3 | `03-protocol/` | task management: the processes, sequences and routes, the competences that form the project |
-| 4 | `04-resources/` | project resources: references, assets, ideas, prompts — what the project leans on and where it lives |
-| 5 | `05-balance/` | errors, limits, settings, frames — what threw the system off and what brought it back |
-| 6 | `06-discussion/` | tasks, discussions, nuances: open questions and settled words |
-| 7 | `07-channels/` | the production process: paths, sections and assembly segments of the product |
-| 8 | `08-competencies/` | experience and roles, the sources that fed them, who the product is for and for whom |
-| 9 | `09-results/` | goal achievement: the product's final structure — its goals and functionality as delivered |
-| 10 | `10-template/` | documentation assembled into the knowledge base for the next projects: content, video, reels, stories, software |
+| # | Folder | Owner | What it documents |
+|---|---|---|---|
+| 1 | `01-analytics/` | `Broker` | AI model registry, presets, routing economics, and resource spend |
+| 2 | `02-structure/` | `Archivist` | documentation structure, roadmap (`ROADMAP.md`), directory map (`STRUCTURE.md`) |
+| 3 | `03-protocol/` | `Kit` | `Run` roles, protocol rules, processes, laws, and engine references |
+| 4 | `04-resources/` | `Describer` | indexed project assets and resources (`project/resources/`), connector and template catalogs |
+| 5 | `05-balance/` | `Core` | node balance, cycle verdicts, limits, systemic errors, and constructive gates |
+| 6 | `06-discussion/` | `Spec` | specifications, goal decomposition into tasks and waves, execution order dependencies |
+| 7 | `07-channels/` | `Run` | production channels and delivery outputs for product, content, and market intelligence |
+| 8 | `08-competencies/` | `Plumb` | role-matching accuracy, serial evaluations, experience store (`project/experience/`) |
+| 9 | `09-results/` | `Intent` | goals (`GOAL.md`), human interviews (including `market-interview`), decisions, and acceptance |
+| 10 | `10-template/` | `Executor` | directory hygiene (`HYGIENE.json`), config order, and project template export |
 
-A section is filled after a cycle closes, from confirmed results and the live product; the order and the keeping rules — `intent-documentation.md` (`Intent`'s on-demand procedure). Section 10 exists so the next project starts from this one, not from a blank page (manual section 10).
-
+Sections are populated from confirmed closed-card results and the live product (human escalation procedure: `intent-documentation.md`). Section 10 exists so the next project starts from a reusable template, not a blank page.

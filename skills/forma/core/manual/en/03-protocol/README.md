@@ -7,7 +7,7 @@ The form of the project: the protocol's own architecture — nodes, helpers, act
 | | |
 |---|---|
 | **Who forms the goal** | the core, by default: an engine assembled from whatever is available — fine-tuned along the way |
-| **Contour (Epic 3 `Kit`)** | short gateway `spec:plumb -> kit:kit -> run:kit` + `role_quality_gate` -> Epic 8 `Plumb` (`gateway_no_human`): Epic 3 *only creates and extends `Run` roles*. Protocol/infra edits route outside Epic 3: hygiene/config -> Epic 10 `Executor`, protocol engineering -> Epic 6 `Spec` -> Epic 7 `Run`, micro-edits -> Epic 9 `Intent` (`AGENTS.md` §2) |
+| **Contour (Epic 3 `Kit`)** | short gateway `spec:plumb -> kit:kit -> run:kit` + `role_quality_gate` -> re-check in `Plumb` (`gateway_no_human`): Epic 3 *only creates and extends `Run` roles* (plus `Kit` leads batch role-evaluation cards in Epic 8 `Plumb`). Cards never jump between epics (`card_stays_in_epic`). Protocol/infra edits route outside Epic 3: hygiene/config -> Epic 10 `Executor`, protocol engineering/scripts/hooks -> Epic 7 `Run` (with a standalone Epic 6 `Spec` card only for substantial spec/decomposition), micro-edits -> Epic 9 `Intent` |
 | **Who confirms** | `role_quality_gate` + Epic 8 `Plumb` for Epic 3 role creation; `Intent` or the human for production contours (work of `Intent` — only the human) |
 
 Complete reference documents of the engine live here — they are not divided into sections:
@@ -33,8 +33,8 @@ Complete reference documents of the engine live here — they are not divided in
 ## Tasks, requirements, and mandatory skills
 
 ### Routing of protocol & role tasks
-- **Epic 3 `Kit` (`protocol`) — gateway:** creating or extending `Run` roles (`role_quality_gate` -> Epic 8 `Plumb`).
-- **Epic 6 `Spec` -> Epic 7 `Run` (`channels`):** protocol engineering — modifying or adding scripts (`.cjs`, `.js`, `.sh`, `.ps1`), dashboard code, board tools (`new-card`, `check-board`, `card-move`), hooks, installers, engine adapters (`.claude/`, `.agents/`, `.zcode/`, `.qoder/`, `.dsh/`, `.forma/engines.json`), scaffold packages (`templates/_scaffold/`), skills (`SKILL.md`), manuals, and protocol releases to `.forma/protocol`.
+- **Epic 3 `Kit` (`protocol`) — gateway:** creating or extending `Run` roles (`role_quality_gate` -> re-check in `Plumb`), plus leading batch role-evaluation cards in Epic 8 `Plumb`.
+- **Epic 7 `Run` (`channels`):** protocol engineering — modifying or adding scripts (`.cjs`, `.js`, `.sh`, `.ps1`), dashboard code, board tools (`new-card`, `check-board`, `card-move`), hooks, installers, engine adapters (`.claude/`, `.agents/`, `.zcode/`, `.qoder/`, `.dsh/`, `.forma/engines.json`), scaffold packages (`templates/_scaffold/`), skills (`SKILL.md`), manuals, and protocol releases to `.forma/protocol` (with a standalone Epic 6 `Spec` card only for substantial spec/decomposition work).
 - **Epic 10 `Executor` (`template`):** project hygiene, config order, and template export.
 - **Epic 9 `Intent` (`results`):** micro-edits within threshold and human decision cards (`human-row-trace`).
 
