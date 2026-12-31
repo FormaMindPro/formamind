@@ -6,6 +6,7 @@ tier: light
 effort: medium
 tools: Read, Write, imagegen, Bash(node .claude/scripts/resources.cjs register *), Bash(node .claude/scripts/graph-query.cjs *)
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-image`

@@ -89,6 +89,10 @@
       'v3.kp.kb.viewGraph': 'Links Graph',
       'v3.kp.kb.searchPh': 'Search: card-12, 12, title, link...',
       'v3.kp.kb.allEpics': 'All epics',
+      'v3.kp.kb.echelonAll': 'All echelons',
+      'v3.kp.kb.echelonProd': '1. Production (9, 7)',
+      'v3.kp.kb.echelonScale': '2. Scale & Balance (6, 5)',
+      'v3.kp.kb.echelonGateways': '3. Gateways & Services (8, 3, 1, 2, 4, 10)',
       'v3.kp.kb.allNodes': 'All nodes',
       'v3.kp.kb.allWaves': 'All waves',
       'v3.kp.kb.onlyWaves': 'In waves only ({n})',
@@ -352,6 +356,10 @@
       'v3.kp.kb.viewGraph': '\u0413\u0440\u0430\u0444 \u0441\u0432\u044f\u0437\u0435\u0439',
       'v3.kp.kb.searchPh': '\u041f\u043e\u0438\u0441\u043a: card-12, 12, \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u0435, \u0441\u0432\u044f\u0437\u044c...',
       'v3.kp.kb.allEpics': '\u0412\u0441\u0435 \u044d\u043f\u0438\u043a\u0438',
+      'v3.kp.kb.echelonAll': '\u0412\u0441\u0435 \u044d\u0448\u0435\u043b\u043e\u043d\u044b',
+      'v3.kp.kb.echelonProd': '1. \u041f\u0440\u043e\u0438\u0437\u0432\u043e\u0434\u0441\u0442\u0432\u043e (9, 7)',
+      'v3.kp.kb.echelonScale': '2. \u041c\u0430\u0441\u0448\u0442\u0430\u0431 \u0438 \u0431\u0430\u043b\u0430\u043d\u0441 (6, 5)',
+      'v3.kp.kb.echelonGateways': '3. \u0428\u043b\u044e\u0437\u044b \u0438 \u0441\u0435\u0440\u0432\u0438\u0441\u044b (8, 3, 1, 2, 4, 10)',
       'v3.kp.kb.allNodes': '\u0412\u0441\u0435 \u0443\u0437\u043b\u044b',
       'v3.kp.kb.allWaves': '\u0412\u0441\u0435 \u0432\u043e\u043b\u043d\u044b',
       'v3.kp.kb.onlyWaves': '\u0422\u043e\u043b\u044c\u043a\u043e \u0432 \u0432\u043e\u043b\u043d\u0430\u0445 ({n})',
@@ -1691,6 +1699,28 @@
   }
 
   // ---- UI state ----
+  var KB_ECHELONS = {
+    all: null,
+    prod: [9, 7],
+    scale: [6, 5],
+    gateways: [8, 3, 1, 2, 4, 10]
+  };
+
+  function kbEpicNum(c) {
+    var m = String((c && c.epic) || '').trim().match(/^(\d+)\./);
+    if (m) return Number(m[1]);
+    if (c && typeof c.epicNum === 'number' && !isNaN(c.epicNum)) return c.epicNum;
+    return null;
+  }
+
+  function kbMatchesEchelon(c, ech) {
+    if (!ech || ech === 'all') return true;
+    var nums = KB_ECHELONS[ech];
+    if (!nums) return true;
+    var en = kbEpicNum(c);
+    return en != null && nums.indexOf(en) !== -1;
+  }
+
   var KB = {
     viewMode: 'kanban', // 'kanban' | 'table' | 'graph'
     graphMode: 'all', // 'all' | 'tree' | 'deps'
@@ -1699,6 +1729,7 @@
     sortCol: '',
     sortDir: 'asc',
     q: '',
+    echelon: 'all',
     epic: '',
     assignee: '',
     wave: '',
@@ -2275,6 +2306,7 @@
     var q = KB.q.trim().toLowerCase();
     var numMatch = q.match(/^(?:card-)?(\d{1,4})$/);
     return cards.filter(function (c) {
+      if (KB.echelon && KB.echelon !== 'all' && !kbMatchesEchelon(c, KB.echelon)) return false;
       if (KB.epic && c.epic !== KB.epic) return false;
       if (KB.assignee && c.assignee !== KB.assignee) return false;
       if (KB.route && c.route !== KB.route) return false;
@@ -2898,7 +2930,18 @@
       + '<button type="button" class="v3kp-mode' + (KB.viewMode === 'graph' ? ' on' : '') + '" data-kb-view="graph">' + esc(tr('v3.kp.kb.viewGraph', 'Links Graph')) + '</button>'
       + '</div>';
 
-    var hasFilter = !!(KB.q || KB.epic || KB.assignee || KB.wave || KB.route || KB.goal || KB.goalOnly || KB.orphanOnly || KB.groupByGoal || KB.linkedOnly);
+    var hasFilter = !!(KB.q || (KB.echelon && KB.echelon !== 'all') || KB.epic || KB.assignee || KB.wave || KB.route || KB.goal || KB.goalOnly || KB.orphanOnly || KB.groupByGoal || KB.linkedOnly);
+    var echStrip = '<div class="v3kp-toolbar" data-kb-echelons="1" style="padding:6px 10px;gap:6px;">'
+      + [
+          { id: 'all', lbl: tr('v3.kp.kb.echelonAll', 'All echelons') },
+          { id: 'prod', lbl: tr('v3.kp.kb.echelonProd', '1. Production (9, 7)') },
+          { id: 'scale', lbl: tr('v3.kp.kb.echelonScale', '2. Scale & Balance (6, 5)') },
+          { id: 'gateways', lbl: tr('v3.kp.kb.echelonGateways', '3. Gateways & Services (8, 3, 1, 2, 4, 10)') }
+        ].map(function (ec) {
+          var cnt = cards.filter(function (c) { return kbMatchesEchelon(c, ec.id); }).length;
+          return '<button type="button" class="v3kp-chip' + (KB.echelon === ec.id ? ' on' : '') + '" data-kb-echelon="' + esc(ec.id) + '">' + esc(ec.lbl) + '<span class="n">' + fmt(cnt) + '</span></button>';
+        }).join('')
+      + '</div>';
     var toolbar = '<div class="v3kp-toolbar">'
       + viewSwitcher
       + '<input type="search" class="v3kp-input" id="v3kp-kb-search" value="' + esc(KB.q) + '" placeholder="' + esc(tr('v3.kp.kb.searchPh', 'Search: card-12, 12, title, link...')) + '">'
@@ -2988,6 +3031,7 @@
       + '<div class="v3kp-kpis">' + kpis + '</div>'
       + segHtml
       + goalStrip
+      + echStrip
       + toolbar
       + bodyHtml
       + '</div>';
@@ -4247,6 +4291,13 @@
         return;
       }
 
+      var echBtn = t.closest('[data-kb-echelon]');
+      if (echBtn) {
+        KB.echelon = echBtn.getAttribute('data-kb-echelon') || 'all';
+        renderKanban();
+        return;
+      }
+
       var gModeBtn = t.closest('[data-kb-gmode]');
       if (gModeBtn) {
         KB.graphMode = gModeBtn.getAttribute('data-kb-gmode') || 'all';
@@ -4358,7 +4409,7 @@
       }
 
       if (t.id === 'v3kp-kb-reset') {
-        KB.q = ''; KB.epic = ''; KB.assignee = ''; KB.wave = ''; KB.route = ''; KB.goal = '';
+        KB.q = ''; KB.echelon = 'all'; KB.epic = ''; KB.assignee = ''; KB.wave = ''; KB.route = ''; KB.goal = '';
         KB.goalOnly = false; KB.orphanOnly = false; KB.groupByGoal = false; KB.linkedOnly = false; KB.graphSelected = '';
         KB.sortCol = ''; KB.sortDir = 'asc'; KB.graphZoom = 1;
         KB.tableLimit = TABLE_PAGE;

@@ -256,4 +256,170 @@ it('Forma -> Skills UI: precedence banner, KPI counts, 3 sections, badges, consu
   assert.match(modalHarness.bodyHtml, /Intent/, 'harness modal shows consumers');
 });
 
+it('Forma -> Tree UI: organic 2D map, live v0.1.7 counts, 6 filter chips, 16 on-demand leaves, Run readsLaw accuracy, inspector & legend (no structure subtab)', () => {
+  const vm = require('node:vm');
+  const { buildFormaTreeModel } = require('./data/forma-tree-model.cjs');
+  const jsPath = path.join(__dirname, 'web', 'js', 'v3-graphs-goals-forma.js');
+  const code = fs.readFileSync(jsPath, 'utf8');
+  const ctx = {
+    window: {},
+    console,
+    setTimeout,
+    clearTimeout,
+    FORMA_I18N: { lang: 'en', t: (_k, fb) => fb },
+  };
+  ctx.globalThis = ctx.window;
+  ctx.window.FORMA_I18N = ctx.FORMA_I18N;
+  vm.runInNewContext(code, ctx, { filename: 'v3-graphs-goals-forma.js' });
+
+  const treeUi = ctx.window.FORMA_V3_TREE_UI;
+  assert.ok(treeUi && typeof treeUi.renderFormaTree === 'function', 'FORMA_V3_TREE_UI.renderFormaTree exported');
+  assert.ok(typeof treeUi.wireFormaTree === 'function', 'FORMA_V3_TREE_UI.wireFormaTree exported');
+  assert.equal(ctx.window.FORMA_V3_STRUCTURE_UI, undefined, 'redundant structure subtab UI removed');
+
+  const model = buildFormaTreeModel(path.join(__dirname, '../..'));
+  const driftedModel = Object.assign({}, model, {
+    meta: Object.assign({}, model.meta, { versionDrift: true, protocolVersion: '0.1.7', manifestVersion: '0.1.6' }),
+  });
+
+  // Default overview state (nothing selected)
+  treeUi.setUiState({ treeFilter: 'all', treeSearch: '', treeSelected: null });
+  const htmlOverview = treeUi.renderFormaTree({ treeModel: driftedModel }, []);
+  assert.match(htmlOverview, /id="v3ft-root"/, 'organic v3ft-root container rendered');
+  assert.match(htmlOverview, /data-ftree-drift="1"/, 'versionDrift warning badge rendered');
+  assert.match(htmlOverview, /protocol v0\.1\.7 vs manifest v0\.1\.6/, 'drift badge shows both versions');
+  assert.match(htmlOverview, /data-ft-filter="all"/, 'all filter chip present');
+  assert.match(htmlOverview, /data-ft-filter="startup"/, 'startup filter chip present');
+  assert.match(htmlOverview, /data-ft-filter="solo"/, 'solo filter chip present');
+  assert.match(htmlOverview, /data-ft-filter="flow"/, 'flow filter chip present');
+  assert.match(htmlOverview, /data-ft-filter="helpers"/, 'helpers filter chip present');
+  assert.match(htmlOverview, /data-ft-filter="lazy"/, 'lazy filter chip present');
+  assert.doesNotMatch(htmlOverview, /data-ft-filter="rename"/, 'obsolete rename chip removed');
+  assert.match(htmlOverview, /viewBox="0 0 2400 1520"/, '2400x1520 organic SVG world rendered');
+  assert.match(htmlOverview, /16 ON-DEMAND LEAVES/, 'live 16 on-demand leaves zone label rendered');
+  assert.match(htmlOverview, /On-demand principle/, 'friendly default inspector rendered');
+  assert.match(htmlOverview, /class="ft2-legend"/, 'bottom legend rendered');
+  assert.doesNotMatch(htmlOverview, /\[object Object\]/, 'never renders [object Object]');
+
+  // Selected Run node must show omitClaudeMd + Core Execution Law accuracy
+  treeUi.setUiState({ treeFilter: 'all', treeSearch: '', treeSelected: 'n-run' });
+  const htmlRun = treeUi.renderFormaTree({ treeModel: model }, []);
+  assert.match(htmlRun, /No \(omitClaudeMd \+ Core Execution Law\)/, 'Run readsLaw reflects v0.1.7 accuracy');
+  assert.match(htmlRun, /data-forma-jump="nodes"/, 'CTA button jumps to live Nodes 5+5 subtab');
+  assert.match(htmlRun, /formamind\.pro\/docs-category\/channels\//, 'secondary docs link present');
+
+  // Verify live graph contains exactly 16 on-demand leaves and zero overlapping leaf coordinates
+  const graph = treeUi.buildOrganicGraph({ treeModel: model }, []);
+  const leaves = graph.cards.filter((c) => c.type === 'leaf');
+  assert.equal(leaves.length, 16, '16 live on-demand leaves built from treeModel');
+  const coordSet = new Set(leaves.map((l) => l.x + ':' + l.y));
+  assert.equal(coordSet.size, leaves.length, 'every on-demand leaf has a unique coordinate');
+
+  // Graceful fallback when treeModel is absent
+  treeUi.setUiState({ treeFilter: 'all', treeSearch: '', treeSelected: null });
+  const htmlFallback = treeUi.renderFormaTree({}, [{ id: 'Intent', name: 'Intent', model: 'm' }]);
+  assert.match(htmlFallback, /Live treeModel unavailable/, 'fallback note shown without treeModel');
+});
+
+it('Forma -> Tree UI: engine switcher adapts r-engine8, startup lines, zone paths, hooks count, skips switchOnly, and supports RU localization', () => {
+  const vm = require('node:vm');
+  const { buildFormaTreeModel } = require('./data/forma-tree-model.cjs');
+  const jsPath = path.join(__dirname, 'web', 'js', 'v3-graphs-goals-forma.js');
+  const code = fs.readFileSync(jsPath, 'utf8');
+  const model = buildFormaTreeModel(path.join(__dirname, '../..'));
+
+  function makeCtx(lang) {
+    const dict = lang === 'ru'
+      ? JSON.parse(fs.readFileSync(path.join(__dirname, 'locales', 'ru.json'), 'utf8'))
+      : JSON.parse(fs.readFileSync(path.join(__dirname, 'locales', 'en.json'), 'utf8'));
+    const ctx = {
+      window: {},
+      console,
+      setTimeout,
+      clearTimeout,
+      document: { documentElement: { lang } },
+      FORMA_I18N: {
+        lang,
+        t: (k, fb, vars) => {
+          let s = Object.prototype.hasOwnProperty.call(dict, k) ? dict[k] : (fb !== undefined ? fb : k);
+          if (vars) s = s.replace(/\{(\w+)\}/g, (m, key) => (Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : m));
+          return s;
+        },
+      },
+    };
+    ctx.globalThis = ctx.window;
+    ctx.window.document = ctx.document;
+    ctx.window.FORMA_I18N = ctx.FORMA_I18N;
+    ctx.window.v3t = ctx.FORMA_I18N.t;
+    vm.runInNewContext(code, ctx, { filename: 'v3-graphs-goals-forma.js' });
+    return ctx.window.FORMA_V3_TREE_UI;
+  }
+
+  const uiEn = makeCtx('en');
+  const engines = uiEn.listTreeEngines(model);
+  const engineIds = engines.map((e) => e.id);
+  assert.ok(engineIds.includes('claude'), 'claude listed');
+  assert.ok(engineIds.includes('gemini'), 'gemini listed');
+  assert.ok(engineIds.includes('opencode'), 'opencode listed');
+  assert.ok(!engineIds.includes('kimi'), 'switchOnly kimi skipped');
+
+  // Switch to Claude Code
+  const gClaude = uiEn.buildOrganicGraph({ treeModel: model }, [], 'claude');
+  assert.equal(gClaude.byId['r-engine8'].title, 'claude-8.md');
+  assert.equal(gClaude.byId['r-engine8'].path, '.claude/rules/claude-8.md');
+  assert.equal(gClaude.byId['r-engine8'].lines, model.meta.installedStartupByEngine.claude.rule8Lines);
+  assert.equal(gClaude.counts.startupLines, model.meta.installedStartupByEngine.claude.totalLines);
+  assert.equal(gClaude.byId['n-intent'].path, '.claude/agents/intent.md');
+  assert.equal(gClaude.byId['n-run'].path, '.claude/agents/run.md');
+  assert.equal(gClaude.byId['h-broker'].path, '.claude/agents/broker.md');
+  const claudeLeaf = gClaude.cards.find((c) => c.type === 'leaf' && c.title === 'intent-session-start.md');
+  assert.ok(claudeLeaf, 'claude leaf intent-session-start.md present');
+  assert.equal(claudeLeaf.path, '.claude/agents/on-demand/intent-session-start.md');
+  assert.match(gClaude.byId['lz-hooks'].title, /\+ 27 hooks/);
+  assert.match(gClaude.byId['lz-hooks'].path, /^\.claude, /);
+
+  // Switch to Gemini (Antigravity)
+  const gGemini = uiEn.buildOrganicGraph({ treeModel: model }, [], 'gemini');
+  assert.equal(gGemini.byId['r-engine8'].title, 'gemini-8.md');
+  assert.equal(gGemini.byId['r-engine8'].path, '.agents/rules/gemini-8.md');
+  assert.equal(gGemini.counts.startupLines, model.meta.installedStartupByEngine.gemini.totalLines);
+  assert.equal(gGemini.byId['n-intent'].path, '.agents/plugins/forma/agents/intent.md');
+  assert.equal(gGemini.byId['h-plumb'].path, '.agents/plugins/forma/agents/plumb.md');
+  const geminiLeaf = gGemini.cards.find((c) => c.type === 'leaf' && c.title === 'intent-session-start.md');
+  assert.ok(geminiLeaf, 'gemini leaf intent-session-start.md present');
+  assert.equal(geminiLeaf.path, '.agents/plugins/forma/agents/on-demand/intent-session-start.md');
+  assert.match(gGemini.byId['lz-hooks'].title, /\+ 12 hooks/);
+
+  // Switch to OpenCode Harness
+  const gOpenCode = uiEn.buildOrganicGraph({ treeModel: model }, [], 'opencode');
+  assert.equal(gOpenCode.byId['r-engine8'].title, 'opencode-8.md');
+  assert.equal(gOpenCode.byId['r-engine8'].path, '.opencode/rules/opencode-8.md');
+  assert.equal(gOpenCode.counts.startupLines, model.meta.installedStartupByEngine.opencode.totalLines);
+  assert.equal(gOpenCode.byId['n-spec'].path, '.opencode/agents/spec.md');
+  assert.match(gOpenCode.byId['lz-hooks'].title, /\+ 1 hooks/);
+
+  // Render selector HTML and verify active selection + dormant suffix + startup chip
+  uiEn.setUiState({ treeFilter: 'all', treeSearch: '', treeSelected: null, treeEngine: 'claude' });
+  const htmlClaude = uiEn.renderFormaTree({ treeModel: model }, []);
+  assert.match(htmlClaude, /class="ft2-engine-select" data-ft2-engine="1"/, 'engine select rendered');
+  assert.match(htmlClaude, /<option value="claude" selected>Claude Code<\/option>/, 'claude selected');
+  assert.match(htmlClaude, /Codex \(dormant\)/, 'dormant suffix shown');
+  assert.match(htmlClaude, /Qoder \(dormant\)/, 'qoder dormant suffix shown');
+  assert.doesNotMatch(htmlClaude, /value="kimi"/, 'kimi omitted from select');
+  assert.match(htmlClaude, new RegExp(`~${model.meta.installedStartupByEngine.claude.totalLines} lines`), 'startup chip reflects claude totalLines');
+  assert.match(htmlClaude, /\.claude\/agents\/intent\.md/, 'default inspector names claude intentPath');
+
+  // Verify RU localization (readsLaw, AGENTS.md subtitle, Guards hooks pluralization)
+  const uiRu = makeCtx('ru');
+  uiRu.setUiState({ treeFilter: 'all', treeSearch: '', treeSelected: 'n-run', treeEngine: 'claude' });
+  const htmlRu = uiRu.renderFormaTree({ treeModel: model }, []);
+  assert.match(htmlRu, /\u0414\u0432\u0438\u0436\u043e\u043a:/, 'RU engine label rendered');
+  assert.match(htmlRu, /\u041d\u0435\u0442 \(omitClaudeMd \+ Core Execution Law\)/, 'RU Run readsLaw localized');
+  assert.match(htmlRu, /\u0415\u0434\u0438\u043d\u044b\u0439 \u0437\u0430\u043a\u043e\u043d/, 'RU AGENTS.md subtitle localized');
+  assert.match(htmlRu, /27 \u0445\u0443\u043a\u043e\u0432/, 'RU Claude hooks pluralized');
+  uiRu.setUiState({ treeEngine: 'zcode' });
+  const htmlRuZcode = uiRu.renderFormaTree({ treeModel: model }, []);
+  assert.match(htmlRuZcode, /3 \u0445\u0443\u043a\u0430/, 'RU ZCode hooks pluralized');
+});
+
 console.log(`\n${passed} passed`);

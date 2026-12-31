@@ -6,6 +6,7 @@ tier: standard
 effort: medium
 tools: Read, Write, Edit, Grep, Glob
 uses: caveman, feedback-to-goals, acceptance-market
+omitClaudeMd: true
 ---
 
 # `run-distribution-analyst`

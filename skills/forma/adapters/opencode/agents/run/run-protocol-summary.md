@@ -10,6 +10,7 @@ tools:
   glob: true
   write: true
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-protocol-summary`

@@ -1,6 +1,6 @@
 # `Intent` — Visual check
 
-Read this file when the result you are checking is something visible (a page, a block, a look) — `intent.md`, "Every request", row "visible result". Not kept loaded on a check of a non-visual card.
+Read this file when the result you are checking is something visible (a page, a block, a look) — `intent.md`, "Every request", row "visible result". Not kept loaded on a check of a non-visual card. When the main session omits heavy browser DevTools MCP schemas, delegate live browser checks to the `run-visual-check` / browser subagent.
 
 When the result is something visible, the check runs in this order — devised not for strictness but to avoid spending attempts.
 

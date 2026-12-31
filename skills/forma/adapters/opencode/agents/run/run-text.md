@@ -12,6 +12,7 @@ tools:
   edit: true
   bash: true
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-text`
@@ -20,7 +21,7 @@ Profile of `run.md` for one kind of work — the base role's criteria and proces
 
 ## When to take
 
-A card whose result is text alone — a draft, a wording pass, an analysis, or a self-contained independent audit prompt and verification checklist built from verified project artifacts — with no need to touch an MCP server, a live site, or any other live system. When authoring an independent audit prompt or checklist, read the referenced project artifacts and repository paths read-only so every file path, layer map, verification command, finding rubric, and verdict criterion in the output is verified against disk and usable in a fresh session without prior chat history. The kit names the channel; on the external channel this role calls the bridge, and the caller writes the spend line (`agents/on-demand/run-external-model.md`).
+A card whose result is text alone — a draft, a wording pass, an analysis, or a self-contained independent audit prompt and verification checklist built from verified project artifacts — with no need to touch an MCP server, a live site, or any other live system. When authoring an independent audit prompt or checklist, read the referenced project artifacts and repository paths read-only so every file path, layer map, verification command, finding rubric, and verdict criterion in the output is verified against disk and usable in a fresh session without prior chat history. The kit names the channel; on the external channel this role calls the bridge, and the caller writes the spend line (`agents/run.md`, "External model bridge").
 
 ## Takes / does not take
 

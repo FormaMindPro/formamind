@@ -8,7 +8,7 @@
 //                                     [--delivers "<what it gives>"] [--criterion "<criterion>"] [--budget "<attempts>"] [--next "<where next>"]
 //                                     [--why <code>] [--why-detail "<a note>"] [--stage card|approve]
 //   node .forma/board/new-card.cjs --quick "<title>" [--dry]
-//                                     (fast incubator mode: kind=discussion, goal=goal-discussion, route=0,
+//                                     (fast Epic 9 mode: kind=results, goal=goal-results, assignee=Intent,
 //                                      creates card and materials folder project/cards/card-NNN/)
 //
 // --kind   - the kind code from PROJECT.md, "Project epics" (analytics, structure, protocol, resources, balance, discussion, channels, competencies, results, template).
@@ -93,9 +93,9 @@ Flags:
                          is written) or approve (awaits the human's "yes").
   --root <path>          The project the card lands in; by default the
                          script's own project.
-  --quick "<title>"      Fast incubator mode: kind=discussion,
-                         goal=goal-discussion, route=0; creates the card and
-                         the materials folder project/cards/card-NNN/.
+  --quick "<title>"      Fast Epic 9 mode: kind=results, goal=goal-results,
+                         assignee=Intent (no legacy route-0 label); creates
+                         the card and project/cards/card-NNN/.
 
 The number is the next free card-NNN over the board and done/. After the
 write the board check runs over this card; an error on it - exit code 1.
@@ -118,7 +118,7 @@ for (const m of projectMd.matchAll(/^\|\s*`([a-z-]+)`\s*\|\s*([^|]+?)\s*\|/gm)) 
 if (!lanes.size) die(msg('board.new-card.no_lanes'));
 
 const quick = arg('quick');
-const kind = arg('kind', quick ? 'discussion' : undefined);
+const kind = arg('kind', quick ? 'results' : undefined);
 const title = arg('title', quick);
 if (!kind || !title) die(msg('board.new-card.need_kind', { codes: [...lanes.keys()].join(', ') }));
 if (!lanes.has(kind)) die(msg('board.new-card.unknown_kind', { kind, codes: [...lanes.keys()].join(', ') }));
@@ -186,7 +186,6 @@ if (fs.existsSync(goalsDir) && !fs.readdirSync(goalsDir).some(d => d === goal ||
 // 2b. The route labels
 const routeLabels = [];
 let route = arg('route');
-if (route === undefined && quick) route = '0';
 if (route !== undefined) { if (!/^[0-9]$/.test(route)) die(msg('board.new-card.bad_route', { route })); routeLabels.push('route-' + route); }
 for (const o of args('over')) { if (!/^[1-4]$/.test(o || '')) die(msg('board.new-card.bad_over', { o })); routeLabels.push('over-' + o); }
 for (const k of ['seg', 'wave']) { const v = arg(k); if (v === undefined) continue; if (!/^[1-9]\d*$/.test(v)) die(msg('board.new-card.bad_natural', { k, v })); routeLabels.push(k + '-' + v); }
@@ -237,7 +236,7 @@ const fields = [['delivers', defaultDelivers], ['criterion', defaultCriterion], 
 const WHY_CODES = ['human', 'ready', 'scale', 'risk', 'decision', 'tooling', 'plumb'];
 const STAGE_KEYS = ['card', 'approve'];
 let why = arg('why'), stage = arg('stage');
-if (quick && why === undefined) why = 'human';
+if (quick && route !== undefined && why === undefined) why = 'human';
 if (quick && stage === undefined) stage = 'card';
 
 if (why !== undefined && !WHY_CODES.includes(why)) die(msg('board.new-card.bad_why', { why, codes: WHY_CODES.join('|') }));

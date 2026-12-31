@@ -88,6 +88,36 @@ function missingUnits(kitText) {
   return KIT_KEYS.filter((key) => !quiet(units[key]));
 }
 
+/**
+ * Deterministic 0-token check for explicit backticked relative repo paths in `Data:`.
+ * Ignores globs (*, ?, {), URLs, CLI commands, and card output paths (project/cards/...).
+ * Returns an array of missing relative paths (empty when all verified or none found).
+ */
+function verifyKitPaths(kitText, root) {
+  if (!root || !kitText) return [];
+  const units = unitsOf(kitText);
+  const dataBody = String(units['kit.data'] || '');
+  if (!dataBody) return [];
+  const missing = [];
+  const seen = new Set();
+  const re = /`([^`\r\n]+)`/g;
+  let m;
+  while ((m = re.exec(dataBody)) !== null) {
+    const raw = m[1].trim().replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!raw || raw.includes(' ') || raw.includes('://') || raw.includes('*') || raw.includes('?') || raw.includes('{')) continue;
+    if (raw.startsWith('-') || raw.startsWith('/')) continue;
+    if (!raw.includes('/')) continue;
+    if (!/\.[a-z0-9]{1,8}$/i.test(raw)) continue;
+    if (/^project\/cards\//i.test(raw)) continue;
+    if (seen.has(raw)) continue;
+    seen.add(raw);
+    if (!fs.existsSync(path.join(root, raw))) {
+      missing.push(raw);
+    }
+  }
+  return missing;
+}
+
 function codeOf(file) {
   return (path.basename(file).match(/card-\d+/) || [path.basename(file)])[0];
 }
@@ -257,7 +287,7 @@ function cli(argv) {
   return r.ready ? 0 : 1;
 }
 
-module.exports = { id: 'kit-completeness-gate', since: null, run, runBoard, selftest, unitsOf, missingUnits, KIT_KEYS };
+module.exports = { id: 'kit-completeness-gate', since: null, run, runBoard, selftest, unitsOf, missingUnits, verifyKitPaths, KIT_KEYS };
 
 if (require.main === module) {
   try {

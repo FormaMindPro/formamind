@@ -14,6 +14,7 @@ tools:
   websearch: true
   bash: true
 skills: caveman, market-radar, acceptance-market
+omitClaudeMd: true
 ---
 
 # `run-market-scout`

@@ -571,6 +571,66 @@ function resolveGlobalHarnessDirs(options) {
   return dirs;
 }
 
+function hasMarkdownFiles(dirAbs) {
+  return listDirSafe(dirAbs).some((f) => {
+    if (!f.endsWith('.md')) return false;
+    const st = statSafe(path.join(dirAbs, f));
+    return Boolean(st && st.isFile());
+  });
+}
+
+function resolveCanonicalRolesDir(projectRoot, adapters) {
+  const candidates = ['.forma/protocol/skills/forma/core/agents-canon', '.forma/roles'];
+  for (const rel of candidates) {
+    const abs = path.join(projectRoot, rel);
+    if (hasMarkdownFiles(abs)) {
+      return { absDir: abs, relDir: rel };
+    }
+  }
+  const zones = discoverEngineZones(projectRoot, adapters);
+  for (const z of zones) {
+    for (const rel of [z.dir + '/agents', z.dir + '/plugins/forma/agents']) {
+      const abs = path.join(projectRoot, rel);
+      if (hasMarkdownFiles(abs)) {
+        return { absDir: abs, relDir: rel };
+      }
+    }
+  }
+  const fallbackRel = '.forma/protocol/skills/forma/core/agents-canon';
+  return { absDir: path.join(projectRoot, fallbackRel), relDir: fallbackRel };
+}
+
+function resolveCanonicalOnDemandDir(projectRoot, adapters, rolesInfo) {
+  const info = rolesInfo || resolveCanonicalRolesDir(projectRoot, adapters);
+  const candidates = [
+    '.forma/protocol/skills/forma/core/agents-canon/on-demand',
+    info.relDir + '/on-demand',
+    '.forma/roles/on-demand',
+  ];
+  const seen = new Set();
+  for (const rel of candidates) {
+    if (!rel || seen.has(rel)) continue;
+    seen.add(rel);
+    const abs = path.join(projectRoot, rel);
+    if (hasMarkdownFiles(abs)) {
+      return { absDir: abs, relDir: rel };
+    }
+  }
+  const zones = discoverEngineZones(projectRoot, adapters);
+  for (const z of zones) {
+    for (const sub of [z.dir + '/agents/on-demand', z.dir + '/plugins/forma/agents/on-demand']) {
+      if (seen.has(sub)) continue;
+      seen.add(sub);
+      const abs = path.join(projectRoot, sub);
+      if (hasMarkdownFiles(abs)) {
+        return { absDir: abs, relDir: sub };
+      }
+    }
+  }
+  const fallbackRel = info.relDir + '/on-demand';
+  return { absDir: path.join(projectRoot, fallbackRel), relDir: fallbackRel };
+}
+
 function buildSkillsCatalog(projectRoot, adapters, options) {
   const opts = options && typeof options === 'object' ? options : {};
   const cfg = loadSkillsCatalogConfig(projectRoot);
@@ -578,8 +638,9 @@ function buildSkillsCatalog(projectRoot, adapters, options) {
   const skillRoles = new Map();
 
   // 1. Collect role-to-skill references from role frontmatter
+  const canonRoles = resolveCanonicalRolesDir(projectRoot, adapters);
   const roleDirs = new Set([
-    '.forma/roles',
+    canonRoles.relDir,
     'project/extensions',
   ]);
   for (const a of adapters || []) {
@@ -647,10 +708,13 @@ function buildSkillsCatalog(projectRoot, adapters, options) {
     const roles = [...(skillRoles.get(id) || [])].sort();
     const desc = cleanInlineText(fm.description || '', 360);
     const m = meta || {};
+    const scope = source === 'harness' ? 'externalHarness' : source;
     return {
       id,
       name: fm.name || id,
       source,
+      scope,
+      population: scope,
       sourceLabel: SOURCE_LABELS[source] || source,
       path: m.displayPath || relFromRoot(projectRoot, skFile),
       description: desc,
@@ -798,6 +862,27 @@ function buildSkillsCatalog(projectRoot, adapters, options) {
     || a.id.localeCompare(b.id)
   );
   return out;
+}
+
+function buildSkillsSummary(skills) {
+  const list = Array.isArray(skills) ? skills : [];
+  let core = 0;
+  let project = 0;
+  let externalHarness = 0;
+  for (const s of list) {
+    if (!s) continue;
+    const pop = s.population || s.scope || (s.source === 'harness' ? 'externalHarness' : s.source);
+    if (pop === 'core') core++;
+    else if (pop === 'project') project++;
+    else if (pop === 'externalHarness') externalHarness++;
+  }
+  return {
+    core,
+    project,
+    repoTotal: core + project,
+    externalHarness,
+    total: list.length,
+  };
 }
 
 function buildSkillsPolicy(projectRoot, skills) {
@@ -1104,10 +1189,12 @@ function buildScriptsAndHooks(projectRoot, adapters) {
     }
     return 'protocol';
   };
+  const isTestScript = (fileName) => /\.(?:test|spec)\.(?:cjs|mjs|js)$/i.test(fileName);
   const scanScriptDir = (relDir) => {
     const absDir = path.join(projectRoot, relDir);
     for (const f of listDirSafe(absDir).sort()) {
       if (!/\.(cjs|mjs|js|sh)$/i.test(f)) continue;
+      if (isTestScript(f)) continue;
       const abs = path.join(absDir, f);
       const st = statSafe(abs);
       if (!st || !st.isFile()) continue;
@@ -1134,6 +1221,39 @@ function buildScriptsAndHooks(projectRoot, adapters) {
   scanScriptDir('.forma/scripts');
   scanScriptDir('.forma/board');
   scanScriptDir('.forma/verify');
+
+  const countWorkingScriptsInDir = (relDir, options) => {
+    const o = options && typeof options === 'object' ? options : {};
+    const absDir = path.join(projectRoot, relDir);
+    let count = 0;
+    const walk = (dir, recursive) => {
+      for (const e of listDirSafe(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (recursive) walk(abs, true);
+          continue;
+        }
+        if (!e.isFile()) continue;
+        const extOk = o.cjsOnly ? /\.cjs$/i.test(e.name) : /\.(cjs|mjs|js|sh)$/i.test(e.name);
+        if (!extOk) continue;
+        if (isTestScript(e.name)) continue;
+        count++;
+      }
+    };
+    walk(absDir, Boolean(o.recursive));
+    return count;
+  };
+  const coreScripts = countWorkingScriptsInDir('.forma/scripts');
+  const boardScripts = countWorkingScriptsInDir('.forma/board');
+  const boardChecks = countWorkingScriptsInDir('.forma/board/checks', { cjsOnly: true, recursive: true });
+  const verifyScripts = countWorkingScriptsInDir('.forma/verify');
+  const scriptsSummary = {
+    coreScripts,
+    boardScripts,
+    boardChecks,
+    verifyScripts,
+    totalWorking: coreScripts + boardScripts + boardChecks + verifyScripts,
+  };
 
   // 3. Scan hooks in discovered engine zones + wired hook paths
   const hooks = [];
@@ -1220,7 +1340,7 @@ function buildScriptsAndHooks(projectRoot, adapters) {
     })),
   }));
 
-  return { scripts, hooks, wiredHooksSummary };
+  return { scripts, scriptsSummary, hooks, wiredHooksSummary };
 }
 
 function parseLawFromRepo(projectRoot, adapters, wiredHooksSummary) {
@@ -1285,22 +1405,23 @@ function parseLawFromRepo(projectRoot, adapters, wiredHooksSummary) {
     }
   }
 
-  // 5. Parse nodeLaws & onDemandDocs from .forma/roles/
+  // 5. Parse nodeLaws & onDemandDocs from canonical agents-canon (with fallbacks)
   const nodeLaws = [];
-  const rolesDir = path.join(projectRoot, '.forma', 'roles');
-  for (const f of listDirSafe(rolesDir).sort()) {
+  const canonRoles = resolveCanonicalRolesDir(projectRoot, adapters);
+  for (const f of listDirSafe(canonRoles.absDir).sort()) {
     if (!f.endsWith('.md')) continue;
-    const abs = path.join(rolesDir, f);
+    const abs = path.join(canonRoles.absDir, f);
     if (!statSafe(abs) || !statSafe(abs).isFile()) continue;
     const txt = readIfExists(abs, '');
     const { fm } = parseYamlFrontmatter(txt);
     const name = fm.name || path.basename(f, '.md');
-    const skills = fm.skills ? String(fm.skills).split(/,\s*/).filter(Boolean) : [];
+    const rawSkills = fm.skills || fm.uses;
+    const skills = rawSkills ? String(rawSkills).split(/,\s*/).filter(Boolean) : [];
     const tools = fm.tools ? String(fm.tools).split(/,\s*/).filter(Boolean) : [];
     nodeLaws.push({
       kind: ['intent', 'spec', 'kit', 'run', 'core'].includes(name.toLowerCase()) ? 'node' : 'helper',
       name,
-      file: '.forma/roles/' + f,
+      file: canonRoles.relDir + '/' + f,
       model: fm.model || 'unknown',
       tier: fm.tier || 'unknown',
       effort: fm.effort || 'unknown',
@@ -1310,14 +1431,14 @@ function parseLawFromRepo(projectRoot, adapters, wiredHooksSummary) {
   }
 
   const onDemandDocs = [];
-  const onDemandDir = path.join(projectRoot, '.forma', 'roles', 'on-demand');
-  for (const f of listDirSafe(onDemandDir).sort()) {
+  const onDemandInfo = resolveCanonicalOnDemandDir(projectRoot, adapters, canonRoles);
+  for (const f of listDirSafe(onDemandInfo.absDir).sort()) {
     if (!f.endsWith('.md')) continue;
-    const txt = readIfExists(path.join(onDemandDir, f), '');
+    const txt = readIfExists(path.join(onDemandInfo.absDir, f), '');
     const h1 = (txt.match(/^#\s+(.+)$/m) || [])[1] || path.basename(f, '.md');
     onDemandDocs.push({
       name: path.basename(f, '.md'),
-      file: '.forma/roles/on-demand/' + f,
+      file: onDemandInfo.relDir + '/' + f,
       owner: path.basename(f, '.md').split('-')[0] || 'protocol',
       title: cleanInlineText(h1, 120),
     });
@@ -1994,16 +2115,20 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
     });
   }
 
-  // Also include canonical node/helper roles from .forma/roles/
-  const formaRolesDir = path.join(projectRoot, '.forma', 'roles');
+  // Also include canonical node/helper roles from agents-canon (with fallbacks)
+  const canonRolesInfo = resolveCanonicalRolesDir(projectRoot, adapters);
+  const formaRolesDir = canonRolesInfo.absDir;
   for (const f of listDirSafe(formaRolesDir)) {
     if (!f.endsWith('.md')) continue;
     const name = path.basename(f, '.md');
     const abs = path.join(formaRolesDir, f);
+    const st = statSafe(abs);
+    if (!st || !st.isFile()) continue;
     const txt = readIfExists(abs, '');
     const { fm } = parseYamlFrontmatter(txt);
     const desc = cleanInlineText(fm.description || '', 220);
     const modelInfo = resolveRoleModelInfo(name, 'node', fm.model || null, fm);
+    const rawSkills = fm.skills || fm.uses;
     const existing = roleMap.get(name);
     if (existing) {
       if (!existing.file) existing.file = relFromRoot(projectRoot, abs);
@@ -2027,7 +2152,7 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
         modelLocked: modelInfo.modelLocked,
         tier: fm.tier || null,
         effort: fm.effort || null,
-        skills: fm.skills ? String(fm.skills).split(/,\s*/).filter(Boolean) : [],
+        skills: rawSkills ? String(rawSkills).split(/,\s*/).filter(Boolean) : [],
         cards: 0,
         firstTryOk: 0,
         okRatePct: null,
@@ -2066,10 +2191,11 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
   const roles = [...roleMap.values()].sort((a, b) => (b.cards - a.cards) || a.name.localeCompare(b.name));
 
   const skills = buildSkillsCatalog(projectRoot, adapters);
+  const skillsSummary = buildSkillsSummary(skills);
   const skillsPolicy = buildSkillsPolicy(projectRoot, skills);
   const { connectors, mcpSources } = buildConnectorsCatalog(projectRoot, adapters, modelsCfg, envKeysMap);
   const { skillLibrary, connectorLibrary } = buildCatalogLibrariesSummary(projectRoot);
-  const { scripts, hooks, wiredHooksSummary } = buildScriptsAndHooks(projectRoot, adapters);
+  const { scripts, scriptsSummary, hooks, wiredHooksSummary } = buildScriptsAndHooks(projectRoot, adapters);
   const law = parseLawFromRepo(projectRoot, adapters, wiredHooksSummary);
   const engineLaws = buildEngineLaws(projectRoot, adapters, hooks, wiredHooksSummary);
   const coreArsenal = buildCoreArsenal(projectRoot);
@@ -2201,6 +2327,26 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
 
   const activePreset = buildActivePreset(modelsCfg, projectRoot);
 
+  let treeModel = null;
+  try {
+    const treeMod = require('./forma-tree-model.cjs');
+    if (treeMod && typeof treeMod.buildFormaTreeModel === 'function') {
+      treeModel = treeMod.buildFormaTreeModel(projectRoot, {
+        boardsCfg,
+        adapters,
+        law,
+        engineLaws,
+        skillsSummary,
+        scriptsSummary,
+        hooks,
+        guards,
+        roles,
+      });
+    }
+  } catch {
+    treeModel = null;
+  }
+
   return {
     nodes,
     nodePairs,
@@ -2209,11 +2355,13 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
     models,
     activePreset,
     skills,
+    skillsSummary,
     skillsPolicy,
     skillLibrary,
     connectors,
     connectorLibrary,
     scripts,
+    scriptsSummary,
     hooks,
     guards,
     guardEvents: guardSummary,
@@ -2229,6 +2377,7 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
     prohibitionsCount: law.prohibitions.length || 20,
     invariantsCount: law.invariants.length || 5,
     hooksCount: hooks.length,
+    treeModel,
   };
 }
 
@@ -2602,7 +2751,7 @@ function resolveSec8ForEngine(projectRoot, zone, id, adapter) {
     const st = statSafe(abs);
     if (st && st.isFile()) {
       const content = readIfExists(abs, '');
-      const lines = content ? content.split(/\r?\n/).length : 0;
+      const lines = content ? content.replace(/\r?\n$/, '').split(/\r?\n/).length : 0;
       const bytes = Buffer.byteLength(content, 'utf8');
       return {
         sec8Path: rel,
@@ -2992,7 +3141,11 @@ module.exports = {
   runHygieneCheck,
   parseGuardEvents,
   buildSkillsCatalog,
+  buildSkillsSummary,
   buildSkillsPolicy,
+  resolveCanonicalRolesDir,
+  resolveCanonicalOnDemandDir,
+  resolveSec8ForEngine,
   maskHomePath,
   computeSkillConsumers,
   buildConnectorsCatalog,

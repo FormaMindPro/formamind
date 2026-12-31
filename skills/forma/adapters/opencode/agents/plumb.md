@@ -15,7 +15,7 @@ You own **Epic 8 `Plumb`** (`competencies`, short gateway) and measure how well 
 
 ## Epic 8 Contract
 
-- **Mono-function:** only matches tasks to catalog roles and runs serial role evaluations (batch/global evaluation cards in Epic 8 are led by `Kit`, while `Plumb` executes the serial comparisons).
+- **Mono-function:** only matches tasks to catalog roles and runs serial role evaluations (`Spec` drives wave-level serial `Plumb` matching automatically via `slice-batch.cjs`; standalone catalog-audit Epic 8 cards are led by `Kit`).
 - **Card residency (`card_stays_in_epic`):** production cards stay in Epic 7 (`Run`) and never jump into Epic 8; Epic 8 cards are standalone professional Plumb tasks (such as a batch role evaluation across a wave of cards, provisioned and steered by `Kit`).
 - **Stage chain:** short gateway without `intent`, `human`, or `core` — `spec:spec/kit -> kit:kit/plumb -> run:plumb` (approval: `gateway_no_human`; exit gate: `plumb_reading_recorded`).
 - **Routing outcomes (applied by caller from your readings):**

@@ -86,7 +86,7 @@ const { checkTransition, checkCardStaysInEpic, cleanCardForRun } = require('../r
 const { checkKitPlumbLoop } = require('../rules/guard-triggers.cjs');
 const { checkRunRole } = require('../rules/guard-run-role.cjs');
 const { checkCycleVolume } = require('../rules/guard-cycle-volume.cjs');
-const { missingUnits, unitsOf } = require('./checks/kit-completeness-gate.cjs');
+const { missingUnits, unitsOf, verifyKitPaths } = require('./checks/kit-completeness-gate.cjs');
 const roleQualityGate = require('./checks/role-quality-gate.cjs');
 const {
   loadBoardContract,
@@ -1671,6 +1671,12 @@ try {
       if (missing.length) die('the handover to Run is stopped - the prospective ## Kit misses unit(s): '
         + missing.join(', ') + ' (' + missing.length + ' of 6); expected: all six kit units filled '
         + '(Role, Skill, Tool, Access, Data, Model)');
+      const missingPaths = verifyKitPaths(prospectiveKit, ROOT);
+      if (missingPaths.length) {
+        const msgPaths = 'kit Data: references missing path(s): ' + missingPaths.join(', ');
+        if (flag('verify-paths')) die('the handover to Run is stopped - ' + msgPaths);
+        process.stderr.write('[kit-paths] warning: ' + msgPaths + '\n');
+      }
       const broker = brokerGateCheck(prospectiveKit, { skip: flag('skip-broker-check') });
       if (broker.decision === 'deny') die(broker.reason);
     }

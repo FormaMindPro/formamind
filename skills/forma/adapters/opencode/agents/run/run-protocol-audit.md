@@ -11,6 +11,7 @@ tools:
   write: true
   bash: true
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-protocol-audit`

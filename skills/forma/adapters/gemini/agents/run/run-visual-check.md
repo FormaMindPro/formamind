@@ -6,6 +6,7 @@ tier: light
 effort: low
 tools: Read, browser_subagent
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-visual-check`

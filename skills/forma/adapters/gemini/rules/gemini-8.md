@@ -5,6 +5,7 @@
 Protocol law lives in `AGENTS.md` (imported above, §§1–7). This file holds only Antigravity wiring under `ENGINE-CONTRACT.md`.
 
 * **Zone, roles & MCP:** `.agents/plugins/forma/` (`plugin.json`, `agents/{,on-demand/,run/}*.md` — generated mirrors, never hand-edited; `run.md` is base template; skills in `.forma/skills/`). MCP: `.agents/mcp_config.json`, `.agents/plugins/forma/mcp_config.json`.
+* **Main session start:** the main session is `Intent` -- as its mandatory first action on session open (before handling requests), read `.agents/plugins/forma/agents/on-demand/intent-session-start.md`.
 * **Execution & isolation (C2):** Mode 2 registers roles via `define_subagent` and runs isolated waves via `invoke_subagent` (parallel edits in git worktrees off `dev`, board/ledger in `--root`; solo only on human override or approved Epic 9 `Intent`). Mode 1 fallback (`invoke_subagent` absent) is gated by `.agents/.state/capabilities.json` (`new-card.cjs`).
 * **Continuation (C4):** `send_message` (`Recipient: <conversationId>`) carries plain-text `Kit` constraint only; verify liveness via `manage_subagents(Action: 'list')` and `.agents/.ledger/calls.jsonl`, else reassemble via `invoke_subagent`.
 * **Spend (C5):** `PostInvocation` (`post-invocation.cjs`) logs `.agents/.ledger/calls.jsonl`; caller writes `## History` via `node .forma/scripts/card-subagent-spend.cjs <card> <conversationId> [--write]` (missing -> `unknown`, fallback `spend-line.md`). Engine tag: `gemini:`.

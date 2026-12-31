@@ -6,6 +6,7 @@ tier: light
 effort: low
 tools: Read, Write, Edit
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-vector`

@@ -6,6 +6,7 @@ tier: standard
 effort: max
 tools: Read, Write, Edit, Grep, Glob, Bash(node .claude/scripts/resources.cjs register *), Bash(node .forma/scripts/graph-query.cjs *)
 uses: caveman, content-factory, video-blueprint, ffmpeg-skill
+omitClaudeMd: true
 ---
 
 # `run-media-producer`

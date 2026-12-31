@@ -6,6 +6,7 @@ tier: standard
 effort: low
 tools: Read, Write, Edit, Grep, Glob, WebFetch, WebSearch, run_command
 skills: caveman, market-radar, acceptance-market
+omitClaudeMd: true
 ---
 
 # `run-market-scout`

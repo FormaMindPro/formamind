@@ -6,6 +6,7 @@ tier: light
 effort: high
 tools: Read, mcp_browser
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-visual-check`

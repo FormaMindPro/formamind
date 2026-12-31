@@ -6,6 +6,7 @@ tier: standard
 effort: low
 tools: Read, Write, Edit, Grep, Glob
 skills: caveman, feedback-to-goals, acceptance-market
+omitClaudeMd: true
 ---
 
 # `run-distribution-analyst`

@@ -6,6 +6,7 @@ tier: light
 effort: medium
 tools: Read, Write, Bash(node .claude/scripts/*), Bash(node .forma/board/run-in-card.cjs *)
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-mechanical`

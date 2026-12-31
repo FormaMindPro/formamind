@@ -552,7 +552,7 @@ function buildFrontmatter(fmLines, relPosix, spec, nodeModels, helperModels) {
       continue;
     }
     if (key === 'omitClaudeMd') {
-      if (info.kind === 'helper') out.push('omitClaudeMd: true');
+      if (info.kind === 'helper' || info.kind === 'run' || info.key === 'run') out.push('omitClaudeMd: true');
       continue;
     }
     if (key === 'description' && spec.toolsObject) {
@@ -571,8 +571,8 @@ function buildFrontmatter(fmLines, relPosix, spec, nodeModels, helperModels) {
   if (!placedSkills && hasSkillsOverride && spec.nodeSkillsOverrides[relPosix]) {
     out.push(`${spec.skillsKey}: ${spec.nodeSkillsOverrides[relPosix]}`);
   }
-  // Always enforce omitClaudeMd: true on helper roles.
-  if (info.kind === 'helper' && !out.some((l) => l.startsWith('omitClaudeMd:'))) {
+  // Always enforce omitClaudeMd: true on helper and Run roles (Hypothesis A).
+  if ((info.kind === 'helper' || info.kind === 'run' || info.key === 'run') && !out.some((l) => l.startsWith('omitClaudeMd:'))) {
     out.push('omitClaudeMd: true');
   }
   return '---\n' + out.join('\n') + '\n---\n';

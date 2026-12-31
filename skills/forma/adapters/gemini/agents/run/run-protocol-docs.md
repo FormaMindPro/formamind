@@ -6,6 +6,7 @@ tier: light
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-protocol-docs`

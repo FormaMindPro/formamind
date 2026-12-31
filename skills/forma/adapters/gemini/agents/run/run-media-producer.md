@@ -6,6 +6,7 @@ tier: standard
 effort: low
 tools: Read, Write, Edit, Grep, Glob, run_command
 skills: caveman, content-factory, video-blueprint, ffmpeg-skill
+omitClaudeMd: true
 ---
 
 # `run-media-producer`

@@ -6,6 +6,7 @@ tier: standard
 effort: low
 tools: Read, Write, Edit, run_command
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-schema-markup`

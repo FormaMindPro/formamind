@@ -36,6 +36,7 @@ const GLOBAL_ONLY_CHECKS = new Set([
   'check-register',
   'changelog-sync',
   'root-clean',
+  'forma-tree-sync',
 ]);
 
 const normKey = process.platform === 'win32'

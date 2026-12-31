@@ -6,6 +6,7 @@ tier: light
 effort: low
 tools: Read, Write, run_command
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-python`

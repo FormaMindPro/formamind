@@ -6,6 +6,7 @@ tier: light
 effort: max
 tools: Read, Grep, Glob, Write, Bash(node .forma/dashboard/tally.cjs*), Bash(node .claude/scripts/graph-query.cjs*), Bash(node .claude/scripts/tool-usage.cjs*), Bash(node .forma/board/*), Bash(node .forma/protocol/skills/forma/core/board/*), Bash(node .forma/protocol/skills/forma/core/verify/*), Bash(node .claude/scripts/sync-engines.cjs --check*), Bash(git log *), Bash(wc *)
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-protocol-audit`

@@ -6,6 +6,7 @@ tier: standard
 effort: max
 tools: Read, Edit, Write, Grep, Glob, Bash(cargo *), Bash(rustc *), Bash(node .forma/board/checks/check-english-code.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(git diff *), Bash(git status *)
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-protocol-rust` (Gemini Engine)

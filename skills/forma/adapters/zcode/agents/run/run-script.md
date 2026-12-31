@@ -6,6 +6,7 @@ tier: light
 effort: high
 tools: Read, Write, Edit, Bash(node project/cards/*), Bash(node .claude/scripts/*), Bash(node .forma/board/run-in-card.cjs *)
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-script`

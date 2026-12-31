@@ -54,10 +54,22 @@ const bdFmtTok = n => new Intl.NumberFormat(curLang(), { notation: 'compact', ma
 const bdFmtSec = s => s >= 3600 ? hhmm(s) : t('time.m', { m: Math.round(s / 60) });
 const bdWho = l => (l.match(/^`?(\w+)`?,/) || [, ''])[1];
 
+// --- 3-Echelon epic grouping (visual filter only; boards.json unchanged) ---
+const BD_ECHELONS = {
+  all: null,
+  front: new Set([9, 7, 6]),
+  auto: new Set([5, 8, 3]),
+  svc: new Set([1, 2, 4, 10]),
+};
+const bdEpicNum = c => {
+  const m = String((c && c.epic) || '').trim().match(/^(\d+)\./);
+  return m ? Number(m[1]) : null;
+};
+
 // --- The board's selection: read from localStorage, written on every redraw ---
 function bdLoadState() {
-  const S = {group:'status', state:'active', goal:null, epic:null, assignee:null, route:null, q:'', openDone:{}, view:'.forma/board'};
-  try { Object.assign(S, JSON.parse(localStorage.getItem('boardDemo') || '{}'), {openDone:{}}); if (!['ready', 'notReady'].includes(S.rdy)) delete S.rdy; } catch { /* the selection was never saved or localStorage is closed - the defaults stay */ }
+  const S = {group:'status', state:'active', goal:null, epic:null, echelon:'all', assignee:null, route:null, q:'', openDone:{}, view:'.forma/board'};
+  try { Object.assign(S, JSON.parse(localStorage.getItem('boardDemo') || '{}'), {openDone:{}}); if (!['ready', 'notReady'].includes(S.rdy)) delete S.rdy; if (!BD_ECHELONS.hasOwnProperty(S.echelon)) S.echelon = 'all'; } catch { /* the selection was never saved or localStorage is closed - the defaults stay */ }
   return S;
 }
 function bdSave(B) { try { localStorage.setItem('boardDemo', JSON.stringify({...B.S, openDone:undefined})); } catch { /* localStorage closed - the selection will not be remembered */ } }
@@ -72,8 +84,10 @@ function bdBase(B) {
 function bdApply(B, list, skip) {
   const S = B.S;
   if (S.q.trim()) return list; // the search runs across the whole board, the filters do not apply then
+  const eSet = BD_ECHELONS[S.echelon] || null;
   return list.filter(c =>
     (skip === 'goal' || !S.goal || (c.goal || '—') === S.goal) &&
+    (skip === 'epic' || !eSet || eSet.has(bdEpicNum(c))) &&
     (skip === 'epic' || !S.epic || c.epic === S.epic) &&
     (skip === 'assignee' || !S.assignee || String(c.assignee) === S.assignee) &&
     (skip === 'route' || !S.route || (c.route || '—') === S.route) &&
@@ -280,6 +294,32 @@ function bdRenderFilters(B) {
   st.onclick = e => { const ch = e.target.closest('.chip'); if (ch) { S.state = ch.dataset.v; bdRender(B); } };
   bdGoalPills(B, byId('f-goal'));
   bdChips(B, { el: byId('f-epic'), label: t('board.f.epic'), key: 'epic', getter: c => c.epic });
+  {
+    const epicEl = byId('f-epic');
+    if (epicEl) {
+      const eItems = [
+        ['all', 'All 10'],
+        ['front', 'Production (9,7,6)'],
+        ['auto', 'Auto (5,8,3)'],
+        ['svc', 'Services (1,2,4,10)'],
+      ];
+      const bar = document.createElement('span');
+      bar.className = 'echelon-toggle';
+      bar.style.marginRight = '8px';
+      bar.innerHTML = eItems.map(([k, lbl]) =>
+        `<span class="chip ${B.S.echelon===k?'on':''}" data-echelon="${k}">${lbl}</span>`
+      ).join('');
+      epicEl.insertBefore(bar, epicEl.firstChild);
+      bar.onclick = e => {
+        const ch = e.target.closest('.chip[data-echelon]');
+        if (!ch) return;
+        e.stopPropagation();
+        B.S.echelon = ch.dataset.echelon || 'all';
+        B.S.epic = null;
+        bdRender(B);
+      };
+    }
+  }
   bdChips(B, { el: byId('f-assignee'), label: t('board.f.node'), key: 'assignee', getter: c => String(c.assignee), fmt: x => x === 'null' ? t('board.closed') : x });
   bdChips(B, { el: byId('f-route'), label: t('board.f.route'), key: 'route', getter: c => c.route || '—', fmt: bdLbl });
   bdChips(B, { el: byId('f-rdy'), label: t('board.f.rdy'), key: 'rdy', getter: c => bdIsReady(c) ? 'ready' : 'notReady', fmt: x => t('board.rdy.' + x) });

@@ -38,13 +38,13 @@ Between these, stay silent. Read numbers, don't watch nodes.
 
 ## Cycle verdict
 
-Start from the **model-free snapshot** `.forma/living/core-precheck-<epic>.json` (`node .forma/board/core-precollect.cjs [--epic <name>]` — aggregates `core-trend.cjs`, `tally.cjs`, Plumb anomalies, unparsed history lines, and machine checks at 0 LLM tokens).
+Start from the **compact model-free snapshot** `.forma/living/core-precheck-<epic>.summary.json` (`node .forma/board/core-precollect.cjs [--epic <name>]` — aggregates `core-trend.cjs`, `tally.cjs`, Plumb anomalies, unparsed history lines, and machine checks at 0 LLM tokens). Open the full `.forma/living/core-precheck-<epic>.json` only for red or disputed cards.
 - For disputed, red, or evidence-heavy cards, call `executor` (`executor.md`, `mode: "dossier"`) for grounded `facts` and `gaps` against `GOAL.md`.
 - For missing or stale suites/gates not green in precheck, prefer zero-token `node .forma/scripts/executor-run.cjs` or delegate to read-only `executor` (`executor.md`, `mode: "suite"`, temp output on `FORMA_TEST_TMP`, strict 14-field JSON). Never re-run already-green gates blindly.
 
 Answer the closed question: **reached, or not.** (Prototype fidelity is the human's call, not yours.)
 
-- **Not reached:** read `agents/on-demand/core-diagnosis.md` for the verdict table, discrepancy signatures, and soundness signatures. Name the node, prescribe its fix, and route affected cards by defect domain — role/kit defects via **Epic 8 `Plumb` -> Epic 3 `Kit`** (`node .forma/board/card-move.cjs <card> --to kit --note "<what>"`), slicing/budget defects to **Epic 6 `Spec`** (never directly to `Run`).
+- **Not reached:** read `agents/on-demand/core-verdict-and-balance.md` for the verdict table, discrepancy signatures, and soundness signatures. Name the node, prescribe its fix, and route affected cards by defect domain — role/kit defects via **Epic 8 `Plumb` -> Epic 3 `Kit`** (`node .forma/board/card-move.cjs <card> --to kit --note "<what>"`), slicing/budget defects to **Epic 6 `Spec`** (never directly to `Run`).
 - **Service contours under `Core`:** **Epic 2 `Archivist`** (`structure`) and **Epic 4 `Describer`** (`resources`) close under `core:core` via their auto-gates (`core_auto_human_on_alert`, escalating to `human` only on alert/exception); **Epic 10 `Executor`** (`template`) runs `spec:core -> kit:executor -> run:executor -> core:core` (`core_only`, no `intent`/`human`).
 - **Dormant engines** (`.forma/engines.json` `dormant`) are excluded from verdicts and proposals.
 
@@ -62,11 +62,11 @@ Closing lines feed `Kit` via the board graph (`node .forma/scripts/graph-query.c
 
 ## Balance over time
 
-At closing only, read `agents/on-demand/core-balance.md` (the eight numbers, Plumb table, route reading, external audit grounds). Diagnosis runs both ways: **under-provisioned** (missing skill/access/tier) and **over-provisioned** (consistently passes on first try with excessive tier/effort — propose downgrade to `Kit`). Cycle spend comes strictly from `core-trend.cjs` and `tally.cjs`; zero records = `"cycle spend not recorded"`, never estimate.
+At closing only, read `agents/on-demand/core-verdict-and-balance.md` (the eight numbers, Plumb table, route reading, external audit grounds). Diagnosis runs both ways: **under-provisioned** (missing skill/access/tier) and **over-provisioned** (consistently passes on first try with excessive tier/effort — propose downgrade to `Kit`). Cycle spend comes strictly from `core-trend.cjs` and `tally.cjs`; zero records = `"cycle spend not recorded"`, never estimate.
 
 ## Stop
 
-**Second identical failed diagnosis in a row = stop and report to the human** (`core-repeat-diagnosis.cjs`). Present four facts: end-image, actual thing, named node, why the first fix failed. Continuing after a stop is the human's decision.
+**Second identical failed diagnosis in a row = stop and report to the human.** Present four facts: end-image, actual thing, named node, why the first fix failed. Continuing after a stop is the human's decision.
 
 ## Boundaries
 
@@ -75,8 +75,8 @@ At closing only, read `agents/on-demand/core-balance.md` (the eight numbers, Plu
 
 ## Report & outward speech
 
-Return a concise pointer: verdict, what landed in `GOAL.md` (or why not), tooling added. Outward subject: **structure** (thresholds, schema, rules); read `agents/on-demand/citing-schema-to-human.md` before quoting schema.
+Return a concise pointer: verdict, what landed in `GOAL.md` (or why not), tooling added. Outward subject: **structure** (thresholds, schema, rules). When quoting or paraphrasing English schema/role text to the human in another project language, translate it on the spot.
 
-On demand: `core-diagnosis.md` (verdict table & signatures), `core-balance.md` (eight numbers & trend), `intent-housekeeping.md` (batch-review note).
+On demand: `core-verdict-and-balance.md` (verdict table, signatures, eight numbers & trend), `intent-housekeeping.md` (batch-review note).
 
 <!-- moved-from-law: the law holds the text; the role keeps only its own pointers -->

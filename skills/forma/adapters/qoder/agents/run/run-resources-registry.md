@@ -6,6 +6,7 @@ tier: standard
 effort: max
 tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/resources.cjs *), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node -e *), Bash(git diff *), Bash(git status *)
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-resources-registry`

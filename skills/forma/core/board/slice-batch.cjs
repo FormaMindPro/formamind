@@ -170,6 +170,11 @@ function buildNewCardArgs(ctx) {
   const wave = card.wave || spec.wave;
   if (wave != null) args.push('--wave', String(wave));
   for (const dep of normalizeAfterList(card.after)) args.push('--after', dep);
+  const fromList = card.from != null ? (Array.isArray(card.from) ? card.from : [card.from]) : (spec.from != null ? (Array.isArray(spec.from) ? spec.from : [spec.from]) : []);
+  for (const f of fromList) {
+    const val = String(f || '').trim();
+    if (val) args.push('--from', val);
+  }
   if (card.delivers) args.push('--delivers', String(card.delivers));
   if (card.criterion) args.push('--criterion', String(card.criterion));
   args.push('--budget', String(card.budget != null ? card.budget : 3));
@@ -414,8 +419,20 @@ function processSingleCard(ctx) {
 function dryRunBatch(spec, lanes, boards, root, paths) {
   const created = [];
   const errors = [];
-  for (let i = 0; i < spec.cards.length; i += 1) {
-    const card = spec.cards[i];
+  const orderedCards = spec.cards.slice();
+  if (spec.preserveOrder !== true && orderedCards.length > 1) {
+    const hasDeps = orderedCards.some((c) => normalizeAfterList(c && c.after).length > 0);
+    if (!hasDeps) {
+      const cacheKey = (c) => [
+        String((c && (c.role || c.profile)) || ''),
+        String((c && c.skill) || ''),
+        String((c && c.tool) || ''),
+      ].join('|').toLowerCase();
+      orderedCards.sort((a, b) => cacheKey(a).localeCompare(cacheKey(b)));
+    }
+  }
+  for (let i = 0; i < orderedCards.length; i += 1) {
+    const card = orderedCards[i];
     try {
       const { kind, type } = resolveKindAndType(spec, card, lanes, boards);
       const r = runNodeScript(paths.newCard, buildNewCardArgs({ root, spec, card, kind, type, dry: true }), { cwd: root });
@@ -445,8 +462,20 @@ function sliceBatch(spec, opts = {}) {
   const directRun = [];
   const toKit = [];
   const errors = [];
-  for (let i = 0; i < spec.cards.length; i += 1) {
-    const card = spec.cards[i];
+  const orderedCards = spec.cards.slice();
+  if (spec.preserveOrder !== true && orderedCards.length > 1) {
+    const hasDeps = orderedCards.some((c) => normalizeAfterList(c && c.after).length > 0);
+    if (!hasDeps) {
+      const cacheKey = (c) => [
+        String((c && (c.role || c.profile)) || ''),
+        String((c && c.skill) || ''),
+        String((c && c.tool) || ''),
+      ].join('|').toLowerCase();
+      orderedCards.sort((a, b) => cacheKey(a).localeCompare(cacheKey(b)));
+    }
+  }
+  for (let i = 0; i < orderedCards.length; i += 1) {
+    const card = orderedCards[i];
     try {
       const res = processSingleCard({ root, spec, card, lanes, boards, paths, engine, plumbRunner, brokerRunner, plumbMod, guardRole, cardLib });
       created.push({ id: res.id, num: res.num, file: res.file, title: res.title, lane: res.lane, status: res.status, assignee: res.assignee });

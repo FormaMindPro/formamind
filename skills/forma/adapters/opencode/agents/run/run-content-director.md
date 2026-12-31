@@ -11,6 +11,7 @@ tools:
   grep: true
   glob: true
 skills: caveman, content-factory, video-blueprint, acceptance-market
+omitClaudeMd: true
 ---
 
 # `run-content-director`

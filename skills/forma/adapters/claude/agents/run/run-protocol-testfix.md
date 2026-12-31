@@ -6,6 +6,7 @@ tier: standard
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash(node --test *), Bash(node .forma/protocol/scripts/test-parallel.cjs*), Bash(node .forma/protocol/skills/forma/core/board/checks/check-english-code.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(node .forma/board/check-board.cjs*), Bash(cmp *), Bash(git diff *), Bash(git status *), Bash(git log *), Bash(git -C .forma/protocol add *), Bash(git -C .forma/protocol commit *), Bash(git -C .forma/protocol status*), Bash(git -C .forma/protocol diff *), Bash(git -C .forma/protocol log *), Bash(git -C .forma/protocol branch*)
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-protocol-testfix`

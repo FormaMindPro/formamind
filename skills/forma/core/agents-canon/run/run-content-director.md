@@ -6,6 +6,7 @@ tier: standard
 effort: medium
 tools: Read, Write, Edit, Grep, Glob
 uses: caveman, content-factory, video-blueprint, acceptance-market
+omitClaudeMd: true
 ---
 
 # `run-content-director`

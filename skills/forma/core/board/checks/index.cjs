@@ -74,6 +74,7 @@ const CHECKS = [
   guardBriefFreeze,
   require('./docs-privacy.cjs'),
   require('./root-clean.cjs'),
+  require('./forma-tree-sync.cjs'),
 ];
 
 Object.defineProperty(CHECKS, 'SELFTEST_CHECKS', {

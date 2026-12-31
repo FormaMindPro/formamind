@@ -20,6 +20,7 @@ tools:
   mcp__claude_ai_Magnific__account_balance: true
   bash: true
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-image-series`

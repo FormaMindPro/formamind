@@ -11,6 +11,7 @@ tools:
   grep: true
   glob: true
 skills: caveman, acceptance-market
+omitClaudeMd: true
 ---
 
 # `run-offer-architect`

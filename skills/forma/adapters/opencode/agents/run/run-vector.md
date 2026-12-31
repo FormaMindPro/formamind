@@ -9,6 +9,7 @@ tools:
   write: true
   edit: true
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-vector`

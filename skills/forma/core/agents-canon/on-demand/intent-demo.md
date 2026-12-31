@@ -8,7 +8,7 @@ Read once, when the human said **start** to the offer (`intent-session-start.md`
 
 ## The two cards
 
-Created by the script, never by hand (`intent.md`, "Every request", item 2), epic "7. Production channels" (`Spec` -> `Plumb`/`Kit` -> `Run` -> `Intent`; needs no five-field approval):
+Created by the script, never by hand (`intent.md`, "Every request", item 1), epic "7. Production channels" (`Spec` -> `Plumb`/`Kit` -> `Run` -> `Intent`; needs no five-field approval):
 
 ```
 node .forma/board/new-card.cjs --kind channels --demo --why human --stage card \

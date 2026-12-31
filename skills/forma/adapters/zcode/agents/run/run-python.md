@@ -6,6 +6,7 @@ tier: light
 effort: high
 tools: Read, Write, Bash(python -I project/cards/*), Bash(node .forma/board/run-in-card.cjs *)
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-python`

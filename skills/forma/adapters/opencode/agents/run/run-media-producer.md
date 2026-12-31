@@ -12,6 +12,7 @@ tools:
   glob: true
   bash: true
 skills: caveman, content-factory, video-blueprint, ffmpeg-skill
+omitClaudeMd: true
 ---
 
 # `run-media-producer`

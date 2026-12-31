@@ -11,6 +11,7 @@ tools:
   grep: true
   glob: true
 skills: caveman, feedback-to-goals, acceptance-market
+omitClaudeMd: true
 ---
 
 # `run-distribution-analyst`

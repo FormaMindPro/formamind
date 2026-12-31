@@ -6,6 +6,7 @@ tier: light
 effort: max
 tools: Read, Write, Edit
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-vector`

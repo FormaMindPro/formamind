@@ -6,6 +6,7 @@ tier: light
 effort: max
 tools: Read, mcp__chrome-devtools__new_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__close_page
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-visual-check`

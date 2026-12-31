@@ -6,6 +6,7 @@ tier: standard
 effort: max
 tools: Read, Write, Edit, Grep, Glob, WebFetch, WebSearch, Bash(node .claude/scripts/resources.cjs register *), Bash(node .forma/scripts/graph-query.cjs *)
 uses: caveman, market-radar, acceptance-market
+omitClaudeMd: true
 ---
 
 # `run-market-scout`

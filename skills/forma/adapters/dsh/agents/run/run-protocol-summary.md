@@ -6,6 +6,7 @@ tier: light
 effort: high
 tools: Read, Grep, Glob, Write
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-protocol-summary`

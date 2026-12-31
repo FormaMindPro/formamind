@@ -6,6 +6,7 @@ tier: standard
 effort: low
 tools: Read, Edit, Write, Grep, Glob, run_command
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-dashboard-schema`

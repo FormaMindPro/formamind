@@ -6,6 +6,7 @@ tier: standard
 effort: max
 tools: Read, Edit, Write, Grep, Glob, Bash(node .claude/scripts/plumb-run.cjs*), Bash(node .forma/plumb/plumb-run.cjs*), Bash(node .claude/scripts/plumb-scrub.cjs*), Bash(node .forma/dashboard/lib/engines.cjs*), Bash(node .claude/scripts/sync-engines.cjs*), Bash(node .forma/protocol/scripts/engine-to-protocol.cjs*), Bash(node .forma/protocol/scripts/check-release.cjs*), Bash(git mv *), Bash(git diff *), Bash(git status *), Bash(wc -c *), Bash(cmp *)
 uses: caveman
+omitClaudeMd: true
 ---
 
 # `run-protocol-driver`

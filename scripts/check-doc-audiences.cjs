@@ -222,7 +222,7 @@ function listTrackedMarkdown(protoDir) {
   return gitOut(protoDir, 'ls-files', '-z', '*.md')
     .split('\0')
     .map((f) => f.replace(/\\/g, '/'))
-    .filter(Boolean);
+    .filter((f) => f && fs.existsSync(path.join(protoDir, f)));
 }
 
 function checkDocAudiences(protoDir) {

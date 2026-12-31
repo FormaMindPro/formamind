@@ -8,6 +8,7 @@ tools:
   read: true
   chrome-devtools: true
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-visual-check`

@@ -10,6 +10,7 @@ tools:
   edit: true
   bash: true
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-script`

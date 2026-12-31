@@ -327,6 +327,50 @@ function computeSpendForCards(root, queueCards) {
   };
 }
 
+function buildCompactSummary(snapshot) {
+  const g = snapshot.gates || {};
+  const gateStatus = {};
+  for (const [k, v] of Object.entries(g)) {
+    if (v && typeof v === 'object') {
+      gateStatus[k] = v.ok === true ? 'ok' : (v.ok === false ? 'red' : (v.status || 'unknown'));
+    } else {
+      gateStatus[k] = v;
+    }
+  }
+  const anomalies = [];
+  if (snapshot.formFindings && Array.isArray(snapshot.formFindings.items)) {
+    for (const item of snapshot.formFindings.items) {
+      anomalies.push({ code: item.code || item.card || '', issue: item.issue || item.kind || 'form' });
+    }
+  }
+  if (snapshot.spend && Array.isArray(snapshot.spend.cardsWithoutSpendLine)) {
+    for (const code of snapshot.spend.cardsWithoutSpendLine) {
+      anomalies.push({ code, issue: 'no_spend_line' });
+    }
+  }
+  const totalTokens = snapshot.spend && snapshot.spend.total ? snapshot.spend.total.tokens : 0;
+  const totalUsd = snapshot.spend && snapshot.spend.total ? snapshot.spend.total.usd : 0;
+  return {
+    generatedAt: snapshot.generatedAt,
+    epic: snapshot.epic,
+    epicSlug: snapshot.epicSlug,
+    cardCount: snapshot.cardCount,
+    volumeThreshold: snapshot.volumeThreshold,
+    readyForCore: snapshot.readyForCore,
+    spend: { tokens: totalTokens, usd: totalUsd },
+    trend: snapshot.trend ? {
+      n1: snapshot.trend.n1 || null,
+      n2: snapshot.trend.n2 || null,
+      n3: snapshot.trend.n3 || null,
+    } : null,
+    gates: gateStatus,
+    formFindingsCount: snapshot.formFindings ? snapshot.formFindings.count : 0,
+    anomalies: anomalies.slice(0, 20),
+    anomaliesTruncated: anomalies.length > 20,
+    fullSnapshot: snapshot.outputPath,
+  };
+}
+
 async function buildEpicSnapshot({ root, epic, slug, queueCards, volumeThreshold, gates, outPath, nativeBoard }) {
   const startedAt = Date.now();
   const spend = computeSpendForCards(root, queueCards);
@@ -371,6 +415,26 @@ async function buildEpicSnapshot({ root, epic, slug, queueCards, volumeThreshold
   };
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   writeJsonAtomic(outPath, snapshot);
+  const summaryPath = outPath.endsWith('.json')
+    ? outPath.slice(0, -5) + '.summary.json'
+    : outPath + '.summary.json';
+  const summary = buildCompactSummary(snapshot);
+  let summaryBytes = Buffer.byteLength(JSON.stringify(summary), 'utf8');
+  if (summaryBytes > 4096 && Array.isArray(summary.anomalies)) {
+    while (summary.anomalies.length > 0 && summaryBytes > 4096) {
+      summary.anomalies.pop();
+      summary.anomaliesTruncated = true;
+      summaryBytes = Buffer.byteLength(JSON.stringify(summary), 'utf8');
+    }
+  }
+  if (summaryBytes > 4096 && summary.gates && typeof summary.gates === 'object') {
+    const compactGates = {};
+    for (const [k, v] of Object.entries(summary.gates)) {
+      compactGates[k] = typeof v === 'object' && v ? { ok: v.ok, status: v.status, count: v.count } : v;
+    }
+    summary.gates = compactGates;
+  }
+  writeJsonAtomic(summaryPath, summary);
   try {
     const { logHelperRun } = require('../scripts/helper-log.cjs');
     logHelperRun(root, 'Executor', {

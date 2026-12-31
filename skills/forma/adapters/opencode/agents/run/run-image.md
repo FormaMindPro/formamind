@@ -10,6 +10,7 @@ tools:
   imagegen: true
   bash: true
 skills: caveman
+omitClaudeMd: true
 ---
 
 # `run-image`

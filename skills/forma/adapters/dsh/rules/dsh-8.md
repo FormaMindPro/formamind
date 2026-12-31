@@ -7,7 +7,7 @@ Host reads `AGENTS.md` natively (no root `CLAUDE.md`, no `@path` expansion); plu
 ## Isolation of nodes
 Full mode via `subagent`, `send_message` (live continuation / §2 exception), and `list_agents` (worktree gap declared). Helpers: `executor.md`, `run-protocol-rust.md`.
 ## Main session = `Intent`
-On `agent.created`, `forma-mind` delivers `intent.md` + `intent-session-start.md`, spawns `broker-sync.cjs`/`archivist-sync.cjs`/`broker-preset.cjs`, and raises dashboard via `.forma/dashboard/ensure-running.js`.
+The main session is `Intent` -- as its mandatory first action on session open (before handling requests), read `.dsh/agents/on-demand/intent-session-start.md`. On `agent.created`, `forma-mind` delivers `intent.md` + `intent-session-start.md`, spawns `broker-sync.cjs`/`archivist-sync.cjs`/`broker-preset.cjs`, and raises dashboard via `.forma/dashboard/ensure-running.js`.
 ## Spend fields
 `.dsh/.ledger/calls.jsonl` (`dsh-<session>-<turn>-<step>`, uncached `inputTokens`, duration `unknown s`); formatted by `node .dsh/scripts/spend.cjs` via `.dsh/forma-adapter.cjs`. Engine tag: `dsh:`.
 ## Deletion guard

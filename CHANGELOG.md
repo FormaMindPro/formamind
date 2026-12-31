@@ -3,6 +3,17 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.7] - 2026-12-31
+### Added
+- **Unified zero-token Forma Architecture Tree (`skills/forma/core/dashboard/data/forma-tree-model.cjs`, `skills/forma/core/scripts/build-forma-tree-html.cjs`, `skills/forma/core/board/checks/forma-tree-sync.cjs`):** added the canonical architecture model (25 subsystems, 87 directed edges), standalone HTML generator, constructive sync gate, and unified organic 2D pan/zoom **Tree** subtab (`Forma -> Tree`) with a live 7-adapter engine switcher (dynamic `§8`, startup line counts, zone paths, and wired hooks per engine) in the v3 web dashboard.
+- **Zero-token automation (`skills/forma/core/scripts/card-preflight.cjs`, `skills/forma/core/board/solo-edit.cjs`, `core-precollect.cjs`, `slice-batch.cjs`, `new-card.cjs`):** added preflight checks, Level 1 micro-edit logging via `solo-edit.cjs`, `core-precheck-<epic>.summary.json` digests, wave cache-sorting in `slice-batch.cjs`, and `new-card.cjs --quick` on Epic 9.
+
+### Changed
+- **Architectural simplification & cold-start optimization (`-59.5%` startup weight):** introduced the Scale Ladder (Levels 0-3), 3-echelon epic grouping (prose + Kanban v3 & legacy board filter), `[Judgment]` / `[Hook-enforced]` prohibition tagging, `on-demand/` consolidation (`33 -> 16` engine-neutral files), `omitClaudeMd: true` with inline `## Core Execution Law` on `run.md` and all `run-*.md`, compact `k:run_profiles` in `PROJECT.md` (`RUN-PROFILES.md`), and rebuilt all 7 adapters (`56` canonical role files per adapter).
+
+### Fixed
+- **Dashboard v3 visuals & release gate (`skills/forma/core/dashboard/web/js/`, `scripts/check-doc-audiences.cjs`):** formatted `returnTarget`, improved dark-theme L1 contrast, fixed grid alignment and non-truncating pills, and skipped working-tree-deleted tracked Markdown files during `check-doc-audiences.cjs` scans.
+
 ## [0.1.6] - 2026-12-31
 ### Added
 - **AGENTS.md 5+5 orientation block (`skills/forma/core/AGENTS.md`):** added a concise pre-§1 orientation map (`5 control nodes + 5 workshop helpers`, ~265-line startup footprint, solo-first Epic 9 path scaling to multi-node waves only as needed, and recommended editable defaults in `PROJECT.md`), plus 5-helper parity and mandatory `intent-session-start.md` first-action pointer in §1 and OpenCode §8.
