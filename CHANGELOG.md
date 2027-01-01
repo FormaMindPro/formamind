@@ -3,6 +3,10 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.14] - 2027-01-01
+### Changed
+- **EN/RU README & v8 HUD visuals (`README.md`, `README.ru.md`, `assets/*.svg`, `assets/{hero-how-it-works,topology}{,.ru}.webp`):** aligned the English and Russian README documentation, diagrams, and v8 HUD visuals with the 10-role (`5 nodes + 5 helpers`) topology and `skills/forma/core/AGENTS.md` architecture.
+
 ## [0.1.13] - 2027-01-01
 ### Fixed
 - **Scaffold `models.json` engine & preset parity (`templates/_scaffold/{en,ru}/config/models.json`):** set `claude` as the primary engine in `engines`, `models`, and `bindings` (retaining `zcode` as secondary for `--all` compatibility) and aligned `harness_presets` across all five active engines (`claude` with `Run: claude-haiku-5-5 (medium)`, `gemini`, `zcode`, `dsh`, and `opencode`) with their canonical `forma-adapter.cjs` `nodeModels` declarations so `check-node-defaults.cjs` passes cleanly on fresh installs.
