@@ -63,7 +63,7 @@ const RU_LANE_CAP = {
   workshop: '\u0426\u0435\u0445',
 };
 
-const DEFAULT_PROJECT_EPIC_NAMES = {
+const FALLBACK_PROJECT_EPIC_NAMES = {
   en: {
     analytics: '1. Project analytics',
     structure: '2. Project structure',
@@ -89,6 +89,32 @@ const DEFAULT_PROJECT_EPIC_NAMES = {
     template: '10. \u0428\u0430\u0431\u043b\u043e\u043d \u043f\u0440\u043e\u0435\u043a\u0442\u0430',
   },
 };
+
+function loadEpicNamesFromKeys() {
+  const out = { en: { ...FALLBACK_PROJECT_EPIC_NAMES.en }, ru: { ...FALLBACK_PROJECT_EPIC_NAMES.ru } };
+  const candidates = [
+    path.resolve(__dirname, '..', 'i18n', 'keys.json'),
+    path.resolve(__dirname, '..', '..', '.forma', 'i18n', 'keys.json'),
+  ];
+  for (const p of candidates) {
+    if (!fs.existsSync(p)) continue;
+    try {
+      const keys = JSON.parse(fs.readFileSync(p, 'utf8'));
+      const epicNames = keys && keys.epicNames;
+      if (epicNames && typeof epicNames === 'object') {
+        for (const entry of Object.values(epicNames)) {
+          if (!entry || !entry.code) continue;
+          if (entry.label_en) out.en[entry.code] = entry.label_en;
+          if (entry.label_ru) out.ru[entry.code] = entry.label_ru;
+        }
+        return out;
+      }
+    } catch {}
+  }
+  return out;
+}
+
+const DEFAULT_PROJECT_EPIC_NAMES = loadEpicNamesFromKeys();
 
 const RU_MONO = {
   analytics: '\u0442\u043e\u043b\u044c\u043a\u043e \u043d\u0430\u0441\u0442\u0440\u0430\u0438\u0432\u0430\u0435\u0442 \u043c\u043e\u0434\u0435\u043b\u0438, \u043f\u0440\u0435\u0441\u0435\u0442\u044b \u0438 \u044d\u043a\u043e\u043d\u043e\u043c\u0438\u043a\u0443 \u043c\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0446\u0438\u0438',

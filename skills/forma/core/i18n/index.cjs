@@ -195,7 +195,57 @@ function message(code, params, lang) {
   return String(text).replace(/\{(\w+)\}/g, (m, k) => (params && params[k] !== undefined ? params[k] : m));
 }
 
+const CODE_TO_EPIC_NUM = Object.fromEntries(
+  Object.entries(KEYS.epicNames || {}).map(([k, v]) => [String(v.code || '').toLowerCase(), Number(v.number || k.replace('epic-', ''))])
+);
+
+/** Resolve any epic identifier (1..10, "epic-7", "channels", "goal-channels", "7. ...", "9.1. ...") to integer 1..10 or null. */
+function epicNumberOf(val) {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'number') return Number.isInteger(val) && val >= 1 && val <= 10 ? val : null;
+  const s = String(val).trim();
+  if (!s) return null;
+  const epicIdMatch = /^epic-(\d+)$/i.exec(s);
+  if (epicIdMatch) {
+    const n = Number(epicIdMatch[1]);
+    return n >= 1 && n <= 10 ? n : null;
+  }
+  const numPrefix = /^(\d+)(?:\.\d+)?(?:\s*\.|$)/.exec(s);
+  if (numPrefix) {
+    const n = Number(numPrefix[1]);
+    return n >= 1 && n <= 10 ? n : null;
+  }
+  const norm = s.toLowerCase().replace(/^goal-/, '');
+  if (Object.prototype.hasOwnProperty.call(CODE_TO_EPIC_NUM, norm)) return CODE_TO_EPIC_NUM[norm];
+  const subCode = /^([a-z]+)\.\d+(?:[:.\s]|$)/.exec(norm);
+  if (subCode && Object.prototype.hasOwnProperty.call(CODE_TO_EPIC_NUM, subCode[1])) return CODE_TO_EPIC_NUM[subCode[1]];
+  return null;
+}
+
+/** Resolve any epic identifier to canonical English code ("analytics".."template") or null. */
+function epicCodeOf(val) {
+  const n = epicNumberOf(val);
+  if (!n) return null;
+  const entry = KEYS.epicNames && KEYS.epicNames['epic-' + n];
+  return (entry && entry.code) || null;
+}
+
+/** Return localized epic label from KEYS.epicNames; preserves sub-epic strings and unknown fixture lanes. */
+function epicLabel(val, lang = 'en') {
+  if (val === null || val === undefined) return '';
+  const s = String(val).trim();
+  if (!s) return '';
+  if (/^\d+\.\d+/.test(s) || /^[a-z]+\.\d+(?:[:.\s]|$)/i.test(s)) return s;
+  const n = epicNumberOf(s);
+  if (!n) return s;
+  const entry = KEYS.epicNames && KEYS.epicNames['epic-' + n];
+  if (!entry) return s;
+  const l = lang || 'en';
+  return entry['label_' + l] || entry.label_en || entry[l] || entry.en || s;
+}
+
 module.exports = {
   KEYS, anchor, anchorOf, stripComments, plain, labelsOf, phrases, hasPhrase, isKey, langCode, alt, keyOf,
   reader, rowValue, rowNumber, setRow, anchorise, headingRe, projectMdPath, readProjectMd, projectLang, message,
+  epicNumberOf, epicCodeOf, epicLabel,
 };

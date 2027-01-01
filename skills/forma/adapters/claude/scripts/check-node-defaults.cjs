@@ -127,8 +127,55 @@ function readRole(file) {
 
 const CANONICAL_NODES = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
 
+/** Parse a `harness_presets.<eng>.presets.<active>.nodes` entry (`model (effort)`), skipping pointers and UI labels. */
+function parsePresetEntry(raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (!text || /^##/.test(text) || /->/.test(text) || /forma-adapter\.cjs/i.test(text) || /^(?:\.\.?[\\/]|\/|\.[a-z0-9_-]+[\\/])/i.test(text)) {
+    return null;
+  }
+  let model = text;
+  let effort = '';
+  const m = /\((low|medium|high|max)\)\s*$/i.exec(text);
+  if (m) {
+    effort = m[1].toLowerCase();
+    model = text.slice(0, m.index).trim();
+  }
+  if (/^gemini\s+/i.test(model)) return null;
+  return { model, effort };
+}
+
+/** Load `models.json` active-preset node defaults per CLI-address engine when `models.json` exists under `root`. */
+function loadModelsPresets(root) {
+  const modelsPath = path.join(root, 'project', 'config', 'models.json');
+  if (!fs.existsSync(modelsPath)) return {};
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(modelsPath, 'utf8'));
+  } catch {
+    return {};
+  }
+  const hp = data && data.harness_presets;
+  if (!hp || typeof hp !== 'object' || Array.isArray(hp)) return {};
+  const out = {};
+  for (const [engId, block] of Object.entries(hp)) {
+    if (!block || typeof block !== 'object') continue;
+    const active = typeof block.active_preset === 'string' && block.active_preset.trim() ? block.active_preset.trim() : 'default';
+    if (active === 'custom') continue;
+    const presetObj = block.presets && block.presets[active];
+    const nodes = presetObj && presetObj.nodes;
+    if (!nodes || typeof nodes !== 'object') continue;
+    const map = {};
+    for (const node of CANONICAL_NODES) {
+      const parsed = parsePresetEntry(nodes[node]);
+      if (parsed) map[node] = parsed;
+    }
+    if (Object.keys(map).length) out[engId.toLowerCase()] = map;
+  }
+  return out;
+}
+
 /** One zone's reconciliation: `{ lines, problems, nodes, skipped }`; the declaration is the expected value. */
-function checkZone(root, engines, adapter) {
+function checkZone(root, engines, adapter, presetNodes) {
   const zone = engines.idOf(adapter);
   const nodeModels = adapter.nodeModels;
   const nodes = Array.isArray(engines.NODES) && engines.NODES.length ? engines.NODES : CANONICAL_NODES;
@@ -159,6 +206,13 @@ function checkZone(root, engines, adapter) {
     }
     if (!String(decl.effort == null ? '' : decl.effort).trim()) {
       problems.push(`${zone} / ${node} / ${adapterRel}:1 / ${RU.expected} effort, ${RU.got} ${RU.none}`);
+    }
+    const pNode = presetNodes && presetNodes[node];
+    if (pNode && String(decl.model || '').trim() && String(decl.effort || '').trim()) {
+      if (norm(decl.model) !== norm(pNode.model) || (pNode.effort && norm(decl.effort) !== norm(pNode.effort))) {
+        const exp = pNode.effort ? `${pNode.model} ${pNode.effort}` : pNode.model;
+        problems.push(`${zone} / ${node} / ${adapterRel}:1 / ${RU.expected} ${exp} (models.json), ${RU.got} ${decl.model} ${decl.effort}`);
+      }
     }
   }
 
@@ -223,6 +277,7 @@ function checkZone(root, engines, adapter) {
 function checkAll(root, engines) {
   const adapters = engines.loadAdapters(root);
   if (!adapters.length) return { lines: [`error: no engine adapter under ${root}`], red: 0, zones: 0, nodes: 0, skipped: 0, fatal: true };
+  const presetsByEngine = loadModelsPresets(root);
   const lines = [];
   let red = 0;
   let zones = 0;
@@ -236,7 +291,7 @@ function checkAll(root, engines) {
       skipped += 1;
       continue;
     }
-    const res = checkZone(root, engines, adapter);
+    const res = checkZone(root, engines, adapter, presetsByEngine[String(zone).toLowerCase()] || null);
     lines.push(...res.lines);
     red += res.problems.length;
     if (!res.skipped) {
@@ -386,6 +441,30 @@ function selfTest() {
     expect('missing row in rules table is red', run(), 1, [`fixture / Run / ${rules}:`, 'synth-quasar-1 low']);
     restore(rules);
     expect('missing row in rules table restored', run(), 0, ['green: 0']);
+
+    const modelsFile = path.join(dir, 'project', 'config', 'models.json');
+    fs.mkdirSync(path.dirname(modelsFile), { recursive: true });
+    fs.writeFileSync(modelsFile, JSON.stringify({
+      harness_presets: {
+        fixture: {
+          active_preset: 'default',
+          presets: {
+            default: {
+              nodes: {
+                Intent: 'synth-quasar-1 (max)',
+                Spec: 'synth-quasar-1 (high)',
+                Kit: 'synth-quasar-1 (high)',
+                Run: 'synth-gamma-9 (medium)',
+                Core: 'synth-pulsar-2 (low)',
+              },
+            },
+          },
+        },
+      },
+    }, null, 2));
+    expect('models.json vs nodeModels drift is red', run(), 1, [`fixture / Run / ${adapter}:1`, 'synth-gamma-9 medium (models.json)']);
+    fs.rmSync(path.join(dir, 'project'), { recursive: true, force: true });
+    expect('models.json removed restores green', run(), 0, ['green: 0']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

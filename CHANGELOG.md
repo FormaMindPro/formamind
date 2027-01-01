@@ -3,6 +3,22 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.10] - 2027-01-01
+### Added
+- **Session-start digest (`skills/forma/core/scripts/session-start-digest.cjs`, `test/session-start-digest.test.cjs`):** added cycle-cached startup digest, dashboard probe, `RULES.md` forbidden rules extraction, `"icebox"` filter, clean titles, and CLI holder hints.
+- **Node-default SSOT synchronizer (`skills/forma/core/scripts/sync-node-models.cjs`, `test/sync-node-models.test.cjs`):** added node-default synchronization across `models.json`, `PROJECT.md`, adapters, `*-8.md`, and role frontmatter.
+- **Archivist Goal Playbook modes (`skills/forma/core/scripts/archivist-sync.cjs`, `test/archivist-goal-playbook.test.cjs`):** added `--sync-goals`, `--check-goals`, `--goal`, and `--bg --event goal` modes for 3-section `PLAYBOOK.md` methodology and verified-reality dossiers.
+- **Broker preset switcher & goal status header check (`skills/forma/core/scripts/broker-preset.cjs`, `skills/forma/core/board/checks/goal-status-header.cjs`, `test/goal-status-header.test.cjs`, `test/epic-english-keys.test.cjs`):** added `--set-preset` mode switching, `goal-status-header.cjs` board check, and unit tests for English epic keys and goal status headers.
+
+### Changed
+- **Cold-start ergonomics and judgment vectors (`skills/forma/core/AGENTS.md`, `agents-canon/intent.md`, `agents-canon/on-demand/{intent-session-start,route-choice}.md`):** added Decision compass Levels 0-3 at the top of Orientation, trigger-only loading table, homonym disambiguation, 5th `Action vector` column in `§1 Five pairs` linked to `§4 Position marker`, `Return spine`, inline 6 `card ## Kit` units, `.cjs` holders, deduplicated `Scale Ladder` in `intent.md`/`intent-session-start.md`, and return-ownership table in `route-choice.md`.
+- **Canonical English epic keys (`skills/forma/core/i18n/keys.json`, `skills/forma/core/board/`, `skills/forma/core/dashboard/data/board-card.cjs`, `skills/forma/core/board/core-precollect.cjs`):** standardized `epicCodeOf`, `epicNumberOf`, and `epicLabel` with `i18n/keys.json` localized display across board/dashboard scripts and `core-precollect.cjs`.
+- **4-mode Broker governance & strict `5 nodes + 5 helpers` enforcement (`skills/forma/core/agents-canon/broker.md`, `skills/forma/core/scripts/{check-model-heterogeneity,blind-arbiter}.cjs`):** updated `broker.md` for 4-mode governance and enforced `CANONICAL_HELPERS` (`5 nodes + 5 helpers`) without a 6th `Arbiter` helper role.
+- **Archivist dual modes & Describer/dispatch alignment (`skills/forma/core/agents-canon/archivist.md`, `skills/forma/core/scripts/dispatch-node.cjs`):** standardized canonical 10-section order and dual modes in `archivist.md`, and added `describer -> asset-describer.md` alias plus `resolveCardMarker` in `dispatch-node.cjs`.
+
+### Fixed
+- **Adapter role mirrors & node defaults (`skills/forma/adapters/*/agents/`, `skills/forma/adapters/claude/scripts/check-node-defaults.cjs`):** regenerated all engine adapter role mirrors and aligned `check-node-defaults.cjs` with the updated canonical roles and node defaults.
+
 ## [0.1.9] - 2026-12-31
 ### Added
 - **OpenCode upgrade & mirror cleanup regression test (`test/opencode-upgrade-cleanup.test.cjs`):** added regression coverage for `forma init` upgrade cleanup, `engine-switch rebuild`, `test-opencode-adapter.cjs`, and `verify-install.cjs`.

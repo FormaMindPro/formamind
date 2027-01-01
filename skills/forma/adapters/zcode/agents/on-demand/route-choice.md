@@ -40,6 +40,15 @@ No "yes" -> full **Epic 6 `Spec` -> Epic 8 `Plumb` -> Epic 3 `Kit` -> Epic 7 `Ru
 
 **Returns on failure:** never return directly to `Run` — role/kit defects go through **Epic 8 `Plumb` -> Epic 3 `Kit`**; slicing/criteria/budget defects go to **Epic 6 `Spec`**.
 
+**Who owns the defect on return?** (prohibition 12 — never fix someone else's defect inline):
+
+| Failure type | Owner & route |
+| --- | --- |
+| 1st minor execution slip on live `Run` | Same `Run` via 1 written `Kit` constraint (counts as attempt) |
+| Missing/weak role, tool, or kit field | Epic 8 `Plumb` -> Epic 3 `Kit` -> Epic 8 `Plumb` -> fresh `Run` |
+| Ambiguous criterion, bad slicing, or exhausted budget | Epic 6 `Spec` (or Epic 9 `Intent` if end-image itself is blurry) |
+| 2nd identical diagnosis in a row | **STOP** -> Epic 9 `Intent` / human (prohibition 14) |
+
 **Name the epic to the human** (prohibition 20): always pair the number with its human name (e.g., `Epic 7 ("Production channels")`, `Epic 9 ("Goal achievement")`).
 
 ## Direct `Plumb` Priority (`why: plumb`) & Constructive Gates

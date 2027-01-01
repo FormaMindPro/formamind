@@ -43,7 +43,7 @@ function cardProblem(f, text) {
   if (status !== 'review' && status !== 'done') return null;
   const epic = (text.match(/^epic:\s*"(.+?)"/m) || [])[1] || '';
   // Contract v2.0: Epic 7 (`channels`) is the Run-executed production lane.
-  if (!/^7\./.test(epic)) return null;
+  if (i18n.epicNumberOf(epic) !== 7) return null;
   if (RUN_ATTEMPT.test(text)) return null;
   if (hasFullException(text)) return null;
   return msg('board.route-executor.no_attempt', { f, route: 'epic-7' });

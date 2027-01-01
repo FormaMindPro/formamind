@@ -42,6 +42,7 @@ function projectVolume(root) {
 function acceptedCount(root, epic) {
   let count = 0;
   if (!epic) return count;
+  const target = i18n.epicCodeOf(epic) || epic;
   const doneDir = path.join(root || process.cwd(), '.devtool', 'features', 'done');
   if (!fs.existsSync(doneDir)) return count;
   for (const f of fs.readdirSync(doneDir)) {
@@ -51,7 +52,8 @@ function acceptedCount(root, epic) {
       const cEpic = (text.match(/^epic:\s*"(.+?)"/m) || [])[1];
       const cAssignee = (text.match(/^assignee:\s*"?(.+?)"?\s*$/m) || [])[1];
       const cStatus = (text.match(/^status:\s*"(.+?)"/m) || [])[1];
-      if (cEpic === epic && cStatus === 'done' && cAssignee === 'Core') count++;
+      const cur = i18n.epicCodeOf(cEpic) || cEpic;
+      if (cur === target && cStatus === 'done' && cAssignee === 'Core') count++;
     } catch {}
   }
   return count;

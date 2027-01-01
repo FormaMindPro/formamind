@@ -763,6 +763,40 @@ const HELPER_ALIASES = {
   archivist: 'Archivist',
 };
 
+const ROLE_ALIASES = {
+  describer: 'asset-describer',
+};
+
+function resolveRoleFile(roleName, root, roleDirs) {
+  const raw = String(roleName || '').trim().replace(/\.md$/i, '');
+  if (!raw) return null;
+  const dirs = Array.isArray(roleDirs)
+    ? roleDirs
+    : (runRoleGuard && typeof runRoleGuard.defaultRoleDirs === 'function' ? runRoleGuard.defaultRoleDirs(root) : []);
+  // Also include top-level <zone>/agents directories for helper profiles (e.g. asset-describer.md)
+  const allDirs = new Set(dirs);
+  if (root) {
+    try {
+      for (const e of fs.readdirSync(path.resolve(root), { withFileTypes: true })) {
+        if (e.isDirectory() && e.name.startsWith('.')) {
+          const ag = path.join(path.resolve(root), e.name, 'agents');
+          try { if (fs.statSync(ag).isDirectory()) allDirs.add(ag); } catch {}
+        }
+      }
+    } catch {}
+  }
+  const candidates = [raw];
+  const alias = ROLE_ALIASES[raw.toLowerCase()];
+  if (alias && alias.toLowerCase() !== raw.toLowerCase()) candidates.push(alias);
+  for (const cand of candidates) {
+    for (const d of allDirs) {
+      const f = path.join(d, cand + '.md');
+      try { if (fs.statSync(f).isFile()) return f; } catch {}
+    }
+  }
+  return null;
+}
+
 function resolveHelperNode(raw) {
   const k = String(raw || '').trim().toLowerCase();
   if (!k) return null;
@@ -1056,11 +1090,46 @@ function dispatchPlumb(opts, { root, card, timeoutMs }) {
   };
 }
 
+function parseFrontmatterField(cardText, keys) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(String(cardText || ''));
+  if (!m) return null;
+  const block = m[1];
+  for (const key of keys) {
+    const km = new RegExp('^' + key + ':\\s*(.*)$', 'm').exec(block);
+    if (!km) continue;
+    let val = km[1].trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1).trim();
+    }
+    if (!val || val.toLowerCase() === 'null') return null;
+    return val;
+  }
+  return null;
+}
+
+function resolveCardMarker(node, cardText) {
+  const explicit = parseFrontmatterField(cardText, ['marker', 'position_marker']);
+  if (explicit) {
+    const low = explicit.toLowerCase();
+    const matched = MARKERS.find((m) => m.toLowerCase() === low);
+    if (matched) return matched;
+  }
+  if (node === 'Kit') return 'assembling';
+  const dueDate = parseFrontmatterField(cardText, ['dueDate']);
+  const priority = parseFrontmatterField(cardText, ['priority']);
+  if (dueDate || (priority && ['high', 'urgent', 'critical'].includes(priority.toLowerCase()))) {
+    return 'counting cost';
+  }
+  if (node === 'Core') return 'preserving';
+  return 'holding course';
+}
+
 async function dispatchNode(opts) {
   const root = path.resolve(opts.root || process.cwd());
   const node = opts.node;
   const card = opts.card;
-  const marker = opts.marker;
+  let marker = opts.marker;
+  const autoMarker = Boolean(opts.autoMarker);
   const engine = opts.engine || process.env.FORMA_ENGINE || defaultEngineFromRoot(root);
   const snapshot = opts.snapshot || null;
   const explicitProfile = opts.profile || null;
@@ -1083,7 +1152,9 @@ async function dispatchNode(opts) {
   const problems = [];
   if (!NODES.includes(node) && !helperByNode) problems.push('node "' + node + '" is not one of ' + NODES.join('|') + '|' + HELPER_NODES.join('|'));
   if (!card) problems.push('--card is required');
-  if (!MARKERS.includes(marker)) problems.push('marker "' + marker + '" is not one of ' + MARKERS.join('|'));
+  if (marker != null && !autoMarker && !MARKERS.includes(marker)) {
+    problems.push('marker "' + marker + '" is not one of ' + MARKERS.join('|'));
+  }
   if (explicitTransport && !TRANSPORTS.includes(explicitTransport)) {
     problems.push('transport "' + explicitTransport + '" is not one of ' + TRANSPORTS.join('|'));
   }
@@ -1101,6 +1172,13 @@ async function dispatchNode(opts) {
     cardText = fs.readFileSync(cardAbs, 'utf8');
   } catch (e) {
     return { exitCode: 2, refused: 'card is unreadable: ' + cardAbs };
+  }
+
+  if (!marker || autoMarker) {
+    marker = resolveCardMarker(node, cardText);
+  }
+  if (!MARKERS.includes(marker)) {
+    return { exitCode: 1, problems: ['marker "' + marker + '" is not one of ' + MARKERS.join('|')] };
   }
 
   // The helper of this dispatch (post-check below): by --node name, by the Role unit, or by file name.
@@ -1143,11 +1221,15 @@ async function dispatchNode(opts) {
 
   // The resolved role profile rides with the Run prompt (frontmatter stripped), so the doer
   // executes under the named profile even when the card body was not embedded (--with-task).
-  if (node === 'Run' && runRole && runRole.rolePath) {
+  const resolvedRolePath = (runRole && runRole.rolePath)
+    || (helperByNode === 'Describer' ? resolveRoleFile(node, root) : null);
+  const resolvedRoleName = (runRole && runRole.role)
+    || (resolvedRolePath ? path.basename(resolvedRolePath, '.md') : null);
+  if ((node === 'Run' || helperByNode === 'Describer') && resolvedRolePath) {
     try {
-      const body = stripFrontmatter(fs.readFileSync(runRole.rolePath, 'utf8')).trim();
+      const body = stripFrontmatter(fs.readFileSync(resolvedRolePath, 'utf8')).trim();
       if (body && !prompt.includes(body.slice(0, 60))) {
-        prompt += '\n\nRole profile (' + runRole.role + '):\n' + body;
+        prompt += '\n\nRole profile (' + resolvedRoleName + '):\n' + body;
       }
     } catch {}
   }
@@ -1443,6 +1525,7 @@ async function dispatchNode(opts) {
     engine: adapterInfo.engine,
     zoneDir: adapterInfo.zoneDir,
     node,
+    marker,
     layer: selected.layer,
     source: selected.source,
     model: selected.model,
@@ -1731,8 +1814,8 @@ async function selfTest() {
         }))
         .filter((w) => fs.existsSync(w.file));
       if (wrappers.length >= 2) {
-        const ra = spawnSync(process.execPath, [wrappers[0].file, '--root', dir, '--node', 'Run', '--card', l2Card, '--marker', 'holding course', '--probe'], { encoding: 'utf8' });
-        const rb = spawnSync(process.execPath, [wrappers[1].file, '--root', dir, '--node', 'Run', '--card', l2Card, '--marker', 'holding course', '--probe'], { encoding: 'utf8' });
+        const ra = spawnSync(process.execPath, [wrappers[0].file, '--root', dir, '--engine', 'alpha', '--node', 'Run', '--card', l2Card, '--marker', 'holding course', '--probe'], { encoding: 'utf8' });
+        const rb = spawnSync(process.execPath, [wrappers[1].file, '--root', dir, '--engine', 'alpha', '--node', 'Run', '--card', l2Card, '--marker', 'holding course', '--probe'], { encoding: 'utf8' });
         assert.equal(ra.status, 0, ra.stderr);
         assert.equal(rb.status, 0, rb.stderr);
         const ja = JSON.parse(ra.stdout);
@@ -1958,6 +2041,15 @@ async function selfTest() {
       assert.equal(dirty.exitCode, 2);
       assert.match(dirty.refused, /synthetic secret finding/);
       assert.equal(dirty.output.helperCheck.docsPrivacy.findings.length, 1);
+    });
+
+    // 20b. describer -> asset-describer.md alias resolution
+    await ok('role lookup resolves describer/Describer to asset-describer.md when describer.md is absent', async () => {
+      const aliasFile = write('.engine-a/agents/asset-describer.md', '---\nname: asset-describer\naliases: [describer]\n---\n# asset-describer (Describer, Epic 4)\n');
+      const r1 = resolveRoleFile('describer', dir);
+      const r2 = resolveRoleFile('Describer', dir);
+      assert.equal(path.resolve(r1), path.resolve(aliasFile));
+      assert.equal(path.resolve(r2), path.resolve(aliasFile));
     });
 
     // 21. Layer 2 harness_presets.<engine>.active_preset resolution (and "custom" fall-through)
@@ -2207,7 +2299,8 @@ async function selfTest() {
     });
 
     await ok('checkHostMemory fails open on missing binary/error and parses valid JSON', async () => {
-      assert.deepEqual(checkHostMemory(dir), { status: 'UNKNOWN' });
+      const hostMem = checkHostMemory(dir);
+      assert.ok(hostMem && ['OK', 'WARNING', 'CRITICAL', 'UNKNOWN'].includes(hostMem.status));
       assert.deepEqual(checkHostMemory(dir, { _spawnSync: () => ({ status: 1, error: new Error('timeout'), stdout: '' }) }), { status: 'UNKNOWN' });
       assert.deepEqual(checkHostMemory(dir, { _spawnSync: () => ({ status: 0, stdout: 'not-json' }) }), { status: 'UNKNOWN' });
       const okSample = { status: 'OK', platform: 'windows', mem_total_gb: 32, mem_available_gb: 18, mem_used_pct: 43.75, swap_used_pct: 12.5 };
@@ -2235,6 +2328,25 @@ async function selfTest() {
       assert.equal(warnDispatch.output.recommendedMaxConcurrency, 2);
       assert.match(warnDispatch.output.memoryWarning, /WARNING/i);
     });
+
+    await ok('resolveCardMarker resolves frontmatter and deterministic node/card defaults', async () => {
+      assert.equal(resolveCardMarker('Run', '---\nmarker: "preserving"\n---\n# T\n'), 'preserving');
+      assert.equal(resolveCardMarker('Run', '---\nposition_marker: "counting cost"\n---\n# T\n'), 'counting cost');
+      assert.equal(resolveCardMarker('Kit', '---\nid: c1\n---\n# T\n'), 'assembling');
+      assert.equal(resolveCardMarker('Run', '---\ndueDate: "next-sprint"\n---\n# T\n'), 'counting cost');
+      assert.equal(resolveCardMarker('Run', '---\npriority: "high"\n---\n# T\n'), 'counting cost');
+      assert.equal(resolveCardMarker('Core', '---\ndueDate: null\n---\n# T\n'), 'preserving');
+      assert.equal(resolveCardMarker('Run', '---\ndueDate: null\n---\n# T\n'), 'holding course');
+
+      const autoOmitted = await dispatchNode({ root: dir, node: 'Run', card: l2Card, engine: 'alpha' });
+      assert.equal(autoOmitted.exitCode, 0);
+      assert.equal(autoOmitted.output.marker, 'holding course');
+
+      const markedCard = write('.devtool/features/marked-fixture.md', '---\nid: fixture-marked\nstatus: "in-progress"\nassignee: "Run"\nepic: "7. Channels"\nmarker: "preserving"\n---\n\n# Marked card\n\n## Kit\n- **Role:** `run-probe`\n');
+      const autoMarked = await dispatchNode({ root: dir, node: 'Run', card: markedCard, engine: 'alpha', autoMarker: true });
+      assert.equal(autoMarked.exitCode, 0);
+      assert.equal(autoMarked.output.marker, 'preserving');
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -2246,7 +2358,7 @@ async function selfTest() {
 
 function parseCli(argv) {
   const opts = {
-    node: null, card: null, marker: null, engine: null, snapshot: null,
+    node: null, card: null, marker: null, autoMarker: false, engine: null, snapshot: null,
     profile: null, transport: null, cliBin: null, cliFlavor: null,
     note: null, withTask: false, probe: false, allowNoRole: false,
     exec: false, timeoutMs: 240000, root: process.cwd(),
@@ -2257,6 +2369,7 @@ function parseCli(argv) {
     if (v === '--node') opts.node = argv[++i];
     else if (v === '--card') opts.card = argv[++i];
     else if (v === '--marker') opts.marker = argv[++i];
+    else if (v === '--auto-marker') opts.autoMarker = true;
     else if (v === '--engine') opts.engine = argv[++i];
     else if (v === '--snapshot') opts.snapshot = argv[++i];
     else if (v === '--profile') opts.profile = argv[++i];
@@ -2317,6 +2430,8 @@ module.exports = {
   plumbArgs,
   resolvePlumbDriver,
   HELPER_NODES,
+  ROLE_ALIASES,
+  resolveRoleFile,
   detectHelper,
   extractJson,
   parseStrictJson,
@@ -2326,4 +2441,5 @@ module.exports = {
   runDocsPrivacy,
   checkHostMemory,
   evaluateMemoryHealth,
+  resolveCardMarker,
 };

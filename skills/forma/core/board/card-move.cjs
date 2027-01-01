@@ -935,6 +935,7 @@ function budgetGate({ attempts, budget }) {
 function doneCoreCount(doneDir, epic) {
   let count = 0;
   if (!fs.existsSync(doneDir)) return count;
+  const target = i18n.epicCodeOf(epic) || epic;
   for (const f of fs.readdirSync(doneDir)) {
     if (!f.endsWith('.md')) continue;
     try {
@@ -943,15 +944,15 @@ function doneCoreCount(doneDir, epic) {
       const cEpic = (cBlock.match(/^epic:\s*"(.+?)"/m) || [])[1];
       const cAssignee = (cBlock.match(/^assignee:\s*"?(.+?)"?\s*$/m) || [])[1];
       const cStatus = (cBlock.match(/^status:\s*"(.+?)"/m) || [])[1];
-      if (cEpic === epic && cStatus === 'done' && cAssignee === 'Core') count++;
+      const cur = i18n.epicCodeOf(cEpic) || cEpic;
+      if (cur === target && cStatus === 'done' && cAssignee === 'Core') count++;
     } catch {}
   }
   return count;
 }
 const NUMERIC_GOAL_RE = /^goal-\d+$/;
 function epicBoardNum(epicText) {
-  const m = String(epicText || '').trim().match(/^(\d+)\./);
-  return m ? Number(m[1]) : null;
+  return i18n.epicNumberOf(epicText);
 }
 /** Open epic 7 cards carrying the same numeric goal-NN label as the closing epic 9/9.x card. */
 function openEpic7Blockers(root, goalLabel, excludeCardId) {

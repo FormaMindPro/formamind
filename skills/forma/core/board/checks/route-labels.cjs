@@ -50,7 +50,7 @@ function routeProblems(c, boards) {
   const epic = (c.text.match(/^epic:\s*"(.+?)"/m) || [])[1] || '';
   const list = Array.isArray(boards) && boards.length ? boards : DEFAULT_BOARDS;
   const board = matchBoard(epic, list);
-  if (board && /^\d+\./.test(epic)) {
+  if (board && i18n.epicNumberOf(epic) !== null) {
     return [];
   }
   return [`${c.name}: missing or unknown v2.0 epic lane "${epic}" (expected numbered epic 1..10 from boards.json)`];

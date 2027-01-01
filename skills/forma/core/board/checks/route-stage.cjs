@@ -18,7 +18,8 @@ function cardProblems(f, text) {
   const lines = text.split('\n').filter((l) => /^-\s*`\w+`,\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?:/.test(l));
   const whys = lines.map((l) => l.match(/:\s*route route-\d[^(—]*\(why:\s*([^)]*)\)/)).filter(Boolean);
   const hasLegacyRouteLabel = /^labels:\s*\[[^\]]*"route-\d+"/m.test(text);
-  const hasNumberedEpic = /^epic:\s*"\d+\./m.test(text);
+  const epicVal = (text.match(/^epic:\s*"(.+?)"/m) || [])[1] || '';
+  const hasNumberedEpic = i18n.epicNumberOf(epicVal) !== null;
   if (!whys.length && (hasLegacyRouteLabel || !hasNumberedEpic)) {
     problems.push(i18n.message('board.route-stage.no_reason', { f }, 'ru'));
   }

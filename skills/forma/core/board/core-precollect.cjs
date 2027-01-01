@@ -25,6 +25,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { parseFrontmatter, labelsOf, zone } = require('../dashboard/lib/card.cjs');
 const { writeJsonAtomic, readIfExists, projectFile } = require('../dashboard/lib/fs.cjs');
+const i18n = require('../i18n/index.cjs');
 const engines = require('../dashboard/lib/engines.cjs');
 const { computeTrend, readPlumbTelemetry } = require('../dashboard/core-trend.cjs');
 const { tally } = require('../dashboard/tally.cjs');
@@ -127,6 +128,9 @@ function matchEpic(cardEpic, query, epicTable) {
   if (!q) return true;
   const ce = String(cardEpic || '').trim();
   if (!ce) return false;
+  const qNorm = i18n.epicCodeOf(q) || q;
+  const cNorm = i18n.epicCodeOf(ce) || ce;
+  if (qNorm === cNorm) return true;
   const qLow = q.toLowerCase();
   const cLow = ce.toLowerCase();
   if (cLow === qLow || cLow.startsWith(qLow)) return true;

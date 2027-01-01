@@ -111,7 +111,7 @@ test('blind-arbiter: selectCrossFamilyArbiter enforces cross-family and fails cl
         presets: {
           default: {
             nodes: { Run: 'opencode-go/deepseek-v4.1-flash (high)' },
-            helpers: { Arbiter: 'openrouter/qwen/qwen3.7-flash' },
+            helpers: { Executor: 'openrouter/qwen/qwen3.7-flash' },
           },
         },
       },
@@ -128,7 +128,7 @@ test('blind-arbiter: selectCrossFamilyArbiter enforces cross-family and fails cl
   assert.equal(ok.arbiterModel, 'openrouter/qwen/qwen3.7-flash');
   assert.equal(ok.arbiterFamily, 'qwen');
   assert.equal(ok.crossFamily, true);
-  assert.equal(ok.source, 'preset_helper');
+  assert.equal(ok.source, 'preset_helper_executor');
 
   // If preset Arbiter is same family as Run, skips to first cross-family fallback
   const samePreset = arbiter.selectCrossFamilyArbiter({
@@ -238,7 +238,7 @@ test('blind-arbiter CLI: --dry-packet, --fixture-response (file & string), and v
             presets: {
               default: {
                 nodes: { Run: 'Gemini Hydrogen (High)' },
-                helpers: { Arbiter: 'openrouter/qwen/qwen3.7-flash' },
+                helpers: { Executor: 'openrouter/qwen/qwen3.7-flash' },
               },
             },
           },

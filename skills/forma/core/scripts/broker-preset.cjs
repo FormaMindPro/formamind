@@ -32,6 +32,7 @@
  *   node .forma/scripts/broker-preset.cjs --check [--json] [--engine <id>] [--preset <name>] [--live-probe] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]
  *   node .forma/scripts/broker-preset.cjs --repair [--apply] [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>]
  *   node .forma/scripts/broker-preset.cjs --resolve --engine <id> --node <Intent|Spec|Kit|Run|Core> [--profile <id>] [--kind <text|code|image>] [--tier <light|standard|heavy>] [--json] [--root <dir>] [--registry <file>]
+ *   node .forma/scripts/broker-preset.cjs --set-preset <default|tier2|tier3|custom> --engine <id> [--apply] [--json] [--root <dir>] [--registry <file>]
  *   node .forma/scripts/broker-preset.cjs --probe [--json] [--root <dir>] [--timeout-ms <n>]
  *   node .forma/scripts/broker-preset.cjs --self-test
  *
@@ -85,6 +86,7 @@ const USAGE = [
   '  node .forma/scripts/broker-preset.cjs --check [--json] [--engine <id>] [--preset <name>] [--live-probe] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]',
   '  node .forma/scripts/broker-preset.cjs --repair [--apply] [--json] [--engine <id>] [--preset <name>] [--no-probe] [--root <dir>] [--registry <file>] [--timeout-ms <n>]',
   '  node .forma/scripts/broker-preset.cjs --resolve --engine <id> --node <Intent|Spec|Kit|Run|Core> [--profile <id>] [--kind <text|code|image>] [--tier <light|standard|heavy>] [--json] [--root <dir>] [--registry <file>]',
+  '  node .forma/scripts/broker-preset.cjs --set-preset <default|tier2|tier3|custom> --engine <id> [--apply] [--json] [--root <dir>] [--registry <file>]',
   '  node .forma/scripts/broker-preset.cjs --probe [--json] [--root <dir>] [--timeout-ms <n>]',
   '  node .forma/scripts/broker-preset.cjs --self-test',
   'Exit codes: 0 - preset whole / plan built or applied / probes ran / resolved; 2 - missing or broken bindings, unreadable registry, unknown engine or preset; 1 - usage error.',
@@ -2063,6 +2065,45 @@ function selftest() {
     ok('cli --repair (dry): exit 0 and no file written',
       run.status === 0 && fs.readFileSync(registryFile, 'utf8') === fileBeforeCliRepair,
       'status ' + run.status);
+
+    // --set-preset (dry-run and --apply) on isolated temp fixture
+    const setPresetFile = path.join(dir, 'set-preset-models.json');
+    const setPresetObj = {
+      harness_presets: {
+        fixture: {
+          active_preset: 'default',
+          presets: {
+            default: {
+              nodes: { Intent: 'm1 (low)', Spec: 'm1 (medium)', Kit: 'm1 (medium)', Run: 'm1 (low)', Core: 'm1 (medium)' },
+              helpers: { Broker: 'm1', Archivist: 'm1', Describer: 'm1', Plumb: 'm1', Executor: 'm1' },
+            },
+            tier2: {
+              nodes: { Intent: 'm1 (low)', Spec: 'm1 (high)', Kit: 'm1 (medium)', Run: 'm1 (low)', Core: 'm1 (medium)' },
+              helpers: { Broker: 'openrouter:deepseek/deepseek-v4-flash', Archivist: 'subq:subq-savant-1.4', Describer: 'opencode-go/muse-ember-1.1', Plumb: 'subq:subq-snap-1.3', Executor: 'opencode-go/muse-ember-1.1' },
+            },
+          },
+        },
+      },
+    };
+    fs.writeFileSync(setPresetFile, JSON.stringify(setPresetObj, null, 2) + NL, 'utf8');
+    run = cli(['--set-preset', 'tier2', '--engine', 'fixture', '--json', '--root', root, '--registry', setPresetFile]);
+    let spDry = null;
+    try { spDry = JSON.parse(run.stdout); } catch { spDry = null; }
+    ok('cli --set-preset (dry): exit 0, applied=false, shows nodes+helpers',
+      run.status === 0 && Boolean(spDry) && spDry.ok === true && spDry.applied === false
+      && spDry.from_preset === 'default' && spDry.to_preset === 'tier2'
+      && Boolean(spDry.nodes) && Boolean(spDry.helpers)
+      && JSON.parse(fs.readFileSync(setPresetFile, 'utf8')).harness_presets.fixture.active_preset === 'default',
+      'status ' + run.status + ' ' + firstLine(run.stderr));
+    run = cli(['--set-preset', 'tier2', '--engine', 'fixture', '--apply', '--json', '--root', root, '--registry', setPresetFile]);
+    let spApp = null;
+    try { spApp = JSON.parse(run.stdout); } catch { spApp = null; }
+    ok('cli --set-preset --apply: exit 0, applied=true, updates active_preset',
+      run.status === 0 && Boolean(spApp) && spApp.ok === true && spApp.applied === true
+      && spApp.to_preset === 'tier2'
+      && JSON.parse(fs.readFileSync(setPresetFile, 'utf8')).harness_presets.fixture.active_preset === 'tier2',
+      'status ' + run.status + ' ' + firstLine(run.stderr));
+
     run = cli(['--bogus-flag']);
     ok('cli: unknown argument is a usage error (1)', run.status === 1, 'status ' + run.status);
   } finally {
@@ -2080,10 +2121,85 @@ function usageError(message) {
   return error;
 }
 
+const VALID_PRESET_MODES = ['default', 'tier2', 'tier3', 'custom'];
+
+function setPreset(opts) {
+  const o = opts || {};
+  const root = resolveRoot(o);
+  const regFile = registryFileFor(root, o.registryPath);
+  const regRead = readJsonFile(regFile);
+  if (!regRead.ok || !isPlainObject(regRead.data)) {
+    return { ok: false, applied: false, error: regRead.error || 'unreadable registry' };
+  }
+  const reg = regRead.data;
+  const engine = o.engine ? String(o.engine).trim() : null;
+  if (!engine) {
+    return { ok: false, applied: false, error: '--engine <id> is required with --set-preset' };
+  }
+  const toPreset = o.setPreset ? String(o.setPreset).trim() : null;
+  if (!toPreset || !VALID_PRESET_MODES.includes(toPreset)) {
+    return { ok: false, applied: false, error: 'preset must be one of: ' + VALID_PRESET_MODES.join(', ') };
+  }
+  const hp = isPlainObject(reg.harness_presets) ? reg.harness_presets : {};
+  if (!isPlainObject(hp[engine])) {
+    return { ok: false, applied: false, error: 'unknown engine in harness_presets: ' + engine };
+  }
+  const engBlock = hp[engine];
+  const fromPreset = typeof engBlock.active_preset === 'string' ? engBlock.active_preset : 'default';
+  const presets = isPlainObject(engBlock.presets) ? engBlock.presets : {};
+  if (!isPlainObject(presets[toPreset])) {
+    return { ok: false, applied: false, error: 'preset "' + toPreset + '" not found for engine "' + engine + '"' };
+  }
+  const targetPreset = presets[toPreset];
+  const nodes = isPlainObject(targetPreset.nodes) ? targetPreset.nodes : {};
+  const helpers = isPlainObject(targetPreset.helpers) ? targetPreset.helpers : {};
+
+  if (!o.apply) {
+    return {
+      ok: true,
+      engine,
+      from_preset: fromPreset,
+      to_preset: toPreset,
+      applied: false,
+      nodes,
+      helpers,
+    };
+  }
+
+  engBlock.active_preset = toPreset;
+  fs.writeFileSync(regFile, JSON.stringify(reg, null, 2) + NL, 'utf8');
+
+  let sync = { skipped: true };
+  const syncCandidates = [
+    path.join(__dirname, 'sync-node-models.cjs'),
+    path.join(root, '.forma', 'scripts', 'sync-node-models.cjs'),
+  ];
+  const syncScript = syncCandidates.find((p) => fs.existsSync(p));
+  if (syncScript && fs.existsSync(path.join(root, 'project', 'config', 'PROJECT.md'))) {
+    const syncRes = spawnSync(process.execPath, [syncScript, '--apply', '--root', root], {
+      encoding: 'utf8',
+      cwd: root,
+      windowsHide: true,
+    });
+    sync = { ok: syncRes.status === 0, status: syncRes.status };
+  }
+
+  return {
+    ok: true,
+    engine,
+    from_preset: fromPreset,
+    to_preset: toPreset,
+    applied: true,
+    nodes,
+    helpers,
+    sync,
+  };
+}
+
 function parseArgs(argv) {
   const opts = {
     mode: null, json: false, apply: false, dryRun: false, noProbe: false, liveProbe: false,
-    engine: null, preset: null, node: null, profile: null, kind: null, tier: null,
+    engine: null, preset: null, setPreset: null, node: null, profile: null, kind: null, tier: null,
     root: null, registry: null, timeoutMs: null, selfTest: false, help: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -2098,6 +2214,7 @@ function parseArgs(argv) {
     else if (arg === '--repair') opts.mode = 'repair';
     else if (arg === '--probe') opts.mode = 'probe';
     else if (arg === '--resolve') opts.mode = 'resolve';
+    else if (arg === '--set-preset') { opts.mode = 'set-preset'; opts.setPreset = value(); }
     else if (arg === '--json') opts.json = true;
     else if (arg === '--apply') opts.apply = true;
     else if (arg === '--dry-run') opts.dryRun = true;
@@ -2192,6 +2309,21 @@ async function main(argv) {
   if (opts.registry) baseOpts.registryPath = opts.registry;
   if (opts.timeoutMs !== null) baseOpts.timeoutMs = opts.timeoutMs;
   if (opts.noProbe) baseOpts.probe = false;
+  if (opts.setPreset) baseOpts.setPreset = opts.setPreset;
+
+  if (opts.mode === 'set-preset') {
+    const res = setPreset(Object.assign({}, baseOpts, { apply: opts.apply === true && !opts.dryRun }));
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else if (res.ok) {
+      console.log('broker-preset set-preset: engine=' + res.engine + ' from=' + res.from_preset + ' to=' + res.to_preset + ' applied=' + res.applied);
+      for (const n of NODES) console.log('  node ' + n + ': ' + (res.nodes[n] || 'unset'));
+      for (const [hk, hv] of Object.entries(res.helpers || {})) console.log('  helper ' + hk + ': ' + hv);
+    } else {
+      process.stderr.write('broker-preset set-preset: ' + (res.error || 'failed') + NL);
+    }
+    return res.ok ? 0 : 2;
+  }
 
   if (opts.mode === 'resolve') {
     const res = resolveOptimalModel(baseOpts);
@@ -2268,6 +2400,7 @@ module.exports = {
   repairPreset,
   repairOnNodeError,
   resolveOptimalModel,
+  setPreset,
   classifyError,
   selftest,
   NODES,

@@ -123,8 +123,7 @@ function codeOf(file) {
 }
 
 function epicNumOf(text) {
-  const m = String(field(text, 'epic') || '').trim().match(/^(\d+)\./);
-  return m ? Number(m[1]) : null;
+  return i18n.epicNumberOf(field(text, 'epic'));
 }
 
 function requiresKit(text) {

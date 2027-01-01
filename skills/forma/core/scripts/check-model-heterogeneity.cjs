@@ -24,6 +24,13 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 
 const CANONICAL_NODES = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
+const CANONICAL_HELPERS = ['Broker', 'Archivist', 'Describer', 'Plumb', 'Executor'];
+const ENV_CROSS_FAMILY_FALLBACKS = [
+  { envKey: 'OPENROUTER_API_KEY', model: 'openrouter/qwen/qwen3.7-flash', family: 'qwen' },
+  { envKey: 'OPENROUTER_API_KEY', model: 'openrouter/deepseek/deepseek-v4-flash', family: 'deepseek' },
+  { envKey: 'SUBQ_API_KEY', model: 'subq:subq-snap-1.3', family: 'subq' },
+  { envKey: 'DEEPSEEK_API_KEY', model: 'deepseek:deepseek-chat', family: 'deepseek' },
+];
 const VALID_FAMILIES = [
   'gemini',
   'claude',
@@ -209,47 +216,64 @@ function checkModelsHeterogeneity(options) {
       const helpers = isPlainObject(presetObj.helpers) ? presetObj.helpers : {};
       const runModel = typeof nodes.Run === 'string' ? nodes.Run : null;
       const coreModel = typeof nodes.Core === 'string' ? nodes.Core : null;
-      const arbiterModel = typeof helpers.Arbiter === 'string' ? helpers.Arbiter : null;
+
+      for (const hKey of Object.keys(helpers)) {
+        if (!CANONICAL_HELPERS.includes(hKey)) {
+          violations.push({
+            code: 'NON_CANONICAL_HELPER',
+            engine: engId,
+            preset: presetName,
+            helper: hKey,
+            message: engId + '.' + presetName + ': non-canonical helper "' + hKey + '" (only 5 canonical helpers allowed)',
+          });
+        }
+      }
 
       const runFamily = classifyFamily(runModel);
       const coreFamily = classifyFamily(coreModel);
-      const arbiterFamily = arbiterModel ? classifyFamily(arbiterModel) : null;
+
+      const envKeys = (
+        parsed.data
+        && parsed.data.registry
+        && parsed.data.registry.resources
+        && isPlainObject(parsed.data.registry.resources.env_keys)
+      ) ? parsed.data.registry.resources.env_keys : {};
+
+      const crossCandidates = [];
+      for (const hk of ['Executor', 'Broker']) {
+        if (typeof helpers[hk] === 'string' && helpers[hk].trim()) {
+          const fam = classifyFamily(helpers[hk]);
+          if (fam !== 'other' && (runFamily === 'other' || fam !== runFamily)) {
+            crossCandidates.push({ model: helpers[hk].trim(), family: fam, source: 'helper.' + hk });
+          }
+        }
+      }
+      for (const fb of ENV_CROSS_FAMILY_FALLBACKS) {
+        if (envKeys[fb.envKey] === true && (runFamily === 'other' || fb.family !== runFamily)) {
+          crossCandidates.push({ model: fb.model, family: fb.family, source: 'env.' + fb.envKey });
+        }
+      }
+
+      const chosenCross = crossCandidates[0] || null;
+      const arbiterModel = chosenCross ? chosenCross.model : null;
+      const arbiterFamily = chosenCross ? chosenCross.family : null;
 
       const isCustomPointer = presetName === 'custom' || isAdapterPointer(runModel);
       const nodeHomogeneous = Boolean(runFamily !== 'other' && coreFamily !== 'other' && runFamily === coreFamily);
-      const crossFamilyArbiter = Boolean(
-        arbiterModel
-        && arbiterFamily
-        && arbiterFamily !== 'other'
-        && (runFamily === 'other' || arbiterFamily !== runFamily)
-      );
+      const crossFamilyArbiter = Boolean(chosenCross);
       const compensated = Boolean(nodeHomogeneous && crossFamilyArbiter);
 
-      if (requireCrossArbiter) {
-        if (!arbiterModel || !arbiterModel.trim() || arbiterFamily === 'other') {
-          violations.push({
-            code: 'MISSING_ARBITER',
-            engine: engId,
-            preset: presetName,
-            runModel,
-            runFamily,
-            arbiterModel,
-            arbiterFamily,
-            message: engId + '.' + presetName + ': helpers.Arbiter is missing or unclassifiable',
-          });
-        } else if (runFamily !== 'other' && arbiterFamily === runFamily) {
-          violations.push({
-            code: 'SAME_FAMILY_ARBITER',
-            engine: engId,
-            preset: presetName,
-            runModel,
-            runFamily,
-            arbiterModel,
-            arbiterFamily,
-            message: engId + '.' + presetName + ': helpers.Arbiter (' + arbiterModel + ', family=' + arbiterFamily
-              + ') shares family with nodes.Run (' + runModel + ', family=' + runFamily + ')',
-          });
-        }
+      if (requireCrossArbiter && !crossFamilyArbiter) {
+        violations.push({
+          code: 'MISSING_CROSS_FAMILY_COMPENSATION',
+          engine: engId,
+          preset: presetName,
+          runModel,
+          runFamily,
+          arbiterModel: null,
+          arbiterFamily: null,
+          message: engId + '.' + presetName + ': no cross-family helper or active env_keys fallback differs from Run (' + runFamily + ')',
+        });
       }
 
       presetReports.push({
@@ -597,9 +621,16 @@ function runSelfTest() {
   const rootTmp = fs.mkdtempSync(path.join(tmpBase, 'forma-model-het-'));
 
   try {
-    // (a) Green heterogeneous config + synced PROJECT.md
+    // (a) Green heterogeneous config + synced PROJECT.md (strict 5+5, no Arbiter)
     const greenDir = path.join(rootTmp, 'green');
     const greenModels = {
+      registry: {
+        resources: {
+          env_keys: {
+            OPENROUTER_API_KEY: true,
+          },
+        },
+      },
       harness_presets: {
         gemini: {
           active_preset: 'default',
@@ -613,7 +644,11 @@ function runSelfTest() {
                 Core: 'Gemini Helium (Medium)',
               },
               helpers: {
-                Arbiter: 'openrouter/qwen/qwen3.7-flash',
+                Broker: 'gemini-flash-lite',
+                Archivist: 'Gemini Helium (Low)',
+                Describer: 'gemini-flash-lite',
+                Plumb: 'Gemini Hydrogen (Low)',
+                Executor: 'gemini-flash-lite',
               },
             },
           },
@@ -630,7 +665,11 @@ function runSelfTest() {
                 Core: 'opencode-go/deepseek-v4.1-flash (max)',
               },
               helpers: {
-                Arbiter: 'openrouter/qwen/qwen3.7-flash',
+                Broker: 'openrouter:deepseek/deepseek-v4-flash',
+                Archivist: 'subq:subq-savant-1.4',
+                Describer: 'opencode-go/muse-ember-1.1',
+                Plumb: 'subq:subq-snap-1.3',
+                Executor: 'opencode-go/muse-ember-1.1',
               },
             },
           },
@@ -647,7 +686,11 @@ function runSelfTest() {
                 Core: '.synthetic-zone/forma-adapter.cjs',
               },
               helpers: {
-                Arbiter: 'openrouter/deepseek/deepseek-v4-flash',
+                Broker: 'openrouter:deepseek/deepseek-v4-flash',
+                Archivist: 'subq:subq-savant-1.4',
+                Describer: 'opencode-go/muse-ember-1.1',
+                Plumb: 'subq:subq-snap-1.3',
+                Executor: 'openrouter:qwen/qwen3.7-flash',
               },
             },
           },
@@ -678,27 +721,34 @@ function runSelfTest() {
     assert.equal(parsedGreen.heterogeneity.engines[0].crossFamilyArbiter, true);
     assert.equal(parsedGreen.heterogeneity.engines[0].compensated, true);
 
-    // (b1) Missing Arbiter caught with --require-cross-arbiter
-    const missingArbiterDir = path.join(rootTmp, 'missing-arbiter');
-    const missingArbiterModels = JSON.parse(JSON.stringify(greenModels));
-    delete missingArbiterModels.harness_presets.gemini.presets.default.helpers.Arbiter;
-    writeFixtureProject(missingArbiterDir, missingArbiterModels, greenMd);
-    const resMissing = runCliSelfTest(missingArbiterDir, ['--check', '--require-cross-arbiter', '--root', missingArbiterDir, '--json']);
-    assert.equal(resMissing.status, 1, 'missing arbiter should exit 1');
-    const parsedMissing = JSON.parse(resMissing.stdout);
-    assert.equal(parsedMissing.ok, false);
-    assert.ok(parsedMissing.heterogeneity.violations.some((v) => v.code === 'MISSING_ARBITER' && v.engine === 'gemini'));
+    // (b1) Non-canonical 6th helper (Arbiter) caught
+    const extraHelperDir = path.join(rootTmp, 'extra-helper');
+    const extraHelperModels = JSON.parse(JSON.stringify(greenModels));
+    extraHelperModels.harness_presets.gemini.presets.default.helpers.Arbiter = 'openrouter/qwen/qwen3.7-flash';
+    writeFixtureProject(extraHelperDir, extraHelperModels, greenMd);
+    const resExtra = runCliSelfTest(extraHelperDir, ['--check', '--root', extraHelperDir, '--json']);
+    assert.equal(resExtra.status, 1, 'non-canonical helper should exit 1');
+    const parsedExtra = JSON.parse(resExtra.stdout);
+    assert.equal(parsedExtra.ok, false);
+    assert.ok(parsedExtra.heterogeneity.violations.some((v) => v.code === 'NON_CANONICAL_HELPER' && v.engine === 'gemini'));
 
-    // (b2) Same-family Arbiter caught with --require-cross-arbiter
-    const sameFamDir = path.join(rootTmp, 'same-family');
-    const sameFamModels = JSON.parse(JSON.stringify(greenModels));
-    sameFamModels.harness_presets.opencode.presets.default.helpers.Arbiter = 'openrouter/deepseek/deepseek-v4-flash';
-    writeFixtureProject(sameFamDir, sameFamModels, greenMd);
-    const resSame = runCliSelfTest(sameFamDir, ['--check', '--require-cross-arbiter', '--root', sameFamDir, '--json']);
-    assert.equal(resSame.status, 1, 'same-family arbiter should exit 1');
-    const parsedSame = JSON.parse(resSame.stdout);
-    assert.equal(parsedSame.ok, false);
-    assert.ok(parsedSame.heterogeneity.violations.some((v) => v.code === 'SAME_FAMILY_ARBITER' && v.engine === 'opencode'));
+    // (b2) Homogeneous with no cross-family helper and no active env_keys fallback caught with --require-cross-arbiter
+    const noCrossDir = path.join(rootTmp, 'no-cross');
+    const noCrossModels = JSON.parse(JSON.stringify(greenModels));
+    noCrossModels.registry.resources.env_keys.OPENROUTER_API_KEY = false;
+    noCrossModels.harness_presets.opencode.presets.default.helpers = {
+      Broker: 'opencode-go/deepseek-v4.1-flash',
+      Archivist: 'opencode-go/deepseek-v4.1-flash',
+      Describer: 'opencode-go/deepseek-v4.1-flash',
+      Plumb: 'opencode-go/deepseek-v4.1-flash',
+      Executor: 'opencode-go/deepseek-v4.1-flash',
+    };
+    writeFixtureProject(noCrossDir, noCrossModels, greenMd);
+    const resNoCross = runCliSelfTest(noCrossDir, ['--check', '--require-cross-arbiter', '--root', noCrossDir, '--json']);
+    assert.equal(resNoCross.status, 1, 'no cross-family compensation should exit 1');
+    const parsedNoCross = JSON.parse(resNoCross.stdout);
+    assert.equal(parsedNoCross.ok, false);
+    assert.ok(parsedNoCross.heterogeneity.violations.some((v) => v.code === 'MISSING_CROSS_FAMILY_COMPENSATION' && v.engine === 'opencode'));
 
     // (c) PROJECT.md vs models.json drift caught with exit 1
     const driftDir = path.join(rootTmp, 'drift');

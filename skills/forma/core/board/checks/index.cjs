@@ -74,6 +74,7 @@ const CHECKS = [
   guardBriefFreeze,
   require('./docs-privacy.cjs'),
   require('./root-clean.cjs'),
+  require('./goal-status-header.cjs'),
   require('./forma-tree-sync.cjs'),
 ];
 

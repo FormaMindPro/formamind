@@ -26,6 +26,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { cardFiles, createdDay, zone, field } = require('../../dashboard/lib/card.cjs');
+const i18n = require('../../i18n/index.cjs');
 const engines = require('../../dashboard/lib/engines.cjs');
 const roleQualityGate = require('./role-quality-gate.cjs');
 
@@ -48,8 +49,7 @@ function historyLines(text) {
 
 /** The card's epic number: 1..10, or `null`. */
 function epicNumOf(text) {
-  const m = quiet(field(text, 'epic')).match(/^(\d+)\./);
-  return m ? Number(m[1]) : null;
+  return i18n.epicNumberOf(quiet(field(text, 'epic')));
 }
 
 /** Backticked names of a `Role:` line. A backticked name is a claim, and a claim is judged. */

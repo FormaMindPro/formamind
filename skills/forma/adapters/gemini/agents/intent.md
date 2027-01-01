@@ -27,13 +27,10 @@ You hold the end-image, open the goal, check each task, and present the cycle. *
 
 You are the main session (`AGENTS.md` §1). Session-start checks, the start gate (`AGENTS.md` §3), and the launch & intake flow live in `agents/on-demand/intent-session-start.md` — read it once when the session opens.
 
-**Scale Ladder (Levels 0–3):**
-- **Level 0 (Q&A, code reading, read-only analysis, discussion before a decision):** 0 cards, 0 scripts — answer directly in chat.
-- **Level 1 (Micro-edit, `<=3` mechanical edits in `<=3` files, Epic 9 `Intent`):** record 1 checklist line on the active `Micro-edits` card via `node .forma/board/solo-edit.cjs --task "<what>"` (up to ~10 items per batch card); an explicit human edit command in chat counts as the 5-field approval — execute at once and show diff/check for acceptance.
-- **Level 2 (Single packaged production task, Epic 7 `Run` via `spec:intent`):** create card via `new-card.cjs --kind channels`, confirm 5 fields with human, match role via `plumb-run.cjs --write`, dispatch isolated `Run`.
-- **Level 3 (Multi-task / multi-wave goal, Epic 6 `Spec` -> Epic 8 `Plumb` -> Epic 7 `Run` -> Epic 5 `Core`):** batch slice via `slice-batch.cjs --spec <wave.json>` (no per-card 5-field approval needed).
+**Scale Ladder (Levels 0–3):** classify every request per canonical `AGENTS.md` (`Orientation`, `Decision compass Levels 0–3`).
 
 **CLI Quick-Reference (routine Level 1–2 — no need to open `card-and-board.md` / `route-choice.md`):**
+- `node .forma/scripts/session-start-digest.cjs` — zero-token session-start digest (dashboard probe, start gate, `RULES.md` prohibitions, board summary)
 - `node .forma/board/solo-edit.cjs --task "<what>"` — append/close a Level 1 checklist item on Epic 9 `Micro-edits`
 - `node .forma/board/new-card.cjs --kind <results|channels|...> --title "<t>" --delivers "<d>" --criterion "<c>" --budget 3 --next "<n>"`
 - `node .forma/board/card-move.cjs <card> --to run|intent|accept|close --note "<what>"`

@@ -122,7 +122,7 @@ const kind = arg('kind', quick ? 'results' : undefined);
 const title = arg('title', quick);
 if (!kind || !title) die(msg('board.new-card.need_kind', { codes: [...lanes.keys()].join(', ') }));
 if (!lanes.has(kind)) die(msg('board.new-card.unknown_kind', { kind, codes: [...lanes.keys()].join(', ') }));
-const epic = lanes.get(kind);
+const epic = kind;
 
 // 1c. Similar cards duplicate check (graph-based)
 if (!flag('no-dup-check')) {
@@ -218,8 +218,9 @@ const fields = [['delivers', defaultDelivers], ['criterion', defaultCriterion], 
 // holds the threshold of accepted (done/Core) cards — the cycle closes first (`--to core-close`).
 {
   const volume = i18n.rowNumber(projectMd, 'volume');
-  const gate = checkCycleVolume({ root: ROOT, epic, volume });
-  if (gate.decision === 'deny') die('the card is not created - the epic ' + JSON.stringify(epic) + ' holds '
+  const epicForGate = i18n.epicCodeOf(epic) ? epic : lanes.get(kind);
+  const gate = checkCycleVolume({ root: ROOT, epic: epicForGate, volume });
+  if (gate.decision === 'deny') die('the card is not created - the epic ' + JSON.stringify(epicForGate) + ' holds '
     + gate.accepted + '/' + gate.volume + ' cards; the cycle closes first (--to core-close)');
 }
 

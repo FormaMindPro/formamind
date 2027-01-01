@@ -102,7 +102,7 @@ describe('check-model-heterogeneity', () => {
                   Core: 'Gemini Helium (Medium)',
                 },
                 helpers: {
-                  Arbiter: 'openrouter/qwen/qwen3.7-flash',
+                  Executor: 'openrouter/qwen/qwen3.7-flash',
                 },
               },
             },
@@ -119,7 +119,7 @@ describe('check-model-heterogeneity', () => {
                   Core: 'opencode-go/deepseek-v4.1-flash (max)',
                 },
                 helpers: {
-                  Arbiter: 'openrouter/qwen/qwen3.7-flash',
+                  Executor: 'openrouter/qwen/qwen3.7-flash',
                 },
               },
             },
@@ -136,7 +136,7 @@ describe('check-model-heterogeneity', () => {
                   Core: '.synthetic-zone/forma-adapter.cjs',
                 },
                 helpers: {
-                  Arbiter: 'openrouter/deepseek/deepseek-v4-flash',
+                  Executor: 'openrouter/deepseek/deepseek-v4-flash',
                 },
               },
             },
@@ -178,10 +178,19 @@ describe('check-model-heterogeneity', () => {
     }
   });
 
-  it('fails closed on missing or same-family Arbiter when --require-cross-arbiter is enabled', () => {
+  it('fails closed on non-canonical helper and missing cross-family compensation when --require-cross-arbiter is enabled', () => {
     const tmp = makeTempDir('forma-het-arbiter-');
     try {
       const models = {
+        registry: {
+          resources: {
+            env_keys: {
+              OPENROUTER_API_KEY: false,
+              SUBQ_API_KEY: false,
+              DEEPSEEK_API_KEY: false,
+            },
+          },
+        },
         harness_presets: {
           gemini: {
             active_preset: 'default',
@@ -207,8 +216,9 @@ describe('check-model-heterogeneity', () => {
 
       const het = checkModelsHeterogeneity({ root: tmp, requireCrossArbiter: true });
       assert.equal(het.ok, false);
-      assert.ok(het.violations.some((v) => v.code === 'MISSING_ARBITER' && v.engine === 'gemini'));
-      assert.ok(het.violations.some((v) => v.code === 'SAME_FAMILY_ARBITER' && v.engine === 'claude'));
+      assert.ok(het.violations.some((v) => v.code === 'MISSING_CROSS_FAMILY_COMPENSATION' && v.engine === 'gemini'));
+      assert.ok(het.violations.some((v) => v.code === 'NON_CANONICAL_HELPER' && v.engine === 'claude'));
+      assert.ok(het.violations.some((v) => v.code === 'MISSING_CROSS_FAMILY_COMPENSATION' && v.engine === 'claude'));
 
       const cli = spawnSync(
         process.execPath,
@@ -237,7 +247,7 @@ describe('check-model-heterogeneity', () => {
                   Run: 'opencode-go/deepseek-v4.1-flash (medium)',
                   Core: 'opencode-go/deepseek-v4.1-flash (max)',
                 },
-                helpers: { Arbiter: 'openrouter/qwen/qwen3.7-flash' },
+                helpers: { Executor: 'openrouter/qwen/qwen3.7-flash' },
               },
             },
           },

@@ -394,7 +394,7 @@ const PROBE_SNAPSHOT = '<models count="2">\nprobe/provider-flash \u2014 probe; l
 it('a cross-provider node address of the snapshot takes its own row tier (live: spec.md)', () => {
   const spec = fs.readFileSync(path.join(root, '.zcode', 'agents', 'spec.md'), 'utf8');
   const decl = adapter().nodeModels.Spec;
-  const expected = decl.model.includes('/') ? `${decl.model}$${decl.effort}` : decl.model;
+  const expected = decl.model;
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   assert.match(spec, new RegExp('^model: ' + escape(expected) + '$', 'm'), 'the mirror must carry the declared address in the launchable form');
   assert.match(spec, new RegExp('^effort: ' + escape(decl.effort) + '$', 'm'), 'the effort of the node declaration');
@@ -485,7 +485,7 @@ it('the mirror keeps omitClaudeMd and calls the zone model, not a foreign one', 
   assert.match(executor, /^omitClaudeMd: true$/m, 'omitClaudeMd must survive the frontmatter rewrite');
   const role = fs.readFileSync(path.join(root, '.zcode', 'agents', 'core.md'), 'utf8');
   const decl = adapter().nodeModels.Core;
-  const expected = decl.model.includes('/') ? `${decl.model}$${decl.effort}` : decl.model;
+  const expected = decl.model;
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   assert.match(role, new RegExp('^model: ' + escape(expected) + '$', 'm'), 'the role must carry the zone model');
   assert.doesNotMatch(role, /glm-4-flash/, 'a stale model name must not remain in the mirror');

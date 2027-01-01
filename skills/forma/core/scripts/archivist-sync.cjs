@@ -203,6 +203,7 @@ const EPIC_SECTION_MAP = [
 function parseArgs(argv) {
   const o = {
     scan: false, bg: false, draft: false, consolidate: false, baselineArchive: false,
+    syncGoals: false, checkGoals: false, goal: null,
     dryRun: false, json: false, selfTest: false, force: false,
     event: 'idle', card: null, batch: null, before: null, root: null
   };
@@ -213,6 +214,9 @@ function parseArgs(argv) {
     else if (v === '--draft') o.draft = true;
     else if (v === '--consolidate') o.consolidate = true;
     else if (v === '--baseline-archive') o.baselineArchive = true;
+    else if (v === '--sync-goals') o.syncGoals = true;
+    else if (v === '--check-goals') o.checkGoals = true;
+    else if (v === '--goal') o.goal = String(argv[++i] || '');
     else if (v === '--dry-run') o.dryRun = true;
     else if (v === '--json') o.json = true;
     else if (v === '--self-test') o.selfTest = true;
@@ -224,7 +228,7 @@ function parseArgs(argv) {
     else if (v === '--root') o.root = String(argv[++i] || '');
     else { console.error('archivist-sync: unknown argument ' + v); process.exit(1); }
   }
-  if (!o.scan && !o.bg && !o.draft && !o.consolidate && !o.baselineArchive && !o.selfTest) o.scan = true;
+  if (!o.scan && !o.bg && !o.draft && !o.consolidate && !o.baselineArchive && !o.syncGoals && !o.checkGoals && !o.selfTest) o.scan = true;
   return o;
 }
 
@@ -274,6 +278,12 @@ function parseCardMetadata(text, filePath) {
       if (clean) labels.push(clean);
     }
   }
+  const goalRefs = [];
+  for (const l of labels) {
+    if (l.startsWith('goal-') || l.startsWith('global-')) goalRefs.push(l);
+    else if (l.startsWith('for-goal:')) goalRefs.push(l.slice('for-goal:'.length).trim());
+    else if (/^from-card-\d+$/i.test(l)) goalRefs.push(l.slice('from-'.length).toLowerCase());
+  }
   const goal = labels.find(l => l.startsWith('goal-')) || '';
   const taskMatch = text.match(/\r?\n##\s+Task\r?\n([\s\S]*?)(?=\r?\n##\s+|$)/i);
   const kitMatch = text.match(/\r?\n##\s+Kit\r?\n([\s\S]*?)(?=\r?\n##\s+|$)/i);
@@ -302,7 +312,9 @@ function parseCardMetadata(text, filePath) {
     status: String(fm.status || ''),
     assignee: String(fm.assignee || ''),
     epic: String(fm.epic || ''),
+    labels,
     goal,
+    goalRefs: Array.from(new Set(goalRefs.filter(Boolean))),
     title: titleClean,
     delivers: delivers.slice(0, 320),
     result: resultText.slice(0, 1200),
@@ -624,6 +636,7 @@ function scanQueue(root, opts) {
     ? fs.readdirSync(expDir).filter(f => f.endsWith('.md') && !f.startsWith('_')).sort()
     : [];
 
+  const prevQueue = readJson(queuePathFor(root), null);
   const doc = {
     version: 2,
     updatedAt: new Date().toISOString(),
@@ -640,7 +653,8 @@ function scanQueue(root, opts) {
     overallCompletenessPct,
     structuredSectionsCount,
     sections,
-    queue
+    queue,
+    goalPlaybooks: prevQueue && Array.isArray(prevQueue.goalPlaybooks) ? prevQueue.goalPlaybooks : []
   };
   writeJson(queuePathFor(root), doc);
   return { doc, state };
@@ -1166,7 +1180,408 @@ function runBaselineArchive(root, opts) {
   return { ok: true, mode: 'baseline-archive', baselinedCount, queue: after.doc, written: [], model: null };
 }
 
+function resolveGoalSection(goal) {
+  const g = typeof goal === 'string' ? { goalId: goal } : (goal || {});
+  const id = String(g.goalId || g.id || '').trim().toLowerCase();
+  const epic = String(g.epic || '').trim().toLowerCase();
+
+  if (id === 'goal-analytics') return '01-analytics';
+  if (id === 'goal-structure') return '02-structure';
+  if (id === 'goal-protocol' || /^global-.*protocol/.test(id)) return '03-protocol';
+  if (id === 'goal-resources') return '04-resources';
+  if (id === 'goal-balance') return '05-balance';
+  if (id === 'goal-discussion') return '06-discussion';
+  if (id === 'goal-channels' || /^goal-\d+/.test(id) || epic === 'channels' || /^\s*7\./.test(epic)) return '07-channels';
+  if (id === 'goal-competencies') return '08-competencies';
+  if (id === 'goal-template') return '10-template';
+  if (id === 'goal-results') return '09-results';
+
+  const EPIC_NAMES = {
+    analytics: '01-analytics',
+    structure: '02-structure',
+    protocol: '03-protocol',
+    resources: '04-resources',
+    balance: '05-balance',
+    discussion: '06-discussion',
+    channels: '07-channels',
+    competencies: '08-competencies',
+    results: '09-results',
+    template: '10-template'
+  };
+  if (EPIC_NAMES[epic] && EPIC_NAMES[epic] !== '09-results') return EPIC_NAMES[epic];
+  for (const [re, sec] of EPIC_SECTION_MAP) {
+    if (re.test(epic) && sec !== '09-results') return sec;
+  }
+  if (epic === 'results' || /^\s*9\./.test(epic) || (Array.isArray(g.labels) && g.labels.includes('goal-results'))) {
+    return '09-results';
+  }
+
+  const blob = [id, g.title || '', g.summary || ''].join(' ');
+  let bestSec = null;
+  let bestHits = 1;
+  for (const s of SECTIONS_SCHEMA) {
+    const hits = countKeywordHits(s.keywords, blob);
+    if (hits > bestHits) { bestHits = hits; bestSec = s.id; }
+  }
+  if (bestSec) return bestSec;
+  return '09-results';
+}
+
+function extractGoalMdInfo(raw, relPath, dirName) {
+  const fm = {};
+  const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (m) {
+    for (const line of m[1].split(/\r?\n/)) {
+      const kv = line.match(/^([A-Za-z0-9_]+)\s*:\s*(.+)$/);
+      if (kv) fm[kv[1].trim()] = kv[2].trim().replace(/^["']|["']$/g, '');
+    }
+  }
+  const body = m ? raw.slice(m[0].length) : raw;
+  const h1 = (body.match(/^#\s+(.+)$/m) || [])[1] || dirName;
+  const title = h1.replace(/[*`]/g, '').trim();
+  const isDraft = String(fm.draft || '').toLowerCase() === 'true';
+
+  let summary = '';
+  const endImgRe = new RegExp('\\*\\*(?:\u041e\u0431\u0440\u0430\u0437 \u0432 \u044d\u0442\u043e\u043c \u043f\u0440\u043e\u0435\u043a\u0442\u0435|\u041e\u0431\u0440\u0430\u0437 \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e|End[- ]image|Target)\\*\\*\\s*:\\s*(.+)', 'i');
+  const em = body.match(endImgRe);
+  if (em) {
+    summary = em[1].trim();
+  } else {
+    for (const line of body.split(/\r?\n/)) {
+      const t = line.trim();
+      if (!t || t.startsWith('#') || t === '---' || t.startsWith('|') || t.startsWith('**')) continue;
+      summary = t;
+      break;
+    }
+  }
+  const goalObj = {
+    goalId: dirName,
+    source: 'goal_md',
+    sourcePath: relPath,
+    title,
+    summary: summary.slice(0, 320),
+    epic: '',
+    labels: [],
+    isDraft
+  };
+  goalObj.sectionId = resolveGoalSection(goalObj);
+  return goalObj;
+}
+
+function discoverGoals(root) {
+  const goals = [];
+  const seen = new Set();
+
+  const goalsDir = path.join(root, 'project', 'goals');
+  if (fs.existsSync(goalsDir)) {
+    let entries = [];
+    try { entries = fs.readdirSync(goalsDir, { withFileTypes: true }).filter(d => d.isDirectory()).sort((a, b) => a.name.localeCompare(b.name)); } catch { entries = []; }
+    for (const d of entries) {
+      const goalFile = path.join(goalsDir, d.name, 'GOAL.md');
+      if (!fs.existsSync(goalFile)) continue;
+      let raw = '';
+      try { raw = fs.readFileSync(goalFile, 'utf8'); } catch { continue; }
+      const rel = path.relative(root, goalFile).replace(/\\/g, '/');
+      const g = extractGoalMdInfo(raw, rel, d.name);
+      goals.push(g);
+      seen.add(g.goalId);
+    }
+  }
+
+  const featuresDir = path.join(root, '.devtool', 'features');
+  if (fs.existsSync(featuresDir)) {
+    let names = [];
+    try { names = fs.readdirSync(featuresDir).filter(f => f.startsWith('card-') && f.endsWith('.md')).sort(); } catch { names = []; }
+    for (const f of names) {
+      const abs = path.join(featuresDir, f);
+      let raw = '';
+      try { raw = fs.readFileSync(abs, 'utf8'); } catch { continue; }
+      const meta = parseCardMetadata(raw, abs);
+      if (!meta.labels || !meta.labels.includes('goal')) continue;
+      if (seen.has(meta.code)) continue;
+      const g = {
+        goalId: meta.code,
+        source: 'goal_card',
+        sourcePath: path.relative(root, abs).replace(/\\/g, '/'),
+        title: stripInternalBoardWords(meta.title) || meta.code,
+        summary: stripInternalBoardWords(meta.delivers),
+        epic: meta.epic,
+        labels: meta.labels,
+        isDraft: false
+      };
+      g.sectionId = resolveGoalSection(g);
+      goals.push(g);
+      seen.add(g.goalId);
+    }
+  }
+
+  return goals;
+}
+
+function detectProjectLang(root, goal) {
+  if (goal && /[\u0400-\u04FF]/.test((goal.title || '') + ' ' + (goal.summary || ''))) return 'ru';
+  for (const rel of ['project/config/PROJECT.md', 'project/docs/README.md']) {
+    try {
+      const txt = fs.readFileSync(path.join(root, rel), 'utf8').slice(0, 1000);
+      if (/[\u0400-\u04FF]/.test(txt)) return 'ru';
+    } catch {}
+  }
+  return 'en';
+}
+
+function buildPlaybookStub(goal, lang) {
+  const isRu = lang === 'ru';
+  const titlePrefix = isRu ? '\u041f\u043b\u0435\u0439\u0431\u0443\u043a' : 'Playbook';
+  const h1 = `# ${titlePrefix}: ${goal.title || goal.goalId}`;
+  const s1Title = isRu
+    ? '## 1. \u0426\u0435\u043b\u0435\u0432\u043e\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0435 \u0438 \u043a\u043e\u043d\u0442\u0435\u043a\u0441\u0442 <!-- k:playbook.target -->'
+    : '## 1. Target & Context <!-- k:playbook.target -->';
+  const s2Title = isRu
+    ? '## 2. \u041c\u0435\u0442\u043e\u0434\u0438\u043a\u0430 \u0438 \u0432\u044b\u0431\u043e\u0440 \u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u043e\u0432 <!-- k:playbook.methodology -->'
+    : '## 2. Methodology & Tooling Choice <!-- k:playbook.methodology -->';
+  const s3Title = isRu
+    ? '## 3. \u0420\u0435\u0430\u043b\u044c\u043d\u0430\u044f \u043f\u0440\u0430\u043a\u0442\u0438\u043a\u0430 \u0438 \u044d\u0432\u043e\u043b\u044e\u0446\u0438\u044f <!-- k:playbook.reality -->'
+    : '## 3. Verified Reality & Evolution <!-- k:playbook.reality -->';
+
+  const lblSrc = isRu ? '\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a' : 'Source';
+  const lblGoal = isRu ? '\u0426\u0435\u043b\u044c' : 'Goal ID';
+  const lblSum = isRu ? '\u041a\u0440\u0430\u0442\u043a\u043e\u0435 \u043e\u043f\u0438\u0441\u0430\u043d\u0438\u0435' : 'Summary';
+
+  const subA = isRu
+    ? '### (a) \u0420\u0430\u0441\u0441\u043c\u043e\u0442\u0440\u0435\u043d\u043d\u044b\u0435 \u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b \u0438 \u043c\u0435\u0442\u043e\u0434\u0438\u043a\u0438'
+    : '### (a) Candidate Tools & Methodologies';
+  const subB = isRu
+    ? '### (b) \u0412\u044b\u0431\u0440\u0430\u043d\u043d\u044b\u0439 \u0441\u0442\u0435\u043a \u0438 \u043e\u0431\u043e\u0441\u043d\u043e\u0432\u0430\u043d\u0438\u0435'
+    : '### (b) Chosen Stack & Rationale';
+  const subC = isRu
+    ? '### (c) \u041e\u043f\u0435\u0440\u0430\u0446\u0438\u043e\u043d\u043d\u044b\u0439 \u0440\u0430\u043d\u0431\u0443\u043a'
+    : '### (c) Operational Execution Runbook';
+  const emptyReality = isRu
+    ? '_\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d\u043d\u044b\u0445 \u0437\u0430\u043f\u0438\u0441\u0435\u0439 \u0438\u0441\u043f\u043e\u043b\u043d\u0435\u043d\u0438\u044f \u043f\u043e\u043a\u0430 \u043d\u0435\u0442._'
+    : '_No verified execution entries yet._';
+
+  return [
+    h1,
+    '',
+    s1Title,
+    '',
+    `- ${lblGoal}: \`${goal.goalId}\``,
+    `- ${lblSrc}: \`${goal.sourcePath}\``,
+    goal.summary ? `- ${lblSum}: ${goal.summary}` : `- ${lblSum}: TBD`,
+    '',
+    s2Title,
+    '',
+    '<!-- status: methodology-pending -->',
+    '',
+    subA,
+    '',
+    '- TBD: candidate tools and methodologies considered',
+    '',
+    subB,
+    '',
+    '- TBD: chosen stack and rationale for this goal',
+    '',
+    subC,
+    '',
+    '- TBD: Data instruction for Spec and Run',
+    '',
+    s3Title,
+    '',
+    emptyReality,
+    ''
+  ].join('\n');
+}
+
+function isMethodologyReady(playbookText) {
+  if (!playbookText) return false;
+  if (/<!--\s*status\s*:\s*methodology-pending\s*-->/i.test(playbookText)) return false;
+  const secMatch = playbookText.match(/<!--\s*k:playbook\.methodology\s*-->([\s\S]*?)(?=##\s+\d+\.|\n<!--\s*k:playbook\.reality|$)/i);
+  if (!secMatch) return false;
+  const stripped = secMatch[1]
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^#{1,6}\s+.*$/gm, '')
+    .replace(/^[-*]\s+TBD:.*$/gim, '')
+    .replace(/\s+/g, '');
+  return stripped.length >= 20;
+}
+
+function syncGoalPlaybooks(root, opts) {
+  const allGoals = discoverGoals(root);
+  const filterId = opts && opts.goal ? String(opts.goal).trim().toLowerCase() : null;
+  const targets = filterId ? allGoals.filter(g => g.goalId.toLowerCase() === filterId) : allGoals;
+  const dryRun = Boolean(opts && opts.dryRun);
+  const secTitleMap = new Map(scanDocsInventory(root).map(s => [s.id, s.title]));
+
+  const created = [];
+  const existing = [];
+  const planned = [];
+  const queueItems = [];
+  let tocChanged = false;
+
+  for (const g of targets) {
+    const relPath = `project/docs/${g.sectionId}/goals/${g.goalId}/PLAYBOOK.md`;
+    const absPath = path.join(root, 'project', 'docs', g.sectionId, 'goals', g.goalId, 'PLAYBOOK.md');
+    const fileExists = fs.existsSync(absPath);
+    let methodologyPending = true;
+
+    if (fileExists) {
+      const content = fs.readFileSync(absPath, 'utf8');
+      methodologyPending = !isMethodologyReady(content);
+      existing.push(relPath);
+    } else {
+      planned.push({ goalId: g.goalId, section: g.sectionId, path: relPath });
+      if (!dryRun) {
+        fs.mkdirSync(path.dirname(absPath), { recursive: true });
+        const lang = detectProjectLang(root, g);
+        fs.writeFileSync(absPath, buildPlaybookStub(g, lang), 'utf8');
+        created.push(relPath);
+
+        const secDir = path.join(root, 'project', 'docs', g.sectionId);
+        const tocFile = path.join(secDir, '_toc.json');
+        const toc = readJson(tocFile, {
+          title: { en: g.sectionId, ru: secTitleMap.get(g.sectionId) || g.sectionId },
+          items: [{ title: { en: 'Overview', ru: '\u041e\u0431\u0437\u043e\u0440' }, page: 'README.md' }]
+        });
+        const pageRel = `goals/${g.goalId}/PLAYBOOK.md`;
+        const subRu = '\u0426\u0435\u043b\u0438 \u0438 \u043f\u043b\u0435\u0439\u0431\u0443\u043a\u0438';
+        const subEn = 'Goals & Playbooks';
+        const titleStr = g.title || g.goalId;
+        const beforeLen = JSON.stringify(toc).length;
+        upsertSectionTocItem(toc, subRu, subEn, titleStr, titleStr, pageRel);
+        if (JSON.stringify(toc).length !== beforeLen || !fs.existsSync(tocFile)) {
+          writeJson(tocFile, toc);
+          tocChanged = true;
+        }
+      }
+    }
+
+    queueItems.push({
+      kind: 'goal-playbook',
+      goalId: g.goalId,
+      section: g.sectionId,
+      path: relPath,
+      methodologyPending
+    });
+  }
+
+  if (!dryRun) {
+    if (tocChanged) syncRootDocsToc(root);
+    const qFile = queuePathFor(root);
+    const qDoc = readJson(qFile, null) || scanQueue(root, {}).doc;
+    const prevList = Array.isArray(qDoc.goalPlaybooks) ? qDoc.goalPlaybooks : [];
+    const byId = new Map(prevList.map(x => [x.goalId, x]));
+    for (const qi of queueItems) byId.set(qi.goalId, qi);
+    qDoc.goalPlaybooks = Array.from(byId.values());
+    qDoc.updatedAt = new Date().toISOString();
+    writeJson(qFile, qDoc);
+  }
+
+  return {
+    ok: true,
+    mode: 'sync-goals',
+    dryRun,
+    totalGoals: targets.length,
+    created,
+    existing,
+    planned,
+    written: created,
+    queueItems
+  };
+}
+
+function checkGoals(root, opts) {
+  const allGoals = discoverGoals(root);
+  const filterId = opts && opts.goal ? String(opts.goal).trim().toLowerCase() : null;
+  const targets = filterId ? allGoals.filter(g => g.goalId.toLowerCase() === filterId) : allGoals;
+  const goals = targets.map(g => {
+    const relPath = `project/docs/${g.sectionId}/goals/${g.goalId}/PLAYBOOK.md`;
+    const absPath = path.join(root, 'project', 'docs', g.sectionId, 'goals', g.goalId, 'PLAYBOOK.md');
+    const exists = fs.existsSync(absPath);
+    let methodologyReady = false;
+    if (exists) {
+      try { methodologyReady = isMethodologyReady(fs.readFileSync(absPath, 'utf8')); } catch { methodologyReady = false; }
+    }
+    return {
+      goalId: g.goalId,
+      source: g.source,
+      section: g.sectionId,
+      path: relPath,
+      exists,
+      methodologyReady
+    };
+  });
+  return {
+    ok: true,
+    mode: 'check-goals',
+    total: goals.length,
+    existingCount: goals.filter(x => x.exists).length,
+    readyCount: goals.filter(x => x.methodologyReady).length,
+    goals
+  };
+}
+
+function findExistingPlaybookForGoalId(root, goalId) {
+  const goalsDir = path.join(root, 'project', 'docs');
+  for (const sec of SECTIONS_SCHEMA) {
+    const p = path.join(goalsDir, sec.id, 'goals', goalId, 'PLAYBOOK.md');
+    if (fs.existsSync(p)) return { absPath: p, relPath: `project/docs/${sec.id}/goals/${goalId}/PLAYBOOK.md` };
+  }
+  return null;
+}
+
+function syncPlaybookReality(root, cards) {
+  const updated = [];
+  const updatedSet = new Set();
+  for (const card of Array.isArray(cards) ? cards : []) {
+    const resultText = String(card.result || '').trim();
+    if (!resultText) continue;
+    const refs = Array.isArray(card.goalRefs) ? card.goalRefs : (card.goal ? [card.goal] : []);
+    if (!refs.length) continue;
+
+    for (const refGoalId of refs) {
+      const pb = findExistingPlaybookForGoalId(root, refGoalId);
+      if (!pb) continue;
+      let content = '';
+      try { content = fs.readFileSync(pb.absPath, 'utf8'); } catch { continue; }
+      const marker = '<!-- k:playbook.reality -->';
+      const idx = content.indexOf(marker);
+      if (idx < 0) continue;
+
+      const sourceKey = crypto.createHash('sha1').update(String(card.code || card.title || '')).digest('hex').slice(0, 10);
+      const sourceTag = `<!-- source: ${sourceKey} -->`;
+      const cleanTitle = stripInternalBoardWords(card.title || card.delivers || 'Update');
+      const cleanResult = normalizeMdSpacing(stripInternalBoardWords(resultText)).replace(/\n+/g, ' ').slice(0, 500);
+      const entryBlock = `- **${cleanTitle}**: ${cleanResult} ${sourceTag}`;
+
+      const entryRe = new RegExp(`^- .*<!--\\s*source:\\s*${sourceKey}\\s*-->.*$`, 'm');
+      let nextContent = content;
+      if (entryRe.test(content)) {
+        nextContent = content.replace(entryRe, entryBlock);
+      } else {
+        const before = content.slice(0, idx + marker.length);
+        let after = content.slice(idx + marker.length);
+        after = after.replace(/\n*_(?:No verified execution entries yet\.|\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d\u043d\u044b\u0445 \u0437\u0430\u043f\u0438\u0441\u0435\u0439 \u0438\u0441\u043f\u043e\u043b\u043d\u0435\u043d\u0438\u044f \u043f\u043e\u043a\u0430 \u043d\u0435\u0442\.)_\s*/g, '\n');
+        nextContent = before + '\n\n' + entryBlock + (after.trim() ? '\n' + after.trimStart() : '\n');
+      }
+      if (nextContent !== content) {
+        fs.writeFileSync(pb.absPath, nextContent, 'utf8');
+        if (!updatedSet.has(pb.relPath)) {
+          updatedSet.add(pb.relPath);
+          updated.push(pb.relPath);
+        }
+      }
+    }
+  }
+  return updated;
+}
+
 function runSyncWorkflow(root, opts) {
+  if (opts && (opts.syncGoals || opts.event === 'goal')) {
+    return syncGoalPlaybooks(root, opts);
+  }
+  if (opts && opts.checkGoals) {
+    return checkGoals(root, opts);
+  }
   if (opts && opts.baselineArchive) {
     return runBaselineArchive(root, opts);
   }
@@ -1176,6 +1591,15 @@ function runSyncWorkflow(root, opts) {
 
   if (mode === 'scan') {
     return { ok: true, mode, queue: doc, written: [], model: null };
+  }
+
+  let realitySynced = [];
+  if (!opts.dryRun && (mode === 'consolidate' || opts.event === 'accept')) {
+    const allCards = collectCards(root, opts.card || null);
+    const eligible = mode === 'consolidate'
+      ? allCards.filter(c => c.status === 'done' || c.lane === 'done')
+      : allCards.filter(c => c.status === 'review' || c.status === 'done' || c.lane === 'done');
+    realitySynced = syncPlaybookReality(root, eligible);
   }
 
   const targets = resolveArchivistTargets(root);
@@ -1192,10 +1616,10 @@ function runSyncWorkflow(root, opts) {
       const retiredDrafts = retirePromotedDrafts(root, doc, state, null);
       if (retiredDrafts.length) {
         const after = scanQueue(root, {});
-        return { ok: true, mode, skipped: 'empty_queue', retiredDrafts, queue: after.doc, written: [], model: null };
+        return { ok: true, mode, skipped: 'empty_queue', retiredDrafts, realitySynced, queue: after.doc, written: realitySynced, model: null };
       }
     }
-    return { ok: true, mode, skipped: 'empty_queue', queue: doc, written: [], model: null };
+    return { ok: true, mode, skipped: 'empty_queue', realitySynced, queue: doc, written: realitySynced, model: null };
   }
 
   // Cost-control batching for accept drafts: free Tier 1 drafts immediately (batch=1);
@@ -1283,6 +1707,7 @@ function runSyncWorkflow(root, opts) {
     mode,
     model: usedModel,
     written,
+    realitySynced,
     retiredDrafts,
     errors,
     err: errors.length ? errors.map(e => e.err).join('; ') : null,
@@ -1551,9 +1976,81 @@ function runSelfTest() {
     assert(tSubq.tier2.some(x => x.provider === 'openrouter'), 'openrouter is tier2 fallback');
     console.log('ok   3-tier resolver prioritizes subq:subq-savant-1.4 then opencode free and openrouter');
 
+    // Goal-Playbook Architecture self-tests (--sync-goals, --check-goals, reality-sync)
+    const gDir = path.join(tmp, 'project', 'goals', 'goal-protocol');
+    fs.mkdirSync(gDir, { recursive: true });
+    const gFile = path.join(gDir, 'GOAL.md');
+    const gContent = '---\ndraft: false\n---\n\n# Protocol Goal\n\n**\u041e\u0431\u0440\u0430\u0437 \u0432 \u044d\u0442\u043e\u043c \u043f\u0440\u043e\u0435\u043a\u0442\u0435**: Automated protocol checks.\n';
+    fs.writeFileSync(gFile, gContent, 'utf8');
+    const gStatBefore = fs.statSync(gFile);
+
+    const cardGoalCode = ['card', '99'].join('-');
+    fs.writeFileSync(path.join(tmp, '.devtool', 'features', `${cardGoalCode}-umbrella.md`), [
+      '---',
+      `id: "${cardGoalCode}-umbrella"`,
+      'status: "in-progress"',
+      'assignee: "Intent"',
+      'epic: "results"',
+      'labels: ["goal-results", "goal"]',
+      '---',
+      `# ${cardGoalCode} \u00b7 Umbrella Goal`,
+      '',
+      '## Task',
+      '99 \u00b7 tooling | Umbrella goal summary | check: ok | 3 | Intent'
+    ].join('\n'), 'utf8');
+
+    const syncRes = syncGoalPlaybooks(tmp, {});
+    assert.strictEqual(syncRes.ok, true);
+    assert.strictEqual(syncRes.created.length, 2, '2 playbooks scaffolded (GOAL.md + #goal card)');
+    assert.strictEqual(fs.readFileSync(gFile, 'utf8'), gContent, 'GOAL.md bytes untouched (Prohibition 8)');
+    assert.strictEqual(fs.statSync(gFile).mtimeMs, gStatBefore.mtimeMs, 'GOAL.md mtime untouched (Prohibition 8)');
+
+    const pbProto = path.join(tmp, 'project', 'docs', '03-protocol', 'goals', 'goal-protocol', 'PLAYBOOK.md');
+    const pbCard = path.join(tmp, 'project', 'docs', '09-results', 'goals', cardGoalCode, 'PLAYBOOK.md');
+    assert(fs.existsSync(pbProto), 'goal-protocol PLAYBOOK.md placed in 03-protocol');
+    assert(fs.existsSync(pbCard), 'card #goal PLAYBOOK.md placed in 09-results');
+
+    const chk1 = checkGoals(tmp, {});
+    assert.strictEqual(chk1.existingCount, 2);
+    assert.strictEqual(chk1.readyCount, 0, 'fresh stub has methodologyReady=false');
+
+    const filledPb = fs.readFileSync(pbProto, 'utf8')
+      .replace('<!-- status: methodology-pending -->', '')
+      .replace('- TBD: candidate tools and methodologies considered', '- Node.js scripts and strict JSON gates');
+    fs.writeFileSync(pbProto, filledPb, 'utf8');
+    const chk2 = checkGoals(tmp, { goal: 'goal-protocol' });
+    assert.strictEqual(chk2.goals[0].methodologyReady, true, 'filled playbook has methodologyReady=true');
+
+    const cChildCode = ['card', '100'].join('-');
+    fs.writeFileSync(path.join(tmp, '.devtool', 'features', 'done', `${cChildCode}-child.md`), [
+      '---',
+      `id: "${cChildCode}-child"`,
+      'status: "done"',
+      'assignee: "Core"',
+      'epic: "protocol"',
+      `labels: ["for-goal:goal-protocol", "from-${cardGoalCode}"]`,
+      '---',
+      `# ${cChildCode} \u00b7 Child deliverable`,
+      '',
+      '## Task',
+      '100 \u00b7 work | Deliver reality item | check: ok | 2 | Core',
+      '',
+      '## Result',
+      'Verified reality item in production.'
+    ].join('\n'), 'utf8');
+
+    const consRes1 = runSyncWorkflow(tmp, { consolidate: true });
+    assert(consRes1.realitySynced.includes('project/docs/03-protocol/goals/goal-protocol/PLAYBOOK.md'), 'realitySynced updated goal-protocol playbook');
+    assert(consRes1.realitySynced.includes(`project/docs/09-results/goals/${cardGoalCode}/PLAYBOOK.md`), 'realitySynced updated #goal card playbook');
+    const pbAfter1 = fs.readFileSync(pbProto, 'utf8');
+    const consRes2 = runSyncWorkflow(tmp, { consolidate: true });
+    assert.strictEqual(consRes2.realitySynced.length, 0, 'second consolidate is idempotent (no duplicate reality entries)');
+    assert.strictEqual(fs.readFileSync(pbProto, 'utf8'), pbAfter1, 'playbook unchanged on second consolidate');
+    console.log('ok   goal-playbook sync, check-goals, and idempotent reality-sync verified');
+
     console.log('archivist-sync self-test: green');
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   }
 }
 
@@ -1572,6 +2069,10 @@ function main() {
   const res = runSyncWorkflow(root, opts);
   if (opts.json) {
     process.stdout.write(JSON.stringify(res, null, 2) + '\n');
+  } else if (res.mode === 'sync-goals') {
+    console.log(`archivist-sync: mode=sync-goals ok=${res.ok} total=${res.totalGoals} created=${res.created.length} existing=${res.existing.length}${res.dryRun ? ' (dry-run)' : ''}`);
+  } else if (res.mode === 'check-goals') {
+    console.log(`archivist-sync: mode=check-goals ok=${res.ok} total=${res.total} existing=${res.existingCount} ready=${res.readyCount}`);
   } else {
     const q = res.queue || {};
     console.log(`archivist-sync: mode=${res.mode} ok=${res.ok} pendingAccept=${q.pendingAcceptCount || 0} pendingClose=${q.pendingCloseCount || 0} drafts=${q.draftsCount || 0}${res.model ? ' model=' + res.model : ''}${res.skipped ? ' (' + res.skipped + ')' : ''}`);
@@ -1602,6 +2103,11 @@ module.exports = {
   applyDraftArticles,
   applyConsolidatedArticles,
   retirePromotedDrafts,
+  discoverGoals,
+  resolveGoalSection,
+  syncGoalPlaybooks,
+  checkGoals,
+  syncPlaybookReality,
   runSyncWorkflow,
   handleBg
 };

@@ -67,7 +67,8 @@ function readKinds(root) {
 
 const SUB_EPIC_9_RE = /^9\.\d+\.\s*.+/;
 
-function isKnownLane(epic, lanes) {
+function isKnownLane(epic, lanes, laneOf) {
+  if (laneOf && laneOf.has(epic)) return true;
   if (lanes.has(epic)) return true;
   if (SUB_EPIC_9_RE.test(epic)) return true;
   return false;
@@ -78,7 +79,7 @@ function cardProblems(name, text, model) {
   const em = text.match(/^epic:\s*"(.+?)"/m);
   if (!em) return [i18n.message('board.epics.no_epic', { name }, 'ru')];
   const epic = em[1];
-  if (!isKnownLane(epic, model.lanes)) return [i18n.message('board.epics.epic_unknown', { name, epic }, 'ru')];
+  if (!isKnownLane(epic, model.lanes, model.laneOf)) return [i18n.message('board.epics.epic_unknown', { name, epic }, 'ru')];
   const gl = labelsOf(text).filter((l) => GOAL_LABEL_RE.test(l));
   if (gl.length !== 1) {
     return createdDay(text) >= model.since ? [i18n.message('board.epics.label_count', { name, n: gl.length }, 'ru')] : [];
@@ -93,14 +94,15 @@ function cardProblems(name, text, model) {
   if (kind === 'channels' && model.draft.has(g) && !demo && !/^status:\s*"done"/m.test(text)) {
     problems.push(i18n.message('board.epics.draft_production', { name, g }, 'ru'));
   }
-  const isResultsLane = epic === model.laneOf.get('results') || SUB_EPIC_9_RE.test(epic);
+  const matchesKind = (e, k) => e === k || e === model.laneOf.get(k);
+  const isResultsLane = matchesKind(epic, 'results') || SUB_EPIC_9_RE.test(epic);
   const isNumericGoal = /^goal-\d+$/.test(g);
   const isProtocolRoutedLane = kind === 'protocol' && (
-    epic === model.laneOf.get('channels') ||
+    matchesKind(epic, 'channels') ||
     isResultsLane ||
-    epic === model.laneOf.get('template')
+    matchesKind(epic, 'template')
   );
-  if (kind && epic !== model.laneOf.get(kind) && epic !== model.laneOf.get('discussion') && !(isNumericGoal && isResultsLane) && !isProtocolRoutedLane) {
+  if (kind && !matchesKind(epic, kind) && !matchesKind(epic, 'discussion') && !(isNumericGoal && isResultsLane) && !isProtocolRoutedLane) {
     problems.push(i18n.message('board.epics.wrong_lane', { name, epic, g, lane: model.laneOf.get(kind) }, 'ru'));
   }
   return problems;

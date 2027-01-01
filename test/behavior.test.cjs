@@ -47,7 +47,7 @@ test('new-card --dry: the next number, the epic and labels from PROJECT.md, no f
   const r = newCardDry(fx);
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /<ROOT>\/\.devtool\/features\/card-004-proba-setki\.md/);
-  assert.match(r.out, /^epic: "3\. Project protocol"$/m);
+  assert.match(r.out, /^epic: "protocol"$/m);
   assert.match(r.out, /^labels: \["goal-protocol", "route-4"\]$/m);
   assert.match(r.out, /^## Task$/m);
   assert.deepEqual(fs.readdirSync(path.join(fx.root, '.devtool', 'features')).sort(), before);

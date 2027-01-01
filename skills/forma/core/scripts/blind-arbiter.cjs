@@ -148,9 +148,11 @@ function selectCrossFamilyArbiter({ runModel, modelsData, modelsRegistry, engine
     const engCfg = data.harness_presets[engineId];
     const presetName = engCfg.active_preset || 'default';
     const preset = engCfg.presets && engCfg.presets[presetName];
-    const arbiterAddr = preset && preset.helpers && preset.helpers.Arbiter;
-    if (arbiterAddr) {
-      pushCandidate(arbiterAddr, 'preset_helper');
+    const helpers = preset && preset.helpers;
+    if (helpers) {
+      if (helpers.Executor) pushCandidate(helpers.Executor, 'preset_helper_executor');
+      if (helpers.Broker) pushCandidate(helpers.Broker, 'preset_helper_broker');
+      if (helpers.Arbiter) pushCandidate(helpers.Arbiter, 'preset_helper_legacy');
     }
   }
 
@@ -631,7 +633,10 @@ function runSelftest() {
           presets: {
             default: {
               nodes: { Run: 'Gemini Helium (Low)' },
-              helpers: { Arbiter: 'openrouter/qwen/qwen3.7-flash' },
+              helpers: {
+                Broker: 'openrouter:deepseek/deepseek-v4-flash',
+                Executor: 'openrouter/qwen/qwen3.7-flash',
+              },
             },
           },
         },

@@ -29,7 +29,7 @@ const EFFORTS = ['low', 'medium', 'high', 'max', 'xhigh'];
 
 const PROFILES = {
   zcode: {
-    keys: ['name', 'description', 'model', 'effort', 'tier', 'uses', 'tools', 'omitClaudeMd', 'layer'],
+    keys: ['name', 'description', 'model', 'effort', 'tier', 'uses', 'tools', 'aliases', 'omitClaudeMd', 'layer'],
     defaultRelDir: path.join('.zcode', 'agents'),
     skipOnDemandNoFrontmatter: false,
     checkStructure: false,
@@ -45,6 +45,7 @@ const PROFILES = {
       'uses',
       'tools',
       'skills',
+      'aliases',
       'omitClaudeMd',
       'excludeDefaultComponents',
     ],
@@ -54,7 +55,7 @@ const PROFILES = {
     msgPrefix: 'glint',
   },
   dsh: {
-    keys: ['name', 'description', 'model', 'effort', 'tier', 'uses', 'tools', 'omitClaudeMd', 'layer'],
+    keys: ['name', 'description', 'model', 'effort', 'tier', 'uses', 'tools', 'aliases', 'omitClaudeMd', 'layer'],
     defaultRelDir: path.join('.dsh', 'agents'),
     skipOnDemandNoFrontmatter: false,
     checkStructure: true,

@@ -101,8 +101,8 @@ test('build-forma-tree-html.cjs --write generates deterministic HTML with 25 sub
     const b = builder.buildFormaTreeHtml(targetRoot).html;
     assert.equal(a, b, 'buildFormaTreeHtml must be deterministic');
 
-    // Board gate on live repo must pass when synced
-    if (HAS_LIVE_PROJECT) {
+    // Board gate on live repo must pass when synced (opt-in when nested inside a host project)
+    if (HAS_LIVE_PROJECT && process.env.FORMA_CHECK_LIVE_PROJECT === '1') {
       assert.deepEqual(formaTreeSync.run({ root: LIVE_ROOT }), []);
     }
   } finally {

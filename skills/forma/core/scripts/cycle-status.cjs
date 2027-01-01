@@ -91,7 +91,10 @@ function getCycleStatus(root = ROOT) {
       if (!epic) continue;
       const status = (fm.match(/^status:\s*"(.+?)"/m) || [])[1];
       const assignee = (fm.match(/^assignee:\s*"?(.+?)"?\s*$/m) || [])[1];
-      if (status === 'done' && assignee === 'Core') perEpic.set(epic, (perEpic.get(epic) || 0) + 1);
+      if (status === 'done' && assignee === 'Core') {
+        const normEpic = i18n.epicCodeOf(epic) || epic;
+        perEpic.set(normEpic, (perEpic.get(normEpic) || 0) + 1);
+      }
     }
   }
 
@@ -113,7 +116,8 @@ if (require.main === module) {
     process.stdout.write(JSON.stringify(status) + '\n');
     process.exit(0);
   }
-  const parts = status.epics.map((e) => `${e.epic.replace(/\/.*$/, '')} ${e.accepted}/${status.volume ?? '?'}${e.full ? msg('cycle-status.due_core') : ''}`);
+  const lang = i18n.projectLang(ROOT);
+  const parts = status.epics.map((e) => `${i18n.epicLabel(e.epic, lang).replace(/\/.*$/, '')} ${e.accepted}/${status.volume ?? '?'}${e.full ? msg('cycle-status.due_core') : ''}`);
   if (status.protocolAhead) parts.push(msg('cycle-status.protocol_line', { ahead: status.protocolAhead, release: status.releaseVolume }));
   if (parts.length) console.log(msg('cycle-status.header') + parts.join(' \u00b7 '));
   process.exit(0);

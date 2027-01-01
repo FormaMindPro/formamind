@@ -1047,6 +1047,14 @@
     "modelLedger": {
       "en": "Model ledger",
       "ru": "модельная ведомость"
+    },
+    "kit.node": {
+      "en": "Epic 3 Kit (role-gateway node)",
+      "ru": "Эпик 3 Kit (узел шлюза ролей)"
+    },
+    "kit.card_section": {
+      "en": "card ## Kit (6-unit task kit)",
+      "ru": "комплект карточки ## Kit (6 полей)"
     }
   },
   "cardMask": {
@@ -1056,72 +1064,102 @@
   },
   "epicNames": {
     "epic-1": {
+      "number": 1,
       "code": "analytics",
       "owner": "Broker",
       "lane_class": "workshop",
-      "en": "1. Analytics (Broker — models)",
-      "ru": "1. Аналитика (Broker — модели)"
+      "label_en": "1. Project analytics",
+      "label_ru": "1. Аналитика проекта",
+      "en": "1. Project analytics (Broker — models)",
+      "ru": "1. Аналитика проекта (Broker — модели)"
     },
     "epic-2": {
+      "number": 2,
       "code": "structure",
       "owner": "Archivist",
       "lane_class": "workshop",
+      "label_en": "2. Project structure",
+      "label_ru": "2. Структура проекта",
       "en": "2. Project structure (Archivist — docs)",
       "ru": "2. Структура проекта (Archivist — документация)"
     },
     "epic-3": {
+      "number": 3,
       "code": "protocol",
       "owner": "Kit",
       "lane_class": "gateway",
+      "label_en": "3. Project protocol",
+      "label_ru": "3. Протокол проекта",
       "en": "3. Project protocol (Kit — role gateway)",
       "ru": "3. Протокол проекта (Kit — шлюз ролей)"
     },
     "epic-4": {
+      "number": 4,
       "code": "resources",
       "owner": "Describer",
       "lane_class": "workshop",
+      "label_en": "4. Project resources",
+      "label_ru": "4. Ресурсы проекта",
       "en": "4. Project resources (Describer — assets)",
       "ru": "4. Ресурсы проекта (Describer — активы)"
     },
     "epic-5": {
+      "number": 5,
       "code": "balance",
       "owner": "Core",
       "lane_class": "workshop",
-      "en": "5. System balance (Core — audit)",
-      "ru": "5. Баланс системы (Core — аудит)"
+      "label_en": "5. Form balance",
+      "label_ru": "5. Баланс формы",
+      "en": "5. Form balance (Core — audit)",
+      "ru": "5. Баланс формы (Core — аудит)"
     },
     "epic-6": {
+      "number": 6,
       "code": "discussion",
       "owner": "Spec",
       "lane_class": "workshop",
+      "label_en": "6. Discussion of affairs",
+      "label_ru": "6. Разбор дел",
       "en": "6. Discussion of affairs (Spec — slicing)",
-      "ru": "6. Обсуждение дел (Spec — нарезка)"
+      "ru": "6. Разбор дел (Spec — нарезка)"
     },
     "epic-7": {
+      "number": 7,
       "code": "channels",
       "owner": "Run",
       "lane_class": "production",
-      "en": "7. Work channels (Run — mass production)",
-      "ru": "7. Рабочие каналы (Run — массовое производство)"
+      "label_en": "7. Production channels",
+      "label_ru": "7. Каналы производства",
+      "en": "7. Production channels (Run — mass production)",
+      "ru": "7. Каналы производства (Run — массовое производство)"
     },
     "epic-8": {
+      "number": 8,
       "code": "competencies",
       "owner": "Plumb",
       "lane_class": "gateway",
+      "label_en": "8. Competence segments",
+      "label_ru": "8. Сегменты компетенций",
       "en": "8. Competence segments (Plumb — role matching)",
       "ru": "8. Сегменты компетенций (Plumb — подбор ролей)"
     },
     "epic-9": {
+      "number": 9,
       "code": "results",
       "owner": "Intent",
       "lane_class": "production",
-      "en": "9. Results and goals (Intent — solo & decisions)",
-      "ru": "9. Результаты и цели (Intent — соло и решения)"
+      "label_en": "9. Goal achievement",
+      "label_ru": "9. Достижение целей",
+      "en": "9. Goal achievement (Intent — solo & decisions)",
+      "ru": "9. Достижение целей (Intent — соло и решения)"
     },
     "epic-10": {
+      "number": 10,
       "code": "template",
       "owner": "Executor",
       "lane_class": "workshop",
+      "label_en": "10. Project template",
+      "label_ru": "10. Шаблон проекта",
       "en": "10. Project template (Executor — hygiene)",
       "ru": "10. Шаблон проекта (Executor — порядок)"
     }

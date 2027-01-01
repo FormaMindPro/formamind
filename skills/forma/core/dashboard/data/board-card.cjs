@@ -114,7 +114,7 @@ function readiness({ labels, fields, kit, history, epicNum }, kitParts) {
  * A board card from file `f` with text `text`; `.forma/skills` - the project's skill names (which of them are named in the kit).
  * The `text` field is temporary - for link search; `board.cjs` removes it from the data.
  */
-function parseBoardCard(f, text, skills) {
+function parseBoardCard(f, text, skills, lang) {
   const fm = parseFrontmatterJson(text);
   const fields = zone(text, 'task').split('|').map((s) => s.trim());
   const history = zone(text, 'history').split(/\r?\n/).filter((l) => l.startsWith('- '));
@@ -123,7 +123,9 @@ function parseBoardCard(f, text, skills) {
   const kitParts = kitPartsOf(kit);
   const skillText = kitParts.skill || '';
   const spendLines = history.filter((l) => ATTEMPT_LINE.test(l));
-  const epicStr = fm.epic || '\u2014';
+  const epicCode = i18n.epicCodeOf(fm.epic) || null;
+  const resolvedLang = lang || i18n.projectLang(process.cwd());
+  const epicStr = fm.epic ? i18n.epicLabel(fm.epic, resolvedLang) : '\u2014';
   const epicNum = epicNumFromString(fm.epic) || epicNumFromString(labels.find((l) => /^(?:goal|lane)-[a-z]+$/.test(l)));
   const contour = epicNum ? contourIdOf(epicNum) : null;
   const contourClass = epicNum ? contourClassOf(epicNum) : null;
@@ -141,6 +143,7 @@ function parseBoardCard(f, text, skills) {
     status: fm.status || 'backlog',
     assignee: fm.assignee ?? null,
     epic: epicStr,
+    epicCode,
     epicNum,
     contour,
     contourClass,

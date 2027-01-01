@@ -31,6 +31,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { boardDir, cardFiles, labelsOf, field, zone, createdDay } = require('../../dashboard/lib/card.cjs');
+const i18n = require('../../i18n/index.cjs');
 
 const GOAL_SINCE_KEY = 'goal-standard'; // project activation date lives in .forma/living/checks.json (prohibition 16)
 const FROM_RE = /^from-card-(\d+)$/i;
@@ -99,8 +100,7 @@ function cardNumOf(cid) {
 }
 
 function boardNumberOf(epicText) {
-  const m = String(epicText || '').trim().match(/^(\d+)\./);
-  return m ? Number(m[1]) : null;
+  return i18n.epicNumberOf(epicText);
 }
 
 function padCard(numStr) {

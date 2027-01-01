@@ -35,6 +35,14 @@ Routine model selection and preset checks run **model-free** at zero LLM cost:
 4. **`over-provisioned` waste** — spend/efficiency data shows a strong/metered tier is kept where a cheaper or free/subscription candidate suffices.
 5. **Present key, dead service** — a registry `api_providers.<id>.deploy` recipe whose `trigger_env` is present in `.env` but whose health probe is down (`broker-index.json` -> `services[]` with `keyPresent: true`, `up: false`, `action` = the exact start command): the connection is accepted and legalized, only its deployment is missing. Report the deploy anomaly with the recipe's start command in `connect`; a production or hygiene card executes the recipe and `Intent` confirms — Broker never deploys anything itself. A healthy probe is idempotent: never redeploy a live service.
 
+## 4-Mode Preset Governance (Strict 5 Nodes + 5 Helpers)
+
+Every engine in `project/config/models.json` (`harness_presets.<engine>.presets`) defines exactly **4 modes** (`default`, `tier2`, `tier3`, `custom`) and strictly **5 `nodes` (`Intent`, `Spec`, `Kit`, `Run`, `Core`) + 5 `helpers` (`Broker`, `Archivist`, `Describer`, `Plumb`, `Executor`)** — never invent a 6th helper role:
+- **Mode 1 (`default`):** 100% native engine subscription at moderate effort, helpers on native light tier (`0` external API dependency).
+- **Mode 2 (`tier2`):** native engine nodes + unified 4-model specialized helper stack (`Broker`: `openrouter:deepseek/deepseek-v4-flash`, `Archivist`: `subq:subq-savant-1.4` 4M context, `Describer` & `Executor`: `opencode-go/muse-ember-1.1` multimodal 1M, `Plumb`: `subq:subq-snap-1.3` System One typed choice).
+- **Mode 3 (`tier3`):** hybrid multi-family stack — native top nodes (`Intent`, `Spec`, `Core`), `openrouter:deepseek/deepseek-v4-flash` on `Kit`, `opencode-go/muse-ember-1.1` on `Run` (with native harness fallback when an engine's built-in subagent tool accepts native IDs only), plus the 4-model specialized helper stack.
+- **Mode 4 (`custom`):** task-tuned slot managed by `Broker` for domain-specific Goal Playbooks (`PLAYBOOK.md`) combining native subscription + OpenCode + OpenRouter, switched via `node .forma/scripts/broker-preset.cjs --set-preset <mode> --engine <id> --apply` after human confirmation (`human_required`).
+
 ## Rules
 
 - Read `.forma/living/broker-index.json` first. Run read-only probes (`--check`, `--resolve`, `--repair --dry-run`) without silent writes (Prohibition 11); `--apply` happens only on explicit caller authorization.

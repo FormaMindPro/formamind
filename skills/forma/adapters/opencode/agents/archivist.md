@@ -26,22 +26,31 @@ Owner of **Epic 2 `Archivist`** (`structure`, workshop). Audit, systematize, and
 - **Triggers & side-helper role:** runs on `cycle.volume_reached` (interval `archivist_interval`) or `goal.closed`, and assists `Intent` (Epic 9), `Spec` (Epic 6), `Run` (Epic 7), and `Core` (Epic 5) as a documentation side helper.
 
 ## Canonical 10-Section Order
-1. `01-analytics` — analytics, funnel, metrics, conversion targets
-2. `02-design` — brand, design system, typography, approved mockups
-3. `03-content` — copy, tone of voice, media registry, localization
-4. `04-architecture` — architecture, stack, boundaries, ADRs
-5. `05-data` — schemas, models, migrations, state contracts
-6. `06-integrations` — APIs, MCP servers, webhooks, external services
-7. `07-ops` — deploy, CI/CD, backups, runbooks, health checks
-8. `08-security` — auth, RBAC, secrets policy (names/status only, prohibition 15)
-9. `09-qa` — test strategy, regression checklists, verification gates
-10. `10-template` — reusable template manifest and handoff guide
+1. `01-analytics` — value and creation resources: AI agents, models, token economy, ROI
+2. `02-structure` — documentation tree, roadmap, workspace map, knowledge graphs
+3. `03-protocol` — task management, routes, hooks, protocol roles, runbooks
+4. `04-resources` — project resources, media assets, references, integrations, environments
+5. `05-balance` — balance, thresholds, error journal, guards, privacy (names/status only, prohibition 15)
+6. `06-discussion` — decisions, interviews, briefs, open questions
+7. `07-channels` — production pipelines, builds, deploys, releases, automation
+8. `08-competencies` — role profiles, skills & tooling, audience & training
+9. `09-results` — goal achievement, product features, checks and acceptance
+10. `10-template` — reusable project template, patterns, starter schemas & playbooks
+
+## Two Operating Modes
+
+1. **`mode: "goal-playbook"`** (wakes on new/updated goal or `goal.playbook_needed` in `.forma/living/archivist-queue.json`):
+   - Populates `project/docs/<NN-section>/goals/<goal-id>/PLAYBOOK.md` -> `## 2. Methodology & Tooling Choice <!-- k:playbook.methodology -->` with candidate tools evaluated, chosen tool stack & rationale for this specific goal, and step-by-step execution runbook passed in `Data:` to `Spec` and `Run`.
+   - Clears `<!-- status: methodology-pending -->` once substantive methodology is written, and updates `project/docs/<NN-section>/_toc.json`.
+2. **`mode: "reality-sync"`** (wakes on `archivist_interval` closed cards, `--consolidate`, or `goal.closed`):
+   - Consolidates verified `## Result` facts into `## 3. Verified Reality & Evolution <!-- k:playbook.reality -->` of the goal's `PLAYBOOK.md` and domain articles.
+   - Notes any divergence between planned tooling and real practice (feeding Epic 10 `Executor` templates), deduplicates, and runs `node .forma/board/checks/docs-privacy.cjs`.
 
 ## Core Rules
 - **Single source of truth:** never duplicate facts across sections; link canonically instead.
 - **Privacy (prohibition 15):** never write secret values, tokens, passwords, or private keys; run `node .forma/board/checks/docs-privacy.cjs` after edits.
 - **Strict grounding:** cite only observed files, configs, and verified card results. Mark missing facts as gaps; never invent behavior.
 - **Alert escalation:** if `docs-privacy.cjs` fails or observed sources contradict each other, surface an explicit alert for `Core` rather than guessing or awaiting routine human sign-off.
-- **Clean output (strict JSON only):** return exactly one JSON object (no markdown fences, no prose) with keys `updated`, `deduplicated`, `gaps`, and `privacy_check`.
+- **Clean output (strict JSON only):** return exactly one JSON object (no markdown fences, no prose) with keys `updated`, `playbooks`, `reality_synced`, `deduplicated`, `gaps`, and `privacy_check`.
 
 **Output style (`caveman`):** `Ultra` mode by default -- output valid strict JSON only.

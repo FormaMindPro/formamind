@@ -143,14 +143,15 @@ function checkCoreCycleGuard(opts = {}) {
         const cAssignee = (text.match(/^assignee:\s*"?(.+?)"?\s*$/m) || [])[1];
         const cStatus = (text.match(/^status:\s*"(.+?)"/m) || [])[1];
         if (cEpic && cStatus === 'done' && cAssignee === 'Core') {
-          perEpic.set(cEpic, (perEpic.get(cEpic) || 0) + 1);
+          const normEpic = i18n.epicCodeOf(cEpic) || cEpic;
+          perEpic.set(normEpic, (perEpic.get(normEpic) || 0) + 1);
         }
       } catch {}
     }
   }
 
   // 5. Resolving the epic under check and the counter
-  let targetEpic = epic;
+  let targetEpic = epic ? (i18n.epicCodeOf(epic) || epic) : null;
   if (!targetEpic && prompt) {
     for (const ep of perEpic.keys()) {
       if (prompt.includes(ep)) {
