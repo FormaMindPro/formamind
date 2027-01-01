@@ -57,6 +57,27 @@ const { spawn, spawnSync } = require('child_process');
 
 const NL = String.fromCharCode(10);
 const NODES = ['Intent', 'Spec', 'Kit', 'Run', 'Core'];
+const HELPER_NODES = ['Broker', 'Archivist', 'Describer', 'Plumb', 'Executor'];
+const HELPER_ALIASES = {
+  'asset-describer': 'Describer',
+  verifier: 'Executor',
+  extractor: 'Executor',
+  'test-executor': 'Executor',
+};
+const PURE_IMAGE_GEN_RE = /\b(imagen|flux|magnific|midjourney|recraft|ideogram|seedream|img-only)\b/i;
+const MULTIMODAL_TEXT_RE = /\b(multimodal|text|code|caption|muse-ember|gemini|gpt|claude|qwen)\b/i;
+
+function isMultimodalTextCapable(modelObj, isExplicitPresetBinding) {
+  if (!modelObj) return false;
+  const addr = String(modelObj.address || modelObj.matched || '');
+  const strengths = String(modelObj.strengths || '');
+  const desc = String(modelObj.description || '');
+  if (PURE_IMAGE_GEN_RE.test(addr) && !/\b(multimodal|text|code)\b/i.test(strengths)) {
+    return false;
+  }
+  if (isExplicitPresetBinding) return true;
+  return MULTIMODAL_TEXT_RE.test(addr) || MULTIMODAL_TEXT_RE.test(strengths) || MULTIMODAL_TEXT_RE.test(desc);
+}
 const SERVICE_CHANNELS = ['primary', 'analogue', 'fallback'];
 const DEFAULT_ENV_KEYS = [
   'OPENROUTER_API_KEY',
@@ -808,6 +829,7 @@ function buildModelIndex(registry, root, probes) {
       tier: row.tier || 'unknown',
       kind: row.kind || 'unknown',
       strengths: row.strengths || '',
+      description: row.description || '',
       transport: row.transport || 'unknown',
     };
     add(formKeys(row.address), entry);
@@ -850,7 +872,8 @@ function resolveBinding(rawBinding, index) {
           binding: raw, status: 'ok', matched: hit.address, evidence: hit.source,
           price_class: hit.price_class, model_engine: hit.engine,
           kind: hit.kind || 'unknown', tier: hit.tier || 'unknown',
-          strengths: hit.strengths || '', transport: hit.transport || 'unknown',
+          strengths: hit.strengths || '', description: hit.description || '',
+          model_status: hit.status || 'unknown', transport: hit.transport || 'unknown',
           alternatives,
         };
       }
@@ -862,7 +885,8 @@ function resolveBinding(rawBinding, index) {
           binding: raw, status: 'ok', matched: hit.address, evidence: hit.source,
           price_class: hit.price_class, model_engine: hit.engine,
           kind: hit.kind || 'unknown', tier: hit.tier || 'unknown',
-          strengths: hit.strengths || '', transport: hit.transport || 'unknown',
+          strengths: hit.strengths || '', description: hit.description || '',
+          model_status: hit.status || 'unknown', transport: hit.transport || 'unknown',
           alternatives,
         };
       }
@@ -1201,7 +1225,7 @@ function auditPreset(opts) {
           detail: 'node ' + node + ' model "' + entry.matched + '" needs CLI "' + entry.cli_id + '" (not found in probe)',
         });
       }
-      if (entry.kind === 'image') {
+      if (entry.kind === 'image' && !isMultimodalTextCapable({ address: entry.matched, strengths: binding.strengths, description: binding.description }, true)) {
         const mm = { scope: 'node', target: node, model: entry.matched, expectedKind: 'text|code', actualKind: 'image', detail: 'node ' + node + ' requires text/code model, got image model "' + entry.matched + '"' };
         base.optimality.kindMismatches.push(mm);
         base.findings.push({ kind: 'kind_mismatch', node, severity: 'error', detail: mm.detail });
@@ -1270,7 +1294,7 @@ function auditPreset(opts) {
             detail: 'role binding ' + roleKey + ' default "' + model + '" needs CLI "' + cliInfo.cli_id + '" (absent)',
           });
         }
-        if (binding.kind === 'image') {
+        if (binding.kind === 'image' && !isMultimodalTextCapable({ address: binding.matched, strengths: binding.strengths, description: binding.description }, false)) {
           const mm = { scope: 'roleBinding', target: bindingCtx.alias + '.' + roleKey, model: binding.matched, expectedKind: 'text|code', actualKind: 'image', detail: 'role binding ' + roleKey + ' uses image model "' + binding.matched + '"' };
           base.optimality.kindMismatches.push(mm);
           base.findings.push({ kind: 'kind_mismatch', node: roleKey, severity: 'warning', detail: mm.detail });
@@ -1519,6 +1543,8 @@ function repairOnNodeError(opts) {
 function normalizeNodeName(raw) {
   const s = String(raw || '').trim().toLowerCase();
   for (const n of NODES) if (n.toLowerCase() === s) return n;
+  for (const h of HELPER_NODES) if (h.toLowerCase() === s) return h;
+  if (HELPER_ALIASES[s]) return HELPER_ALIASES[s];
   return null;
 }
 
@@ -1526,6 +1552,11 @@ function defaultSpecForNode(node) {
   if (node === 'Spec' || node === 'Core') return { kind: 'text', tier: 'heavy', effort: 'high', keywords: ['reasoning', 'architecture', 'audit'] };
   if (node === 'Kit') return { kind: 'text', tier: 'standard', effort: 'medium', keywords: ['protocol', 'general'] };
   if (node === 'Run') return { kind: 'code', tier: 'standard', effort: 'high', keywords: ['code', 'protocol', 'fast'] };
+  if (node === 'Broker') return { kind: 'text', tier: 'light', effort: 'low', keywords: ['fast', 'low-cost', 'routing'] };
+  if (node === 'Archivist') return { kind: 'text', tier: 'standard', effort: 'medium', keywords: ['reasoning', 'general', 'protocol'] };
+  if (node === 'Describer') return { kind: 'text', tier: 'light', effort: 'low', keywords: ['vision', 'image-caption', 'multimodal'] };
+  if (node === 'Plumb') return { kind: 'text', tier: 'standard', effort: 'low', keywords: ['fast', 'protocol', 'general'] };
+  if (node === 'Executor') return { kind: 'code', tier: 'light', effort: 'low', keywords: ['fast', 'code', 'json'] };
   return { kind: 'text', tier: 'standard', effort: 'medium', keywords: ['general', 'protocol'] };
 }
 
@@ -1601,9 +1632,20 @@ function resolveOptimalModel(opts) {
   }
 
   const index = buildModelIndex(registry, root, probes);
+  const isHelper = HELPER_NODES.includes(node);
   const presetDef = resolved.preset && isPlainObject(resolved.presets[resolved.preset]) ? resolved.presets[resolved.preset] : null;
   const presetNodes = presetDef && isPlainObject(presetDef.nodes) ? presetDef.nodes : null;
-  const currentRaw = presetNodes ? presetNodes[node] : null;
+  const presetHelpers = presetDef && isPlainObject(presetDef.helpers) ? presetDef.helpers : null;
+  const presetMap = isHelper ? presetHelpers : presetNodes;
+  let currentRaw = null;
+  if (presetMap) {
+    if (Object.prototype.hasOwnProperty.call(presetMap, node)) currentRaw = presetMap[node];
+    else {
+      const low = node.toLowerCase();
+      const k = Object.keys(presetMap).find((x) => x.toLowerCase() === low);
+      if (k) currentRaw = presetMap[k];
+    }
+  }
   const currentResolved = resolveBinding(currentRaw, index);
   const currentEffort = extractEffort(currentRaw, targetEffort);
 
@@ -1621,6 +1663,7 @@ function resolveOptimalModel(opts) {
       if (cand.tier && cand.tier !== 'unknown' && (!prev.tier || prev.tier === 'unknown')) prev.tier = cand.tier;
       if (cand.kind && cand.kind !== 'unknown' && (!prev.kind || prev.kind === 'unknown')) prev.kind = cand.kind;
       if (cand.strengths && !prev.strengths) prev.strengths = cand.strengths;
+      if (cand.description && !prev.description) prev.description = cand.description;
       if (cand.price_class && cand.price_class !== 'unknown' && (!prev.price_class || prev.price_class === 'unknown')) prev.price_class = cand.price_class;
       if (cand.isPreset) prev.isPreset = true;
       if (cand.isRoleBinding) prev.isRoleBinding = true;
@@ -1639,6 +1682,7 @@ function resolveOptimalModel(opts) {
       kind: row.kind || 'text',
       tier: row.tier || 'standard',
       strengths: row.strengths || '',
+      description: row.description || '',
       price_class: row.price_class || 'unknown',
       free: (row.rates && Number(row.rates.input) === 0 && Number(row.rates.output) === 0) || /\bfree\b/i.test(row.address),
       transport: row.transport || 'unknown',
@@ -1668,7 +1712,7 @@ function resolveOptimalModel(opts) {
   }
 
   if (currentResolved.status === 'ok' && currentResolved.matched) {
-    addCandidate({ address: currentResolved.matched, engine: currentResolved.model_engine || engine, kind: currentResolved.kind, tier: currentResolved.tier, strengths: currentResolved.strengths, price_class: currentResolved.price_class, transport: currentResolved.transport, isPreset: true, source: 'preset' });
+    addCandidate({ address: currentResolved.matched, engine: currentResolved.model_engine || engine, kind: currentResolved.kind, tier: currentResolved.tier, strengths: currentResolved.strengths, description: currentResolved.description || '', price_class: currentResolved.price_class, transport: currentResolved.transport, isPreset: true, source: 'preset' });
   }
   const rbCtx = roleBindingEntry(registry, engine, enginesRows);
   if (rbCtx.entry && rbCtx.entry[node.toLowerCase()]) {
@@ -1699,8 +1743,13 @@ function resolveOptimalModel(opts) {
       if (candKind === 'image' || /\bvision\b|\bimage\b/.test(strengths)) kindScore = 50;
       else kindCompatible = false;
     } else {
-      if (candKind === 'image') kindCompatible = false;
-      else if (candKind === targetKind) kindScore = 50;
+      if (candKind === 'image') {
+        if (isMultimodalTextCapable(cand, Boolean(cand.isPreset))) {
+          kindScore = (targetKind === 'code' && /\bcode\b/.test(strengths)) ? 46 : 42;
+        } else {
+          kindCompatible = false;
+        }
+      } else if (candKind === targetKind) kindScore = 50;
       else if (targetKind === 'code' && candKind === 'text' && /\bcode\b|\bprotocol\b/.test(strengths)) kindScore = 46;
       else if (targetKind === 'code' && candKind === 'text') kindScore = 38;
       else if (targetKind === 'text' && candKind === 'code') kindScore = 40;
@@ -1782,33 +1831,84 @@ function resolveOptimalModel(opts) {
   });
 
   const avail = evaluated.filter((c) => c.available);
-  const winner = avail[0] || null;
-  const fallbackChain = avail.slice(1, 5).map((c) => ({
-    address: c.address,
-    transport: c.transport,
-    price_class: c.price_class,
-    tier: c.tier,
-  }));
 
-  // Anomaly detection comparing configured preset node against optimal choice
+  // Strict Preset-First check: active preset binding wins unless recommendOnly is set or binding is broken/unavailable/incompatible
+  const curValid = Boolean(currentRaw && currentResolved.status === 'ok' && currentResolved.matched);
+  const curKind = curValid ? String(currentResolved.kind || 'unknown').toLowerCase() : 'unknown';
+  const curTier = curValid ? String(currentResolved.tier || 'unknown').toLowerCase() : 'unknown';
+  const curPrice = curValid ? String(currentResolved.price_class || 'unknown').toLowerCase() : 'unknown';
+  const curKindCompatible = curValid && (
+    targetKind === 'image'
+      ? (curKind === 'image' || curKind === 'unknown' || /\bvision\b|\bimage\b/i.test(currentResolved.strengths || ''))
+      : (curKind !== 'image' || isMultimodalTextCapable(currentResolved, true))
+  );
+  const curEnv = curValid ? resolveEnvForBinding(currentRaw, registry, { envKeys }) : { envKey: null, envPresent: null };
+  const curCli = curValid ? cliForModel(currentResolved.matched, currentResolved.model_engine, probes, registry) : { cli_id: null, cli_present: null };
+  const curEngineReachable = curValid ? isEngineReachable(currentResolved.model_engine, registry, enginesRows, cliMap) : false;
+  const curAvailable = curValid
+    && currentResolved.model_status !== 'absent'
+    && curEngineReachable
+    && !(curEnv.envKey && curEnv.envPresent === false)
+    && !(curCli.cli_id && curCli.cli_present === false);
+
+  let winner = null;
+  let fallbackChain = [];
+  let winnerReason = 'no available candidate';
   let anomaly = null;
-  if (!winner) {
-    anomaly = { kind: 'no_available_model', severity: 'error', current: currentRaw, recommended: null, detail: 'no available candidate matches kind=' + targetKind + ' for ' + engine + '.' + node };
-  } else if (!currentRaw || currentResolved.status === 'missing' || currentResolved.status === 'not_found') {
-    anomaly = { kind: 'broken_binding', severity: 'error', current: currentRaw || null, recommended: winner.address, detail: 'preset binding for ' + engine + '.' + node + ' is ' + (currentResolved.status || 'missing') };
-  } else if (currentResolved.status === 'ok') {
-    const curKind = String(currentResolved.kind || 'unknown').toLowerCase();
-    const curTier = String(currentResolved.tier || 'unknown').toLowerCase();
-    const curPrice = String(currentResolved.price_class || 'unknown').toLowerCase();
-    const curEnv = resolveEnvForBinding(currentRaw, registry, { envKeys });
-    if (curEnv.envKey && curEnv.envPresent === false) {
-      anomaly = { kind: 'missing_key', severity: 'error', current: currentResolved.matched, recommended: winner.address, detail: 'missing env key ' + curEnv.envKey + ' for ' + currentResolved.matched };
-    } else if ((targetKind !== 'image' && curKind === 'image') || (targetKind === 'image' && curKind !== 'image' && curKind !== 'unknown')) {
-      anomaly = { kind: 'kind_mismatch', severity: 'error', current: currentResolved.matched, recommended: winner.address, detail: 'kind mismatch on ' + engine + '.' + node + ': expected ' + targetKind + ', got ' + curKind };
-    } else if (priceClassRank(curPrice, false) < 3 && winner.priceRank >= 3) {
-      anomaly = { kind: 'over_provisioned', severity: 'warning', current: currentResolved.matched, recommended: winner.address, detail: 'paid ' + curPrice + ' model "' + currentResolved.matched + '" configured while ' + winner.price_class + ' "' + winner.address + '" is available' };
-    } else if ((node === 'Spec' || node === 'Core') && curTier === 'light' && tierRank(winner.tier) >= 2) {
-      anomaly = { kind: 'under_provisioned', severity: 'warning', current: currentResolved.matched, recommended: winner.address, detail: 'light tier model "' + currentResolved.matched + '" on ' + node };
+
+  if (!o.recommendOnly && curValid && curKindCompatible && curAvailable) {
+    const matchedLower = currentResolved.matched.toLowerCase();
+    const evalHit = avail.find((c) => c.address.toLowerCase() === matchedLower);
+    winner = evalHit || {
+      address: currentResolved.matched || stripEffort(currentRaw),
+      engine: currentResolved.model_engine || engine,
+      kind: curKind,
+      tier: curTier === 'pro' ? 'heavy' : (curTier === 'unknown' ? 'standard' : curTier),
+      transport: currentResolved.transport || 'unknown',
+      price_class: curPrice,
+      fitness: 100,
+      available: true,
+      reason: 'active preset (' + resolved.preset + ') binding',
+    };
+    winnerReason = 'active preset (' + resolved.preset + ') binding';
+    fallbackChain = avail
+      .filter((c) => c.address.toLowerCase() !== winner.address.toLowerCase())
+      .slice(0, 4)
+      .map((c) => ({
+        address: c.address,
+        transport: c.transport,
+        price_class: c.price_class,
+        tier: c.tier,
+      }));
+  } else {
+    winner = avail[0] || null;
+    fallbackChain = avail.slice(1, 5).map((c) => ({
+      address: c.address,
+      transport: c.transport,
+      price_class: c.price_class,
+      tier: c.tier,
+    }));
+    winnerReason = winner ? ('selected by fitness(' + winner.fitness + ') + price_class(' + winner.price_class + '): ' + winner.reason) : 'no available candidate';
+
+    // Anomaly detection comparing configured preset node/helper against optimal choice
+    if (!winner) {
+      anomaly = { kind: 'no_available_model', severity: 'error', current: currentRaw, recommended: null, detail: 'no available candidate matches kind=' + targetKind + ' for ' + engine + '.' + node };
+    } else if (!currentRaw || currentResolved.status === 'missing' || currentResolved.status === 'not_found') {
+      anomaly = { kind: 'broken_binding', severity: 'error', current: currentRaw || null, recommended: winner.address, detail: 'preset binding for ' + engine + '.' + node + ' is ' + (currentResolved.status || 'missing') };
+    } else if (currentResolved.status === 'ok') {
+      if (curEnv.envKey && curEnv.envPresent === false) {
+        anomaly = { kind: 'missing_key', severity: 'error', current: currentResolved.matched, recommended: winner.address, detail: 'missing env key ' + curEnv.envKey + ' for ' + currentResolved.matched };
+      } else if (curCli.cli_id && curCli.cli_present === false) {
+        anomaly = { kind: 'cli_absent', severity: 'error', current: currentResolved.matched, recommended: winner.address, detail: 'missing CLI ' + curCli.cli_id + ' for ' + currentResolved.matched };
+      } else if (!curEngineReachable || currentResolved.model_status === 'absent') {
+        anomaly = { kind: 'engine_unavailable', severity: 'error', current: currentResolved.matched, recommended: winner.address, detail: 'engine/model unavailable for ' + currentResolved.matched };
+      } else if (!curKindCompatible) {
+        anomaly = { kind: 'kind_mismatch', severity: 'error', current: currentResolved.matched, recommended: winner.address, detail: 'kind mismatch on ' + engine + '.' + node + ': expected ' + targetKind + ', got ' + curKind };
+      } else if (priceClassRank(curPrice, false) < 3 && winner.priceRank >= 3) {
+        anomaly = { kind: 'over_provisioned', severity: 'warning', current: currentResolved.matched, recommended: winner.address, detail: 'paid ' + curPrice + ' model "' + currentResolved.matched + '" configured while ' + winner.price_class + ' "' + winner.address + '" is available' };
+      } else if ((node === 'Spec' || node === 'Core') && curTier === 'light' && tierRank(winner.tier) >= 2) {
+        anomaly = { kind: 'under_provisioned', severity: 'warning', current: currentResolved.matched, recommended: winner.address, detail: 'light tier model "' + currentResolved.matched + '" on ' + node };
+      }
     }
   }
 
@@ -1823,7 +1923,7 @@ function resolveOptimalModel(opts) {
     transport: winner ? winner.transport : null,
     price_class: winner ? winner.price_class : null,
     tier: winner ? winner.tier : null,
-    reason: winner ? ('selected by fitness(' + winner.fitness + ') + price_class(' + winner.price_class + '): ' + winner.reason) : 'no available candidate',
+    reason: winnerReason,
     trail: evaluated.slice(0, 6).map((c) => ({
       address: c.address, fitness: c.fitness, price_class: c.price_class,
       tier: c.tier, kind: c.kind, transport: c.transport, available: c.available, reason: c.reason,
@@ -2104,6 +2204,121 @@ function selftest() {
       && JSON.parse(fs.readFileSync(setPresetFile, 'utf8')).harness_presets.fixture.active_preset === 'tier2',
       'status ' + run.status + ' ' + firstLine(run.stderr));
 
+    // Preset-First 4-mode (default, tier2, tier3, custom) for 5 nodes + 5 helpers + multimodal muse-ember-1.1
+    const pfReg = JSON.parse(JSON.stringify(fixtureRegistry));
+    pfReg.models.push(
+      { address: 'opencode-go/muse-ember-1.1', engine: 'opencode', kind: 'image', tier: 'light', strengths: 'multimodal, text, code, vision, image-caption, ultra-low-cost', price_class: 'subscription', transport: 'harness', status: 'available' },
+      { address: 'opencode-go/heavy-sub', engine: 'opencode', kind: 'text', tier: 'heavy', strengths: 'reasoning, architecture, code', price_class: 'subscription', transport: 'harness', status: 'available' }
+    );
+    pfReg.harness_presets.fixture.presets = {
+      default: {
+        nodes: {
+          Intent: 'opencode-go/muse-ember-1.1 (low)',
+          Spec: 'opencode-go/muse-ember-1.1 (medium)',
+          Kit: 'opencode-go/muse-ember-1.1 (low)',
+          Run: 'opencode-go/muse-ember-1.1 (low)',
+          Core: 'opencode-go/muse-ember-1.1 (medium)',
+        },
+        helpers: {
+          Broker: 'opencode-go/muse-ember-1.1',
+          Archivist: 'qwen-subscription/qwen3.8-flash',
+          Describer: 'opencode-go/muse-ember-1.1',
+          Plumb: 'typesafe:jev-latest',
+          Executor: 'opencode-go/muse-ember-1.1',
+        },
+      },
+      tier2: {
+        nodes: {
+          Intent: 'qwen-subscription/qwen3.8-flash (low)',
+          Spec: 'opencode-go/heavy-sub (high)',
+          Kit: 'qwen-subscription/qwen3.8-flash (medium)',
+          Run: 'opencode-go-chat/deepseek-v4.1-flash (high)',
+          Core: 'opencode-go/heavy-sub (high)',
+        },
+        helpers: {
+          Broker: 'qwen-subscription/qwen3.8-flash',
+          Archivist: 'opencode-go/heavy-sub',
+          Describer: 'opencode-go/muse-ember-1.1',
+          Plumb: 'typesafe:jev-latest',
+          Executor: 'qwen-subscription/qwen3.8-flash',
+        },
+      },
+      tier3: {
+        nodes: {
+          Intent: 'opencode-go/heavy-sub (medium)',
+          Spec: 'opencode-go/heavy-sub (high)',
+          Kit: 'opencode-go/heavy-sub (medium)',
+          Run: 'opencode-go/heavy-sub (high)',
+          Core: 'opencode-go/heavy-sub (high)',
+        },
+        helpers: {
+          Broker: 'opencode-go/heavy-sub',
+          Archivist: 'opencode-go/heavy-sub',
+          Describer: 'opencode-go/muse-ember-1.1',
+          Plumb: 'typesafe:jev-latest',
+          Executor: 'opencode-go/heavy-sub',
+        },
+      },
+      custom: {
+        nodes: {
+          Intent: 'qwen-subscription/qwen3.8-flash (low)',
+          Spec: 'opencode-go-chat/deepseek-v4.1-flash (high)',
+          Kit: 'qwen-subscription/qwen3.8-flash (medium)',
+          Run: 'opencode-go/muse-ember-1.1 (low)',
+          Core: 'opencode-go/heavy-sub (high)',
+        },
+        helpers: {
+          Broker: 'opencode-go/muse-ember-1.1',
+          Archivist: 'opencode-go/heavy-sub',
+          Describer: 'opencode-go/muse-ember-1.1',
+          Plumb: 'typesafe:jev-latest',
+          Executor: 'qwen-subscription/qwen3.8-flash',
+        },
+      },
+    };
+    const pfFile = path.join(root, 'project', 'config', 'models-pf.json');
+    write(pfFile, JSON.stringify(pfReg, null, 2));
+
+    for (const presetName of ['default', 'tier2', 'tier3', 'custom']) {
+      const pObj = pfReg.harness_presets.fixture.presets[presetName];
+      for (const n of NODES) {
+        const expected = stripEffort(pObj.nodes[n]);
+        const r = resolveOptimalModel({ root, registryPath: pfFile, engine: 'fixture', preset: presetName, node: n, noProbe: true });
+        ok('preset-first ' + presetName + ' node ' + n + ' selects configured binding without anomaly',
+          r.ok === true && r.address === expected && r.anomaly === null && r.reason.indexOf('active preset') === 0,
+          JSON.stringify({ preset: presetName, node: n, got: r.address, expected, anomaly: r.anomaly, reason: r.reason }));
+      }
+      for (const h of HELPER_NODES) {
+        const expected = stripEffort(pObj.helpers[h]);
+        const r = resolveOptimalModel({
+          root, registryPath: pfFile, engine: 'fixture', preset: presetName, node: h,
+          probe: { cli: [], envKeys: { TYPESAFE_API_KEY: { present: true }, SUBQ_API_KEY: { present: true }, OPENROUTER_API_KEY: { present: true } } },
+        });
+        ok('preset-first ' + presetName + ' helper ' + h + ' selects configured binding without anomaly',
+          r.ok === true && r.address === expected && r.anomaly === null && r.reason.indexOf('active preset') === 0,
+          JSON.stringify({ preset: presetName, helper: h, got: r.address, expected, anomaly: r.anomaly, reason: r.reason }));
+      }
+    }
+    const rMissingKey = resolveOptimalModel({
+      root, registryPath: pfFile, engine: 'fixture', preset: 'default', node: 'Plumb',
+      probe: { cli: [], envKeys: { TYPESAFE_API_KEY: { present: false } } },
+    });
+    ok('preset-first falls back with missing_key anomaly when preset binding env key is absent',
+      rMissingKey.ok === true && rMissingKey.address !== 'typesafe:jev-latest' && rMissingKey.anomaly && rMissingKey.anomaly.kind === 'missing_key',
+      JSON.stringify({ address: rMissingKey.address, anomaly: rMissingKey.anomaly }));
+    const rAliasDesc = resolveOptimalModel({ root, registryPath: pfFile, engine: 'fixture', preset: 'tier2', node: 'asset-describer', noProbe: true });
+    ok('preset-first helper alias asset-describer -> Describer',
+      rAliasDesc.ok === true && rAliasDesc.node === 'Describer' && rAliasDesc.address === 'opencode-go/muse-ember-1.1' && rAliasDesc.anomaly === null,
+      JSON.stringify(rAliasDesc));
+    const rAliasExec = resolveOptimalModel({ root, registryPath: pfFile, engine: 'fixture', preset: 'tier2', node: 'verifier', noProbe: true });
+    ok('preset-first helper alias verifier -> Executor',
+      rAliasExec.ok === true && rAliasExec.node === 'Executor' && rAliasExec.address === 'qwen-subscription/qwen3.8-flash' && rAliasExec.anomaly === null,
+      JSON.stringify(rAliasExec));
+    const rRec = resolveOptimalModel({ root, registryPath: pfFile, engine: 'fixture', preset: 'default', node: 'Run', recommendOnly: true, noProbe: true });
+    ok('recommendOnly bypasses preset-first and ranks by fitness',
+      rRec.ok === true && rRec.reason.indexOf('selected by fitness') === 0,
+      JSON.stringify({ address: rRec.address, reason: rRec.reason }));
+
     run = cli(['--bogus-flag']);
     ok('cli: unknown argument is a usage error (1)', run.status === 1, 'status ' + run.status);
   } finally {
@@ -2198,7 +2413,7 @@ function setPreset(opts) {
 
 function parseArgs(argv) {
   const opts = {
-    mode: null, json: false, apply: false, dryRun: false, noProbe: false, liveProbe: false,
+    mode: null, json: false, apply: false, dryRun: false, noProbe: false, liveProbe: false, recommendOnly: false,
     engine: null, preset: null, setPreset: null, node: null, profile: null, kind: null, tier: null,
     root: null, registry: null, timeoutMs: null, selfTest: false, help: false,
   };
@@ -2220,6 +2435,7 @@ function parseArgs(argv) {
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--no-probe') opts.noProbe = true;
     else if (arg === '--live-probe') opts.liveProbe = true;
+    else if (arg === '--recommend') opts.recommendOnly = true;
     else if (arg === '--engine') opts.engine = value();
     else if (arg === '--preset') opts.preset = value();
     else if (arg === '--node') opts.node = value();
@@ -2309,6 +2525,7 @@ async function main(argv) {
   if (opts.registry) baseOpts.registryPath = opts.registry;
   if (opts.timeoutMs !== null) baseOpts.timeoutMs = opts.timeoutMs;
   if (opts.noProbe) baseOpts.probe = false;
+  if (opts.recommendOnly) baseOpts.recommendOnly = true;
   if (opts.setPreset) baseOpts.setPreset = opts.setPreset;
 
   if (opts.mode === 'set-preset') {

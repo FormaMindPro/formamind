@@ -3,6 +3,17 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.12] - 2027-01-01
+### Added
+- **Operator Phrases subtab (`skills/forma/core/dashboard/data/v3-forma-project.cjs`, `skills/forma/core/dashboard/web/js/v3-graphs-goals-forma.js`, `skills/forma/core/dashboard/locales/{en,ru}.json`, `skills/forma/core/agents-canon/intent.md`, `skills/forma/core/agents-canon/on-demand/intent-housekeeping.md`):** added the Operator Phrases (`phrases`) subtab in the V3 Forma web dashboard with EN/RU localization, category filters, and 1-click copy, mirrored in `intent.md` and `intent-housekeeping.md`.
+- **Automatic Archivist Goal Playbook handoff (`skills/forma/core/agents-canon/on-demand/intent-goal-opening.md`):** added automatic `Archivist` Goal Playbook (`PLAYBOOK.md`) handoff trigger upon `GOAL.md` confirmation.
+
+### Changed
+- **Preset-First 4-mode model resolution & reactive fallback (`skills/forma/core/scripts/broker-preset.cjs`, `skills/forma/core/scripts/dispatch-node.cjs`):** enforced strict Preset-First 4-mode model resolution (`default`, `tier2`, `tier3`, `custom` across all 5 control nodes and 5 helpers) and Layer 3 card-level priority with reactive fallback, including multimodal LLM text/code compatibility.
+
+### Fixed
+- **First-pass Run role discovery & precedence (`skills/forma/core/plumb/plumb-run.cjs`, `skills/forma/core/rules/guard-run-role.cjs`, `test/one-pass-role-and-preset.test.cjs`):** fixed first-pass discovery and precedence of newly created and extended `Run` roles (`project/extensions` and `agents-canon/run` over adapter mirrors) and added regression coverage in `test/one-pass-role-and-preset.test.cjs`.
+
 ## [0.1.11] - 2027-01-01
 ### Added
 - **Unified through-line auditor & canary stand (`skills/forma/core/scripts/forma-trace.cjs`, `test/forma-trace.test.cjs`):** added `forma-trace.cjs` unified through-line auditor and permanent 10-role canary stand (`--on`, `--off`, `--status`, `--prompt-block`, `--record`, `--canary`, `--report`, `--self-test`), optional `[FORMA_TRACE]` / `"_trace"` prompt injection in `dispatch-prompt.cjs` and `dispatch-node.cjs`, zero-token board-transition and `guard-events.jsonl` recording in `card-move.cjs`, and standalone unit test `test/forma-trace.test.cjs`.

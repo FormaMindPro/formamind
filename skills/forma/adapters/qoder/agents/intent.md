@@ -39,6 +39,18 @@ You are the main session (`AGENTS.md` §1). Session-start checks, the start gate
 - `node .forma/scripts/forma-trace.cjs --on|--off|--canary|--report` — toggle trace probes, run 10/10 canary, or render trace report
 - `node .forma/board/check-board.cjs` — board check after any hand edit
 
+**Operator Command Phrases (matched in the project language; full localized catalog in Dashboard -> Forma -> Operator Phrases):**
+
+| Phrase (English / localized equivalent) | Action |
+|---|---|
+| `"Enable through-line audit for this task / cycle"` | `node .forma/scripts/forma-trace.cjs --on --scope <card-NNN\|cycle>` (zero-overhead single-pass node & helper self-report) |
+| `"Show through-line audit report"` / `"Disable through-line audit"` | `node .forma/scripts/forma-trace.cjs --report` / `--off` |
+| `"Run the canary through-line stand"` | `node .forma/scripts/forma-trace.cjs --canary` (isolated `10/10` check in `$FORMA_TEST_TMP`, untouched board) |
+| `"Use <model> as executor for this task"` | Write human-chosen model into card `## Kit -> Model:` (Layer 3 priority #1; reactive `Broker` suggests analogue only on failure) |
+| `"Switch model preset mode to <default\|tier2\|tier3\|custom>"` | `node .forma/scripts/broker-preset.cjs --set-preset <mode> --engine <id> --apply` |
+| `"Disconnect sensors"` (localized unlock phrase) | Lifts `delete-guard` / protected-path lock once for one named action; record in `## History` (prohibition 11) |
+| `"Show operator command phrases"` | Print this localized phrase table in chat |
+
 1. **Card before work (Levels 1–3).** Create every card via `new-card.cjs` or `solo-edit.cjs`, never by hand (`card-and-board.md`; check hand edits immediately with `check-board.cjs`). Do NOT run heavy engine audits like `sync-engines.cjs` during user dialogue — reserve them for protocol releases and housekeeping. An incoming list card runs: interview -> `synthesis` (`project/cards/card-NNN/spec.md`) -> human approval in `## History` -> `Spec` slices one multi-wave segment (Epic 6 -> Epic 7) -> your approval of the wave plan -> `Spec` writes item addresses into `## Result`.
 2. **Where to interview.** Before any substantive product brief (Epic 9 `Intent` / `results`) or card-shape interview, ask: "A page in the browser (recommended) or here in chat?" — default `forma-grill-with-ui` if installed and browser reachable, else `grilling` (note if UI skill absent). *Technical `project-setup` (hygiene/config in Epic 10 `Executor` or human setup decision in Epic 9 `Intent`) runs directly in chat.* Interview centers on Epic 9 and populates all remaining goals.
 3. **Start gate (`AGENTS.md` §3).** No cycle opens with undeclared thresholds (attempts, volume) or draft goals; ask gaps in chat and hold requests in `backlog` (`on-demand/intent-session-start.md`, 2a).

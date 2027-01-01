@@ -487,12 +487,12 @@ function findNodeKey(map, node) {
   return Object.keys(map).find((k) => k.toLowerCase() === low) || null;
 }
 
-function resolveLayer2({ root, adapterInfo, node, profile }) {
+function resolveLayer2({ root, adapterInfo, node, helperNode, profile, explicitProfile }) {
   const reg = readRegistry(root);
   if (reg.error) return { error: reg.error };
   const data = reg.data;
 
-  if (profile) {
+  const resolveTaskProfile = () => {
     const profiles = Array.isArray(data.task_profiles) ? data.task_profiles : [];
     const prof = profiles.find((p) => p && String(p.id).toLowerCase() === String(profile).toLowerCase());
     if (!prof) {
@@ -515,16 +515,41 @@ function resolveLayer2({ root, adapterInfo, node, profile }) {
       address: addr,
       transport: inferTransportFromChannel(null, cand.value),
     };
+  };
+
+  if (profile && explicitProfile) {
+    return resolveTaskProfile();
   }
 
   const presetEngine = pickKeyFromMap(data.harness_presets, adapterInfo.registryKeys);
   if (presetEngine && presetEngine.value && typeof presetEngine.value === 'object') {
     const activePreset = presetEngine.value.active_preset;
-    if (activePreset && activePreset !== 'custom') {
+    if (activePreset) {
       const presets = presetEngine.value.presets;
       const presetObj = presets && typeof presets === 'object' ? presets[activePreset] : null;
       if (!presetObj || typeof presetObj !== 'object') {
         return { error: 'harness_presets.' + presetEngine.key + '.active_preset "' + activePreset + '" not found in ' + reg.file };
+      }
+      if (helperNode) {
+        const helpersMap = presetObj.helpers && typeof presetObj.helpers === 'object' ? presetObj.helpers : {};
+        const helperKey = findNodeKey(helpersMap, helperNode);
+        if (helperKey) {
+          const parsedHelper = parsePresetNodeBinding(helpersMap[helperKey]);
+          if (parsedHelper) {
+            const addr = parsedHelper.effort && HARNESS_LEVELS.includes(parsedHelper.effort) && !/\$/.test(parsedHelper.model)
+              ? parsedHelper.model + '$' + parsedHelper.effort
+              : parsedHelper.model;
+            return {
+              layer: 2,
+              source: REGISTRY_REL + ' harness_presets.' + presetEngine.key + '.presets.' + activePreset + '.helpers.' + helperKey,
+              model: parsedHelper.model,
+              effort: parsedHelper.effort,
+              tier: null,
+              address: addr,
+              transport: inferTransportFromChannel(null, parsedHelper.model),
+            };
+          }
+        }
       }
       const nodesMap = presetObj.nodes && typeof presetObj.nodes === 'object' ? presetObj.nodes : {};
       const nodeKey = findNodeKey(nodesMap, node);
@@ -546,6 +571,10 @@ function resolveLayer2({ root, adapterInfo, node, profile }) {
         }
       }
     }
+  }
+
+  if (profile) {
+    return resolveTaskProfile();
   }
 
   const enginesMap = data.role_bindings && data.role_bindings.engines;
@@ -771,15 +800,18 @@ function runReactiveBroker({ broker, root, engine, node, role, failedModel, erro
 
 // ---- helper post-checks: Executor / Describer / Archivist output contract ----
 
-const HELPER_NODES = ['Executor', 'Describer', 'Archivist'];
+const HELPER_NODES = ['Broker', 'Archivist', 'Describer', 'Plumb', 'Executor'];
 
 const HELPER_ALIASES = {
+  broker: 'Broker',
+  archivist: 'Archivist',
+  describer: 'Describer',
+  'asset-describer': 'Describer',
+  plumb: 'Plumb',
   executor: 'Executor',
   verifier: 'Executor',
   extractor: 'Executor',
   'test-executor': 'Executor',
-  describer: 'Describer',
-  archivist: 'Archivist',
 };
 
 const ROLE_ALIASES = {
@@ -1302,10 +1334,17 @@ async function dispatchNode(opts) {
     }
   }
 
-  // Layer 2: models.json (task_profiles, harness_presets, or role_bindings) if Layer 3 was absent
+  // Layer 2: models.json (harness_presets, task_profiles, or role_bindings) if Layer 3 was absent
   if (!selected) {
     const profileToUse = explicitProfile || (l3 && !l3.absent ? l3.profile : null);
-    const l2 = resolveLayer2({ root, adapterInfo, node: dispatchAs, profile: profileToUse });
+    const l2 = resolveLayer2({
+      root,
+      adapterInfo,
+      node: dispatchAs,
+      helperNode: helperByNode || helper,
+      profile: profileToUse,
+      explicitProfile: Boolean(explicitProfile),
+    });
     if (l2.error) {
       const reason = 'layer 2 unavailable: ' + l2.error;
       fallbackInfo = makeFallbackNotification({
@@ -2130,6 +2169,30 @@ async function selfTest() {
         assert.equal(rCustom.output.layer, 2);
         assert.equal(rCustom.output.address, 'alpha/gemini-3.8-flash$low');
         assert.match(rCustom.output.source, /role_bindings/);
+
+        // When custom preset has an explicit model binding (and helpers), preset-first resolves them
+        withPresets.harness_presets.alpha.presets.custom = {
+          nodes: { Run: 'antigravity/gemini-4-hydrogen-medium (low)' },
+          helpers: { Describer: 'opencode-go/muse-ember-1.1', Broker: 'opencode/subq-savant-1.4' },
+        };
+        fs.writeFileSync(regPath, JSON.stringify(withPresets, null, 2), 'utf8');
+        const rCustomBound = await dispatchNode({ root: dir, node: 'Run', card: l2Card, marker: 'assembling', engine: 'alpha' });
+        assert.equal(rCustomBound.exitCode, 0);
+        assert.equal(rCustomBound.output.layer, 2);
+        assert.equal(rCustomBound.output.model, 'antigravity/gemini-4-hydrogen-medium$low');
+        assert.match(rCustomBound.output.source, /harness_presets\.alpha\.presets\.custom\.nodes\.Run/);
+
+        const rHelperDesc = await dispatchNode({ root: dir, node: 'Describer', card: l2Card, marker: 'assembling', engine: 'alpha' });
+        assert.equal(rHelperDesc.exitCode, 0);
+        assert.equal(rHelperDesc.output.layer, 2);
+        assert.equal(rHelperDesc.output.model, 'opencode-go/muse-ember-1.1');
+        assert.match(rHelperDesc.output.source, /harness_presets\.alpha\.presets\.custom\.helpers\.Describer/);
+
+        const rHelperBroker = await dispatchNode({ root: dir, node: 'Broker', card: l2Card, marker: 'assembling', engine: 'alpha' });
+        assert.equal(rHelperBroker.exitCode, 0);
+        assert.equal(rHelperBroker.output.layer, 2);
+        assert.equal(rHelperBroker.output.model, 'opencode/subq-savant-1.4');
+        assert.match(rHelperBroker.output.source, /harness_presets\.alpha\.presets\.custom\.helpers\.Broker/);
       } finally {
         fs.writeFileSync(regPath, saved, 'utf8');
       }

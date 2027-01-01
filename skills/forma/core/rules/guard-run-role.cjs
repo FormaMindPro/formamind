@@ -170,6 +170,19 @@ function defaultRoleDirs(root) {
   const rootAbs = path.resolve(root);
   const dirs = new Set();
   const add = (rel) => { const abs = path.join(rootAbs, rel); if (isDir(abs)) dirs.add(abs); };
+  const ext = path.join(rootAbs, 'project', 'extensions');
+  let level1 = [];
+  try { level1 = fs.readdirSync(ext, { withFileTypes: true }); } catch { level1 = []; }
+  for (const d1 of level1) {
+    if (!d1.isDirectory()) continue;
+    add(path.join('project', 'extensions', d1.name, 'agents', 'run'));
+    let level2 = [];
+    try { level2 = fs.readdirSync(path.join(ext, d1.name), { withFileTypes: true }); } catch { level2 = []; }
+    for (const d2 of level2) {
+      if (d2.isDirectory()) add(path.join('project', 'extensions', d1.name, d2.name, 'agents', 'run'));
+    }
+  }
+  add(path.join('.forma', 'protocol', 'skills', 'forma', 'core', 'agents-canon', 'run'));
   for (const rel of [
     path.join('.claude', 'agents', 'run'),
     path.join('.zcode', 'agents', 'run'),
@@ -185,18 +198,6 @@ function defaultRoleDirs(root) {
   try { top = fs.readdirSync(rootAbs, { withFileTypes: true }); } catch { top = []; }
   for (const e of top) {
     if (e.isDirectory() && e.name.startsWith('.')) add(path.join(e.name, 'agents', 'run'));
-  }
-  const ext = path.join(rootAbs, 'project', 'extensions');
-  let level1 = [];
-  try { level1 = fs.readdirSync(ext, { withFileTypes: true }); } catch { level1 = []; }
-  for (const d1 of level1) {
-    if (!d1.isDirectory()) continue;
-    add(path.join('project', 'extensions', d1.name, 'agents', 'run'));
-    let level2 = [];
-    try { level2 = fs.readdirSync(path.join(ext, d1.name), { withFileTypes: true }); } catch { level2 = []; }
-    for (const d2 of level2) {
-      if (d2.isDirectory()) add(path.join('project', 'extensions', d1.name, d2.name, 'agents', 'run'));
-    }
   }
   return [...dirs];
 }

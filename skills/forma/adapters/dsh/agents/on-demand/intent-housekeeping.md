@@ -28,6 +28,8 @@ Files that ship to other projects (law, engine adapters, roles, skills, scripts,
 
 Deleting protected system paths is blocked by the delete-guard hook. The human's exact phrase `"Disconnect sensors"` / localized unlock password lifts the guard **once** for one named action (or one out-of-route instruction); prohibition 11 requires recording it immediately in the open card's `## History` — or, if no card is open, in a new card in **Epic 9 `Intent`** (`results`).
 
+For the full set of operator command phrases (through-line audit, canary stand, model overrides, preset mode switches, unlock phrase), see the canonical **Operator Command Phrases** table in `intent.md` and the localized catalog in Dashboard `Forma -> Operator Phrases`.
+
 ## Micro-Edits (Level 1 Batch Card — `solo-edit.cjs`)
 
 Unified threshold for small mechanical work (`<=3` edits in `<=3` files, literal `was -> becomes`, no interpretation required):

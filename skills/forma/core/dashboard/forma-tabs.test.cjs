@@ -422,4 +422,47 @@ it('Forma -> Tree UI: engine switcher adapts r-engine8, startup lines, zone path
   assert.match(htmlRuZcode, /3 \u0445\u0443\u043a\u0430/, 'RU ZCode hooks pluralized');
 });
 
+it('Forma -> Operator Phrases UI: renders 8 phrases, category filters, and copy buttons in EN & RU', () => {
+  const vm = require('node:vm');
+  const { buildOperatorPhrases } = require('./data/v3-forma-project.cjs');
+  const jsPath = path.join(__dirname, 'web', 'js', 'v3-graphs-goals-forma.js');
+  const code = fs.readFileSync(jsPath, 'utf8');
+  const phrases = buildOperatorPhrases();
+  assert.equal(phrases.length, 8, 'buildOperatorPhrases returns 8 canonical phrases');
+
+  const makeUi = (lang) => {
+    const ctx = {
+      window: {},
+      console,
+      setTimeout,
+      clearTimeout,
+      FORMA_I18N: { lang, t: (_k, fb) => fb },
+    };
+    ctx.globalThis = ctx.window;
+    ctx.window.FORMA_I18N = ctx.FORMA_I18N;
+    vm.runInNewContext(code, ctx, { filename: 'v3-graphs-goals-forma.js' });
+    return ctx.window.FORMA_V3_SKILLS_UI;
+  };
+
+  const uiEn = makeUi('en');
+  assert.ok(typeof uiEn.renderFormaPhrases === 'function', 'FORMA_V3_SKILLS_UI.renderFormaPhrases exported');
+  uiEn.setUiState({ phraseFilter: 'all', phraseSearch: '' });
+  const htmlEn = uiEn.renderFormaPhrases({ operatorPhrases: phrases });
+  assert.match(htmlEn, /data-phrase-flt="all"/, 'all category filter rendered');
+  assert.match(htmlEn, /data-phrase-flt="audit"/, 'audit category filter rendered');
+  assert.match(htmlEn, /data-phrase-flt="models"/, 'models category filter rendered');
+  assert.match(htmlEn, /data-phrase-flt="safety"/, 'safety category filter rendered');
+  assert.match(htmlEn, /data-phrase-flt="help"/, 'help category filter rendered');
+  assert.equal((htmlEn.match(/data-copy-phrase=/g) || []).length, 8, '8 copy buttons rendered in EN');
+  assert.match(htmlEn, /Enable through-line audit for this task/, 'EN trace-task phrase rendered');
+  assert.match(htmlEn, /Disconnect sensors/, 'EN disconnect-sensors phrase rendered');
+
+  const uiRu = makeUi('ru');
+  uiRu.setUiState({ phraseFilter: 'all', phraseSearch: '' });
+  const htmlRu = uiRu.renderFormaPhrases({ operatorPhrases: phrases });
+  assert.equal((htmlRu.match(/data-copy-phrase=/g) || []).length, 8, '8 copy buttons rendered in RU');
+  assert.match(htmlRu, /\u0412\u043a\u043b\u044e\u0447\u0438 \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0439 \u0430\u0443\u0434\u0438\u0442 \u043d\u0430 \u044d\u0442\u0443 \u0437\u0430\u0434\u0430\u0447\u0443/, 'RU trace-task phrase rendered');
+  assert.match(htmlRu, /\u041e\u0442\u043a\u043b\u044e\u0447\u0438 \u0441\u0435\u043d\u0441\u043e\u0440\u0438\u043a\u0443/, 'RU disconnect-sensors phrase rendered');
+});
+
 console.log(`\n${passed} passed`);

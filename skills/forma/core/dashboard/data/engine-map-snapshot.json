@@ -1,32 +1,32 @@
 {
   "sourceRoot": "release-snapshot",
-  "totalFiles": 2732,
-  "sharedCount": 1580,
+  "totalFiles": 2733,
+  "sharedCount": 1581,
   "engines": [
     {
       "id": "claude",
       "ownCount": 208,
-      "totalCount": 1788
+      "totalCount": 1789
     },
     {
       "id": "codex",
       "ownCount": 517,
-      "totalCount": 2097
+      "totalCount": 2098
     },
     {
       "id": "gemini",
       "ownCount": 111,
-      "totalCount": 1691
+      "totalCount": 1692
     },
     {
       "id": "qoder",
       "ownCount": 71,
-      "totalCount": 1651
+      "totalCount": 1652
     },
     {
       "id": "zcode",
       "ownCount": 84,
-      "totalCount": 1664
+      "totalCount": 1665
     }
   ],
   "layers": [
@@ -56,7 +56,7 @@
       "key": "adapters",
       "ru": "Слой 4 — Адаптеры движков, CLI, Тесты и Релиз",
       "en": "Layer 4 — Engine Adapters, CLI, Tests & Release",
-      "count": 1449
+      "count": 1450
     },
     {
       "id": 5,
@@ -31031,13 +31031,25 @@
       "layer": 4,
       "engine": "shared",
       "dir": "test",
+      "name": "one-pass-role-and-preset.test.cjs",
+      "path": "test/one-pass-role-and-preset.test.cjs",
+      "desc": {
+        "ru": "Автотест или golden-фикстура протокола Forma",
+        "en": "Forma protocol automated test or golden fixture"
+      },
+      "num": 2581
+    },
+    {
+      "layer": 4,
+      "engine": "shared",
+      "dir": "test",
       "name": "opencode-upgrade-cleanup.test.cjs",
       "path": "test/opencode-upgrade-cleanup.test.cjs",
       "desc": {
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2581
+      "num": 2582
     },
     {
       "layer": 4,
@@ -31049,7 +31061,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2582
+      "num": 2583
     },
     {
       "layer": 4,
@@ -31061,7 +31073,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2583
+      "num": 2584
     },
     {
       "layer": 4,
@@ -31073,7 +31085,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2584
+      "num": 2585
     },
     {
       "layer": 4,
@@ -31085,7 +31097,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2585
+      "num": 2586
     },
     {
       "layer": 4,
@@ -31097,7 +31109,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2586
+      "num": 2587
     },
     {
       "layer": 4,
@@ -31109,7 +31121,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2587
+      "num": 2588
     },
     {
       "layer": 4,
@@ -31121,7 +31133,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2588
+      "num": 2589
     },
     {
       "layer": 4,
@@ -31133,7 +31145,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2589
+      "num": 2590
     },
     {
       "layer": 4,
@@ -31145,7 +31157,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2590
+      "num": 2591
     },
     {
       "layer": 4,
@@ -31157,7 +31169,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2591
+      "num": 2592
     },
     {
       "layer": 4,
@@ -31169,7 +31181,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2592
+      "num": 2593
     },
     {
       "layer": 4,
@@ -31181,7 +31193,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2593
+      "num": 2594
     },
     {
       "layer": 4,
@@ -31193,7 +31205,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2594
+      "num": 2595
     },
     {
       "layer": 4,
@@ -31205,7 +31217,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2595
+      "num": 2596
     },
     {
       "layer": 4,
@@ -31217,7 +31229,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2596
+      "num": 2597
     },
     {
       "layer": 4,
@@ -31229,7 +31241,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2597
+      "num": 2598
     },
     {
       "layer": 4,
@@ -31241,7 +31253,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2598
+      "num": 2599
     },
     {
       "layer": 4,
@@ -31253,7 +31265,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2599
+      "num": 2600
     },
     {
       "layer": 4,
@@ -31265,7 +31277,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2600
+      "num": 2601
     },
     {
       "layer": 4,
@@ -31277,7 +31289,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2601
+      "num": 2602
     },
     {
       "layer": 4,
@@ -31289,7 +31301,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2602
+      "num": 2603
     },
     {
       "layer": 4,
@@ -31301,7 +31313,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2603
+      "num": 2604
     },
     {
       "layer": 4,
@@ -31313,7 +31325,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2604
+      "num": 2605
     },
     {
       "layer": 4,
@@ -31325,7 +31337,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2605
+      "num": 2606
     },
     {
       "layer": 4,
@@ -31337,7 +31349,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2606
+      "num": 2607
     },
     {
       "layer": 4,
@@ -31349,7 +31361,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2607
+      "num": 2608
     },
     {
       "layer": 4,
@@ -31361,7 +31373,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2608
+      "num": 2609
     },
     {
       "layer": 4,
@@ -31373,7 +31385,7 @@
         "ru": "Автотест или golden-фикстура протокола Forma",
         "en": "Forma protocol automated test or golden fixture"
       },
-      "num": 2609
+      "num": 2610
     },
     {
       "layer": 5,
@@ -31385,7 +31397,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2610
+      "num": 2611
     },
     {
       "layer": 5,
@@ -31397,7 +31409,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2611
+      "num": 2612
     },
     {
       "layer": 5,
@@ -31409,7 +31421,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2612
+      "num": 2613
     },
     {
       "layer": 5,
@@ -31421,7 +31433,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2613
+      "num": 2614
     },
     {
       "layer": 5,
@@ -31433,7 +31445,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2614
+      "num": 2615
     },
     {
       "layer": 5,
@@ -31445,7 +31457,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2615
+      "num": 2616
     },
     {
       "layer": 5,
@@ -31457,7 +31469,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2616
+      "num": 2617
     },
     {
       "layer": 5,
@@ -31469,7 +31481,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2617
+      "num": 2618
     },
     {
       "layer": 5,
@@ -31481,7 +31493,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2618
+      "num": 2619
     },
     {
       "layer": 5,
@@ -31493,7 +31505,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2619
+      "num": 2620
     },
     {
       "layer": 5,
@@ -31505,7 +31517,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2620
+      "num": 2621
     },
     {
       "layer": 5,
@@ -31517,7 +31529,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2621
+      "num": 2622
     },
     {
       "layer": 5,
@@ -31529,7 +31541,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2622
+      "num": 2623
     },
     {
       "layer": 5,
@@ -31541,7 +31553,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2623
+      "num": 2624
     },
     {
       "layer": 5,
@@ -31553,7 +31565,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2624
+      "num": 2625
     },
     {
       "layer": 5,
@@ -31565,7 +31577,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2625
+      "num": 2626
     },
     {
       "layer": 5,
@@ -31577,7 +31589,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2626
+      "num": 2627
     },
     {
       "layer": 5,
@@ -31589,7 +31601,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2627
+      "num": 2628
     },
     {
       "layer": 5,
@@ -31601,7 +31613,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2628
+      "num": 2629
     },
     {
       "layer": 5,
@@ -31613,7 +31625,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2629
+      "num": 2630
     },
     {
       "layer": 5,
@@ -31625,7 +31637,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2630
+      "num": 2631
     },
     {
       "layer": 5,
@@ -31637,7 +31649,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2631
+      "num": 2632
     },
     {
       "layer": 5,
@@ -31649,7 +31661,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2632
+      "num": 2633
     },
     {
       "layer": 5,
@@ -31661,7 +31673,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2633
+      "num": 2634
     },
     {
       "layer": 5,
@@ -31673,7 +31685,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2634
+      "num": 2635
     },
     {
       "layer": 5,
@@ -31685,7 +31697,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2635
+      "num": 2636
     },
     {
       "layer": 5,
@@ -31697,7 +31709,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2636
+      "num": 2637
     },
     {
       "layer": 5,
@@ -31709,7 +31721,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2637
+      "num": 2638
     },
     {
       "layer": 5,
@@ -31721,7 +31733,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2638
+      "num": 2639
     },
     {
       "layer": 5,
@@ -31733,7 +31745,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2639
+      "num": 2640
     },
     {
       "layer": 5,
@@ -31745,7 +31757,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2640
+      "num": 2641
     },
     {
       "layer": 5,
@@ -31757,7 +31769,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2641
+      "num": 2642
     },
     {
       "layer": 5,
@@ -31769,7 +31781,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2642
+      "num": 2643
     },
     {
       "layer": 5,
@@ -31781,7 +31793,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2643
+      "num": 2644
     },
     {
       "layer": 5,
@@ -31793,7 +31805,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2644
+      "num": 2645
     },
     {
       "layer": 5,
@@ -31805,7 +31817,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2645
+      "num": 2646
     },
     {
       "layer": 5,
@@ -31817,7 +31829,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2646
+      "num": 2647
     },
     {
       "layer": 5,
@@ -31829,7 +31841,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2647
+      "num": 2648
     },
     {
       "layer": 5,
@@ -31841,7 +31853,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2648
+      "num": 2649
     },
     {
       "layer": 5,
@@ -31853,7 +31865,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2649
+      "num": 2650
     },
     {
       "layer": 5,
@@ -31865,7 +31877,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2650
+      "num": 2651
     },
     {
       "layer": 5,
@@ -31877,7 +31889,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2651
+      "num": 2652
     },
     {
       "layer": 5,
@@ -31889,7 +31901,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2652
+      "num": 2653
     },
     {
       "layer": 5,
@@ -31901,7 +31913,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2653
+      "num": 2654
     },
     {
       "layer": 5,
@@ -31913,7 +31925,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2654
+      "num": 2655
     },
     {
       "layer": 5,
@@ -31925,7 +31937,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2655
+      "num": 2656
     },
     {
       "layer": 5,
@@ -31937,7 +31949,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2656
+      "num": 2657
     },
     {
       "layer": 5,
@@ -31949,7 +31961,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2657
+      "num": 2658
     },
     {
       "layer": 5,
@@ -31961,7 +31973,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2658
+      "num": 2659
     },
     {
       "layer": 5,
@@ -31973,7 +31985,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2659
+      "num": 2660
     },
     {
       "layer": 5,
@@ -31985,7 +31997,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2660
+      "num": 2661
     },
     {
       "layer": 5,
@@ -31997,7 +32009,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2661
+      "num": 2662
     },
     {
       "layer": 5,
@@ -32009,7 +32021,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2662
+      "num": 2663
     },
     {
       "layer": 5,
@@ -32021,7 +32033,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2663
+      "num": 2664
     },
     {
       "layer": 5,
@@ -32033,7 +32045,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2664
+      "num": 2665
     },
     {
       "layer": 5,
@@ -32045,7 +32057,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2665
+      "num": 2666
     },
     {
       "layer": 5,
@@ -32057,7 +32069,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2666
+      "num": 2667
     },
     {
       "layer": 5,
@@ -32069,7 +32081,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2667
+      "num": 2668
     },
     {
       "layer": 5,
@@ -32081,7 +32093,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2668
+      "num": 2669
     },
     {
       "layer": 5,
@@ -32093,7 +32105,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2669
+      "num": 2670
     },
     {
       "layer": 5,
@@ -32105,7 +32117,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2670
+      "num": 2671
     },
     {
       "layer": 5,
@@ -32117,7 +32129,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2671
+      "num": 2672
     },
     {
       "layer": 5,
@@ -32129,7 +32141,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2672
+      "num": 2673
     },
     {
       "layer": 5,
@@ -32141,7 +32153,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2673
+      "num": 2674
     },
     {
       "layer": 5,
@@ -32153,7 +32165,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2674
+      "num": 2675
     },
     {
       "layer": 5,
@@ -32165,7 +32177,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2675
+      "num": 2676
     },
     {
       "layer": 5,
@@ -32177,7 +32189,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2676
+      "num": 2677
     },
     {
       "layer": 5,
@@ -32189,7 +32201,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2677
+      "num": 2678
     },
     {
       "layer": 5,
@@ -32201,7 +32213,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2678
+      "num": 2679
     },
     {
       "layer": 5,
@@ -32213,7 +32225,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2679
+      "num": 2680
     },
     {
       "layer": 5,
@@ -32225,7 +32237,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2680
+      "num": 2681
     },
     {
       "layer": 5,
@@ -32237,7 +32249,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2681
+      "num": 2682
     },
     {
       "layer": 5,
@@ -32249,7 +32261,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2682
+      "num": 2683
     },
     {
       "layer": 5,
@@ -32261,7 +32273,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2683
+      "num": 2684
     },
     {
       "layer": 5,
@@ -32273,7 +32285,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2684
+      "num": 2685
     },
     {
       "layer": 5,
@@ -32285,7 +32297,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2685
+      "num": 2686
     },
     {
       "layer": 5,
@@ -32297,7 +32309,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2686
+      "num": 2687
     },
     {
       "layer": 5,
@@ -32309,7 +32321,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2687
+      "num": 2688
     },
     {
       "layer": 5,
@@ -32321,7 +32333,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2688
+      "num": 2689
     },
     {
       "layer": 5,
@@ -32333,7 +32345,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2689
+      "num": 2690
     },
     {
       "layer": 5,
@@ -32345,7 +32357,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2690
+      "num": 2691
     },
     {
       "layer": 5,
@@ -32357,7 +32369,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2691
+      "num": 2692
     },
     {
       "layer": 5,
@@ -32369,7 +32381,7 @@
         "ru": "Шаблон брифа, идеи, интервью и картины проекта",
         "en": "Default project brief, idea and interview template"
       },
-      "num": 2692
+      "num": 2693
     },
     {
       "layer": 5,
@@ -32381,7 +32393,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2693
+      "num": 2694
     },
     {
       "layer": 5,
@@ -32393,7 +32405,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2694
+      "num": 2695
     },
     {
       "layer": 5,
@@ -32405,7 +32417,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2695
+      "num": 2696
     },
     {
       "layer": 5,
@@ -32417,7 +32429,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2696
+      "num": 2697
     },
     {
       "layer": 5,
@@ -32429,7 +32441,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2697
+      "num": 2698
     },
     {
       "layer": 5,
@@ -32441,7 +32453,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2698
+      "num": 2699
     },
     {
       "layer": 5,
@@ -32453,7 +32465,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2699
+      "num": 2700
     },
     {
       "layer": 5,
@@ -32465,7 +32477,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2700
+      "num": 2701
     },
     {
       "layer": 5,
@@ -32477,7 +32489,7 @@
         "ru": "Проектный конфиг по умолчанию (профиль, маршрут, модели, правила)",
         "en": "Default project config (profile, route, models, rules)"
       },
-      "num": 2701
+      "num": 2702
     },
     {
       "layer": 5,
@@ -32489,7 +32501,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2702
+      "num": 2703
     },
     {
       "layer": 5,
@@ -32501,7 +32513,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2703
+      "num": 2704
     },
     {
       "layer": 5,
@@ -32513,7 +32525,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2704
+      "num": 2705
     },
     {
       "layer": 5,
@@ -32525,7 +32537,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2705
+      "num": 2706
     },
     {
       "layer": 5,
@@ -32537,7 +32549,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2706
+      "num": 2707
     },
     {
       "layer": 5,
@@ -32549,7 +32561,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2707
+      "num": 2708
     },
     {
       "layer": 5,
@@ -32561,7 +32573,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2708
+      "num": 2709
     },
     {
       "layer": 5,
@@ -32573,7 +32585,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2709
+      "num": 2710
     },
     {
       "layer": 5,
@@ -32585,7 +32597,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2710
+      "num": 2711
     },
     {
       "layer": 5,
@@ -32597,7 +32609,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2711
+      "num": 2712
     },
     {
       "layer": 5,
@@ -32609,7 +32621,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2712
+      "num": 2713
     },
     {
       "layer": 5,
@@ -32621,7 +32633,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2713
+      "num": 2714
     },
     {
       "layer": 5,
@@ -32633,7 +32645,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2714
+      "num": 2715
     },
     {
       "layer": 5,
@@ -32645,7 +32657,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2715
+      "num": 2716
     },
     {
       "layer": 5,
@@ -32657,7 +32669,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2716
+      "num": 2717
     },
     {
       "layer": 5,
@@ -32669,7 +32681,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2717
+      "num": 2718
     },
     {
       "layer": 5,
@@ -32681,7 +32693,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2718
+      "num": 2719
     },
     {
       "layer": 5,
@@ -32693,7 +32705,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2719
+      "num": 2720
     },
     {
       "layer": 5,
@@ -32705,7 +32717,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2720
+      "num": 2721
     },
     {
       "layer": 5,
@@ -32717,7 +32729,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2721
+      "num": 2722
     },
     {
       "layer": 5,
@@ -32729,7 +32741,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2722
+      "num": 2723
     },
     {
       "layer": 5,
@@ -32741,7 +32753,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2723
+      "num": 2724
     },
     {
       "layer": 5,
@@ -32753,7 +32765,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2724
+      "num": 2725
     },
     {
       "layer": 5,
@@ -32765,7 +32777,7 @@
         "ru": "Шаблон одной из 9 базовых целей проекта",
         "en": "Template for one of 9 default project goals"
       },
-      "num": 2725
+      "num": 2726
     },
     {
       "layer": 5,
@@ -32777,7 +32789,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2726
+      "num": 2727
     },
     {
       "layer": 5,
@@ -32789,7 +32801,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2727
+      "num": 2728
     },
     {
       "layer": 5,
@@ -32801,7 +32813,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2728
+      "num": 2729
     },
     {
       "layer": 5,
@@ -32813,7 +32825,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2729
+      "num": 2730
     },
     {
       "layer": 5,
@@ -32825,7 +32837,7 @@
         "ru": "Операционный файл проекта (журнал, роадмап, глоссарий, ценность)",
         "en": "Default project ops file (journal, roadmap, glossary, value)"
       },
-      "num": 2730
+      "num": 2731
     },
     {
       "layer": 5,
@@ -32837,7 +32849,7 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2731
+      "num": 2732
     },
     {
       "layer": 5,
@@ -32849,8 +32861,8 @@
         "ru": "Структура проектных материалов по умолчанию (макапы, референсы, VARS, ADR)",
         "en": "Default project folder template (mockups, reference, VARS, ADR)"
       },
-      "num": 2732
+      "num": 2733
     }
   ],
-  "version": "0.1.11"
+  "version": "0.1.12"
 }

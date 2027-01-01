@@ -68,6 +68,10 @@ The human answers about **Epic 9 (`results`)**; from those answers, `Intent` sha
 
 **No start without thresholds and active goals** (`AGENTS.md` §3): `resources` and `results` must come from the human alone (never drafted for them). **Who confirms:** never the doer (prohibition 1). **Goal close:** only the human confirms a goal reached (prohibition 8).
 
+## Goal Playbook Handoff to Archivist (Epic 2)
+
+Immediately after the human confirms a new or updated `GOAL.md` in **Epic 9 `Intent`**, run `node .forma/scripts/archivist-sync.cjs --sync-goals --goal <goal-id>` (0 tokens: scaffolds `project/docs/<NN-section>/goals/<goal-id>/PLAYBOOK.md` and queues `goal.playbook_needed`) and dispatch **Epic 2 `Archivist`** (`mode: "goal-playbook"`) to document candidate tools, chosen methodology/stack, and execution instructions in `PLAYBOOK.md` before **Epic 6 `Spec`** slices waves (short service contour under `Core`, no extra human gate unless an alert fires).
+
 ## `GOAL.md` Record Rules
 
 - **Fog vs out of scope:** nameable open questions become `decision` cards (Epic 9 `Intent`); unnameable fog stays in `GOAL.md` "Not yet specified" and is never sliced; explicit exclusions live in "Out of scope".

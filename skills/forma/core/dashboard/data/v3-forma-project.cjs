@@ -2306,6 +2306,8 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
     mcpServers: mcpSources,
   };
 
+  const operatorPhrases = buildOperatorPhrases();
+
   const subtabs = [
     { id: 'overview', i18nKey: 'v3.forma.tab.overview', label: '\u041e\u0431\u0449\u0430\u044f', count: nodes.length + helpers.length },
     { id: 'tree', i18nKey: 'v3.forma.tab.tree', label: '\u0414\u0435\u0440\u0435\u0432\u043e', count: nodes.length + helpers.length },
@@ -2315,6 +2317,7 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
     { id: 'roles', i18nKey: 'v3.forma.tab.roles', label: '\u0413\u043e\u0440\u043e\u0434 \u0440\u043e\u043b\u0435\u0439', count: roles.length },
     { id: 'boards', i18nKey: 'v3.forma.tab.boards', label: '10 \u0414\u043e\u0441\u043e\u043a', count: boards.length },
     { id: 'laws', i18nKey: 'v3.forma.tab.laws', label: '\u0417\u0430\u043a\u043e\u043d\u044b 5+20', count: (law.invariants.length || 5) + (law.prohibitions.length || 20) },
+    { id: 'phrases', i18nKey: 'v3.forma.tab.phrases', label: '\u0414\u0435\u0436\u0443\u0440\u043d\u044b\u0435 \u0444\u0440\u0430\u0437\u044b', count: operatorPhrases.length },
     { id: 'models', i18nKey: 'v3.forma.tab.models', label: '\u041c\u043e\u0434\u0435\u043b\u0438', count: Array.isArray(models && models.models) ? models.models.length : 0 },
     { id: 'skills', i18nKey: 'v3.forma.tab.skills', label: '\u0421\u043a\u0438\u043b\u043b\u044b', count: skills.length },
     { id: 'mcp', i18nKey: 'v3.forma.tab.mcp', label: '\u041a\u043e\u043d\u043d\u0435\u043a\u0442\u043e\u0440\u044b', count: connectors.length },
@@ -2373,6 +2376,7 @@ function buildForma(projectRoot, cards, boardsCfg, economyData, guardSummary, mo
     routesCatalog,
     overlays,
     processes,
+    operatorPhrases,
     subtabs,
     prohibitionsCount: law.prohibitions.length || 20,
     invariantsCount: law.invariants.length || 5,
@@ -3134,6 +3138,83 @@ function buildCoreArsenal(projectRoot) {
   };
 }
 
+function buildOperatorPhrases() {
+  return [
+    {
+      id: 'trace-task',
+      category: 'audit',
+      phraseEn: 'Enable through-line audit for this task: <task>',
+      phraseRu: '\u0412\u043a\u043b\u044e\u0447\u0438 \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0439 \u0430\u0443\u0434\u0438\u0442 \u043d\u0430 \u044d\u0442\u0443 \u0437\u0430\u0434\u0430\u0447\u0443: <\u0437\u0430\u0434\u0430\u0447\u0430>',
+      actionEn: 'Enables forma-trace for this card so every visited node and JSON helper returns a self-report in the same single pass.',
+      actionRu: '\u0412\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0439 \u0442\u0440\u0430\u0441\u0441\u0438\u0440\u043e\u0432\u0449\u0438\u043a \u043d\u0430 \u044d\u0442\u0443 \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0443: \u043a\u0430\u0436\u0434\u044b\u0439 \u0432\u044b\u0437\u0432\u0430\u043d\u043d\u044b\u0439 \u0443\u0437\u0435\u043b \u0438 \u043f\u043e\u043c\u043e\u0449\u043d\u0438\u043a \u0437\u0430 \u0442\u043e\u0442 \u0436\u0435 1 \u043f\u0440\u043e\u0445\u043e\u0434 \u0432\u043e\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442 \u0441\u0430\u043c\u043e\u043e\u0442\u0447\u0451\u0442 \u043e \u043f\u043e\u043d\u044f\u0442\u043d\u043e\u0441\u0442\u0438 \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u0439 \u0438 \u0442\u0440\u0435\u043d\u0438\u0438.',
+      holder: 'forma-trace.cjs --on --scope card-NNN',
+    },
+    {
+      id: 'trace-cycle',
+      category: 'audit',
+      phraseEn: 'Enable through-line audit for this cycle',
+      phraseRu: '\u0412\u043a\u043b\u044e\u0447\u0438 \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0439 \u0430\u0443\u0434\u0438\u0442 \u043d\u0430 \u044d\u0442\u043e\u0442 \u043a\u0440\u0443\u0433',
+      actionEn: 'Enables zero-overhead through-line self-reporting across all tasks and waves of the current cycle.',
+      actionRu: '\u0412\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0439 \u0430\u0443\u0434\u0438\u0442 \u043d\u0430 \u0432\u0441\u044e \u0441\u0435\u0440\u0438\u044e \u0437\u0430\u0434\u0430\u0447 \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u043a\u0440\u0443\u0433\u0430 \u0431\u0435\u0437 \u0434\u043e\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u044c\u043d\u044b\u0445 \u0432\u044b\u0437\u043e\u0432\u043e\u0432 \u043c\u043e\u0434\u0435\u043b\u0435\u0439.',
+      holder: 'forma-trace.cjs --on --scope cycle',
+    },
+    {
+      id: 'trace-canary',
+      category: 'audit',
+      phraseEn: 'Run the canary through-line stand',
+      phraseRu: '\u041f\u0440\u043e\u0433\u043e\u043d\u0438 \u0442\u0435\u0441\u0442\u043e\u0432\u044b\u0439 \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0439 \u0441\u0442\u0435\u043d\u0434',
+      actionEn: 'Runs an isolated 10/10 canary check (5 control nodes + 5 JSON helpers) in temporary storage without touching the live board.',
+      actionRu: '\u0417\u0430\u043f\u0443\u0441\u043a\u0430\u0435\u0442 \u0438\u0437\u043e\u043b\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0439 \u0434\u0435\u043c\u043e-\u043f\u0440\u043e\u0433\u043e\u043d \u0432\u0441\u0435\u0445 5 \u0443\u0437\u043b\u043e\u0432 \u0438 5 \u043f\u043e\u043c\u043e\u0449\u043d\u0438\u043a\u043e\u0432 (10/10) \u0432\u043e \u0432\u0440\u0435\u043c\u0435\u043d\u043d\u043e\u0439 \u043f\u0430\u043f\u043a\u0435, \u043d\u0435 \u0442\u0440\u043e\u0433\u0430\u044f \u0436\u0438\u0432\u0443\u044e \u0434\u043e\u0441\u043a\u0443.',
+      holder: 'forma-trace.cjs --canary',
+    },
+    {
+      id: 'trace-report',
+      category: 'audit',
+      phraseEn: 'Show through-line audit report and disable audit',
+      phraseRu: '\u041f\u043e\u043a\u0430\u0436\u0438 \u043e\u0442\u0447\u0451\u0442 \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0433\u043e \u0430\u0443\u0434\u0438\u0442\u0430 \u0438 \u0432\u044b\u043a\u043b\u044e\u0447\u0438 \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0439 \u0430\u0443\u0434\u0438\u0442',
+      actionEn: 'Aggregates recorded node/helper traces (first-pass rate, friction, unclear rules) and turns trace mode off.',
+      actionRu: '\u0421\u043e\u0431\u0438\u0440\u0430\u0435\u0442 \u0441\u0432\u043e\u0434\u043d\u044b\u0439 \u043e\u0442\u0447\u0451\u0442 \u043f\u043e \u0432\u0441\u0435\u043c \u043f\u0440\u043e\u0448\u0435\u0434\u0448\u0438\u043c \u0443\u0437\u043b\u0430\u043c (\u043f\u0440\u043e\u0446\u0435\u043d\u0442 \u0441 1-\u0433\u043e \u043f\u0440\u043e\u0445\u043e\u0434\u0430, \u0443\u0437\u043a\u0438\u0435 \u043c\u0435\u0441\u0442\u0430, \u043d\u0435\u044f\u0441\u043d\u043e\u0441\u0442\u0438) \u0438 \u0432\u044b\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u0442\u0440\u0430\u0441\u0441\u0438\u0440\u043e\u0432\u0449\u0438\u043a.',
+      holder: 'forma-trace.cjs --report / --off',
+    },
+    {
+      id: 'card-runner',
+      category: 'models',
+      phraseEn: 'Use <model> as the executor for this task',
+      phraseRu: '\u041d\u0430 \u044d\u0442\u0443 \u0437\u0430\u0434\u0430\u0447\u0443 \u043f\u043e\u0441\u0442\u0430\u0432\u044c \u0438\u0441\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u0435\u043c <\u043c\u043e\u0434\u0435\u043b\u044c>',
+      actionEn: 'Writes the human-selected model or subscription into card ## Kit -> Model (Layer 3 top priority over presets; reactive Broker suggests an analogue if unavailable).',
+      actionRu: '\u0417\u0430\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442 \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0443\u044e \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u043e\u043c \u043c\u043e\u0434\u0435\u043b\u044c \u0438\u043b\u0438 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443 \u0432 \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0443 (## Kit -> Model, \u043f\u0440\u0438\u043e\u0440\u0438\u0442\u0435\u0442 \u21161 \u043d\u0430\u0434 \u0440\u0435\u0436\u0438\u043c\u0430\u043c\u0438; \u043f\u0440\u0438 \u0441\u0431\u043e\u0435 \u0411\u0440\u043e\u043a\u0435\u0440 \u043f\u0440\u0435\u0434\u043b\u043e\u0436\u0438\u0442 \u0436\u0438\u0432\u043e\u0439 \u0430\u043d\u0430\u043b\u043e\u0433).',
+      holder: 'dispatch-node.cjs (Layer 3)',
+    },
+    {
+      id: 'switch-preset',
+      category: 'models',
+      phraseEn: 'Switch model preset mode to <default | tier2 | tier3 | custom>',
+      phraseRu: '\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438 \u0440\u0435\u0436\u0438\u043c \u043c\u043e\u0434\u0435\u043b\u0435\u0439 \u043d\u0430 <1 | 2 | 3 | 4>',
+      actionEn: 'Switches between the 4 governed Broker modes (5 nodes + 5 helpers) after human confirmation and syncs role mirrors.',
+      actionRu: '\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u043e\u0434\u0438\u043d \u0438\u0437 4 \u043d\u0430\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0445 \u0440\u0435\u0436\u0438\u043c\u043e\u0432 \u0411\u0440\u043e\u043a\u0435\u0440\u0430 (5 \u0443\u0437\u043b\u043e\u0432 + 5 \u043f\u043e\u043c\u043e\u0449\u043d\u0438\u043a\u043e\u0432) \u0438 \u0441\u0438\u043d\u0445\u0440\u043e\u043d\u0438\u0437\u0438\u0440\u0443\u0435\u0442 \u0437\u0435\u0440\u043a\u0430\u043b\u0430 \u0440\u043e\u043b\u0435\u0439.',
+      holder: 'broker-preset.cjs --set-preset',
+    },
+    {
+      id: 'disconnect-sensors',
+      category: 'safety',
+      phraseEn: 'Disconnect sensors',
+      phraseRu: '\u041e\u0442\u043a\u043b\u044e\u0447\u0438 \u0441\u0435\u043d\u0441\u043e\u0440\u0438\u043a\u0443',
+      actionEn: 'Lifts delete-guard or protected-path lock once for one named action, with mandatory record in card ## History (Prohibition 11).',
+      actionRu: '\u0420\u0430\u0437\u043e\u0432\u043e \u0441\u043d\u0438\u043c\u0430\u0435\u0442 \u0437\u0430\u0449\u0438\u0442\u0443 delete-guard / \u0437\u0430\u0449\u0438\u0449\u0451\u043d\u043d\u044b\u0445 \u043f\u0443\u0442\u0435\u0439 \u043d\u0430 \u043e\u0434\u043d\u043e \u043d\u0430\u0437\u0432\u0430\u043d\u043d\u043e\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u0441 \u0437\u0430\u043f\u0438\u0441\u044c\u044e \u0432 ## History \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0438 (\u0417\u0430\u043f\u0440\u0435\u0442 11).',
+      holder: 'guard-delete / Prohibition 11',
+    },
+    {
+      id: 'list-phrases',
+      category: 'help',
+      phraseEn: 'Show operator command phrases',
+      phraseRu: '\u041f\u043e\u043a\u0430\u0436\u0438 \u0434\u0435\u0436\u0443\u0440\u043d\u044b\u0435 \u0444\u0440\u0430\u0437\u044b',
+      actionEn: 'Prints the canonical list of operator trigger phrases and how to invoke test stands, audits, or overrides in chat.',
+      actionRu: '\u0412\u044b\u0432\u043e\u0434\u0438\u0442 \u0432 \u0447\u0430\u0442 \u043f\u0430\u043c\u044f\u0442\u043a\u0443 \u0441\u043e \u0432\u0441\u0435\u043c\u0438 \u0434\u0435\u0436\u0443\u0440\u043d\u044b\u043c\u0438 \u0444\u0440\u0430\u0437\u0430\u043c\u0438 \u0447\u0435\u043b\u043e\u0432\u0435\u043a\u0430 \u0434\u043b\u044f \u0443\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f \u0430\u0443\u0434\u0438\u0442\u043e\u043c, \u0440\u0435\u0436\u0438\u043c\u0430\u043c\u0438 \u043c\u043e\u0434\u0435\u043b\u0435\u0439 \u0438 \u0437\u0430\u0449\u0438\u0442\u043e\u0439.',
+      holder: 'intent.md',
+    },
+  ];
+}
+
 module.exports = {
   collectFormaAndProject,
   parseProjectMeta,
@@ -3153,6 +3234,7 @@ module.exports = {
   buildEngineLaws,
   buildCoreArsenal,
   buildForma,
+  buildOperatorPhrases,
   buildActivePreset,
   parseModelParts,
   buildAdapters,

@@ -154,6 +154,7 @@
     "v3.forma.tab.roles": "Role City",
     "v3.forma.tab.boards": "10 Epics",
     "v3.forma.tab.laws": "Laws",
+    "v3.forma.tab.phrases": "Operator Phrases",
     "v3.forma.tab.models": "Models",
     "v3.forma.tab.skills": "Skills",
     "v3.forma.tab.mcp": "Connectors",
@@ -181,6 +182,17 @@
     "v3.forma.ov.desc.roles": "Specialized executor roles and their bindings",
     "v3.forma.ov.desc.boards": "Epic workshops and flow stewards",
     "v3.forma.ov.desc.laws": "7 sections, 5 invariants, 20 prohibitions & \u00a78 engines",
+    "v3.forma.ov.desc.phrases": "8 quick-copy commands for audit, models, safety & help",
+    "v3.forma.phrases.title": "Operator Command Phrases",
+    "v3.forma.phrases.sub": "Canonical trigger phrases for chat: copy in 1 click to run through-line audits, select models, or invoke overrides.",
+    "v3.forma.phrases.searchPh": "Search phrase, action, or holder...",
+    "v3.forma.phrases.cat.all": "All",
+    "v3.forma.phrases.cat.audit": "Audit",
+    "v3.forma.phrases.cat.models": "Models",
+    "v3.forma.phrases.cat.safety": "Safety",
+    "v3.forma.phrases.cat.help": "Help",
+    "v3.forma.phrases.holder": "Holder",
+    "v3.forma.phrases.empty": "No operator phrases match the current filter.",
     "v3.forma.ov.desc.models": "4 modes, 5 nodes & 5 helpers by harness",
     "v3.forma.ov.desc.skills": "3 skill layers: core, project & harness",
     "v3.forma.ov.desc.mcp": "MCP servers, API bridges & active plugins",
@@ -510,6 +522,7 @@
     "v3.forma.tab.roles": "\u0420\u043e\u043b\u0438",
     "v3.forma.tab.boards": "10 \u042d\u043f\u0438\u043a\u043e\u0432",
     "v3.forma.tab.laws": "\u0417\u0430\u043a\u043e\u043d\u044b",
+    "v3.forma.tab.phrases": "\u0414\u0435\u0436\u0443\u0440\u043d\u044b\u0435 \u0444\u0440\u0430\u0437\u044b",
     "v3.forma.tab.models": "\u041c\u043e\u0434\u0435\u043b\u0438",
     "v3.forma.tab.skills": "\u0421\u043a\u0438\u043b\u043b\u044b",
     "v3.forma.tab.mcp": "\u041a\u043e\u043d\u043d\u0435\u043a\u0442\u043e\u0440\u044b",
@@ -537,6 +550,17 @@
     "v3.forma.ov.desc.roles": "\u0421\u043f\u0435\u0446\u0438\u0430\u043b\u0438\u0437\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0435 \u0440\u043e\u043b\u0438 \u0438\u0441\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u0435\u0439 \u0438 \u0438\u0445 \u043f\u0440\u0438\u0432\u044f\u0437\u043a\u0430",
     "v3.forma.ov.desc.boards": "\u042d\u043f\u0438\u043a\u0438-\u0446\u0435\u0445\u0430 \u0438 \u043a\u0443\u0440\u0430\u0442\u043e\u0440\u044b \u043f\u043e\u0442\u043e\u043a\u043e\u0432 \u0437\u0430\u0434\u0430\u0447",
     "v3.forma.ov.desc.laws": "7 \u043f\u0430\u0440\u0430\u0433\u0440\u0430\u0444\u043e\u0432, 5 \u0438\u043d\u0432\u0430\u0440\u0438\u0430\u043d\u0442\u043e\u0432, 20 \u0437\u0430\u043f\u0440\u0435\u0442\u043e\u0432 \u0438 \u00a78 \u0434\u0432\u0438\u0436\u043a\u043e\u0432",
+    "v3.forma.ov.desc.phrases": "8 \u043a\u043e\u043c\u0430\u043d\u0434 \u0432 1 \u043a\u043b\u0438\u043a: \u0430\u0443\u0434\u0438\u0442, \u043c\u043e\u0434\u0435\u043b\u0438, \u0437\u0430\u0449\u0438\u0442\u0430 \u0438 \u0441\u043f\u0440\u0430\u0432\u043a\u0430",
+    "v3.forma.phrases.title": "\u0414\u0435\u0436\u0443\u0440\u043d\u044b\u0435 \u0444\u0440\u0430\u0437\u044b \u043e\u043f\u0435\u0440\u0430\u0442\u043e\u0440\u0430",
+    "v3.forma.phrases.sub": "\u041a\u0430\u043d\u043e\u043d\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u0444\u0440\u0430\u0437\u044b \u0434\u043b\u044f \u0447\u0430\u0442\u0430: \u043a\u043e\u043f\u0438\u0440\u0443\u0439\u0442\u0435 \u0432 1 \u043a\u043b\u0438\u043a \u0434\u043b\u044f \u0437\u0430\u043f\u0443\u0441\u043a\u0430 \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0433\u043e \u0430\u0443\u0434\u0438\u0442\u0430, \u0432\u044b\u0431\u043e\u0440\u0430 \u043c\u043e\u0434\u0435\u043b\u0435\u0439 \u0438\u043b\u0438 \u0441\u043d\u044f\u0442\u0438\u044f \u0437\u0430\u0449\u0438\u0442\u044b.",
+    "v3.forma.phrases.searchPh": "\u041f\u043e\u0438\u0441\u043a \u043f\u043e \u0444\u0440\u0430\u0437\u0435, \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044e \u0438\u043b\u0438 \u0434\u0435\u0440\u0436\u0430\u0442\u0435\u043b\u044e...",
+    "v3.forma.phrases.cat.all": "\u0412\u0441\u0435",
+    "v3.forma.phrases.cat.audit": "\u0410\u0443\u0434\u0438\u0442",
+    "v3.forma.phrases.cat.models": "\u041c\u043e\u0434\u0435\u043b\u0438",
+    "v3.forma.phrases.cat.safety": "\u0417\u0430\u0449\u0438\u0442\u0430",
+    "v3.forma.phrases.cat.help": "\u0421\u043f\u0440\u0430\u0432\u043a\u0430",
+    "v3.forma.phrases.holder": "\u0414\u0435\u0440\u0436\u0430\u0442\u0435\u043b\u044c",
+    "v3.forma.phrases.empty": "\u041f\u043e \u0442\u0435\u043a\u0443\u0449\u0435\u043c\u0443 \u0444\u0438\u043b\u044c\u0442\u0440\u0443 \u0444\u0440\u0430\u0437\u044b \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u044b.",
     "v3.forma.ov.desc.models": "4 \u0440\u0435\u0436\u0438\u043c\u0430, 5 \u0443\u0437\u043b\u043e\u0432 \u0438 5 \u043f\u043e\u043c\u043e\u0449\u043d\u0438\u043a\u043e\u0432 \u043f\u043e \u0445\u0430\u0440\u043d\u0435\u0441\u0441\u0430\u043c",
     "v3.forma.ov.desc.skills": "3 \u0441\u043b\u043e\u044f \u043d\u0430\u0432\u044b\u043a\u043e\u0432: \u044f\u0434\u0440\u043e, \u043f\u0440\u043e\u0435\u043a\u0442 \u0438 \u0445\u0430\u0440\u043d\u0435\u0441\u0441",
     "v3.forma.ov.desc.mcp": "MCP-\u0441\u0435\u0440\u0432\u0435\u0440\u044b, API-\u043c\u043e\u0441\u0442\u044b \u0438 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0451\u043d\u043d\u044b\u0435 \u043f\u043b\u0430\u0433\u0438\u043d\u044b",
@@ -2782,6 +2806,7 @@
     { id: 'roles', key: 'v3.forma.tab.roles', fb: 'Role City' },
     { id: 'boards', key: 'v3.forma.tab.boards', fb: '10 Boards' },
     { id: 'laws', key: 'v3.forma.tab.laws', fb: 'Laws 5+20' },
+    { id: 'phrases', key: 'v3.forma.tab.phrases', fb: 'Operator Phrases' },
     { id: 'models', key: 'v3.forma.tab.models', fb: 'Models' },
     { id: 'skills', key: 'v3.forma.tab.skills', fb: 'Skills' },
     { id: 'mcp', key: 'v3.forma.tab.mcp', fb: 'Connectors' },
@@ -2808,6 +2833,8 @@
     roleView: 'cards',
     boardClass: 'all',
     lawSearch: '',
+    phraseFilter: 'all',
+    phraseSearch: '',
     modelFilter: 'all',
     modelProvider: 'all',
     modelSearch: '',
@@ -3021,6 +3048,7 @@
       roles: '<circle cx="9.5" cy="8.5" r="3" fill="none" stroke="' + color + '" stroke-width="1.7"/><path d="M4.5 18.5c0-2.8 2.2-5 5-5s5 2.2 5 5" fill="none" stroke="' + color + '" stroke-width="1.7" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2" fill="none" stroke="' + color + '" stroke-width="1.6"/><path d="M16.5 14c1.8 0 3.2 1.4 3.5 3.8" fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linecap="round"/>',
       boards: '<rect x="3.5" y="4.5" width="5" height="15" rx="1.5" fill="none" stroke="' + color + '" stroke-width="1.7"/><rect x="9.5" y="4.5" width="5" height="10" rx="1.5" fill="none" stroke="' + color + '" stroke-width="1.7"/><rect x="15.5" y="4.5" width="5" height="13" rx="1.5" fill="none" stroke="' + color + '" stroke-width="1.7"/>',
       laws: '<path d="M12 4v16M7 8h10M6 8l-2 5h4l-2-5zM18 8l-2 5h4l-2-5zM8.5 20h7" fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+      phrases: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H9l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5v-7z" fill="none" stroke="' + color + '" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 9.5h8M8 12.5h5" stroke="' + color + '" stroke-width="1.6" stroke-linecap="round"/>',
       models: '<polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="none" stroke="' + color + '" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="' + color + '" stroke-width="1.6"/>',
       skills: '<path d="M12 3.5 14.4 9l5.6.6-4.2 3.8 1.2 5.6L12 16l-5 3 1.2-5.6L4 9.6 9.6 9 12 3.5z" fill="none" stroke="' + color + '" stroke-width="1.7" stroke-linejoin="round"/>',
       mcp: '<circle cx="6.5" cy="12" r="2.5" fill="none" stroke="' + color + '" stroke-width="1.7"/><circle cx="17.5" cy="7" r="2.5" fill="none" stroke="' + color + '" stroke-width="1.7"/><circle cx="17.5" cy="17" r="2.5" fill="none" stroke="' + color + '" stroke-width="1.7"/><path d="M8.8 11l6.4-3M8.8 13l6.4 3" stroke="' + color + '" stroke-width="1.6"/>',
@@ -3056,6 +3084,7 @@
       { sub: 'roles', lbl: tr('v3.forma.tab.roles', 'Role City'), val: fmtNum(roles.length), col: '#2b5f8c', desc: tr('v3.forma.ov.desc.roles', 'Specialized executor roles and their bindings') },
       { sub: 'boards', lbl: tr('v3.forma.tab.boards', '10 Boards'), val: String(boards.length || 10), col: '#b47d28', desc: tr('v3.forma.ov.desc.boards', 'Epic workshops and flow stewards') },
       { sub: 'laws', lbl: tr('v3.forma.tab.laws', 'Laws 5+20'), val: '7 \u00a7 \u00b7 ' + (forma.prohibitionsCount || 20), col: '#c45136', desc: tr('v3.forma.ov.desc.laws', '7 sections, 5 invariants, 20 prohibitions & \u00a78 engines') },
+      { sub: 'phrases', lbl: tr('v3.forma.tab.phrases', 'Operator Phrases'), val: fmtNum(Array.isArray(forma.operatorPhrases) ? forma.operatorPhrases.length : 8), col: '#2b5f8c', desc: tr('v3.forma.ov.desc.phrases', '8 quick-copy commands for audit, models, safety & help') },
       { sub: 'models', lbl: tr('v3.forma.tab.models', 'Models'), val: fmtNum(mBundle.models.length), col: '#5c6b7a', desc: tr('v3.forma.ov.desc.models', '4 modes, 5 nodes & 5 helpers by harness') },
       { sub: 'skills', lbl: tr('v3.forma.tab.skills', 'Skills'), val: fmtNum(skills.length), col: '#3b8252', desc: tr('v3.forma.ov.desc.skills', '3 skill layers: core, project & harness') },
       { sub: 'mcp', lbl: tr('v3.forma.tab.mcp', 'Connectors'), val: fmtNum(conns.length), col: '#2b5f8c', desc: tr('v3.forma.ov.desc.mcp', 'MCP servers, API bridges & active plugins') },
@@ -4084,6 +4113,78 @@
     var pos = BRAND_SHEET_POS[k] || BRAND_SHEET_POS['default'];
     var cls = 'v3br-ico is-sprite' + (sizeCls ? ' ' + sizeCls : '');
     return '<span class="' + cls + '" style="' + brandStyleVars(b) + ';background-position:' + pos + ';" title="' + esc(b.label) + '"></span>';
+  }
+
+  function renderFormaPhrases(forma) {
+    var list = Array.isArray(forma && forma.operatorPhrases) ? forma.operatorPhrases.filter(Boolean) : [];
+    var lang = (root.FORMA_I18N && root.FORMA_I18N.lang && String(root.FORMA_I18N.lang).toLowerCase().indexOf('ru') === 0)
+      ? 'ru'
+      : getUiLang();
+    var flt = formaUi.phraseFilter || 'all';
+    var q = String(formaUi.phraseSearch || '').trim().toLowerCase();
+    var cats = [
+      { id: 'all', key: 'v3.forma.phrases.cat.all', fb: 'All' },
+      { id: 'audit', key: 'v3.forma.phrases.cat.audit', fb: 'Audit' },
+      { id: 'models', key: 'v3.forma.phrases.cat.models', fb: 'Models' },
+      { id: 'safety', key: 'v3.forma.phrases.cat.safety', fb: 'Safety' },
+      { id: 'help', key: 'v3.forma.phrases.cat.help', fb: 'Help' }
+    ];
+    var catCounts = { all: list.length, audit: 0, models: 0, safety: 0, help: 0 };
+    list.forEach(function (p) {
+      var c = String(p.category || 'help');
+      if (Object.prototype.hasOwnProperty.call(catCounts, c)) catCounts[c] += 1;
+    });
+    var filtered = list.filter(function (p) {
+      if (flt !== 'all' && String(p.category || '') !== flt) return false;
+      if (!q) return true;
+      var hay = [p.id, p.category, p.phraseEn, p.phraseRu, p.actionEn, p.actionRu, p.holder].join(' ').toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+    var pillCls = function (cat) {
+      if (cat === 'audit') return 'blue';
+      if (cat === 'models') return 'green';
+      if (cat === 'safety') return 'amber';
+      return '';
+    };
+    var chipsHtml = cats.map(function (c) {
+      return '<button type="button" class="v3ggf-chip' + (flt === c.id ? ' active' : '') + '" data-phrase-flt="' + esc(c.id) + '">' +
+        esc(tr(c.key, c.fb)) + ' (' + fmtNum(catCounts[c.id] || 0) + ')</button>';
+    }).join('');
+    var cardsHtml = filtered.length
+      ? '<div class="v3ggf-cards">' + filtered.map(function (p) {
+          var cat = String(p.category || 'help');
+          var catLabel = tr('v3.forma.phrases.cat.' + cat, cat);
+          var phrase = lang === 'ru' ? (p.phraseRu || p.phraseEn || '') : (p.phraseEn || p.phraseRu || '');
+          var action = lang === 'ru' ? (p.actionRu || p.actionEn || '') : (p.actionEn || p.actionRu || '');
+          return '<div class="v3ggf-card" data-phrase-id="' + esc(p.id || '') + '">' +
+            '<div class="v3ggf-panel-head">' +
+              '<span class="v3ggf-pill ' + pillCls(cat) + '">' + esc(catLabel) + '</span>' +
+              '<span class="v3ggf-sub"><code>' + esc(p.id || '') + '</code></span>' +
+            '</div>' +
+            '<div class="v3ggf-cmd">' +
+              '<code>' + esc(phrase) + '</code>' +
+              '<button type="button" class="v3ggf-btn" data-copy-phrase="' + esc(phrase) + '">' + esc(tr('v3.ggf.common.copy', 'Copy')) + '</button>' +
+            '</div>' +
+            '<div class="v3ggf-sub" style="color:var(--ink,#242019);">' + esc(action) + '</div>' +
+            '<div class="v3ggf-sub" style="margin-top:auto;">' + esc(tr('v3.forma.phrases.holder', 'Holder')) + ': <code>' + esc(p.holder || '-') + '</code></div>' +
+          '</div>';
+        }).join('') + '</div>'
+      : '<div class="v3ggf-empty">' + esc(tr('v3.forma.phrases.empty', 'No operator phrases match the current filter.')) + '</div>';
+
+    return (
+      '<div class="v3ggf-panel">' +
+        '<div class="v3ggf-panel-head">' +
+          '<div><h3>' + esc(tr('v3.forma.phrases.title', 'Operator Command Phrases')) + '</h3>' +
+          '<div class="v3ggf-sub">' + esc(tr('v3.forma.phrases.sub', 'Canonical trigger phrases for chat: copy in 1 click to run through-line audits, select models, or invoke overrides.')) + '</div></div>' +
+          '<span class="v3ggf-pill blue">' + fmtNum(filtered.length) + '/' + fmtNum(list.length) + '</span>' +
+        '</div>' +
+        '<div class="v3ggf-controls">' +
+          '<div class="v3ggf-chips">' + chipsHtml + '</div>' +
+          '<input id="v3f-phrase-search" class="v3ggf-search" type="search" value="' + esc(formaUi.phraseSearch || '') + '" placeholder="' + esc(tr('v3.forma.phrases.searchPh', 'Search phrase, action, or holder...')) + '">' +
+        '</div>' +
+        cardsHtml +
+      '</div>'
+    );
   }
 
   function renderFormaModels(forma) {
@@ -6321,6 +6422,7 @@
     else if (formaUi.subtab === 'roles') bodyHtml = renderFormaRoles(forma);
     else if (formaUi.subtab === 'boards') bodyHtml = renderFormaBoards(forma);
     else if (formaUi.subtab === 'laws') bodyHtml = renderFormaLaws(forma);
+    else if (formaUi.subtab === 'phrases') bodyHtml = renderFormaPhrases(forma);
     else if (formaUi.subtab === 'models') bodyHtml = renderFormaModels(forma);
     else if (formaUi.subtab === 'skills') bodyHtml = renderFormaSkills(forma);
     else if (formaUi.subtab === 'mcp') bodyHtml = renderFormaConnectors(forma);
@@ -6704,6 +6806,28 @@
         copyText(btn.getAttribute('data-copy-cmd') || '', btn);
       });
     });
+
+    // Operator Phrases filter, search, 1-click copy
+    host.querySelectorAll('[data-phrase-flt]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        formaUi.phraseFilter = btn.getAttribute('data-phrase-flt') || 'all';
+        renderFormaTab(host, st, { subtab: null });
+      });
+    });
+    var pSearch = host.querySelector('#v3f-phrase-search');
+    if (pSearch) {
+      pSearch.addEventListener('input', function () {
+        formaUi.phraseSearch = pSearch.value;
+        renderFormaTab(host, st, { subtab: null });
+        var nf = host.querySelector('#v3f-phrase-search');
+        if (nf) { nf.focus(); nf.selectionStart = nf.selectionEnd = nf.value.length; }
+      });
+    }
+    host.querySelectorAll('[data-copy-phrase]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        copyText(btn.getAttribute('data-copy-phrase') || '', btn);
+      });
+    });
     host.querySelectorAll('[data-open-script]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var sid = btn.getAttribute('data-open-script');
@@ -6734,6 +6858,7 @@
   }
   root.FORMA_V3_SKILLS_UI = {
     renderFormaSkills: renderFormaSkills,
+    renderFormaPhrases: renderFormaPhrases,
     buildSkillModalParts: buildSkillModalParts,
     openSkillModal: openSkillModal,
     getUiState: function () { return formaUi; },

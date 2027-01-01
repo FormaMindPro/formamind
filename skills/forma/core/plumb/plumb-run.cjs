@@ -364,12 +364,22 @@ function extensionRunDirs(root) {
   return dirs.sort();
 }
 
+function canonicalRunDirs(root) {
+  const dir = path.join(root, '.forma', 'protocol', 'skills', 'forma', 'core', 'agents-canon', 'run');
+  try {
+    if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) return [dir];
+  } catch {
+    // ignore unreadable path
+  }
+  return [];
+}
+
 function buildCatalog(roleDir, extraDirs = []) {
   const byName = new Map();
-  readRolesFromDir(roleDir, byName);
   for (const dir of extraDirs) {
     try { readRolesFromDir(dir, byName); } catch { /* ignore unreadable extension dir */ }
   }
+  readRolesFromDir(roleDir, byName);
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -1090,7 +1100,7 @@ async function main() {
     try {
       const rolesCtx = resolveRolesContext(a);
       ctx.engineId = rolesCtx.engineId;
-      const extraDirs = a.rolesDir ? [] : extensionRunDirs(a.root);
+      const extraDirs = a.rolesDir ? [] : [...extensionRunDirs(a.root), ...canonicalRunDirs(a.root)];
       const roles = buildCatalog(rolesCtx.rolesDir, extraDirs);
       ctx.rolesCount = roles.length;
       const siteHosts = new Set(a.site);
@@ -1151,7 +1161,7 @@ async function main() {
   }
 
   let roles;
-  const extraRoleDirs = a.rolesDir ? [] : extensionRunDirs(a.root);
+  const extraRoleDirs = a.rolesDir ? [] : [...extensionRunDirs(a.root), ...canonicalRunDirs(a.root)];
   try {
     roles = buildCatalog(rolesDir, extraRoleDirs);
     ctx.rolesCount = roles.length;
@@ -1388,7 +1398,7 @@ module.exports = {
   runStep2WithRetry,
   brokerAlert, TAKES_MAX, DOES_NOT_TAKE_MAX, CATALOG_CRITERION_MAX, MAX_PAYLOAD_BYTES,
   FALLBACK_PROVIDER, FALLBACK_MODEL, FALLBACK_ENV_KEY,
-  resolveRolesDir, resolveRolesContext, extensionRunDirs,
+  resolveRolesDir, resolveRolesContext, extensionRunDirs, canonicalRunDirs,
   writeLocalFallbackCatalog, appendPlumbEvent,
   shortHash16, catalogDigest, evaluatePlumbVerdict, countMissesWithRoleDelta, buildWaveMissesBatch,
 };
