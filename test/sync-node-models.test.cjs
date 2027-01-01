@@ -14,8 +14,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const ROOT = path.resolve(__dirname, '..', '..', '..');
-const SCRIPT = path.join(ROOT, '.forma', 'scripts', 'sync-node-models.cjs');
+const PROTO = path.resolve(__dirname, '..');
+const SCRIPT = path.join(PROTO, 'skills', 'forma', 'core', 'scripts', 'sync-node-models.cjs');
 
 function tempBase() {
   const env = process.env.FORMA_TEST_TMP;
@@ -27,7 +27,7 @@ function tempBase() {
 
 function runCli(args) {
   return spawnSync(process.execPath, [SCRIPT].concat(args), {
-    cwd: ROOT,
+    cwd: PROTO,
     encoding: 'utf8',
     windowsHide: true,
   });

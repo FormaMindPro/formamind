@@ -7,10 +7,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const ROOT = path.resolve(__dirname, '..', '..', '..');
-const ARCHIVIST_SYNC = path.join(ROOT, '.forma', 'scripts', 'archivist-sync.cjs');
-const DISPATCH_NODE = path.join(ROOT, '.forma', 'scripts', 'dispatch-node.cjs');
-const OPENCODE_TEST = path.join(ROOT, '.opencode', 'tests', 'test-opencode-adapter.cjs');
+const PROTO = path.resolve(__dirname, '..');
+const CORE = path.join(PROTO, 'skills', 'forma', 'core');
+const ARCHIVIST_SYNC = path.join(CORE, 'scripts', 'archivist-sync.cjs');
+const DISPATCH_NODE = path.join(CORE, 'scripts', 'dispatch-node.cjs');
+const OPENCODE_TEST = path.join(PROTO, 'skills', 'forma', 'adapters', 'opencode', 'tests', 'test-opencode-adapter.cjs');
 
 function tempRoot() {
   const base = process.env.FORMA_TEST_TMP;
@@ -173,7 +174,7 @@ test('3. consolidating a closed card with for-goal:<id> updates Verified Reality
 
 test('4. describer alias resolves to asset-describer.md and opencode adapter keeps 56 roles', () => {
   const { resolveRoleFile } = require(DISPATCH_NODE);
-  const resolved = resolveRoleFile('describer', ROOT);
+  const resolved = resolveRoleFile('describer', PROTO, [path.join(CORE, 'agents-canon')]);
   assert.ok(resolved && path.basename(resolved) === 'asset-describer.md', 'describer resolves to asset-describer.md');
 
   if (fs.existsSync(OPENCODE_TEST)) {

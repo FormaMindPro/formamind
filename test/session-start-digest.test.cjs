@@ -15,10 +15,11 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawnSync } = require('node:child_process');
 
-const ROOT = path.resolve(__dirname, '..', '..', '..');
-const DIGEST_SCRIPT = path.join(ROOT, '.forma', 'scripts', 'session-start-digest.cjs');
+const PROTO = path.resolve(__dirname, '..');
+const CORE = path.join(PROTO, 'skills', 'forma', 'core');
+const DIGEST_SCRIPT = path.join(CORE, 'scripts', 'session-start-digest.cjs');
 const digestMod = require(DIGEST_SCRIPT);
-const dispatchMod = require(path.join(ROOT, '.forma', 'scripts', 'dispatch-node.cjs'));
+const dispatchMod = require(path.join(CORE, 'scripts', 'dispatch-node.cjs'));
 
 function makeTempWorkspace(prefix) {
   const base = process.env.FORMA_TEST_TMP && fs.existsSync(process.env.FORMA_TEST_TMP)
@@ -133,7 +134,7 @@ test('resolveCardMarker resolves frontmatter and deterministic node/card default
 });
 
 test('single-canon check: intent.md references AGENTS.md Decision compass without duplicating 4 Level bullets', () => {
-  const intentPath = path.join(ROOT, '.forma', 'protocol', 'skills', 'forma', 'core', 'agents-canon', 'intent.md');
+  const intentPath = path.join(CORE, 'agents-canon', 'intent.md');
   const intentText = fs.readFileSync(intentPath, 'utf8');
   assert.match(intentText, /AGENTS\.md/);
   assert.match(intentText, /Decision compass/i);

@@ -7,8 +7,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const ROOT = path.resolve(__dirname, '..', '..', '..');
-const CHECK = path.join(ROOT, '.forma', 'board', 'checks', 'goal-status-header.cjs');
+const PROTO = path.resolve(__dirname, '..');
+const CHECK = path.join(PROTO, 'skills', 'forma', 'core', 'board', 'checks', 'goal-status-header.cjs');
 const mod = require(CHECK);
 
 function makeTmp() {
@@ -65,9 +65,21 @@ test('legacy goal without header fails without ROADMAP, passes with ROADMAP, fai
   }
 });
 
-test('live workspace --board check returns 0 findings across all 20 goals', () => {
-  const r = mod.runBoard({ root: ROOT });
-  assert.equal(r.ready, true, JSON.stringify(r.lines.filter((l) => l.status === 'red')));
-  assert.equal(r.red, 0);
-  assert.equal(r.scanned, 20);
+test('runBoard returns 0 findings for valid fixture goals', () => {
+  const dir = makeTmp();
+  try {
+    const g1 = path.join(dir, 'project', 'goals', 'goal-one');
+    const g2 = path.join(dir, 'project', 'goals', 'goal-two');
+    fs.mkdirSync(g1, { recursive: true });
+    fs.mkdirSync(g2, { recursive: true });
+    fs.writeFileSync(path.join(g1, 'GOAL.md'), '---\ndraft: false\n---\n\n# One\n');
+    fs.writeFileSync(path.join(g2, 'GOAL.md'), '# Two\n\n**Status**: `open`\n');
+
+    const r = mod.runBoard({ root: dir });
+    assert.equal(r.ready, true, JSON.stringify(r.lines.filter((l) => l.status === 'red')));
+    assert.equal(r.red, 0);
+    assert.equal(r.scanned, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
