@@ -1,8 +1,8 @@
 <p align="center"><img alt="Forma — logo" src="assets/logo.svg" width="48" height="48"></p>
 
-<h1 align="center">Forma — five-node project management protocol</h1>
+<h1 align="center">Forma Mind — project protocol for humans and AI agents</h1>
 
-<p align="center"><b>For humans and AI agents. Natural workflow: from intent to verified result.</b></p>
+<p align="center"><b>One chat for you. A disciplined team of 10 AI roles behind it — scaling from a single edit to 1,000 parallel agents with clean context and verified results.</b></p>
 
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a></p>
 
@@ -18,532 +18,167 @@
 
 <p align="center"><b><a href="https://formamind.tech/">formamind.tech</a></b> · <a href="https://formamind.pro/">Russian: formamind.pro</a> · <a href="https://github.com/FormaMindPro/formamind">FormaMindPro/formamind</a></p>
 
-[![Forma: natural workflow — from intent to concrete result through five nodes](assets/hero-how-it-works.webp)](https://formamind.tech/)
+[![Forma Mind — Mighty Ten: 5 Control Nodes + 5 Helpers](assets/hero-how-it-works.webp)](https://formamind.tech/)
 
-## What it is
+## What Forma Mind is
 
-Forma is a project management protocol for AI agents. Its thesis: **an agent cannot check itself** — over the long haul, impression replaces fact-based verification. So Forma never lets the doer accept their own work: one node builds, another verifies.
+Forma Mind is a lightweight, flexible project management protocol built around one simple truth: **an AI agent cannot reliably check its own work**. In a long chat, context fills up with old mistakes, focus drifts, and "looks done" quietly replaces real verification.
 
-**Four things set it apart:**
+Forma solves this **by design — in its structure**, not by piling on heavy rules:
 
-1. **Five-node division of labor.** `Intent`, `Spec`, `Kit`, `Run`, `Core` — each owns its part of the work; the result is accepted by someone other than its author.
-2. **Base laws, not advice.** One `AGENTS.md` law for every engine; two thresholds (attempts per task, cards per cycle) agreed before the start; readiness criteria written before execution; clean contexts — the executor gets a clean card and kit, without the history of past failures; spend recorded by fact, never estimated.
-3. **Nine operational zones (epics).** Every card lives in one of nine goal kinds — from analytics to goal achievement — and each epic runs its own cycle.
-4. **Project templates.** Ready-made rails for a specific domain on top of the core — for example `forma-wordpress-novamira` for WordPress work.
+- **One conversation for you, any scale underneath.** You always talk to one agent in one chat (`Intent`). Whether you need a quick answer, a two-file fix, or 1,000 agents building a product in parallel, your experience stays just as simple.
+- **Clean sessions and clean context.** Every executor starts fresh with only the exact task and tools it needs — zero noise from past failures. Dormant roles stay asleep until triggered.
+- **Built-in verification.** Criteria are written before work starts, the doer never approves its own result, and a dedicated auditor checks that finished tasks actually achieved your real goal.
+- **Works with your tools.** Ready for **Claude Code**, **Gemini**, **ZCode**, and **DeepSeek Harness**, with a live Kanban board in VS Code / Antigravity and a local dashboard.
 
-| Node | What it owns |
-|---|---|
-| `Intent` | the session with the human: resources, the goal and the final result |
-| `Spec` | discussion, slicing the goal into cards, model choice |
-| `Kit` | the protocol engine: routes, competencies, role creation |
-| `Run` | the production cycle: structure, docs and code execution |
-| `Core` | independent verification and the whole-cycle verdict |
+---
 
-Every task is a card on a Kanban board with a readiness criterion written in advance.
+## One chat — any scale
 
-**Ready today:** four engines — Claude Code, Gemini, ZCode, DeepSeek Harness; updates rebuild role mirrors and clean stale ones automatically; the installation check separates install integrity from project board findings; a live local dashboard and 440+ protocol tests keep the work observable and the core verified.
+You never pay framework overhead when you don't need it. Forma automatically matches the process to the size of your request:
 
-The protocol already incorporates well-known methodologies: Scrum, 4-D System, GTD, Osterwalder's canvas, the Karpathy rule ([how they map to the five nodes](#why-five-and-nine-correspondence-with-methodologies)).
+| Level | When you use it | What happens |
+|---|---|---|
+| **Level 0 · Question or discussion** | Q&A, code review, brainstorming | Answered straight in chat — **0 cards, 0 scripts**. |
+| **Level 1 · Micro-edit** | Up to 3 small edits in up to 3 files | Logged in one line, applied immediately, diff shown. |
+| **Level 2 · Single task** | One clear deliverable | You confirm the goal & criterion → a matched executor builds it in a clean session → checked & accepted. |
+| **Level 3 · Multi-wave project** | Big features, refactors, full products | Sliced into parallel waves → executed by clean isolated agents → verified & closed as a cycle. |
 
-**The heart of Forma is three actions:**
+---
 
-1. **Understands what needs to be done.** Through an interview, the idea becomes clear.
-2. **Breaks it into understandable steps.** The goal turns into cards with a readiness criterion.
-3. **Sees everything through to completion.** The result is verified, accepted, the cycle closed.
+## The Team of 10: 5 Control Nodes + 5 Helpers
 
-## Requirements
+Instead of one overloaded prompt trying to do everything at once, Forma separates work across **10 focused participants** — **5 control nodes** that make decisions and **5 lightweight helpers** that handle narrow mechanics in the background. Every participant does one job and wakes **only when needed**.
 
-Mandatory requirement: work in **VS Code** or **Antigravity** with the **[Kanban Markdown](https://marketplace.visualstudio.com/items?itemName=LachyFS.kanban-markdown)** (LachyFS) extension. This is the core functionality of the system: the extension renders a board from card-files `.devtool/features/*.md`, nodes move across it, and the user sees the progress of work through it. Without the board, the protocol does not work.
+![Forma Mind Topology — 5 Control Nodes + 5 Helpers with all 10 roles and Decision Compass](assets/topology.webp)
 
-![Kanban Markdown board in VS Code: side panel with task counts by column, columns Backlog, To Do, In Progress, Review, Done; cards showing epic, goal and route labels, and executor node](assets/kanban-board-top.webp)
+### 5 Control Nodes (the core cycle)
 
-| You need | Why |
-|---|---|
-| **VS Code** or **Antigravity** | The editor where the board lives. |
-| **Kanban Markdown** | The board. The installer sets it up automatically (`--board auto`); manually: `code --install-extension LachyFS.kanban-markdown`. |
-| **Claude Code / Gemini / ZCode / DeepSeek Harness** | The engines on which nodes run (Claude Code, Gemini, ZCode, DeepSeek Harness ready; Codex is dormant). |
-| **Node 18+** and **Git** | Installer and protocol scripts. |
-| **`bash`** | Claude Code hooks; on Windows — Git for Windows. Verification: `node .forma/verify/verify-install.cjs`. |
+| Node | Role | What it solves for you |
+|---|---|---|
+| **`Intent`** | Your single point of contact | Holds your goal clearly, talks with you in plain language, handles quick edits, and checks results before showing them. |
+| **`Spec`** | Architect & slicer | Turns large goals into clean, independent cards with clear readiness criteria — so nothing is missed or half-defined. |
+| **`Kit`** | Role builder *(wakes only on miss)* | Builds or upgrades specialized executor roles when no existing role fits, so executors start fully equipped. |
+| **`Run`** | Isolated executor | Does the actual work in a clean session with zero past-failure baggage, and reports only verified facts. |
+| **`Core`** | Independent auditor | Steps back at the end of a cycle to verify root causes and confirm that completed cards actually reached your goal. |
 
-## Quick install
+### 5 Helpers (silent specialists that keep the system clean)
 
-From the project folder, the simplest command — the wizard asks everything:
+| Helper | Role | What it keeps out of your way |
+|---|---|---|
+| **`Plumb`** | Role matcher | Picks the best existing role from the catalog so tasks go straight to `Run` without repeating setup. |
+| **`Broker`** | Model & cost router | Manages model presets and routing economics so simple tasks don't burn expensive models. |
+| **`Archivist`** | Living documentation | Keeps project docs updated from completed work automatically. |
+| **`Describer`** | Asset & resource indexer | Organizes files, mockups, and visual references so agents find inputs immediately. |
+| **`Executor`** | Hygiene & packaging | Runs zero-token test suites, keeps the repository clean, and packages reusable templates. |
 
-```
+---
+
+## Why many files don't mean a heavy system
+
+At first glance, seeing 10 roles, scripts, and folders might look heavy — as if agents are weighed down by extra rules. In practice, it is the exact opposite: **an agent works best when it feels light and unburdened**.
+
+- **Rules exist to coordinate, not to weigh down.** Everything in the repo is organized to coordinate **10 distinct functional nodes** that every real project and undertaking needs anyway — together, they form the **living business model of any project** (goals, architecture, roles, execution, resources, documentation, economics, hygiene, and quality balance).
+- **Nothing extra is loaded into context.** Each role wakes only when its trigger fires and reads only its own narrow piece — so no single agent ever carries the whole system in its head.
+
+## Why this structure works in practice
+
+1. **Clarity is built into the architecture.** Every task has a clear deliverable, a readiness criterion written before execution, and an explicit owner — no vague prompts, no silent guesswork.
+2. **Scales from 1 task to 1,000 agents without chaos.** Because state lives on disk (cards, config, journal) and every `Run` executes in isolation, you can run tasks one by one or in massive parallel waves while still managing everything from a single chat.
+3. **Faster and cheaper over time.** Once `Kit` builds a strong role, `Plumb` routes future tasks straight to `Run`. Spend is tracked by fact, never guessed.
+4. **Honest error recovery.** If something fails, Forma never loops blindly: minor slips get one clear correction, role gaps go back to `Kit`, broken slicing goes to `Spec`, and a repeated diagnosis stops immediately and asks you.
+5. **Hooks hold the rules, agents do the thinking.** Structural guardrails (clean context, delete protection, credential isolation, thresholds) are enforced automatically by scripts and hooks — leaving agents free to focus on your product.
+
+---
+
+## Visual control: Kanban board & local dashboard
+
+Every task is a plain Markdown card in `.devtool/features/` rendered as a live board in **VS Code** or **Antigravity** via [Kanban Markdown](https://marketplace.visualstudio.com/items?itemName=LachyFS.kanban-markdown). A read-only local dashboard (`http://localhost:5050/`) starts automatically with your session to show progress, active nodes, and factual token spend.
+
+![Kanban Markdown board in VS Code](assets/kanban-board-top.webp)
+
+---
+
+## Quick start & installation
+
+**You need:** VS Code or Antigravity with [Kanban Markdown](https://marketplace.visualstudio.com/items?itemName=LachyFS.kanban-markdown), Node 18+, Git (`bash` via Git for Windows on Windows), and at least one supported engine (**Claude Code**, **Gemini**, **ZCode**, or **DeepSeek Harness**).
+
+Run in your project folder — the wizard asks four short questions (engines, project template, Kanban board, document language):
+
+```bash
 npx formamind@latest init
 ```
 
-The wizard asks four questions and then installs:
+### Install flags (all flags combine)
 
-1. **Engines** — `claude` is always the core; `gemini`, `zcode` and `dsh` are ready; `codex` is dormant.
-2. **Project template** — a ready-made route for a work type, or none.
-3. **Kanban board** — find the editor CLIs and install the Kanban Markdown extension (`auto`).
-4. **Document language** — `en` or `ru`.
-
-Then the installer lays the core — `AGENTS.md`, roles, hooks, the board, the dashboard — and prints the next steps: the dashboard link and the interview that opens the first cycle. Re-running the same command updates the installation; `project/` is left untouched.
-
-An example — a WordPress project with the `forma-wordpress-novamira` template and English documents:
-
-```
-npx formamind@latest init --dir my-project --template forma-wordpress-novamira --lang en
-```
-
-The wizard asks the remaining questions; flags already given are not asked again.
-
-**Update an installed project** — the same command without questions:
-
-```
-npx formamind@latest init --yes
-```
-
-An update without `--engines` reinstalls every engine the project's install manifest records, rebuilds the role mirrors and cleans stale ones automatically; `project/` is left untouched. Explicitly, with all engines and English documents:
-
-```
-npx formamind@latest init --engines "claude,zcode,gemini,dsh" --lang en --yes
-```
-
-A pinned version — `npx formamind@0.0.56 init --yes`; every recorded component in one explicit run — `--all`. The full update matrix — [Version and updates](#version-and-updates). Other ways — offline tarball, git clone, the Claude Code plugin and the DSH profile step: [Installation](#installation).
-
-Pick the line for your case — every flag combines with the others:
-
-| What you install | Command |
+| Goal | Command |
 |---|---|
-| Core only — Claude Code | `npx formamind@latest init` |
+| Core only (Claude Code) | `npx formamind@latest init` |
 | Claude + Gemini | `npx formamind@latest init --engines "claude,gemini"` |
 | Claude + ZCode | `npx formamind@latest init --engines "claude,zcode"` |
 | Claude + DeepSeek Harness | `npx formamind@latest init --engines "claude,dsh"` |
 | All ready engines | `npx formamind@latest init --engines "claude,gemini,zcode,dsh"` |
-| A project template | `npx formamind@latest init --template <name>` |
-| Russian documents | `npx formamind@latest init --lang ru` |
-| Without the kanban board | `npx formamind@latest init --board skip` |
+| With built-in `formastack` template | `npx formamind@latest init --template formastack` |
+| Russian / English documents | `npx formamind@latest init --lang ru` / `--lang en` |
+| Without Kanban board extension | `npx formamind@latest init --board skip` |
 | In another folder | `npx formamind@latest init --dir <path>` |
-| No questions (CI) | `npx formamind@latest init --yes` |
-| Adopt existing root files | `npx formamind@latest init --adopt` |
-| Auto-compaction window | `npx formamind@latest init --compact 250000` |
-| A pinned version | `npx formamind@0.0.56 init` |
+| Adopt existing root files into `project/source/` | `npx formamind@latest init --adopt` |
+| Set auto-compaction window | `npx formamind@latest init --compact 250000` (`--compact off` for default) |
+| Non-interactive (CI) | `npx formamind@latest init --yes` |
+| Pinned version | `npx formamind@0.1.3 init --yes` |
 
-A combined example — all engines, English documents, no template, no board, no questions, another folder:
+Combined non-interactive example:
 
+```bash
+npx formamind@latest init --engines "claude,gemini,zcode,dsh" --lang en --template none --board auto --yes --dir <path>
 ```
-npx formamind@latest init --engines "claude,gemini,zcode,dsh" --lang en --template none --board skip --yes --dir <path>
-```
 
-`--engines` takes `claude,gemini,zcode,dsh`; `claude` is always the core, `codex` is dormant. `--template none` is the default. `--dir` is created and defaults to the current folder. Without `--yes` and without a terminal the menu is not shown — defaults for anything missing.
+### Other installation methods
 
-## From the author
+- **Offline tarball (GitHub Releases):** download `formamind-<version>.tgz` and `SHA256SUMS`, verify checksum, then:
+  ```bash
+  npm install -g ./formamind-<version>.tgz
+  forma init
+  ```
+- **Git clone:**
+  ```bash
+  git clone https://github.com/FormaMindPro/formamind.git protocol
+  ```
+  Then in Claude Code: `"read protocol/skills/forma/SKILL.md and install Forma protocol from it"`.
+- **Claude Code plugin:**
+  ```bash
+  claude plugin marketplace add FormaMindPro/formamind
+  claude plugin install forma@forma
+  ```
+  Then run `/forma` in your project.
+- **DeepSeek Harness host bundle:** after installing with `dsh`, register the bundle once in your DSH profile:
+  ```bash
+  plugin_manager install_bundle <root>/.dsh/plugins/forma-dashboard
+  ```
 
-I spent a year studying artificial intelligence and using it as a project management tool. I tried different approaches: spec-driven development, GTD (Getting Things Done), and others. All of them are good and work. But each has its edge:
+## Updates, verification & uninstall
 
-- some are tied to rigid structure and offer little flexibility;
-- others offer plenty of flexibility but lack internal structure.
+Updates never touch `project/`, `.devtool/`, `.forma/living/`, or `.env`, and automatically rebuild role mirrors and clean stale ones.
 
-Forma is built differently: it lets you dig deep and grow tall. Rigidity, flexibility, and scale are built in; there is no project-size limit. Need strict structure — it's there. Need freedom — it's there too. Suitable for any project, from small to large, and for simple tasks if there are more than two or three. Works with multiple agents at once and in a single agent flow.
-
-## Interview: where it all begins
-
-In Forma there is an interview. It is the first of three steps: it turns "there's an idea" into a clear goal. It asks questions until the idea becomes clear; your answers are recorded in `project/brief` as an anchor point. Next, `Spec` breaks the goal into cards with a readiness criterion, and the result is checked against the criterion, accepted by a human, and `Core` evaluates the cycle. Didn't reach it — the cycle repeats on what remains.
-
-![Interview tab of the Forma dashboard](assets/dashboard/dashboard-interview.webp)
-
-## How it works
-
-### In 30 seconds
-
-| What | How |
+| Action | Command |
 |---|---|
-| Who works | Five nodes — five roles of one body: `Intent` → `Spec` → `Kit` → `Run` → `Core`. |
-| What is a task | A card on the board: what to deliver, by what criterion to accept it, how many attempts. |
-| Who accepts | Not the one who did it: `Intent` checks, a human accepts, the cycle is evaluated by `Core`. |
-| What keeps it honest | Base laws in one `AGENTS.md`: thresholds before start, criteria in advance, clean contexts, spend by fact. |
-| Where work lives | Nine epics — operational zones, each with its own cycle; project templates add ready-made rails for a domain. |
-| What makes it more accurate and cheaper | `Plumb` on JEV technology selects a ready role for the task, so preparation is not repeated ([see below](#plumb-and-jev-precise-role-matching)). |
+| Standard update (all engines from `.forma/install-manifest.json`) | `npx formamind@latest init --yes` |
+| Update specific engines explicitly | `npx formamind@latest init --engines "claude,gemini,zcode,dsh" --yes` |
+| Update all recorded components in one run | `npx formamind@latest init --all` |
+| Deliberate rollback to an older version | `npx formamind@0.1.3 init --allow-downgrade` |
+| Update Claude Code plugin | `claude plugin marketplace update forma` then `claude plugin update forma@forma` |
+| Update from git clone | `git -C protocol pull`, then say `"Update Forma"` (or `/forma`) |
+| Sync only project extensions (`project/extensions/`) | `npx formamind@latest extensions` (audit only: `--check`) |
+| Check version & verify installation | `npx formamind@latest --version` · `node .forma/verify/verify-install.cjs` |
+| Start local dashboard manually | `node .forma/dashboard/ensure-running.js` |
+| Uninstall (dry run → actual removal) | `npx formamind@latest uninstall` → `npx formamind@latest uninstall --yes` |
 
-## Who needs it and when
-
-**Needed for any project — from small to large — where work is organized as a process.** Forma manages not a single task, but a project system: a flow of connected tasks, each with a goal, criterion, and verification.
-
-- **Suited for:** a developer or project owner who runs work through an AI agent and wants a verifiable result, not "sort of done"; a project with a flow of tasks, repeating cycles, multiple agents, or sessions; and a small project, if it has more than one task and keeping the thread matters.
-- **Not needed** for a single question or a one-time fix of one file: there's nothing to manage, and the overhead won't pay off.
-
-Simple rule: if you need an answer — ask the agent; if you need to bring a whole project to a result — that's Forma.
-
-## What this is based on: the natural order of things
-
-Forma was born from inspiration by the natural course of nature: the way nature itself orders life, and the way people have built their own lives around it for centuries. The same order underpins modern project management approaches, even if their authors didn't always realize it. That's why any project tool fits into Forma, with no restrictions. The basic ones are already included: Scrum, 4-D System, GTD, Osterwalder's canvas, the Karpathy rule ([how they map to the five nodes](#why-five-and-nine-correspondence-with-methodologies)). The list will grow: over time other tools connected to the same order will be added here.
-
-Forma doesn't invent the order — it takes the one nature itself is built on. Every undertaking passes through the seasons, and each season has its own work: spring directs, summer gives what is desired, autumn defines the environment, winter acts and prepares the next cycle. Above all this is Earth, which holds the whole cycle.
-
-![Five nodes as the natural order: Spec — spring and growth, Intent — summer, sun and bloom, Kit — autumn, grain and tools, Run — winter and ice crystals; in the center Core — Earth, to which all four are connected](assets/nature-cycle.webp)
-
-| Season | Node | What it does |
-|---|---|---|
-| Spring | `Spec` | directs: sets the direction of growth, parts and boundaries, readiness criterion |
-| Summer | `Intent` | desired result: the image of what we want and what we're doing it for |
-| Autumn | `Kit` | defines the environment: draws conclusions about the environment and assembles role, skill, tool, access, data for the task |
-| Winter | `Run` | acts: executes and thereby prepares the ground for the next cycle |
-| Earth | `Core` | holds the cycle: the balance of the four and the verdict on the cycle |
-
-Winter prepares the next spring, so the cycle doesn't end but repeats on the remainder. As in nature, nothing is done out of season, and each node has its own work; it's checked not by the one who did it.
-
-## Five nodes
-
-![Five nodes: Intent slices work through Spec, Kit gathers equipment, Run executes, Intent validates; the human accepts, Core delivers the verdict for the cycle. Plumb is the measure between slicing and execution, not a node.](assets/five-nodes.svg)
-
-The five are one body. Each judges by its pair of criteria; without the second half, the criterion degenerates.
-
-| Node | Judges | Holds to | Loses, if the pair breaks | Border feeling (keeps the balance) |
-|---|---|---|---|---|
-| `Intent` | beautifully | justice | generalization | fear |
-| `Spec` | simply | completely | omission | sadness |
-| `Kit` | naturally | lawfulness | distortion | joy |
-| `Run` | honestly | humanity | substitution | disgust |
-| `Core` | individually | the true path | "the map is not the territory" | anger |
-
-`Plumb` (plumb line) is not a sixth node but a measure: between slicing and execution it reads how well the role fits the task. It decides and confirms nothing; `Spec` decides.
-
-### Five Vectors of Development (depth over breadth)
-
-Every improvement aims to deepen one of five vectors aligned with the five nodes — rather than chasing feature count:
-
-| Node | Vector |
-| --- | --- |
-| `Intent` | **Visualization and Transparency** — see state, links, spend, and outcomes clearly in names, not bare codes |
-| `Spec` | **Economy** — clean contexts, right-sized models, machine-checked criteria before execution |
-| `Kit` | **Tooling and Cohesion** — ready tools, explicit contracts, one canonical source without duplication |
-| `Run` | **Project Templates and Experience** — verified knowledge captured into roles, profiles, and portable templates |
-| `Core` | **Whole-path Integrity** — independent verification, clean zones, factual records, honest cycle verdicts |
-
-Full manifesto: [skills/forma/core/manual/en/03-protocol/MANIFESTO.md](skills/forma/core/manual/en/03-protocol/MANIFESTO.md).
-
-## The work cycle
-
-The work proceeds in a cycle of five nodes. It begins at `Intent` bottom left, then clockwise: `Spec` top left, `Kit` top right, `Run` bottom right; in the center is `Core`. `Plumb` is attached to `Spec`.
-
-![Cycle: bottom left Intent opens the goal, top left Spec slices it into cards, Plumb is attached to Spec and reads whether the role fits; top right Kit gathers the kit, bottom right Run executes; Intent checks, the human accepts, center Core delivers the verdict on the cycle. A failed check returns to Kit, a failed verdict returns to the named node.](assets/cycle.svg)
-
-1. `Intent` opens the goal together with the human.
-2. `Spec` slices the goal into cards and writes the readiness criterion.
-3. `Plumb` reads whether a role from the catalog fits. If it fits, the card goes straight to `Run`.
-4. If it doesn't fit, `Kit` gathers the kit (six units) and creates or fixes the role.
-5. `Run` executes the card.
-6. `Intent` checks the result against the criterion; if it fails, the card returns to `Kit`.
-7. The human accepts the visible result.
-8. `Core` delivers the verdict on the cycle: has the end-image been achieved? If not, a node is named and the cycle repeats on the remainder.
-
-There is no direct return to `Run`: the card is always reassembled by `Kit`.
-
-## Plumb and JEV: precise role matching
-
-To avoid preparing each task from scratch, Forma maintains a **catalog of ready-made roles** for executors — each records which tasks it accepts and which it does not. Between slicing and execution, `Plumb` (the plumb line) works: it reads the card and the catalog and suggests which role fits most precisely.
-
-`Plumb` reads using **JEV** technology — a decision model that does not write text or explain anything, but returns three typed readings:
-
-| Reading | What it returns |
-|---|---|
-| choice | which role is closest, with probability for each |
-| clarity | how clearly the task is formulated |
-| "will take" | whether the leading role will take this particular task, yes or no |
-
-The decision is made not by `Plumb`, but by `Spec`: using thresholds from `project/config/PROJECT.md` (leading role probability and margin over the second). If the role fits — the card goes straight to `Run`, without kitting. If not — `Kit` creates a precise role and adds to the catalog, so with each cycle the share of cards that need `Kit` becomes smaller.
-
-**What this provides:**
-- **Lower preparation costs.** The role is already ready — the task is not assembled from scratch.
-- **Precise use of competencies.** Each task is taken by a role with suitable qualifications, chosen by probability, not by eye.
-- **The catalog grows.** Each `Kit` assembly leaves or expands a role for future tasks.
-
-JEV is the recommended executor for `Plumb`; switched with a single command `node .claude/scripts/plumb-switch.cjs` and requires a key in `.env`. Without a key, on error, or if cleaning is refused, the built-in small model works automatically. Only cleaned card text goes to the external model: values from `VARS/` and `.env` are replaced with names, addresses and tokens are scrubbed (prohibition 17).
-
-## How nodes relate to the Kanban board
-
-The four columns of the board are the four nodes: Backlog — `Spec`, To Do — `Kit`, In Progress — `Run`, Review — `Intent`. The fifth, `Core`, lies beneath the board as a layer and is connected to all four: it holds their balance and delivers the verdict for the cycle. Two arcs above show the paired "gaskets": `Spec` cuts cards for `Run`, and `Kit` prepares infrastructure for the goal that `Intent` defines. `Kit` and `Intent` stand between `Spec` and `Run`, while `Spec` and `Run` stand between `Kit` and `Intent`.
-
-![Kanban board with four vertical columns: Backlog — Spec, To Do — Kit, In Progress — Run, Review — Intent. Above the board are two bidirectional arcs: Spec — Run and Kit — Intent. Beneath the board as a layer lies Core, connected to all four columns.](assets/kanban-nodes.svg)
-
-| Column | Node (`assignee`) | What happens |
-|---|---|---|
-| Backlog | `Spec` | card is cut, readiness criterion recorded |
-| To Do | `Kit` | six units of kit assembled, role selected |
-| In Progress | `Run` | card is executed with the ready kit |
-| Review | `Intent` | result is checked against the criterion and shown to the human |
-| Done (beneath the board) | `Core` | human accepted; `Core` closes the cycle with a verdict |
-
-Returns follow the same columns: if the check fails — the card goes from Review to To Do, to `Kit`; if the verdict is not reached — to the node named by `Core`.
-
-## What a task card looks like
-
-A task is one card: an ordinary `.md` file in `.devtool/features/` that Kanban Markdown displays on the board and opens as a form. It has two layers: service fields at the top and four text zones.
-
-![Card anatomy: four zones — Task, Kit, History, Result; the task has five fields, the kit has six units.](assets/card-anatomy.svg)
-
-```
 ---
-id: "card-NNN-contacts-page"
-status: "in-progress"          # backlog → todo → in-progress → review → done
-priority: "medium"
-assignee: "Run"                # which node holds the card now
-epic: "7. Production channels" # stripe of cards with the same goal kind
-labels: ["goal-channels", "route-7"]   # goal and route
-order: "a0"
----
-# card-NNN · Contacts page
 
-## Task
-NNN · work | page with contact form | form sends email, fields
-are validated, page opens on mobile | 2 attempts | to Intent for review
+## Links & license
 
-## Kit
-Role · Skill · Tool · Access · Data · Model
-
-## History
-- `Spec`, YYYY-MM-DD: stage card — card staged.
-- `Kit`, YYYY-MM-DD: attempt, N tokens, T s — kit assembled.
-
-## Result
-(empty until execution)
-```
-
-| Part | What's in it | Who writes |
-|---|---|---|
-| Service fields | `status` (board column), `assignee` (node holding the card), `epic`, goal and route labels | the node that takes the card |
-| `## Task` | five fields: kind · what it delivers · readiness criterion · attempt budget · where next | `Spec` |
-| `## Kit` | six units: role, skill, tool, access, data, model | `Kit` |
-| `## History` | one line per event: stage, attempt, token cost, return | each node about its own event, does not overwrite others' |
-| `## Result` | what was actually delivered, not chronology | `Run`, when ready |
-
-Cards are moved across columns by nodes: `status` and `assignee` change together. An accepted card goes to `Done`.
-
-## Dashboard
-
-Besides the board in the editor, Forma has its own dashboard — a local project page that starts automatically when the session begins, with the link arriving in the first message. It only displays state: cards are edited on the board. There are eight tabs; below are the top six main ones; two more are "Documentation" (protocol documentation right in the dashboard) and "Graphs" (graphs of the manual, engine, experience, project, and result).
-
-**Dashboard** — progress by epic, critical path, card table.
-
-![Dashboard tab of the Forma dashboard](assets/dashboard/dashboard-dashboard.webp)
-
-**Kanban** — project board with filters by goal, epic, and node.
-
-![Kanban tab of the Forma dashboard](assets/dashboard/dashboard-kanban.webp)
-
-**Interview** — the person's answers before the first goal — anchor point `project/brief`.
-
-![Interview tab of the Forma dashboard](assets/dashboard/dashboard-interview.webp)
-
-**Forma** — card for each node: model, skills, connectors, load.
-
-![Forma tab of the Forma dashboard](assets/dashboard/dashboard-form.webp)
-
-**Economy** — token and cache consumption by nodes and cards.
-
-![Economy tab of the Forma dashboard](assets/dashboard/dashboard-economy.webp)
-
-**Settings** — thresholds, routes, external services.
-
-![Settings tab of the Forma dashboard](assets/dashboard/dashboard-settings.webp)
-
-## Working phrases
-
-You talk to the protocol through `Intent` — the main session. The wording is free-form; only the code phrase is fixed.
-
-| What to say | What happens |
-|---|---|
-| «Отключи сенсорику» ("Disable sensorics") | Code phrase (exactly as written). Grants one-time permission: to remove protection from schema file deletion **or** to step outside the route for a named task. Not a persistent state; a record of this remains in the card history. |
-| "Show the dashboard" | `Intent` gives the dashboard address (`http://localhost:5050/`); it starts with each session, manually — `node .forma/dashboard/ensure-running.js`. |
-| "Update Forma" | Protocol update in the project: `npx formamind@latest init` — the same command; engines come from `.forma/install-manifest.json`. A git clone — `git -C protocol pull` and the phrase; the Claude Code plugin — `claude plugin marketplace update forma` and `claude plugin update forma@forma`; `/forma` does the same. `project/`, board and history remain untouched. |
-| "Remove Forma" / "remove the protocol" | First a dry run with a list: `npx formamind@latest uninstall` — what will be removed (engine folders, `.forma`, `AGENTS.md`, `.env.example`, the installer lines in `.gitignore`) and what will remain (`project/`, `.devtool/`, `.env`, `.mcp.json`). The actual removal — `npx formamind@latest uninstall --yes` — only after a message with the code phrase «Отключи сенсорику» ("Disable sensorics"). |
-| "Access level: minimal / standard / full" | Enables a set of agent permissions; takes effect from the next session. `--show` displays the current level, `--off` removes it. |
-| "Pass the cycle to Core" | Close the epic cycle with a `Core` verdict: normally when the volume threshold is reached, earlier — by your command. |
-| "Let's run the demo cycle" | Two small cards through the entire route in a few minutes; afterward — removed, not counted in statistics. |
-
-## Nodes
-
-| Node | What it does | Judges | Returns to |
-|---|---|---|---|
-| `Intent` | main session with the human: opens the goal, checks the result, presents the cycle | beautifully | to `Kit` when the check fails; to `Spec` if what was done doesn't lead to the goal |
-| `Spec` | slices the goal into cards, writes the criterion | simply | to `Intent` if the end-image allows multiple readings |
-| `Kit` | assembles the kit, creates and repairs roles | naturally | to `Spec` if the issue is in the card, not the kit; to the human if the tool doesn't exist |
-| `Run` | executes with a ready kit | honestly | to `Kit` if a form field is missing |
-| `Core` | verdict on the cycle | individually | to the named node, then the next cycle |
-
-## Why Five and Nine: Correspondence with Methodologies
-
-Forma is not assembled from methodologies — it describes the natural way any collaborative work organizes itself. Therefore, well-known project management systems map onto it as special cases: **five nodes** and **nine types of goal (epics)** — a common framework. Below are the methodologies already mapped; the list is growing.
-
-![One framework — all methodologies: for each node — a Kanban column, season, 4-D System role, GTD step, and Karpathy principle. Osterwalder's canvas corresponds to the nine types of goal, Scrum — to the number of nodes.](assets/methods-map.svg)
-
-| Methodology | How it maps to Forma |
-|---|---|
-| **Karpathy Rule** (four principles of AI agent work) | Real goals — `Intent`; don't overcomplicate — `Spec`; think before executing — `Kit`; do only what is necessary — `Run`. `Core` is not named in the rule — it verifies that the four work together. |
-| **Scrum** (team 5 ± 2) | Exactly five nodes. |
-| **4-D System** | Visionary — `Intent`; directing — `Spec`; including — `Kit`; cultivating — `Run`; neutral center uniting the four — `Core`. |
-| **GTD** | Define — `Intent`; break down — `Spec`; prepare space — `Kit`; execute — `Run`; accept or return — `Intent` and the person; weigh nodes and balance — `Core`. |
-| **Kanban** | Five board columns — five nodes ([diagram above](#how-nodes-relate-to-the-kanban-board)). |
-| **Osterwalder's Canvas** | Nine canvas blocks — nine types of goal, one to one (table below). |
-
-Business model canvas and nine epics:
-
-| № | Epic | Canvas block |
-|---|---|---|
-| 1 | Analytics | Value propositions |
-| 2 | Project structure | Cost structure |
-| 3 | Project protocol | Key activities |
-| 4 | Project resources | Key resources |
-| 5 | Forma balance | Key partners (four nodes under `Core` management) |
-| 6 | Discussion of affairs | Customer relationships |
-| 7 | Production channels | Channels |
-| 8 | Competence segments | Customer segments |
-| 9 | Goal achievement | Revenue streams |
-
-Author's thesis: this framework has no alternative — other methodologies (PMBOK, Kanban, PRINCE2, OKR, Lean, Agile) can be mapped to it the same way. Details in the [guide](#full-documentation).
-
-## Key concepts
-
-| Term | Definition |
-|---|---|
-| Node | One of five roles; each has its own pair of criteria. |
-| Card | A file on the `.devtool/features/` board: Task, Kit, History, Result. |
-| Five fields | Kind and "what it gives" · readiness criterion · attempt budget · where next. |
-| Six kit units | Role, skill, tool, access, data, model. |
-| Epic | A lane of cards of one goal kind; carries no route itself. |
-| Goal | Image of the result; a card has exactly one `goal-…` label. |
-| Route | Nine card paths `route-0…8`, from short to full cycle (`route-7`); `over-1…4` labels alter one link. |
-| Cycle | Accepted cards of an epic that `Core` closes together with a verdict. |
-| Thresholds | Two numbers in `PROJECT.md`: attempts per task, card volume per cycle. |
-| Spend line | A line in `## History`: tokens, cache, time, call id; the caller writes it immediately after return. |
-| Position marker | First line of handoff: `holding course`, `counting cost`, `assembling`, `preserving`. |
-| Purity zones | Files going to other projects contain no traces of the project (prohibition 16). |
-| Prohibitions | 20 fixed rules in `AGENTS.md` §5; the number is a permanent address. |
-| File layers | Engine roles and skills · `.forma/` core · project extensions · `project/` product. |
-
-## Installation
-
-**Requirements:** everything from [requirements](#requirements) — first of all VS Code or Antigravity with the Kanban Markdown extension.
-
-**Method 1 — installer from the npm registry (recommended).** From the project folder:
-
-```
-npx formamind@latest init
-```
-
-The installer asks four questions: engines, project template, kanban board and document language. Engines: `claude` is always the core; `gemini`, `zcode`, `dsh` are ready; `codex` is dormant — not offered and not installed until it is woken in `core/engines.json`. The auto-compaction window is offered by the `project-setup` skill at project setup, not by the installer.
-
-Non-interactive, with every answer and a target folder:
-
-```
-npx formamind@latest init --engines "claude,zcode,gemini,dsh" --lang ru --template none --board auto --yes --dir <path>
-```
-
-`--dir` is created and defaults to the current folder. Without `--yes` and without a terminal the menu is not shown — defaults for anything missing. For CI and audits pin the version: `npx formamind@0.0.56 init`. Releases are published from GitHub Actions with npm provenance.
-
-**Method 2 — offline tarball from the GitHub release.** Where the registry is unavailable, download `formamind-0.0.56.tgz` and `SHA256SUMS` from the release page, verify the checksum (`sha256sum -c SHA256SUMS`; Windows: `Get-FileHash` or `certutil`), then install the pinned version and initialize the project:
-
-```
-npm install -g ./formamind-0.0.56.tgz
-forma init
-```
-
-**Method 3 — git clone.**
-
-```
-git clone https://github.com/FormaMindPro/formamind.git protocol
-```
-
-Then in a Claude Code session: "read protocol/skills/forma/SKILL.md and install Forma protocol from it". Update: `git -C protocol pull`, then "Update Forma".
-
-**Method 4 — Claude Code plugin.**
-
-```
-claude plugin marketplace add FormaMindPro/formamind
-claude plugin install forma@forma
-```
-
-Then in the project: `/forma`. Update the plugin: `claude plugin marketplace update forma`, then `claude plugin update forma@forma`. If the update doesn't appear after `marketplace update`, the plugin cache is stale — use method 2.
-
-**DeepSeek Harness.** After an installation that includes the `dsh` engine the protocol files are in place, but the host bundle is not: the human installs it into the DSH profile. The installer prints the exact command and never touches the profile itself:
-
-```
-plugin_manager install_bundle <root>/.dsh/plugins/forma-dashboard
-```
-
-`<root>` is the project folder. The bundle carries the protocol automation — rule delivery, the deletion guard, the spend ledger.
-
-**Project templates.** A template adds a ready-made route for a work type on top of the core; chosen by installer question. With method 2 they are in `protocol/templates/<name>/`.
-
-**After installation.**
-
-- Dashboard starts with each session; manually: `node .forma/dashboard/ensure-running.js`.
-- Installation check: `node .forma/verify/verify-install.cjs` — it judges the installation itself; project board findings are reported separately and never mark an intact installation as broken.
-- Set two thresholds (attempts, volume) in `project/config/PROJECT.md`.
-- Interview per `project/config/SETUP.md` is conducted by `Intent`; in the first session it offers a short demo cycle.
-
-## File structure after installation
-
-```
-AGENTS.md          the law, §1–7
-.claude/           Claude Code adapter: agents/, hooks/, scripts/, skills/, rules/, settings.json
-.agents/  .zcode/  .dsh/  Gemini, ZCode and DeepSeek Harness adapters (ready); Codex is dormant (not installed)
-.forma/            core: board/, dashboard/, manual/, living/, verify/, extensions/, i18n/,
-                   install-manifest.json, protocol/ (clone with method 2)
-project/           product: config/, brief/, extensions/, cards/, ops/ — updates do not touch
-.devtool/features/ card board; done/ — accepted
-```
-
-Three layers (`AGENTS.md` §6): 1 — engine roles and skills; 2 — `.forma/`, core, one for all projects; 3 — product (`project/`, `.forma/living/`, `.devtool/`), with project extensions in `project/extensions/<engine>/`.
-
-## Version and updates
-
-- **Current version.** `npx formamind@latest --version`; inside a project — the `version` field in `.forma/install-manifest.json`.
-- **Notification.** Once a day at session start, the Claude Code hook compares the version with the latest on GitHub and reports only if GitHub has a newer one. Without network access it stays silent.
-
-**Basic update.** Run the installer again in the project folder:
-
-```
-npx formamind@latest init --yes
-```
-
-An update never touches `project/`, the board, `.forma/living/` or `.env`. Role mirrors are rebuilt for every installed engine and stale mirrors are cleaned automatically — even on a narrow `--engines` update.
-
-**Update matrix.**
-
-| Scenario | Command / behavior |
-|---|---|
-| Usual update | `npx formamind@latest init` — no flags: every engine recorded in `.forma/install-manifest.json` is reinstalled (not `claude` alone); `project/`, the board and `living/` are preserved. |
-| No questions | `npx formamind@latest init --yes` — defaults for anything missing. `--no-adopt` skips the first-install question about moving root files; `--no-dashboard` does not start the dashboard. |
-| Explicit engines | `npx formamind@latest init --engines "claude,gemini,zcode,dsh" --yes` — only the named engines; role mirrors are still rebuilt and stale ones cleaned. |
-| Every recorded component | `npx formamind@latest init --all` — one explicit run; `--engines` wins over `--all`. |
-| Refresh of the same version | The same command, for example `npx formamind@0.0.56 init`: the installer prints "already this version, files refreshed". |
-| Deliberate rollback | A downgrade is blocked by default; `npx formamind@0.0.56 init --allow-downgrade` installs even when this installer is older than the installed version. |
-| "Update Forma" | The phrase in a session via the `/forma` skill; for a git clone — `git -C protocol pull` and the phrase; for the plugin — `claude plugin marketplace update forma` and `claude plugin update forma@forma`. |
-| Only project extensions | `npx formamind@latest extensions` copies `project/extensions/<engine>/` into the engine folders (the project wins on a name clash); `npx formamind@latest extensions --check` only reports missing, stale and hand-edited copies. |
-| After an update | `node .forma/verify/verify-install.cjs` checks the installation; `npx formamind@latest --version` prints the version. The dashboard starts by itself — manually: `node .forma/dashboard/ensure-running.js`. |
-
-**Honest verification.** `node .forma/verify/verify-install.cjs` judges the installation itself; project board findings are reported separately and never mark an intact installation as broken. The same separation directly: `node .claude/scripts/sync-engines.cjs --zones-only`.
-
-**Uninstall.** `npx formamind@latest uninstall` is a dry run: it lists what will be removed (engine folders, `.forma`, `AGENTS.md`, `.env.example`, the installer lines in `.gitignore`) and what will stay (`project/`, `.devtool/`, `.env`, `.mcp.json`). The actual removal — `npx formamind@latest uninstall --yes`; `--dir <path>` points at another folder. The project's own files in the engine folders are moved to `project/extensions/` before removal.
-
-**Verify integrity and provenance.** `npm view formamind@latest dist.integrity` checks the registry tarball hash; `npm audit signatures` verifies npm registry signatures and provenance.
-
-**Auto-compaction window.** The installer asks nothing and writes nothing — the `project-setup` skill offers 250000 tokens (`.claude/settings.json`) at setup and does not overwrite your existing value. `--compact <tokens>` sets a different limit without the wizard, `--compact off` leaves the Claude Code default.
-
-## If something doesn't work
-
-- **The installer produced no output.** Repeat the command; if empty again — delete the `_npx` folder in the npm cache (`npm config get cache`) and repeat. Cause — stale `npx` cache.
-- **Hooks do nothing.** Claude Code runs hooks through `bash`. On Windows install Git for Windows and repeat installation. Check: `node .forma/verify/verify-install.cjs`.
-- **Command blocked by guard-delete hook.** Files and folders of the schema itself (`.claude/`, `.agents/`, `.codex/`, `.devtool/`, `.forma/manual/`, `.forma/living/`, `AGENTS.md`, `PROJECT.md`, any `GOAL.md`) are protected from deletion. To allow exactly one command — use the code phrase from `AGENTS.md` §2.
-
-## Full documentation
-
-- Website: [formamind.pro](https://formamind.pro/) (RU), [formamind.tech](https://formamind.tech/) (EN) — how it works, community.
-- Manual: `.forma/manual/ru/` and `.forma/manual/en/` (in the repository — `skills/forma/core/manual/`).
-- Previous detailed README: [ru](skills/forma/core/manual/ru/archive/README-full.md) · [en](skills/forma/core/manual/en/archive/README-full.md).
-- New engine adapter: [docs/ADAPTER.ru.md](docs/ADAPTER.ru.md).
-
-## Contribution and development
-
-- Protocol commits — English only (prohibition 18); a message with Cyrillic stops `forma-commit.cjs` and the pre-push check.
-- Before release: `npm test` (440+ protocol tests), `npm run lint`, `npm run check:release`.
-- Work happens in the `dev` branch; release to `main` — `forma-commit.cjs --release`.
-- Running the unreleased tree from Git (developers only): `npx --allow-git=all github:FormaMindPro/formamind#v0.0.56 init` — a tag or commit SHA, never `main`; npm 12 needs the explicit `--allow-git=all`.
-
-## License
-
-[MIT](LICENSE)
+- **Website & community:** [formamind.tech](https://formamind.tech/) (EN) · [formamind.pro](https://formamind.pro/) (RU)
+- **Law & full manual:** [skills/forma/core/AGENTS.md](skills/forma/core/AGENTS.md) · [English manual](skills/forma/core/manual/en/README.md) · [Russian manual](skills/forma/core/manual/ru/README.md)
+- **Detailed reference archive:** [en](skills/forma/core/manual/en/archive/README-full.md) · [ru](skills/forma/core/manual/ru/archive/README-full.md)
+- **Contributing:** protocol commits are English only (`npm test`, `npm run lint`, `npm run check:release`).
+- **License:** [MIT](LICENSE)

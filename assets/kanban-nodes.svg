@@ -1,84 +1,93 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640" role="img" aria-labelledby="t d" lang="en">
-<title id="t">How the nodes of Forma connect to the Kanban board</title>
-<desc id="d">A Kanban board with vertical columns: Backlog is Spec, To Do is Kit, In Progress is Run, Review is Intent, Done is accepted work. Two arcs above the board: Spec slices cards for Run, Kit prepares the infrastructure for Intent, which defines the end result. The arcs cross: Kit and Intent are the spacers between Spec and Run, Spec and Run are the spacers between Kit and Intent. Below the board lies Core as a layer tied to every column: it holds the balance and gives the cycle verdict.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-labelledby="t d" lang="en">
+<title id="t">Kanban Board Mapped to Control Nodes and Sleeping Helpers</title>
+<desc id="d">Four Kanban columns correspond to Spec, Kit, Run, and Intent, with Plumb fast-track bypassing Kit on role match, Core beneath the board closing cycles in Done, and sleeping helpers on the side.</desc>
 <style>
-text{font-family:Arial,Helvetica,sans-serif;fill:#f2f6fb;font-size:12px;text-anchor:middle}
-.b{font-family:Consolas,Menlo,monospace;font-weight:700;font-size:18px}
-.h{font-weight:700;font-size:14px}
-.m{fill:#b9cce5}.l{text-anchor:start}
-.col{fill:#183258;stroke:#33527f;stroke-width:1}
+  text{font-family:'Segoe UI',Inter,Arial,sans-serif;fill:#f4ede5;font-size:12px}
+  .mono{font-family:'JetBrains Mono',Consolas,Menlo,monospace}
+  .title{font-size:16.5px;font-weight:700;letter-spacing:.03em}
+  .sub{font-size:10.5px;fill:#aa9e92}
+  .col-t{font-size:13px;font-weight:700;letter-spacing:.05em}
+  .nt{font-size:15px;font-weight:700}
+  .meta{font-size:10.5px;fill:#cfc5b9}
+  .mut{font-size:10px;fill:#aa9e92}
+  .tag{font-size:9.5px;font-weight:700;letter-spacing:.05em}
 </style>
 <defs>
-<marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7be0a8"/></marker>
-<marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffb366"/></marker>
-<marker id="b1" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#7be0a8"/></marker>
-<marker id="b2" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#ffb366"/></marker>
-<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ff8a76"/></marker>
+  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+    <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#13222c" stroke-width="1"/>
+  </pattern>
+  <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#40d98b"/></marker>
+  <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff8a2a"/></marker>
 </defs>
-<rect width="1000" height="640" rx="10" fill="#13294b"/>
-<text class="h" x="500" y="26" style="font-size:15px;fill:#ffc266">How the nodes of Forma connect to the Kanban board</text>
-<path d="M134.0,184 Q378.0,34 622.0,184" fill="none" stroke="#7be0a8" stroke-width="2.5" marker-start="url(#b1)" marker-end="url(#a1)"/>
-<path d="M378.0,184 Q622.0,88 866.0,184" fill="none" stroke="#ffb366" stroke-width="2.5" marker-start="url(#b2)" marker-end="url(#a2)"/>
-<text style="fill:#7be0a8;font-weight:700" x="348.0" y="102" class="">Spec slices cards for Run</text>
-<text style="fill:#ffb366;font-weight:700" x="642.0" y="120">Kit prepares the infrastructure for Intent</text>
-<rect class="col" x="20" y="190" width="228" height="250" rx="8"/>
-<rect x="20" y="190" width="228" height="6" rx="3" fill="#7be0a8"/>
-<text class="h" x="134.0" y="222">Backlog</text>
-<text class="b" x="134.0" y="250" style="fill:#7be0a8">Spec</text>
-<text class="m" x="134.0" y="268" style="font-size:11px">slicing</text>
-<rect x="32" y="286" width="204" height="62" rx="6" fill="#1d3b68" stroke="#7be0a8" stroke-width="2"/>
-<rect x="42" y="298" width="158" height="7" rx="3" fill="#8fb2dc" opacity=".55"/>
-<rect x="42" y="314" width="184" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="42" y="326" width="110" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="32" y="360" width="204" height="62" rx="6" fill="#1d3b68" stroke="#33527f" stroke-width="1"/>
-<rect x="42" y="372" width="158" height="7" rx="3" fill="#8fb2dc" opacity=".55"/>
-<rect x="42" y="388" width="184" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="42" y="400" width="110" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect class="col" x="264" y="190" width="228" height="250" rx="8"/>
-<rect x="264" y="190" width="228" height="6" rx="3" fill="#ffb366"/>
-<text class="h" x="378.0" y="222">To Do</text>
-<text class="b" x="378.0" y="250" style="fill:#ffb366">Kit</text>
-<text class="m" x="378.0" y="268" style="font-size:11px">kitting</text>
-<rect x="276" y="286" width="204" height="62" rx="6" fill="#1d3b68" stroke="#ffb366" stroke-width="2"/>
-<rect x="286" y="298" width="158" height="7" rx="3" fill="#8fb2dc" opacity=".55"/>
-<rect x="286" y="314" width="184" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="286" y="326" width="110" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="276" y="360" width="204" height="62" rx="6" fill="#1d3b68" stroke="#33527f" stroke-width="1"/>
-<rect x="286" y="372" width="158" height="7" rx="3" fill="#8fb2dc" opacity=".55"/>
-<rect x="286" y="388" width="184" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="286" y="400" width="110" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect class="col" x="508" y="190" width="228" height="250" rx="8"/>
-<rect x="508" y="190" width="228" height="6" rx="3" fill="#93c8f7"/>
-<text class="h" x="622.0" y="222">In Progress</text>
-<text class="b" x="622.0" y="250" style="fill:#93c8f7">Run</text>
-<text class="m" x="622.0" y="268" style="font-size:11px">execution</text>
-<rect x="520" y="286" width="204" height="62" rx="6" fill="#1d3b68" stroke="#93c8f7" stroke-width="2"/>
-<rect x="530" y="298" width="158" height="7" rx="3" fill="#8fb2dc" opacity=".55"/>
-<rect x="530" y="314" width="184" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="530" y="326" width="110" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="520" y="360" width="204" height="62" rx="6" fill="#1d3b68" stroke="#33527f" stroke-width="1"/>
-<rect x="530" y="372" width="158" height="7" rx="3" fill="#8fb2dc" opacity=".55"/>
-<rect x="530" y="388" width="184" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="530" y="400" width="110" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect class="col" x="752" y="190" width="228" height="250" rx="8"/>
-<rect x="752" y="190" width="228" height="6" rx="3" fill="#ffd84d"/>
-<text class="h" x="866.0" y="222">Review</text>
-<text class="b" x="866.0" y="250" style="fill:#ffd84d">Intent</text>
-<text class="m" x="866.0" y="268" style="font-size:11px">check</text>
-<rect x="764" y="286" width="204" height="62" rx="6" fill="#1d3b68" stroke="#ffd84d" stroke-width="2"/>
-<rect x="774" y="298" width="158" height="7" rx="3" fill="#8fb2dc" opacity=".55"/>
-<rect x="774" y="314" width="184" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="774" y="326" width="110" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="764" y="360" width="204" height="62" rx="6" fill="#1d3b68" stroke="#33527f" stroke-width="1"/>
-<rect x="774" y="372" width="158" height="7" rx="3" fill="#8fb2dc" opacity=".55"/>
-<rect x="774" y="388" width="184" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<rect x="774" y="400" width="110" height="5" rx="2" fill="#8fb2dc" opacity=".3"/>
-<line x1="134.0" y1="442" x2="134.0" y2="472" stroke="#ff8a76" stroke-width="2" stroke-dasharray="5 4" marker-start="url(#ak)" marker-end="url(#ak)"/>
-<line x1="378.0" y1="442" x2="378.0" y2="472" stroke="#ff8a76" stroke-width="2" stroke-dasharray="5 4" marker-start="url(#ak)" marker-end="url(#ak)"/>
-<line x1="622.0" y1="442" x2="622.0" y2="472" stroke="#ff8a76" stroke-width="2" stroke-dasharray="5 4" marker-start="url(#ak)" marker-end="url(#ak)"/>
-<line x1="866.0" y1="442" x2="866.0" y2="472" stroke="#ff8a76" stroke-width="2" stroke-dasharray="5 4" marker-start="url(#ak)" marker-end="url(#ak)"/>
-<rect x="20" y="474" width="960" height="64" rx="10" fill="#2a2a4a" stroke="#ff8a76" stroke-width="2.5"/>
-<text class="b" x="500" y="502" style="fill:#ff8a76">Core — a layer under the whole board</text>
-<text class="m" x="500" y="522">holds the balance of the four nodes, sees every column and gives the cycle verdict</text>
-<text x="500" y="564" style="font-size:12px;fill:#ffc266">Kit and Intent are the spacers between Spec and Run; Spec and Run are the spacers between Kit and Intent. Intent defines the end, Kit the infrastructure, Spec slices the tasks, Run executes.</text>
+
+<rect width="960" height="470" rx="12" fill="#07080a"/>
+<rect width="960" height="470" rx="12" fill="url(#grid)" opacity=".5"/>
+<rect x="1" y="1" width="958" height="468" rx="11" fill="none" stroke="#1d5b61" stroke-width="1.5"/>
+
+<!-- Header -->
+<rect x="24" y="18" width="912" height="46" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<rect x="24" y="18" width="4" height="46" fill="#2fd6d6"/>
+<text class="title" x="42" y="39">KANBAN BOARD (.devtool/features/) · COLUMNS = NODES</text>
+<text class="sub mono" x="42" y="55">card-move.cjs SYNCS STATUS + ASSIGNEE · PLUMB BYPASSES KIT ON MATCH · CORE CLOSES DONE</text>
+
+<!-- Plumb fast-track arc -->
+<path d="M 134,132 Q 360,72 586,132" fill="none" stroke="#40d98b" stroke-width="2.2" marker-end="url(#ag)"/>
+<rect x="282" y="76" width="166" height="24" rx="12" fill="#0e151e" stroke="#b07cff"/>
+<text class="mono tag" x="365" y="92" text-anchor="middle" fill="#b07cff">PLUMB MATCH -&gt; SKIP KIT</text>
+
+<!-- Return arc -->
+<path d="M 812,132 Q 590,82 362,132" fill="none" stroke="#ff8a2a" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<text class="mono mut" x="645" y="94" fill="#ff8a2a">check failed -&gt; Plumb / Kit</text>
+
+<!-- 4 Columns -->
+<!-- Backlog / Spec -->
+<rect x="28" y="136" width="212" height="196" rx="8" fill="#0a0f16" stroke="#2fd6d6" stroke-width="1.6"/>
+<rect x="28" y="136" width="212" height="32" rx="8" fill="#0e1f26"/>
+<text class="mono col-t" x="134" y="157" text-anchor="middle" fill="#2fd6d6">BACKLOG</text>
+<text class="nt" x="134" y="194" text-anchor="middle">Spec</text>
+<text class="mono mut" x="134" y="212" text-anchor="middle">assignee: Spec</text>
+<text class="meta" x="134" y="242" text-anchor="middle">Wave sliced into cards,</text>
+<text class="meta" x="134" y="259" text-anchor="middle">5 fields &amp; readiness</text>
+<text class="meta" x="134" y="276" text-anchor="middle">criterion written</text>
+<text class="mono mut" x="134" y="314" text-anchor="middle" fill="#2fd6d6">Epic 6 · discussion</text>
+
+<!-- To Do / Kit -->
+<rect x="256" y="136" width="212" height="196" rx="8" fill="#0a0f16" stroke="#4b94ff" stroke-width="1.6"/>
+<rect x="256" y="136" width="212" height="32" rx="8" fill="#0f1b2e"/>
+<text class="mono col-t" x="362" y="157" text-anchor="middle" fill="#4b94ff">TO DO</text>
+<text class="nt" x="362" y="194" text-anchor="middle">Kit</text>
+<text class="mono mut" x="362" y="212" text-anchor="middle">assignee: Kit (on miss)</text>
+<text class="meta" x="362" y="242" text-anchor="middle">Creates / extends Run</text>
+<text class="meta" x="362" y="259" text-anchor="middle">role profile &amp; clears</text>
+<text class="meta" x="362" y="276" text-anchor="middle">role quality gate</text>
+<text class="mono mut" x="362" y="314" text-anchor="middle" fill="#4b94ff">Epic 3 · protocol</text>
+
+<!-- In Progress / Run -->
+<rect x="484" y="136" width="212" height="196" rx="8" fill="#0a0f16" stroke="#40d98b" stroke-width="1.8"/>
+<rect x="484" y="136" width="212" height="32" rx="8" fill="#0c241b"/>
+<text class="mono col-t" x="590" y="157" text-anchor="middle" fill="#40d98b">IN PROGRESS</text>
+<text class="nt" x="590" y="194" text-anchor="middle">Run</text>
+<text class="mono mut" x="590" y="212" text-anchor="middle">assignee: Run (isolated)</text>
+<text class="meta" x="590" y="242" text-anchor="middle">Executes clean card</text>
+<text class="meta" x="590" y="259" text-anchor="middle">with 6 kit units, writes</text>
+<text class="meta" x="590" y="276" text-anchor="middle">verified facts in Result</text>
+<text class="mono mut" x="590" y="314" text-anchor="middle" fill="#40d98b">Epic 7 · channels</text>
+
+<!-- Review / Intent -->
+<rect x="712" y="136" width="220" height="196" rx="8" fill="#0a0f16" stroke="#ff8a2a" stroke-width="1.8"/>
+<rect x="712" y="136" width="220" height="32" rx="8" fill="#26180c"/>
+<text class="mono col-t" x="822" y="157" text-anchor="middle" fill="#ff8a2a">REVIEW</text>
+<text class="nt" x="822" y="194" text-anchor="middle">Intent + Human</text>
+<text class="mono mut" x="822" y="212" text-anchor="middle">assignee: Intent</text>
+<text class="meta" x="822" y="242" text-anchor="middle">Runs check-ready.cjs,</text>
+<text class="meta" x="822" y="259" text-anchor="middle">checks end-image,</text>
+<text class="meta" x="822" y="276" text-anchor="middle">human accepts -&gt; Done</text>
+<text class="mono mut" x="822" y="314" text-anchor="middle" fill="#ff8a2a">Epic 9 · results</text>
+
+<!-- Core layer beneath board -->
+<polygon points="28,354 920,354 932,366 932,444 28,444" fill="#141210" stroke="#ff5a36" stroke-width="1.8"/>
+<rect x="28" y="354" width="5" height="90" fill="#ff5a36"/>
+<text class="mono tag" x="46" y="375" fill="#ff5a36">DONE LAYER BENEATH THE BOARD · EPIC 5 CORE (AUDITOR)</text>
+<text class="meta" x="46" y="398">Accepted cards gather in Done with assignee: Core. At epic volume, Core audits root causes &amp; GOAL.md and closes the cycle together.</text>
+<text class="mono mut" x="46" y="424" fill="#86b4ff">SLEEPING BACKGROUND HELPERS UNDER CORE:  Broker (Epic 1) · Archivist (Epic 2) · Describer (Epic 4) · Executor (Epic 10)</text>
 </svg>

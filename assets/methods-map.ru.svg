@@ -1,65 +1,149 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" width="1000" height="420" role="img" aria-labelledby="t d" lang="ru">
-<title id="t">Один каркас — все методики</title>
-<desc id="d">Сводная карта: для каждого из пяти узлов показано, какая колонка Kanban-доски, какое время года, какая роль 4-D System, какой шаг GTD и какой принцип Карпаты ему соответствуют. Канва Остервальдера соответствует девяти видам цели, Scrum — числу узлов.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-labelledby="t d" lang="ru">
+<title id="t">Один каркас — все методики (5 узлов и 10 эпиков)</title>
+<desc id="d">Соответствие правила Карпаты, Scrum, 4-D System, GTD, канбана и времён года пяти узлам управления, а также 9 блоков канвы Остервальдера (Эпики 1–9) плюс Эпик 10 Executor для гигиены и шаблонов.</desc>
 <style>
-text{font-family:Arial,Helvetica,sans-serif;fill:#f2f6fb;font-size:12px;text-anchor:middle}
-.b{font-family:Consolas,Menlo,monospace;font-weight:700;font-size:17px}
-.h{font-weight:700;font-size:13px}
-.m{fill:#b9cce5}.y{fill:#ffc266}.k{fill:#ff8a76}.c{fill:#93c8f7}.g{fill:#7be0a8}.l{text-anchor:start}.e{text-anchor:end}
-.nd{fill:#1d3b68;stroke:#8fb2dc;stroke-width:1.5}
-.col{fill:#183258;stroke:#33527f;stroke-width:1}
-.fw{fill:none;stroke:#f2f6fb;stroke-width:2}
-.rt{fill:none;stroke:#ffc266;stroke-width:2;stroke-dasharray:6 5}
-.cr{fill:none;stroke:#ff8a76;stroke-width:2;stroke-dasharray:6 5}
+  text{font-family:'Segoe UI',Inter,Arial,sans-serif;fill:#f4ede5;font-size:11.5px}
+  .mono{font-family:'JetBrains Mono',Consolas,Menlo,monospace}
+  .title{font-size:16.5px;font-weight:700;letter-spacing:.02em}
+  .sub{font-size:10.5px;fill:#aa9e92}
+  .hdr{font-size:10.5px;font-weight:700;letter-spacing:.04em;fill:#2fd6d6}
+  .nt{font-size:13.5px;font-weight:700}
+  .meta{font-size:10.5px;fill:#cfc5b9}
+  .mut{font-size:10px;fill:#aa9e92}
+  .tag{font-size:9.5px;font-weight:700;letter-spacing:.04em}
 </style>
 <defs>
-<marker id="af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f2f6fb"/></marker>
-<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffc266"/></marker>
-<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff8a76"/></marker>
+  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+    <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#13222c" stroke-width="1"/>
+  </pattern>
 </defs>
-<rect width="1000" height="420" rx="10" fill="#13294b"/>
-<text class="h c l" x="28" y="44">Узел</text>
-<text class="h c l" x="138" y="44">Колонка Kanban</text>
-<text class="h c l" x="268" y="44">Природа</text>
-<text class="h c l" x="448" y="44">4-D System</text>
-<text class="h c l" x="608" y="44">GTD</text>
-<text class="h c l" x="798" y="44">Правило Карпаты</text>
-<line x1="20" y1="56" x2="980" y2="56" stroke="#33527f" stroke-width="1.5"/>
-<rect class="col" x="20" y="70" width="960" height="46" rx="6"/>
-<text class="b l" x="28" y="99">Spec</text>
-<text class="l" x="138" y="98" style="font-size:12.5px">Backlog</text>
-<text class="l" x="268" y="98" style="font-size:12.5px">весна: направляет</text>
-<text class="l" x="448" y="98" style="font-size:12.5px">направляющий</text>
-<text class="l" x="608" y="98" style="font-size:12.5px">разбить</text>
-<text class="l" x="798" y="98" style="font-size:12.5px">не усложняй</text>
-<rect class="col" x="20" y="126" width="960" height="46" rx="6"/>
-<text class="b l" x="28" y="155">Kit</text>
-<text class="l" x="138" y="154" style="font-size:12.5px">To Do</text>
-<text class="l" x="268" y="154" style="font-size:12.5px">осень: окружение</text>
-<text class="l" x="448" y="154" style="font-size:12.5px">включающий</text>
-<text class="l" x="608" y="154" style="font-size:12.5px">подготовить пространство</text>
-<text class="l" x="798" y="154" style="font-size:12.5px">думай перед выполнением</text>
-<rect class="col" x="20" y="182" width="960" height="46" rx="6"/>
-<text class="b l" x="28" y="211">Run</text>
-<text class="l" x="138" y="210" style="font-size:12.5px">In Progress</text>
-<text class="l" x="268" y="210" style="font-size:12.5px">зима: действие</text>
-<text class="l" x="448" y="210" style="font-size:12.5px">культивирующий</text>
-<text class="l" x="608" y="210" style="font-size:12.5px">выполнить</text>
-<text class="l" x="798" y="210" style="font-size:12.5px">только необходимое</text>
-<rect class="col" x="20" y="238" width="960" height="46" rx="6"/>
-<text class="b l" x="28" y="267">Intent</text>
-<text class="l" x="138" y="266" style="font-size:12.5px">Review</text>
-<text class="l" x="268" y="266" style="font-size:12.5px">лето: желаемое</text>
-<text class="l" x="448" y="266" style="font-size:12.5px">визионер</text>
-<text class="l" x="608" y="266" style="font-size:12.5px">определить; принять</text>
-<text class="l" x="798" y="266" style="font-size:12.5px">реальные цели</text>
-<rect class="col" x="20" y="294" width="960" height="46" rx="6" style="stroke:#ff8a76"/>
-<text class="b k l" x="28" y="323">Core</text>
-<text class="l" x="138" y="322" style="font-size:12.5px">Done</text>
-<text class="l" x="268" y="322" style="font-size:12.5px">Земля: держит круг</text>
-<text class="l" x="448" y="322" style="font-size:12.5px">нейтральный центр</text>
-<text class="l" x="608" y="322" style="font-size:12.5px">взвесить и сбалансировать</text>
-<text class="l" x="798" y="322" style="font-size:12.5px">не назван в правиле</text>
-<text class="l y" x="28" y="374" style="font-size:12.5px">Канва Остервальдера: 9 блоков ↔ 9 видов цели (эпиков) — отдельный ряд, не узел.</text>
-<text class="l y" x="28" y="396" style="font-size:12.5px">Scrum: команда 5 ± 2 ↔ ровно пять узлов.</text>
+
+<rect width="960" height="540" rx="12" fill="#07080a"/>
+<rect width="960" height="540" rx="12" fill="url(#grid)" opacity=".5"/>
+<rect x="1" y="1" width="958" height="538" rx="11" fill="none" stroke="#1d5b61" stroke-width="1.5"/>
+
+<!-- Header -->
+<rect x="24" y="18" width="912" height="46" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<rect x="24" y="18" width="4" height="46" fill="#2fd6d6"/>
+<text class="title" x="42" y="39">ОДИН КАРКАС — ВСЕ МЕТОДИКИ · 5 УЗЛОВ + 10 ЭПИКОВ</text>
+<text class="sub mono" x="42" y="55">SCRUM · ПРАВИЛО КАРПАТЫ · 4-D SYSTEM · GTD · КАНБАН · КАНВА ОСТЕРВАЛЬДЕРА (+ ЭПИК 10 ГИГИЕНА)</text>
+
+<!-- Section 1 -->
+<text class="mono hdr" x="28" y="88">ПЯТЬ УЗЛОВ УПРАВЛЕНИЯ (SCRUM 5 +/- 2 · ПРИРОДНЫЙ ЦИКЛ · МЕТОДИКИ РАБОТЫ)</text>
+
+<rect x="24" y="96" width="912" height="26" rx="4" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="40" y="113" fill="#cfc5b9">УЗЕЛ</text>
+<text class="mono tag" x="148" y="113" fill="#cfc5b9">СЕЗОН</text>
+<text class="mono tag" x="244" y="113" fill="#cfc5b9">КАНБАН</text>
+<text class="mono tag" x="366" y="113" fill="#cfc5b9">4-D SYSTEM</text>
+<text class="mono tag" x="498" y="113" fill="#cfc5b9">ШАГ GTD</text>
+<text class="mono tag" x="652" y="113" fill="#cfc5b9">ПРАВИЛО КАРПАТЫ</text>
+
+<rect x="24" y="126" width="912" height="32" rx="4" fill="#0a0f16" stroke="#ff8a2a" stroke-opacity=".55"/>
+<rect x="24" y="126" width="4" height="32" fill="#ff8a2a"/>
+<text class="nt" x="40" y="147" fill="#ff8a2a">Intent</text>
+<text class="meta" x="148" y="147">Лето</text>
+<text class="meta" x="244" y="147">Review</text>
+<text class="meta" x="366" y="147">Визионер</text>
+<text class="meta" x="498" y="147">Определить и принять</text>
+<text class="meta" x="652" y="147">Начинать с реальной конкретной цели</text>
+
+<rect x="24" y="162" width="912" height="32" rx="4" fill="#0a0f16" stroke="#2fd6d6" stroke-opacity=".55"/>
+<rect x="24" y="162" width="4" height="32" fill="#2fd6d6"/>
+<text class="nt" x="40" y="183" fill="#2fd6d6">Spec</text>
+<text class="meta" x="148" y="183">Весна</text>
+<text class="meta" x="244" y="183">Backlog</text>
+<text class="meta" x="366" y="183">Направляющий</text>
+<text class="meta" x="498" y="183">Разбить на шаги</text>
+<text class="meta" x="652" y="183">Держать простоту, не усложнять</text>
+
+<rect x="24" y="198" width="912" height="32" rx="4" fill="#0a0f16" stroke="#4b94ff" stroke-opacity=".55"/>
+<rect x="24" y="198" width="4" height="32" fill="#4b94ff"/>
+<text class="nt" x="40" y="219" fill="#4b94ff">Kit</text>
+<text class="meta" x="148" y="219">Осень</text>
+<text class="meta" x="244" y="219">To Do (промах)</text>
+<text class="meta" x="366" y="219">Включающий</text>
+<text class="meta" x="498" y="219">Подготовить среду</text>
+<text class="meta" x="652" y="219">Продумать и снарядить до исполнения</text>
+
+<rect x="24" y="234" width="912" height="32" rx="4" fill="#0a0f16" stroke="#40d98b" stroke-opacity=".55"/>
+<rect x="24" y="234" width="4" height="32" fill="#40d98b"/>
+<text class="nt" x="40" y="255" fill="#40d98b">Run</text>
+<text class="meta" x="148" y="255">Зима</text>
+<text class="meta" x="244" y="255">In Progress</text>
+<text class="meta" x="366" y="255">Культивирующий</text>
+<text class="meta" x="498" y="255">Выполнить</text>
+<text class="meta" x="652" y="255">Делать только нужное, писать факты</text>
+
+<rect x="24" y="270" width="912" height="32" rx="4" fill="#141210" stroke="#ff5a36" stroke-opacity=".75"/>
+<rect x="24" y="270" width="4" height="32" fill="#ff5a36"/>
+<text class="nt" x="40" y="291" fill="#ff5a36">Core</text>
+<text class="meta" x="148" y="291">Земля</text>
+<text class="meta" x="244" y="291">Done (слой)</text>
+<text class="meta" x="366" y="291">Нейтральный центр</text>
+<text class="meta" x="498" y="291">Взвесить баланс</text>
+<text class="meta" x="652" y="291">Проверить, дошёл ли круг до GOAL.md</text>
+
+<!-- Section 2 -->
+<text class="mono hdr" x="28" y="330">КАНВА БИЗНЕС-МОДЕЛИ ОСТЕРВАЛЬДЕРА (ЭПИКИ 1–9) + БЕЗТОКЕНОВЫЙ КОНТУР ГИГИЕНЫ (ЭПИК 10)</text>
+
+<rect x="24" y="340" width="176" height="82" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="34" y="357" fill="#86b4ff">ЭПИК 1 · BROKER</text>
+<text class="meta" x="34" y="376" fill="#f4ede5">Аналитика</text>
+<text class="mut" x="34" y="395">Канва: Ценностные</text>
+<text class="mut" x="34" y="409">предложения</text>
+
+<rect x="208" y="340" width="176" height="82" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="218" y="357" fill="#86b4ff">ЭПИК 2 · ARCHIVIST</text>
+<text class="meta" x="218" y="376" fill="#f4ede5">Структура проекта</text>
+<text class="mut" x="218" y="395">Канва: Структура</text>
+<text class="mut" x="218" y="409">издержек</text>
+
+<rect x="392" y="340" width="176" height="82" rx="6" fill="#0a0f16" stroke="#4b94ff"/>
+<text class="mono tag" x="402" y="357" fill="#4b94ff">ЭПИК 3 · KIT</text>
+<text class="meta" x="402" y="376" fill="#f4ede5">Протокол проекта</text>
+<text class="mut" x="402" y="395">Канва: Ключевые</text>
+<text class="mut" x="402" y="409">виды деятельности</text>
+
+<rect x="576" y="340" width="176" height="82" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="586" y="357" fill="#86b4ff">ЭПИК 4 · DESCRIBER</text>
+<text class="meta" x="586" y="376" fill="#f4ede5">Ресурсы проекта</text>
+<text class="mut" x="586" y="395">Канва: Ключевые</text>
+<text class="mut" x="586" y="409">ресурсы</text>
+
+<rect x="760" y="340" width="176" height="82" rx="6" fill="#141210" stroke="#ff5a36"/>
+<text class="mono tag" x="770" y="357" fill="#ff5a36">ЭПИК 5 · CORE</text>
+<text class="meta" x="770" y="376" fill="#f4ede5">Баланс формы</text>
+<text class="mut" x="770" y="395">Канва: Ключевые</text>
+<text class="mut" x="770" y="409">партнёры</text>
+
+<rect x="24" y="432" width="176" height="82" rx="6" fill="#0a0f16" stroke="#2fd6d6"/>
+<text class="mono tag" x="34" y="449" fill="#2fd6d6">ЭПИК 6 · SPEC</text>
+<text class="meta" x="34" y="468" fill="#f4ede5">Разбор дел</text>
+<text class="mut" x="34" y="487">Канва: Отношения</text>
+<text class="mut" x="34" y="501">с клиентами</text>
+
+<rect x="208" y="432" width="176" height="82" rx="6" fill="#0a0f16" stroke="#40d98b"/>
+<text class="mono tag" x="218" y="449" fill="#40d98b">ЭПИК 7 · RUN</text>
+<text class="meta" x="218" y="468" fill="#f4ede5">Каналы производства</text>
+<text class="mut" x="218" y="487">Канва: Каналы</text>
+<text class="mut" x="218" y="501">доставки</text>
+
+<rect x="392" y="432" width="176" height="82" rx="6" fill="#0e151e" stroke="#b07cff"/>
+<text class="mono tag" x="402" y="449" fill="#b07cff">ЭПИК 8 · PLUMB</text>
+<text class="meta" x="402" y="468" fill="#f4ede5">Сегменты компетенций</text>
+<text class="mut" x="402" y="487">Канва: Клиентские</text>
+<text class="mut" x="402" y="501">сегменты</text>
+
+<rect x="576" y="432" width="176" height="82" rx="6" fill="#0a0f16" stroke="#ff8a2a"/>
+<text class="mono tag" x="586" y="449" fill="#ff8a2a">ЭПИК 9 · INTENT</text>
+<text class="meta" x="586" y="468" fill="#f4ede5">Достижение целей</text>
+<text class="mut" x="586" y="487">Канва: Потоки</text>
+<text class="mut" x="586" y="501">доходов</text>
+
+<rect x="760" y="432" width="176" height="82" rx="6" fill="#0e151e" stroke="#86b4ff" stroke-dasharray="5 3"/>
+<text class="mono tag" x="770" y="449" fill="#86b4ff">ЭПИК 10 · EXECUTOR</text>
+<text class="meta" x="770" y="468" fill="#f4ede5">Шаблоны и гигиена</text>
+<text class="mut" x="770" y="487">Тесты без токенов,</text>
+<text class="mut" x="770" y="501">чистота и сборка</text>
 </svg>

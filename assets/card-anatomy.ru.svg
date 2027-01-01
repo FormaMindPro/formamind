@@ -1,41 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-labelledby="t d" lang="ru">
-<title id="t">Устройство карточки</title>
-<desc id="d">Устройство карточки: четыре зоны — Задача, Снаряжение, История, Результат; в задаче пять полей, в снаряжении шесть единиц.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-labelledby="t d" lang="ru">
+<title id="t">Анатомия карточки — служебная шапка и 4 зоны</title>
+<desc id="d">Карточка Формы в .devtool/features/ состоит из YAML-шапки и четырёх зон: Task (5 полей и check-команда), Kit (6 единиц и приоритет модели), дописываемой History с фактическим расходом и Result только с проверенными фактами.</desc>
 <style>
-text{font-family:Arial,Helvetica,sans-serif;fill:#f2f6fb;font-size:12px;text-anchor:middle}
-.h{font-family:Consolas,Menlo,monospace;font-weight:700;font-size:15px}
-.m{fill:#b9cce5}.l{text-anchor:start}.e{text-anchor:end}
-.z{fill:#1d3b68;stroke:#8fb2dc;stroke-width:1.5}
-.ac{fill:#93c8f7}
-.c{fill:#13294b;stroke:#8fb2dc}
+  text{font-family:'Segoe UI',Inter,Arial,sans-serif;fill:#f4ede5;font-size:12px}
+  .mono{font-family:'JetBrains Mono',Consolas,Menlo,monospace}
+  .title{font-size:16.5px;font-weight:700;letter-spacing:.02em}
+  .sub{font-size:10.5px;fill:#aa9e92}
+  .zt{font-size:13.5px;font-weight:700}
+  .meta{font-size:10.5px;fill:#cfc5b9}
+  .mut{font-size:10px;fill:#aa9e92}
+  .tag{font-size:9.5px;font-weight:700;letter-spacing:.04em}
 </style>
-<rect width="900" height="480" rx="10" fill="#13294b"/>
-<text class="h l" x="30" y="34">card-NNN</text>
+<defs>
+  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+    <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#13222c" stroke-width="1"/>
+  </pattern>
+</defs>
 
-<rect class="z" x="30" y="50" width="840" height="100" rx="8"/><rect class="ac" x="30" y="50" width="6" height="100" rx="3"/>
-<text class="h l" x="52" y="76">## Задача</text><text class="m e" x="850" y="76">пишет Spec</text>
-<rect class="c" x="50" y="94" width="152" height="36" rx="6"/><text x="126" y="117">1 · вид</text>
-<rect class="c" x="212" y="94" width="152" height="36" rx="6"/><text x="288" y="117">2 · что даёт</text>
-<rect class="c" x="374" y="94" width="152" height="36" rx="6"/><text x="450" y="117">3 · критерий</text>
-<rect class="c" x="536" y="94" width="152" height="36" rx="6"/><text x="612" y="117">4 · бюджет попыток</text>
-<rect class="c" x="698" y="94" width="152" height="36" rx="6"/><text x="774" y="117">5 · куда дальше</text>
+<rect width="960" height="520" rx="12" fill="#07080a"/>
+<rect width="960" height="520" rx="12" fill="url(#grid)" opacity=".5"/>
+<rect x="1" y="1" width="958" height="518" rx="11" fill="none" stroke="#1d5b61" stroke-width="1.5"/>
 
-<rect class="z" x="30" y="165" width="840" height="100" rx="8"/><rect class="ac" x="30" y="165" width="6" height="100" rx="3"/>
-<text class="h l" x="52" y="191">## Снаряжение</text><text class="m e" x="850" y="191">пишет Kit (или Spec, по готовому профилю)</text>
-<rect class="c" x="50" y="209" width="125" height="36" rx="6"/><text x="112" y="232">1 · роль</text>
-<rect class="c" x="185" y="209" width="125" height="36" rx="6"/><text x="247" y="232">2 · навык</text>
-<rect class="c" x="320" y="209" width="125" height="36" rx="6"/><text x="382" y="232">3 · инструмент</text>
-<rect class="c" x="455" y="209" width="125" height="36" rx="6"/><text x="517" y="232">4 · доступ</text>
-<rect class="c" x="590" y="209" width="125" height="36" rx="6"/><text x="652" y="232">5 · данные</text>
-<rect class="c" x="725" y="209" width="125" height="36" rx="6"/><text x="787" y="232">6 · модель</text>
+<!-- Header -->
+<rect x="24" y="18" width="912" height="46" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<rect x="24" y="18" width="4" height="46" fill="#ff8a2a"/>
+<text class="title" x="42" y="39">АНАТОМИЯ КАРТОЧКИ · ОДИН .md-ФАЙЛ В .devtool/features/</text>
+<text class="sub mono" x="42" y="55">СОСТОЯНИЕ ЖИВЁТ НА ДИСКЕ · RUN ПОЛУЧАЕТ ЧИСТУЮ КАРТОЧКУ БЕЗ ИСТОРИИ ПРОШЛЫХ ПРОВАЛОВ (ЗАПРЕТ 7)</text>
 
-<rect class="z" x="30" y="280" width="840" height="70" rx="8"/><rect class="ac" x="30" y="280" width="6" height="70" rx="3"/>
-<text class="h l" x="52" y="306">## История</text><text class="m e" x="850" y="306">каждый узел добавляет свои строки</text>
-<text class="l" x="52" y="335">Строка расхода на каждый вызов, строки маршрута и этапа. Только дописывается.</text>
+<!-- YAML Frontmatter -->
+<polygon points="24,80 924,80 936,92 936,144 24,144" fill="#0a0f16" stroke="#1d5b61" stroke-width="1.5"/>
+<rect x="24" y="80" width="5" height="64" fill="#86b4ff"/>
+<text class="mono tag" x="42" y="99" fill="#86b4ff">СЛУЖЕБНАЯ ШАПКА (СИНХРОНИЗИРУЕТСЯ ЧЕРЕЗ card-move.cjs)</text>
+<text class="mono meta" x="42" y="120">id: "card-NNN-slug"  ·  status: backlog|todo|in-progress|review|done  ·  assignee: Spec|Kit|Run|Intent|Core</text>
+<text class="mono mut" x="42" y="136">epic: "7. Production channels"  ·  labels: ["goal-..."]  (карточка никогда не прыгает между эпиками)</text>
 
-<rect class="z" x="30" y="365" width="840" height="70" rx="8"/><rect class="ac" x="30" y="365" width="6" height="70" rx="3"/>
-<text class="h l" x="52" y="391">## Результат</text><text class="m e" x="850" y="391">пишет Run после исполнения</text>
-<text class="l" x="52" y="420">Что получилось на деле и чем подтверждено. Пусто до исполнения.</text>
+<!-- Zone 1: Task -->
+<polygon points="24,158 462,158 474,170 474,316 24,316" fill="#0a0f16" stroke="#2fd6d6" stroke-width="1.6"/>
+<rect x="24" y="158" width="5" height="158" fill="#2fd6d6"/>
+<text class="mono tag" x="42" y="177" fill="#2fd6d6">ЗОНА 1 · ## TASK (ПИШЕТ SPEC / INTENT)</text>
+<text class="zt" x="42" y="198">Пять обязательных полей</text>
+<text class="meta" x="42" y="220">1. <tspan fill="#f4ede5" font-weight="600">Вид</tspan> — work, tooling, review, decision</text>
+<text class="meta" x="42" y="238">2. <tspan fill="#f4ede5" font-weight="600">Что даёт</tspan> — конкретный осязаемый артефакт</text>
+<text class="meta" x="42" y="256">3. <tspan fill="#f4ede5" font-weight="600">Критерий готовности</tspan> — + машинный <tspan class="mono" fill="#2fd6d6">check: &lt;cmd&gt;</tspan></text>
+<text class="meta" x="42" y="274">4. <tspan fill="#f4ede5" font-weight="600">Бюджет попыток</tspan> — предел до стопа и перенарезки</text>
+<text class="meta" x="42" y="292">5. <tspan fill="#f4ede5" font-weight="600">Куда дальше</tspan> — принимающий узел / следующая карточка</text>
 
-<text class="m" x="450" y="462">Задача: пять полей. Снаряжение: шесть единиц.</text>
+<!-- Zone 2: Kit -->
+<polygon points="488,158 924,158 936,170 936,316 488,316" fill="#0a0f16" stroke="#4b94ff" stroke-width="1.6"/>
+<rect x="488" y="158" width="5" height="158" fill="#4b94ff"/>
+<text class="mono tag" x="506" y="177" fill="#4b94ff">ЗОНА 2 · ## KIT (ПРИ СОВПАДЕНИИ PLUMB ИЛИ ОТ KIT)</text>
+<text class="zt" x="506" y="198">Шесть единиц комплекта (Run не ищет вслепую)</text>
+<text class="meta" x="506" y="222"><tspan class="mono" fill="#4b94ff">Role</tspan> · профиль роли     |   <tspan class="mono" fill="#4b94ff">Skill</tspan> · нужные навыки</text>
+<text class="meta" x="506" y="242"><tspan class="mono" fill="#4b94ff">Tool</tspan> · скрипты / MCP    |   <tspan class="mono" fill="#4b94ff">Access</tspan> · только статус (без ключей)</text>
+<text class="meta" x="506" y="262"><tspan class="mono" fill="#4b94ff">Data</tspan> · точные входы     |   <tspan class="mono" fill="#4b94ff">Model</tspan> · явная &gt; пресет &gt; fallback</text>
+<text class="mut mono" x="506" y="294">Запрет 10: каждый возврат меняет минимум 1 из 6 единиц Kit</text>
+
+<!-- Zone 3: History -->
+<polygon points="24,332 462,332 474,344 474,458 24,458" fill="#0a0f16" stroke="#b07cff" stroke-width="1.6"/>
+<rect x="24" y="332" width="5" height="126" fill="#b07cff"/>
+<text class="mono tag" x="42" y="351" fill="#b07cff">ЗОНА 3 · ## HISTORY (ТОЛЬКО ДОПИСЫВАЕТСЯ)</text>
+<text class="zt" x="42" y="372">Фактический расход и журнал событий</text>
+<text class="meta" x="42" y="394">- По строке на этап, попытку, возврат или создание роли</text>
+<text class="meta" x="42" y="412">- Реальные токены, кэш, время, call id (никогда «на глаз»)</text>
+<text class="mut mono" x="42" y="438">Срезается перед стартом Run (чистый контекст без шума)</text>
+
+<!-- Zone 4: Result -->
+<polygon points="488,332 924,332 936,344 936,458 488,458" fill="#0a0f16" stroke="#40d98b" stroke-width="1.6"/>
+<rect x="488" y="332" width="5" height="126" fill="#40d98b"/>
+<text class="mono tag" x="506" y="351" fill="#40d98b">ЗОНА 4 · ## RESULT (ПИШЕТ RUN)</text>
+<text class="zt" x="506" y="372">Только проверенные факты, не хронология</text>
+<text class="meta" x="506" y="394">- Точные файлы и артефакты в project/cards/card-NNN/</text>
+<text class="meta" x="506" y="412">- Вывод команд и результаты check-ready.cjs</text>
+<text class="mut mono" x="506" y="438">Никаких тихих догадок — нет входа -&gt; возврат через Plumb</text>
+
+<!-- Footer -->
+<rect x="24" y="472" width="912" height="30" rx="5" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono mut" x="480" y="491" text-anchor="middle" fill="#cfc5b9">МАРКЕРЫ ПОЗИЦИИ ПРИ ПЕРЕДАЧЕ (ВНЕ КАРТОЧКИ):  holding course  ·  counting cost  ·  assembling  ·  preserving</text>
 </svg>

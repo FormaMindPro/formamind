@@ -1,76 +1,126 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 652" width="900" height="652" role="img" aria-labelledby="t d" lang="ru">
-<title id="t">Пять узлов</title>
-<desc id="d">Пять узлов: Intent через Spec нарезает работу, Kit собирает снаряжение, Run исполняет, Intent проверяет; человек принимает, Core выносит вердикт по кругу. Plumb — мера между нарезкой и исполнением, не узел.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" width="960" height="660" role="img" aria-labelledby="t d" lang="ru">
+<title id="t">Топология Forma Mind — 5 узлов управления + 5 JSON-помощников (3 эшелона)</title>
+<desc id="d">Десять параллельных дверей в трёх эшелонах: Эшелон 1 Фронт производства (Intent, Run), Эшелон 2 Масштабирование и аудит (Spec, Core), Эшелон 3 Шлюзы и спящие помощники (Plumb, Kit, Broker, Archivist, Describer, Executor), плюс Компас решений Levels 0–3.</desc>
 <style>
-text{font-family:Arial,Helvetica,sans-serif;fill:#f2f6fb;font-size:11px;text-anchor:middle}
-.b{font-family:Consolas,Menlo,monospace;font-weight:700;font-size:17px}
-.m{fill:#b9cce5}.y{fill:#ffc266}.k{fill:#ff8a76}.c{fill:#93c8f7}.l{text-anchor:start}.e{text-anchor:end}
-.nd{fill:#1d3b68;stroke:#8fb2dc;stroke-width:1.5}
-.ac{fill:#93c8f7}
-.fw{fill:none;stroke:#f2f6fb;stroke-width:2}
-.rt{fill:none;stroke:#ffc266;stroke-width:2;stroke-dasharray:6 5}
-.cr{fill:none;stroke:#ff8a76;stroke-width:2;stroke-dasharray:6 5}
+  text{font-family:'Segoe UI',Inter,Arial,sans-serif;fill:#f4ede5;font-size:12px}
+  .mono{font-family:'JetBrains Mono',Consolas,Menlo,monospace}
+  .title{font-size:17.5px;font-weight:700;letter-spacing:.02em}
+  .sub{font-size:11px;fill:#aa9e92}
+  .ech{font-size:11px;font-weight:700;letter-spacing:.06em;fill:#2fd6d6}
+  .node-t{font-size:15px;font-weight:700}
+  .meta{font-size:10.5px;fill:#cfc5b9}
+  .mut{font-size:10px;fill:#aa9e92}
+  .tag{font-size:9.5px;font-weight:700;letter-spacing:.04em}
 </style>
 <defs>
-<marker id="af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f2f6fb"/></marker>
-<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffc266"/></marker>
-<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff8a76"/></marker>
+  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+    <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#13222c" stroke-width="1"/>
+  </pattern>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#07080a"/>
+    <stop offset="100%" stop-color="#0a0f16"/>
+  </linearGradient>
 </defs>
-<rect width="900" height="652" rx="10" fill="#13294b"/>
 
-<polyline class="cr" points="350,215 244,192" marker-end="url(#ak)"/>
-<polyline class="cr" points="550,215 656,192" marker-end="url(#ak)"/>
-<polyline class="cr" points="350,325 244,448" marker-end="url(#ak)"/>
-<polyline class="cr" points="550,325 656,448" marker-end="url(#ak)"/>
+<rect width="960" height="660" rx="12" fill="url(#bg)"/>
+<rect width="960" height="660" rx="12" fill="url(#grid)" opacity=".55"/>
+<rect x="1" y="1" width="958" height="658" rx="11" fill="none" stroke="#1d5b61" stroke-width="1.5"/>
 
-<polyline class="fw" points="140,450 140,192" marker-end="url(#af)"/>
-<text class="e" x="132" y="325">нарезка</text>
-<polyline class="fw" points="240,130 375,130"/>
-<polyline class="fw" points="525,130 658,130" marker-end="url(#af)"/>
-<text x="592" y="120">снаряжение</text>
-<polyline class="fw" points="760,192 760,448" marker-end="url(#af)"/>
-<text class="l" x="768" y="325">исполнение</text>
-<polyline class="fw" points="658,510 242,510" marker-end="url(#af)"/>
-<text x="450" y="502">проверка</text>
+<!-- Header -->
+<rect x="24" y="20" width="912" height="54" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<rect x="24" y="20" width="4" height="54" fill="#2fd6d6"/>
+<text class="title" x="42" y="44">ТОПОЛОГИЯ FORMA MIND · 5 УЗЛОВ УПРАВЛЕНИЯ + 5 JSON-ПОМОЩНИКОВ</text>
+<text class="sub mono" x="42" y="63">10 ПАРАЛЛЕЛЬНЫХ ДВЕРЕЙ В 3 ЭШЕЛОНАХ · СПЯЩИЕ РОЛИ НЕ ГРУЗЯТ КОНТЕКСТ · СОСТОЯНИЕ НА ДИСКЕ</text>
+<rect x="780" y="33" width="140" height="28" rx="4" fill="#141210" stroke="#ff6a1a"/>
+<text class="mono tag" x="850" y="51" text-anchor="middle" fill="#ffa05a">ЛЁГКИЙ ПО ДИЗАЙНУ</text>
 
-<polyline class="rt" points="190,192 190,448" marker-end="url(#ar)"/>
-<text class="l y" x="198" y="255">образ непригоден</text>
-<polyline class="rt" points="700,448 700,192" marker-end="url(#ar)"/>
-<text class="e y" x="692" y="255">нет поля формы</text>
-<polyline class="rt" points="140,572 140,598 890,598 890,130 862,130" marker-end="url(#ar)"/>
-<text class="y" x="515" y="590">проверка не пройдена: в Kit</text>
+<!-- ECHELON 1 -->
+<text class="mono ech" x="28" y="102">ЭШЕЛОН 1 · ФРОНТ ПРОИЗВОДСТВА (СЮДА ПРИХОДЯТ ЗАПРОСЫ ЧЕЛОВЕКА)</text>
 
-<rect x="375" y="108" width="150" height="44" rx="22" fill="#1d3b68" stroke="#93c8f7" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text class="b" x="450" y="128" style="font-size:14px">Plumb</text>
-<text class="m" x="450" y="144" style="font-size:10.5px">чтение подбора роли</text>
-<text class="c" x="450" y="172">мера, не узел</text>
+<!-- Epic 9 Intent -->
+<polygon points="24,112 456,112 468,124 468,214 24,214" fill="#0a0f16" stroke="#ff8a2a" stroke-width="1.8"/>
+<rect x="24" y="112" width="5" height="102" fill="#ff8a2a"/>
+<text class="mono tag" x="40" y="131" fill="#ff8a2a">ЭПИК 9 · RESULTS · УЗЕЛ УПРАВЛЕНИЯ</text>
+<text class="node-t" x="40" y="152">Intent</text>
+<text class="meta" x="108" y="152">Главная сессия с человеком</text>
+<text class="meta" x="40" y="173">Цели, интервью, решения, микроправки (Level 1), приёмка результата</text>
+<text class="mut mono" x="40" y="196">Судит: красиво / справедливо · Риск: обобщение</text>
 
-<rect class="nd" x="40" y="70" width="200" height="122" rx="8"/><rect class="ac" x="40" y="70" width="6" height="122" rx="3"/>
-<text class="b" x="140" y="98">Spec</text><text class="m" x="140" y="118">нарезает цель</text>
-<text x="140" y="142">судит: просто</text><text x="140" y="158">решает: полно</text><text class="m" x="140" y="176">ломается в: упущение</text>
-<rect class="nd" x="660" y="70" width="200" height="122" rx="8"/><rect class="ac" x="660" y="70" width="6" height="122" rx="3"/>
-<text class="b" x="760" y="98">Kit</text><text class="m" x="760" y="118">собирает снаряжение</text>
-<text x="760" y="142">судит: естественно</text><text x="760" y="158">решает: законно</text><text class="m" x="760" y="176">ломается в: искажение</text>
-<rect class="nd" x="40" y="450" width="200" height="122" rx="8"/><rect class="ac" x="40" y="450" width="6" height="122" rx="3"/>
-<text class="b" x="140" y="478">Intent</text><text class="m" x="140" y="498">говорит с человеком</text>
-<text x="140" y="522">судит: красиво</text><text x="140" y="538">решает: справедливо</text><text class="m" x="140" y="556">ломается в: обобщение</text>
-<rect class="nd" x="660" y="450" width="200" height="122" rx="8"/><rect class="ac" x="660" y="450" width="6" height="122" rx="3"/>
-<text class="b" x="760" y="478">Run</text><text class="m" x="760" y="498">исполняет карточку</text>
-<text x="760" y="522">судит: честно</text><text x="760" y="538">решает: человечно</text><text class="m" x="760" y="556">ломается в: подмену</text>
-<rect x="350" y="215" width="200" height="110" rx="8" fill="#1d3b68" stroke="#ff8a76" stroke-width="2"/>
-<text class="b k" x="450" y="243">Core</text><text class="m" x="450" y="262">судит круг</text>
-<text x="450" y="284">судит: индивидуально</text><text x="450" y="300">решает: верный путь</text><text class="m" x="450" y="316" style="font-size:10px">ломается в: карта не территория</text>
-<text class="k" x="450" y="205" style="font-size:10.5px">не достигнуто: названный узел</text>
+<!-- Epic 7 Run -->
+<polygon points="492,112 924,112 936,124 936,214 492,214" fill="#0a0f16" stroke="#40d98b" stroke-width="1.8"/>
+<rect x="492" y="112" width="5" height="102" fill="#40d98b"/>
+<text class="mono tag" x="508" y="131" fill="#40d98b">ЭПИК 7 · CHANNELS · ИЗОЛИРОВАННЫЙ УЗЕЛ (omitClaudeMd)</text>
+<text class="node-t" x="508" y="152">Run</text>
+<text class="meta" x="554" y="152">Исполнение в чистом контексте</text>
+<text class="meta" x="508" y="173">Получает только чистую карточку + комплект + профиль (без истории провалов)</text>
+<text class="mut mono" x="508" y="196">Судит: честно / человечно · Риск: подмена</text>
 
-<circle cx="450" cy="380" r="8" fill="#f2f6fb"/>
-<path d="M450 388 V412 M436 396 H464 M450 412 L440 428 M450 412 L460 428" stroke="#f2f6fb" stroke-width="3" fill="none" stroke-linecap="round"/>
-<text x="450" y="446" style="font-size:12px">человек</text>
-<polyline class="fw" points="244,480 412,418" marker-end="url(#af)"/>
-<text x="305" y="440">приёмка</text>
-<polyline class="fw" points="450,364 450,328" marker-end="url(#af)"/>
-<text class="l" x="458" y="352">вердикт</text>
+<!-- ECHELON 2 -->
+<text class="mono ech" x="28" y="244">ЭШЕЛОН 2 · МАСШТАБИРОВАНИЕ И АУДИТ ЦИКЛА (ВКЛЮЧАЕТСЯ НА МНОГОВОЛНОВЫХ ЦЕЛЯХ)</text>
 
-<line x1="150" y1="632" x2="190" y2="632" stroke="#f2f6fb" stroke-width="2"/><text class="l m" x="196" y="636">основной ход</text>
-<line x1="350" y1="632" x2="390" y2="632" stroke="#ffc266" stroke-width="2" stroke-dasharray="6 5"/><text class="l m" x="396" y="636">возврат</text>
-<line x1="600" y1="632" x2="640" y2="632" stroke="#ff8a76" stroke-width="2" stroke-dasharray="6 5"/><text class="l m" x="646" y="636">возврат по вердикту Core</text>
+<!-- Epic 6 Spec -->
+<polygon points="24,254 456,254 468,266 468,354 24,354" fill="#0a0f16" stroke="#2fd6d6" stroke-width="1.6"/>
+<rect x="24" y="254" width="5" height="100" fill="#2fd6d6"/>
+<text class="mono tag" x="40" y="273" fill="#2fd6d6">ЭПИК 6 · DISCUSSION · УЗЕЛ УПРАВЛЕНИЯ</text>
+<text class="node-t" x="40" y="294">Spec</text>
+<text class="meta" x="96" y="294">Режет большие цели на волны</text>
+<text class="meta" x="40" y="315">Пишет критерии готовности, разбирает переделки и исчерпанные лимиты</text>
+<text class="mut mono" x="40" y="337">Судит: просто / полно · Риск: пропуск</text>
+
+<!-- Epic 5 Core -->
+<polygon points="492,254 924,254 936,266 936,354 492,354" fill="#0a0f16" stroke="#ff5a36" stroke-width="1.8"/>
+<rect x="492" y="254" width="5" height="100" fill="#ff5a36"/>
+<text class="mono tag" x="508" y="273" fill="#ff5a36">ЭПИК 5 · BALANCE · УЗЕЛ УПРАВЛЕНИЯ (АУДИТОР)</text>
+<text class="node-t" x="508" y="294">Core</text>
+<text class="meta" x="562" y="294">Вердикт по кругу и системный баланс</text>
+<text class="meta" x="508" y="315">Закрывает круг эпика по объёму; проверяет корневую причину и GOAL.md</text>
+<text class="mut mono" x="508" y="337">Судит: индивидуально / истинный путь · Риск: карта != территория</text>
+
+<!-- ECHELON 3 -->
+<text class="mono ech" x="28" y="384">ЭШЕЛОН 3 · ШЛЮЗЫ И ФОНОВЫЕ МАСТЕРСКИЕ (СПЯТ, ПОКА ИХ НЕ ВЫЗОВЕТ СОБЫТИЕ)</text>
+
+<!-- Row 1: Plumb + Kit -->
+<polygon points="24,394 456,394 468,406 468,466 24,466" fill="#0e151e" stroke="#b07cff" stroke-width="1.6" stroke-dasharray="6 3"/>
+<rect x="24" y="394" width="5" height="72" fill="#b07cff"/>
+<text class="mono tag" x="40" y="413" fill="#b07cff">ЭПИК 8 · COMPETENCIES · JSON-ПОМОЩНИК (ШЛЮЗ)</text>
+<text class="node-t" x="40" y="433">Plumb</text>
+<text class="meta" x="104" y="433">Подбирает роль из каталога (JEV / встроенный запасной)</text>
+<text class="mut mono" x="40" y="453">Совпало &gt;= порога -&gt; сразу в Run (Kit пропущен) · Промах -&gt; Эпик 3 Kit</text>
+
+<polygon points="492,394 924,394 936,406 936,466 492,466" fill="#0a0f16" stroke="#4b94ff" stroke-width="1.6"/>
+<rect x="492" y="394" width="5" height="72" fill="#4b94ff"/>
+<text class="mono tag" x="508" y="413" fill="#4b94ff">ЭПИК 3 · PROTOCOL · УЗЕЛ УПРАВЛЕНИЯ (ТОЛЬКО ПРИ ПРОМАХЕ)</text>
+<text class="node-t" x="508" y="433">Kit</text>
+<text class="meta" x="546" y="433">Создаёт или расширяет профили ролей Run + гейт качества</text>
+<text class="mut mono" x="508" y="453">Судит: естественно / законно · Риск: искажение</text>
+
+<!-- Row 2: 4 Background JSON Helpers -->
+<rect x="24" y="480" width="218" height="68" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="36" y="498" fill="#86b4ff">ЭПИК 1 · ПОМОЩНИК (JSON)</text>
+<text class="node-t" x="36" y="518" style="font-size:13.5px">Broker</text>
+<text class="mut" x="36" y="536">models.json, пресеты, экономика</text>
+
+<rect x="255" y="480" width="218" height="68" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="267" y="498" fill="#86b4ff">ЭПИК 2 · ПОМОЩНИК (JSON)</text>
+<text class="node-t" x="267" y="518" style="font-size:13.5px">Archivist</text>
+<text class="mut" x="267" y="536">Обновляет project/docs/ по делам</text>
+
+<rect x="486" y="480" width="218" height="68" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="498" y="498" fill="#86b4ff">ЭПИК 4 · ПОМОЩНИК (JSON)</text>
+<text class="node-t" x="498" y="518" style="font-size:13.5px">Describer</text>
+<text class="mut" x="498" y="536">Индексирует активы и графы</text>
+
+<rect x="717" y="480" width="219" height="68" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="729" y="498" fill="#86b4ff">ЭПИК 10 · ПОМОЩНИК (JSON)</text>
+<text class="node-t" x="729" y="518" style="font-size:13.5px">Executor</text>
+<text class="mut" x="729" y="536">Тесты без токенов, гигиена, экспорт</text>
+
+<!-- Footer: Decision Compass -->
+<rect x="24" y="566" width="912" height="72" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="40" y="586" fill="#2fd6d6">КОМПАС РЕШЕНИЙ (LEVELS 0–3) · БЕЗ ЛИШНЕЙ БЮРОКРАТИИ НА МЕЛКИХ ЗАДАЧАХ</text>
+<text class="meta" x="40" y="608"><tspan class="mono" fill="#ff8a2a" font-weight="700">L0</tspan> Вопрос / анализ: 0 карточек</text>
+<text class="meta" x="248" y="608"><tspan class="mono" fill="#ff8a2a" font-weight="700">L1</tspan> Микроправка (&lt;=3 файлов): 1 строка</text>
+<text class="meta" x="514" y="608"><tspan class="mono" fill="#40d98b" font-weight="700">L2</tspan> Одна задача: Эпик 7 Run</text>
+<text class="meta" x="708" y="608"><tspan class="mono" fill="#2fd6d6" font-weight="700">L3</tspan> Волны: 6 -&gt; 8 -&gt; 7 -&gt; 5</text>
+<text class="mut mono" x="40" y="627">MINIMAL CORE: (1) Принимает другой · (2) Критерий до старта · (3) Лимит попыток · (4) Нет возврата в Run напрямую · (5) Вердикт Core</text>
 </svg>

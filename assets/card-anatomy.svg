@@ -1,41 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-labelledby="t d" lang="en">
-<title id="t">Card anatomy</title>
-<desc id="d">Card anatomy: four zones - Task, Kit, History, Result; Task has five fields, Kit has six units.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-labelledby="t d" lang="en">
+<title id="t">Card Anatomy — Frontmatter and 4 Zones</title>
+<desc id="d">A Forma card in .devtool/features/ has YAML frontmatter plus four zones: Task with 5 fields and machine check, Kit with 6 units and model resolution priority, append-only History with factual spend, and Result with verified facts only.</desc>
 <style>
-text{font-family:Arial,Helvetica,sans-serif;fill:#f2f6fb;font-size:12px;text-anchor:middle}
-.h{font-family:Consolas,Menlo,monospace;font-weight:700;font-size:15px}
-.m{fill:#b9cce5}.l{text-anchor:start}.e{text-anchor:end}
-.z{fill:#1d3b68;stroke:#8fb2dc;stroke-width:1.5}
-.ac{fill:#93c8f7}
-.c{fill:#13294b;stroke:#8fb2dc}
+  text{font-family:'Segoe UI',Inter,Arial,sans-serif;fill:#f4ede5;font-size:12px}
+  .mono{font-family:'JetBrains Mono',Consolas,Menlo,monospace}
+  .title{font-size:16.5px;font-weight:700;letter-spacing:.03em}
+  .sub{font-size:10.5px;fill:#aa9e92}
+  .zt{font-size:13.5px;font-weight:700}
+  .meta{font-size:10.5px;fill:#cfc5b9}
+  .mut{font-size:10px;fill:#aa9e92}
+  .tag{font-size:9.5px;font-weight:700;letter-spacing:.05em}
 </style>
-<rect width="900" height="480" rx="10" fill="#13294b"/>
-<text class="h l" x="30" y="34">card-NNN</text>
+<defs>
+  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+    <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#13222c" stroke-width="1"/>
+  </pattern>
+</defs>
 
-<rect class="z" x="30" y="50" width="840" height="100" rx="8"/><rect class="ac" x="30" y="50" width="6" height="100" rx="3"/>
-<text class="h l" x="52" y="76">## Task</text><text class="m e" x="850" y="76">written by Spec</text>
-<rect class="c" x="50" y="94" width="152" height="36" rx="6"/><text x="126" y="117">1 · kind</text>
-<rect class="c" x="212" y="94" width="152" height="36" rx="6"/><text x="288" y="117">2 · delivers</text>
-<rect class="c" x="374" y="94" width="152" height="36" rx="6"/><text x="450" y="117">3 · criterion</text>
-<rect class="c" x="536" y="94" width="152" height="36" rx="6"/><text x="612" y="117">4 · attempt budget</text>
-<rect class="c" x="698" y="94" width="152" height="36" rx="6"/><text x="774" y="117">5 · next</text>
+<rect width="960" height="520" rx="12" fill="#07080a"/>
+<rect width="960" height="520" rx="12" fill="url(#grid)" opacity=".5"/>
+<rect x="1" y="1" width="958" height="518" rx="11" fill="none" stroke="#1d5b61" stroke-width="1.5"/>
 
-<rect class="z" x="30" y="165" width="840" height="100" rx="8"/><rect class="ac" x="30" y="165" width="6" height="100" rx="3"/>
-<text class="h l" x="52" y="191">## Kit</text><text class="m e" x="850" y="191">written by Kit (or Spec, from a ready profile)</text>
-<rect class="c" x="50" y="209" width="125" height="36" rx="6"/><text x="112" y="232">1 · role</text>
-<rect class="c" x="185" y="209" width="125" height="36" rx="6"/><text x="247" y="232">2 · skill</text>
-<rect class="c" x="320" y="209" width="125" height="36" rx="6"/><text x="382" y="232">3 · tool</text>
-<rect class="c" x="455" y="209" width="125" height="36" rx="6"/><text x="517" y="232">4 · access</text>
-<rect class="c" x="590" y="209" width="125" height="36" rx="6"/><text x="652" y="232">5 · data</text>
-<rect class="c" x="725" y="209" width="125" height="36" rx="6"/><text x="787" y="232">6 · model</text>
+<!-- Header -->
+<rect x="24" y="18" width="912" height="46" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<rect x="24" y="18" width="4" height="46" fill="#ff8a2a"/>
+<text class="title" x="42" y="39">CARD ANATOMY · ONE .md FILE IN .devtool/features/</text>
+<text class="sub mono" x="42" y="55">STATE LIVES ON DISK · RUN RECEIVES A CLEAN CARD WITHOUT PAST FAILURE HISTORY (PROHIBITION 7)</text>
 
-<rect class="z" x="30" y="280" width="840" height="70" rx="8"/><rect class="ac" x="30" y="280" width="6" height="70" rx="3"/>
-<text class="h l" x="52" y="306">## History</text><text class="m e" x="850" y="306">each node adds its own lines</text>
-<text class="l" x="52" y="335">Spend line per call, route and stage lines. Only added, never overwritten.</text>
+<!-- YAML Frontmatter -->
+<polygon points="24,80 924,80 936,92 936,144 24,144" fill="#0a0f16" stroke="#1d5b61" stroke-width="1.5"/>
+<rect x="24" y="80" width="5" height="64" fill="#86b4ff"/>
+<text class="mono tag" x="42" y="99" fill="#86b4ff">SERVICE FRONTMATTER (SYNCED BY card-move.cjs)</text>
+<text class="mono meta" x="42" y="120">id: "card-NNN-slug"  ·  status: backlog|todo|in-progress|review|done  ·  assignee: Spec|Kit|Run|Intent|Core</text>
+<text class="mono mut" x="42" y="136">epic: "7. Production channels"  ·  labels: ["goal-..."]  (card never jumps between epics)</text>
 
-<rect class="z" x="30" y="365" width="840" height="70" rx="8"/><rect class="ac" x="30" y="365" width="6" height="70" rx="3"/>
-<text class="h l" x="52" y="391">## Result</text><text class="m e" x="850" y="391">written by Run, once done</text>
-<text class="l" x="52" y="420">What actually came out and how it was confirmed. Empty until executed.</text>
+<!-- Zone 1: Task -->
+<polygon points="24,158 462,158 474,170 474,316 24,316" fill="#0a0f16" stroke="#2fd6d6" stroke-width="1.6"/>
+<rect x="24" y="158" width="5" height="158" fill="#2fd6d6"/>
+<text class="mono tag" x="42" y="177" fill="#2fd6d6">ZONE 1 · ## TASK (WRITTEN BY SPEC / INTENT)</text>
+<text class="zt" x="42" y="198">Five required fields</text>
+<text class="meta" x="42" y="220">1. <tspan fill="#f4ede5" font-weight="600">Kind</tspan> — work, tooling, review, decision</text>
+<text class="meta" x="42" y="238">2. <tspan fill="#f4ede5" font-weight="600">Delivers</tspan> — concrete tangible artifact</text>
+<text class="meta" x="42" y="256">3. <tspan fill="#f4ede5" font-weight="600">Readiness criterion</tspan> — + machine <tspan class="mono" fill="#2fd6d6">check: &lt;cmd&gt;</tspan></text>
+<text class="meta" x="42" y="274">4. <tspan fill="#f4ede5" font-weight="600">Attempt budget</tspan> — cap before stop &amp; re-slice</text>
+<text class="meta" x="42" y="292">5. <tspan fill="#f4ede5" font-weight="600">Where next</tspan> — receiving node / next card</text>
 
-<text class="m" x="450" y="462">Task: five fields. Kit: six units.</text>
+<!-- Zone 2: Kit -->
+<polygon points="488,158 924,158 936,170 936,316 488,316" fill="#0a0f16" stroke="#4b94ff" stroke-width="1.6"/>
+<rect x="488" y="158" width="5" height="158" fill="#4b94ff"/>
+<text class="mono tag" x="506" y="177" fill="#4b94ff">ZONE 2 · ## KIT (FILLED ON PLUMB MATCH OR BY KIT)</text>
+<text class="zt" x="506" y="198">Six kit units (zero scavenging for Run)</text>
+<text class="meta" x="506" y="222"><tspan class="mono" fill="#4b94ff">Role</tspan> · catalog profile   |   <tspan class="mono" fill="#4b94ff">Skill</tspan> · attached skills</text>
+<text class="meta" x="506" y="242"><tspan class="mono" fill="#4b94ff">Tool</tspan> · scripts / MCP     |   <tspan class="mono" fill="#4b94ff">Access</tspan> · status only (no keys)</text>
+<text class="meta" x="506" y="262"><tspan class="mono" fill="#4b94ff">Data</tspan> · exact inputs      |   <tspan class="mono" fill="#4b94ff">Model</tspan> · explicit &gt; preset &gt; fallback</text>
+<text class="mut mono" x="506" y="294">Prohibition 10: every return must change &gt;= 1 kit unit</text>
+
+<!-- Zone 3: History -->
+<polygon points="24,332 462,332 474,344 474,458 24,458" fill="#0a0f16" stroke="#b07cff" stroke-width="1.6"/>
+<rect x="24" y="332" width="5" height="126" fill="#b07cff"/>
+<text class="mono tag" x="42" y="351" fill="#b07cff">ZONE 3 · ## HISTORY (APPEND-ONLY LEDGER)</text>
+<text class="zt" x="42" y="372">Factual spend &amp; event log</text>
+<text class="meta" x="42" y="394">- One line per stage, attempt, return, or role creation</text>
+<text class="meta" x="42" y="412">- Real tokens, cache, duration, call id (never guessed)</text>
+<text class="mut mono" x="42" y="438">Stripped before Run starts (clean context, zero bias)</text>
+
+<!-- Zone 4: Result -->
+<polygon points="488,332 924,332 936,344 936,458 488,458" fill="#0a0f16" stroke="#40d98b" stroke-width="1.6"/>
+<rect x="488" y="332" width="5" height="126" fill="#40d98b"/>
+<text class="mono tag" x="506" y="351" fill="#40d98b">ZONE 4 · ## RESULT (WRITTEN BY RUN)</text>
+<text class="zt" x="506" y="372">Verified facts only, never chronology</text>
+<text class="meta" x="506" y="394">- Exact files created/changed + outputs in project/cards/card-NNN/</text>
+<text class="meta" x="506" y="412">- Command outputs &amp; check-ready.cjs verification results</text>
+<text class="mut mono" x="506" y="438">No silent guesses or workarounds; missing input returns</text>
+
+<!-- Footer -->
+<rect x="24" y="472" width="912" height="30" rx="5" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono mut" x="480" y="491" text-anchor="middle" fill="#cfc5b9">HANDOFF POSITION MARKERS (OUTSIDE CARD):  holding course  ·  counting cost  ·  assembling  ·  preserving</text>
 </svg>

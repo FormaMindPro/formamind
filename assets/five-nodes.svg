@@ -1,87 +1,127 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 652" width="900" height="652" role="img" aria-labelledby="t d" lang="en">
-<title id="t">The five nodes</title>
-<desc id="d">The five nodes: Intent slices through Spec, Kit assembles the kit, Run executes, Intent checks; the human accepts and Core gives the cycle verdict. Plumb is a measure between slicing and execution, not a node.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" width="960" height="660" role="img" aria-labelledby="t d" lang="en">
+<title id="t">Forma Mind Topology — 5 Control Nodes + 5 JSON Helpers (3 Echelons)</title>
+<desc id="d">Ten parallel doors grouped in three echelons: Echelon 1 Front-stage production (Intent, Run), Echelon 2 Scaling and cycle audit (Spec, Core), Echelon 3 Gateways and sleeping helpers (Plumb, Kit, Broker, Archivist, Describer, Executor), plus Decision Compass Levels 0 to 3.</desc>
 <style>
-text{font-family:Arial,Helvetica,sans-serif;fill:#f2f6fb;font-size:11px;text-anchor:middle}
-.b{font-family:Consolas,Menlo,monospace;font-weight:700;font-size:17px}
-.m{fill:#b9cce5}.y{fill:#ffc266}.k{fill:#ff8a76}.c{fill:#93c8f7}.l{text-anchor:start}.e{text-anchor:end}
-.nd{fill:#1d3b68;stroke:#8fb2dc;stroke-width:1.5}
-.ac{fill:#93c8f7}
-.fw{fill:none;stroke:#f2f6fb;stroke-width:2}
-.rt{fill:none;stroke:#ffc266;stroke-width:2;stroke-dasharray:6 5}
-.cr{fill:none;stroke:#ff8a76;stroke-width:2;stroke-dasharray:6 5}
+  text{font-family:'Segoe UI',Inter,Arial,sans-serif;fill:#f4ede5;font-size:12px}
+  .mono{font-family:'JetBrains Mono',Consolas,Menlo,monospace}
+  .title{font-size:18px;font-weight:700;letter-spacing:.03em}
+  .sub{font-size:11.5px;fill:#aa9e92}
+  .ech{font-size:11px;font-weight:700;letter-spacing:.08em;fill:#2fd6d6}
+  .node-t{font-size:15px;font-weight:700}
+  .meta{font-size:10.5px;fill:#cfc5b9}
+  .mut{font-size:10px;fill:#aa9e92}
+  .tag{font-size:9.5px;font-weight:700;letter-spacing:.05em}
 </style>
 <defs>
-<marker id="af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f2f6fb"/></marker>
-<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffc266"/></marker>
-<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff8a76"/></marker>
+  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+    <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#13222c" stroke-width="1"/>
+  </pattern>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#07080a"/>
+    <stop offset="100%" stop-color="#0a0f16"/>
+  </linearGradient>
 </defs>
-<rect width="900" height="652" rx="10" fill="#13294b"/>
 
-<!-- Core verdict returns -->
-<polyline class="cr" points="350,215 244,192" marker-end="url(#ak)"/>
-<polyline class="cr" points="550,215 656,192" marker-end="url(#ak)"/>
-<polyline class="cr" points="350,325 244,448" marker-end="url(#ak)"/>
-<polyline class="cr" points="550,325 656,448" marker-end="url(#ak)"/>
+<!-- Cosmic HUD canvas -->
+<rect width="960" height="660" rx="12" fill="url(#bg)"/>
+<rect width="960" height="660" rx="12" fill="url(#grid)" opacity=".55"/>
+<rect x="1" y="1" width="958" height="658" rx="11" fill="none" stroke="#1d5b61" stroke-width="1.5"/>
 
-<!-- main route: Intent -> Spec -> (Plumb) -> Kit -> Run -> Intent -->
-<polyline class="fw" points="140,450 140,192" marker-end="url(#af)"/>
-<text class="e" x="132" y="325">slicing</text>
-<polyline class="fw" points="240,130 375,130"/>
-<polyline class="fw" points="525,130 658,130" marker-end="url(#af)"/>
-<text x="592" y="120">kitting</text>
-<polyline class="fw" points="760,192 760,448" marker-end="url(#af)"/>
-<text class="l" x="768" y="325">execution</text>
-<polyline class="fw" points="658,510 242,510" marker-end="url(#af)"/>
-<text x="450" y="502">check</text>
+<!-- Header -->
+<rect x="24" y="20" width="912" height="54" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<rect x="24" y="20" width="4" height="54" fill="#2fd6d6"/>
+<text class="title" x="42" y="44">FORMA MIND TOPOLOGY · 5 CONTROL NODES + 5 JSON HELPERS</text>
+<text class="sub mono" x="42" y="63">10 PARALLEL DOORS IN 3 ECHELONS · DORMANT ROLES SLEEP UNTIL TRIGGERED · STATE LIVES ON DISK</text>
+<rect x="768" y="33" width="152" height="28" rx="4" fill="#141210" stroke="#ff6a1a"/>
+<text class="mono tag" x="844" y="51" text-anchor="middle" fill="#ffa05a">LIGHTWEIGHT BY DESIGN</text>
 
-<!-- returns -->
-<polyline class="rt" points="190,192 190,448" marker-end="url(#ar)"/>
-<text class="l y" x="198" y="255">end-image unfit</text>
-<polyline class="rt" points="700,448 700,192" marker-end="url(#ar)"/>
-<text class="e y" x="692" y="255">missing form field</text>
-<polyline class="rt" points="140,572 140,598 890,598 890,130 862,130" marker-end="url(#ar)"/>
-<text class="y" x="515" y="590">check failed: back to Kit</text>
+<!-- ECHELON 1 -->
+<text class="mono ech" x="28" y="102">ECHELON 1 · FRONT-STAGE PRODUCTION (WHERE YOUR REQUESTS LAND)</text>
 
-<!-- Plumb: a measure, not a node -->
-<rect x="375" y="108" width="150" height="44" rx="22" fill="#1d3b68" stroke="#93c8f7" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text class="b" x="450" y="128" style="font-size:14px">Plumb</text>
-<text class="m" x="450" y="144" style="font-size:10.5px">role fit reading</text>
-<text class="c" x="450" y="172">a measure, not a node</text>
+<!-- Epic 9 Intent -->
+<polygon points="24,112 456,112 468,124 468,214 24,214" fill="#0a0f16" stroke="#ff8a2a" stroke-width="1.8"/>
+<rect x="24" y="112" width="5" height="102" fill="#ff8a2a"/>
+<text class="mono tag" x="40" y="131" fill="#ff8a2a">EPIC 9 · RESULTS · CONTROL NODE</text>
+<text class="node-t" x="40" y="152">Intent</text>
+<text class="meta" x="108" y="152">Main session with the human</text>
+<text class="meta" x="40" y="173">Goals, interviews, human decisions, Level 1 micro-edits, acceptance</text>
+<text class="mut mono" x="40" y="196">Judges: beautifully / justly · Guards against: generalization</text>
 
-<!-- Spec -->
-<rect class="nd" x="40" y="70" width="200" height="122" rx="8"/><rect class="ac" x="40" y="70" width="6" height="122" rx="3"/>
-<text class="b" x="140" y="98">Spec</text><text class="m" x="140" y="118">slices the goal</text>
-<text x="140" y="142">judges: simply</text><text x="140" y="158">decides: completely</text><text class="m" x="140" y="176">breaks into: omission</text>
-<!-- Kit -->
-<rect class="nd" x="660" y="70" width="200" height="122" rx="8"/><rect class="ac" x="660" y="70" width="6" height="122" rx="3"/>
-<text class="b" x="760" y="98">Kit</text><text class="m" x="760" y="118">assembles the kit</text>
-<text x="760" y="142">judges: naturally</text><text x="760" y="158">decides: lawfully</text><text class="m" x="760" y="176">breaks into: distortion</text>
-<!-- Intent -->
-<rect class="nd" x="40" y="450" width="200" height="122" rx="8"/><rect class="ac" x="40" y="450" width="6" height="122" rx="3"/>
-<text class="b" x="140" y="478">Intent</text><text class="m" x="140" y="498">talks with the human</text>
-<text x="140" y="522">judges: beautifully</text><text x="140" y="538">decides: justly</text><text class="m" x="140" y="556">breaks into: generalization</text>
-<!-- Run -->
-<rect class="nd" x="660" y="450" width="200" height="122" rx="8"/><rect class="ac" x="660" y="450" width="6" height="122" rx="3"/>
-<text class="b" x="760" y="478">Run</text><text class="m" x="760" y="498">executes the card</text>
-<text x="760" y="522">judges: honestly</text><text x="760" y="538">decides: humanely</text><text class="m" x="760" y="556">breaks into: substitution</text>
-<!-- Core -->
-<rect x="350" y="215" width="200" height="110" rx="8" fill="#1d3b68" stroke="#ff8a76" stroke-width="2"/>
-<text class="b k" x="450" y="243">Core</text><text class="m" x="450" y="262">judges the cycle</text>
-<text x="450" y="284">judges: individually</text><text x="450" y="300">decides: the true path</text><text class="m" x="450" y="316" style="font-size:10px">breaks into: map is not the territory</text>
-<text class="k" x="450" y="205" style="font-size:10.5px">not reached: named node</text>
+<!-- Epic 7 Run -->
+<polygon points="492,112 924,112 936,124 936,214 492,214" fill="#0a0f16" stroke="#40d98b" stroke-width="1.8"/>
+<rect x="492" y="112" width="5" height="102" fill="#40d98b"/>
+<text class="mono tag" x="508" y="131" fill="#40d98b">EPIC 7 · CHANNELS · ISOLATED NODE (omitClaudeMd)</text>
+<text class="node-t" x="508" y="152">Run</text>
+<text class="meta" x="554" y="152">Clean-context product &amp; code execution</text>
+<text class="meta" x="508" y="173">Receives only a clean card + kit + role profile (zero past failure noise)</text>
+<text class="mut mono" x="508" y="196">Judges: honestly / humanely · Guards against: substitution</text>
 
-<!-- human -->
-<circle cx="450" cy="380" r="8" fill="#f2f6fb"/>
-<path d="M450 388 V412 M436 396 H464 M450 412 L440 428 M450 412 L460 428" stroke="#f2f6fb" stroke-width="3" fill="none" stroke-linecap="round"/>
-<text x="450" y="446" style="font-size:12px">human</text>
-<polyline class="fw" points="244,480 412,418" marker-end="url(#af)"/>
-<text x="305" y="440">acceptance</text>
-<polyline class="fw" points="450,364 450,328" marker-end="url(#af)"/>
-<text class="l" x="458" y="352">verdict</text>
+<!-- ECHELON 2 -->
+<text class="mono ech" x="28" y="244">ECHELON 2 · SCALING &amp; CYCLE AUDIT (WAKES FOR MULTI-WAVE GOALS &amp; CYCLE CLOSE)</text>
 
-<!-- legend -->
-<line x1="150" y1="632" x2="190" y2="632" stroke="#f2f6fb" stroke-width="2"/><text class="l m" x="196" y="636">main route</text>
-<line x1="350" y1="632" x2="390" y2="632" stroke="#ffc266" stroke-width="2" stroke-dasharray="6 5"/><text class="l m" x="396" y="636">return</text>
-<line x1="600" y1="632" x2="640" y2="632" stroke="#ff8a76" stroke-width="2" stroke-dasharray="6 5"/><text class="l m" x="646" y="636">Core verdict return</text>
+<!-- Epic 6 Spec -->
+<polygon points="24,254 456,254 468,266 468,354 24,354" fill="#0a0f16" stroke="#2fd6d6" stroke-width="1.6"/>
+<rect x="24" y="254" width="5" height="100" fill="#2fd6d6"/>
+<text class="mono tag" x="40" y="273" fill="#2fd6d6">EPIC 6 · DISCUSSION · CONTROL NODE</text>
+<text class="node-t" x="40" y="294">Spec</text>
+<text class="meta" x="96" y="294">Slices multi-task goals into waves</text>
+<text class="meta" x="40" y="315">Writes readiness criteria, handles rework &amp; exhausted attempt budgets</text>
+<text class="mut mono" x="40" y="337">Judges: simply / completely · Guards against: omission</text>
+
+<!-- Epic 5 Core -->
+<polygon points="492,254 924,254 936,266 936,354 492,354" fill="#0a0f16" stroke="#ff5a36" stroke-width="1.8"/>
+<rect x="492" y="254" width="5" height="100" fill="#ff5a36"/>
+<text class="mono tag" x="508" y="273" fill="#ff5a36">EPIC 5 · BALANCE · CONTROL NODE (AUDITOR)</text>
+<text class="node-t" x="508" y="294">Core</text>
+<text class="meta" x="562" y="294">Whole-cycle verdict &amp; systemic balance</text>
+<text class="meta" x="508" y="315">Closes epic cycles at volume; verifies root cause &amp; real GOAL.md arrival</text>
+<text class="mut mono" x="508" y="337">Judges: individually / true path · Guards against: map != territory</text>
+
+<!-- ECHELON 3 -->
+<text class="mono ech" x="28" y="384">ECHELON 3 · GATEWAYS &amp; BACKGROUND WORKSHOPS (SLEEP UNTIL TRIGGERED)</text>
+
+<!-- Row 1: Plumb + Kit -->
+<polygon points="24,394 456,394 468,406 468,466 24,466" fill="#0e151e" stroke="#b07cff" stroke-width="1.6" stroke-dasharray="6 3"/>
+<rect x="24" y="394" width="5" height="72" fill="#b07cff"/>
+<text class="mono tag" x="40" y="413" fill="#b07cff">EPIC 8 · COMPETENCIES · JSON HELPER (GATEWAY)</text>
+<text class="node-t" x="40" y="433">Plumb</text>
+<text class="meta" x="104" y="433">Matches card to catalog role (JEV / built-in fallback)</text>
+<text class="mut mono" x="40" y="453">Match &gt;= threshold -&gt; direct to Run (Kit skipped) · Miss -&gt; Epic 3 Kit</text>
+
+<polygon points="492,394 924,394 936,406 936,466 492,466" fill="#0a0f16" stroke="#4b94ff" stroke-width="1.6"/>
+<rect x="492" y="394" width="5" height="72" fill="#4b94ff"/>
+<text class="mono tag" x="508" y="413" fill="#4b94ff">EPIC 3 · PROTOCOL · CONTROL NODE (ON MISS ONLY)</text>
+<text class="node-t" x="508" y="433">Kit</text>
+<text class="meta" x="546" y="433">Creates or extends Run role profiles + role quality gate</text>
+<text class="mut mono" x="508" y="453">Judges: naturally / lawfully · Guards against: distortion</text>
+
+<!-- Row 2: 4 Background JSON Helpers -->
+<rect x="24" y="480" width="218" height="68" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="36" y="498" fill="#86b4ff">EPIC 1 · HELPER (JSON)</text>
+<text class="node-t" x="36" y="518" style="font-size:13.5px">Broker</text>
+<text class="mut" x="36" y="536">models.json, presets, economics</text>
+
+<rect x="255" y="480" width="218" height="68" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="267" y="498" fill="#86b4ff">EPIC 2 · HELPER (JSON)</text>
+<text class="node-t" x="267" y="518" style="font-size:13.5px">Archivist</text>
+<text class="mut" x="267" y="536">Updates project/docs/ from cards</text>
+
+<rect x="486" y="480" width="218" height="68" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="498" y="498" fill="#86b4ff">EPIC 4 · HELPER (JSON)</text>
+<text class="node-t" x="498" y="518" style="font-size:13.5px">Describer</text>
+<text class="mut" x="498" y="536">Indexes project assets &amp; graphs</text>
+
+<rect x="717" y="480" width="219" height="68" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="729" y="498" fill="#86b4ff">EPIC 10 · HELPER (JSON)</text>
+<text class="node-t" x="729" y="518" style="font-size:13.5px">Executor</text>
+<text class="mut" x="729" y="536">Zero-token tests, hygiene, export</text>
+
+<!-- Footer: Decision Compass -->
+<rect x="24" y="566" width="912" height="72" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="40" y="586" fill="#2fd6d6">DECISION COMPASS (LEVELS 0–3) · ZERO OVERKILL ON SMALL TASKS</text>
+<text class="meta" x="40" y="608"><tspan class="mono" fill="#ff8a2a" font-weight="700">L0</tspan> Q&amp;A / analysis: 0 cards</text>
+<text class="meta" x="235" y="608"><tspan class="mono" fill="#ff8a2a" font-weight="700">L1</tspan> Micro-edit (&lt;=3 files): 1 line in Epic 9</text>
+<text class="meta" x="510" y="608"><tspan class="mono" fill="#40d98b" font-weight="700">L2</tspan> Single task: Epic 7 Run</text>
+<text class="meta" x="705" y="608"><tspan class="mono" fill="#2fd6d6" font-weight="700">L3</tspan> Multi-wave: 6 -&gt; 8 -&gt; 7 -&gt; 5</text>
+<text class="mut mono" x="40" y="627">MINIMAL CORE: (1) Receiver confirms · (2) Criterion before Run · (3) Attempt budget · (4) No direct return to Run · (5) Core cycle verdict</text>
 </svg>

@@ -1,65 +1,152 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" width="1000" height="420" role="img" aria-labelledby="t d" lang="en">
-<title id="t">One frame, all the methods</title>
-<desc id="d">Summary map: for each of the five nodes, the Kanban column, the season, the 4-D System role, the GTD step and the Karpathy principle that correspond to it. The Osterwalder canvas maps to the nine kinds of goal, Scrum to the number of nodes.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-labelledby="t d" lang="en">
+<title id="t">One Framework — All Methodologies (5 Nodes and 10 Epics)</title>
+<desc id="d">Mapping of Karpathy Rule, Scrum, 4-D System, GTD, Kanban, and Seasons onto the 5 control nodes, plus 9 Osterwalder Business Model Canvas blocks mapped to Epics 1-9 and Epic 10 Executor for hygiene and templates.</desc>
 <style>
-text{font-family:Arial,Helvetica,sans-serif;fill:#f2f6fb;font-size:12px;text-anchor:middle}
-.b{font-family:Consolas,Menlo,monospace;font-weight:700;font-size:17px}
-.h{font-weight:700;font-size:13px}
-.m{fill:#b9cce5}.y{fill:#ffc266}.k{fill:#ff8a76}.c{fill:#93c8f7}.g{fill:#7be0a8}.l{text-anchor:start}.e{text-anchor:end}
-.nd{fill:#1d3b68;stroke:#8fb2dc;stroke-width:1.5}
-.col{fill:#183258;stroke:#33527f;stroke-width:1}
-.fw{fill:none;stroke:#f2f6fb;stroke-width:2}
-.rt{fill:none;stroke:#ffc266;stroke-width:2;stroke-dasharray:6 5}
-.cr{fill:none;stroke:#ff8a76;stroke-width:2;stroke-dasharray:6 5}
+  text{font-family:'Segoe UI',Inter,Arial,sans-serif;fill:#f4ede5;font-size:11.5px}
+  .mono{font-family:'JetBrains Mono',Consolas,Menlo,monospace}
+  .title{font-size:16.5px;font-weight:700;letter-spacing:.03em}
+  .sub{font-size:10.5px;fill:#aa9e92}
+  .hdr{font-size:10.5px;font-weight:700;letter-spacing:.05em;fill:#2fd6d6}
+  .nt{font-size:13.5px;font-weight:700}
+  .meta{font-size:10.5px;fill:#cfc5b9}
+  .mut{font-size:10px;fill:#aa9e92}
+  .tag{font-size:9.5px;font-weight:700;letter-spacing:.05em}
 </style>
 <defs>
-<marker id="af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f2f6fb"/></marker>
-<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffc266"/></marker>
-<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff8a76"/></marker>
+  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+    <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#13222c" stroke-width="1"/>
+  </pattern>
 </defs>
-<rect width="1000" height="420" rx="10" fill="#13294b"/>
-<text class="h c l" x="28" y="44">Node</text>
-<text class="h c l" x="138" y="44">Kanban column</text>
-<text class="h c l" x="268" y="44">Nature</text>
-<text class="h c l" x="448" y="44">4-D System</text>
-<text class="h c l" x="608" y="44">GTD</text>
-<text class="h c l" x="798" y="44">Karpathy rule</text>
-<line x1="20" y1="56" x2="980" y2="56" stroke="#33527f" stroke-width="1.5"/>
-<rect class="col" x="20" y="70" width="960" height="46" rx="6"/>
-<text class="b l" x="28" y="99">Spec</text>
-<text class="l" x="138" y="98" style="font-size:12.5px">Backlog</text>
-<text class="l" x="268" y="98" style="font-size:12.5px">spring: directs</text>
-<text class="l" x="448" y="98" style="font-size:12.5px">directing</text>
-<text class="l" x="608" y="98" style="font-size:12.5px">organize</text>
-<text class="l" x="798" y="98" style="font-size:12.5px">keep it simple</text>
-<rect class="col" x="20" y="126" width="960" height="46" rx="6"/>
-<text class="b l" x="28" y="155">Kit</text>
-<text class="l" x="138" y="154" style="font-size:12.5px">To Do</text>
-<text class="l" x="268" y="154" style="font-size:12.5px">autumn: environment</text>
-<text class="l" x="448" y="154" style="font-size:12.5px">including</text>
-<text class="l" x="608" y="154" style="font-size:12.5px">prepare the space</text>
-<text class="l" x="798" y="154" style="font-size:12.5px">think before executing</text>
-<rect class="col" x="20" y="182" width="960" height="46" rx="6"/>
-<text class="b l" x="28" y="211">Run</text>
-<text class="l" x="138" y="210" style="font-size:12.5px">In Progress</text>
-<text class="l" x="268" y="210" style="font-size:12.5px">winter: action</text>
-<text class="l" x="448" y="210" style="font-size:12.5px">cultivating</text>
-<text class="l" x="608" y="210" style="font-size:12.5px">engage</text>
-<text class="l" x="798" y="210" style="font-size:12.5px">only what is needed</text>
-<rect class="col" x="20" y="238" width="960" height="46" rx="6"/>
-<text class="b l" x="28" y="267">Intent</text>
-<text class="l" x="138" y="266" style="font-size:12.5px">Review</text>
-<text class="l" x="268" y="266" style="font-size:12.5px">summer: the desired</text>
-<text class="l" x="448" y="266" style="font-size:12.5px">visioning</text>
-<text class="l" x="608" y="266" style="font-size:12.5px">clarify; accept</text>
-<text class="l" x="798" y="266" style="font-size:12.5px">real goals</text>
-<rect class="col" x="20" y="294" width="960" height="46" rx="6" style="stroke:#ff8a76"/>
-<text class="b k l" x="28" y="323">Core</text>
-<text class="l" x="138" y="322" style="font-size:12.5px">Done</text>
-<text class="l" x="268" y="322" style="font-size:12.5px">Earth: holds the cycle</text>
-<text class="l" x="448" y="322" style="font-size:12.5px">neutral center</text>
-<text class="l" x="608" y="322" style="font-size:12.5px">weigh and balance</text>
-<text class="l" x="798" y="322" style="font-size:12.5px">not named in the rule</text>
-<text class="l y" x="28" y="374" style="font-size:12.5px">Osterwalder canvas: 9 blocks ↔ 9 kinds of goal (epics) — a separate row, not a node.</text>
-<text class="l y" x="28" y="396" style="font-size:12.5px">Scrum: a team of 5 ± 2 ↔ exactly five nodes.</text>
+
+<rect width="960" height="540" rx="12" fill="#07080a"/>
+<rect width="960" height="540" rx="12" fill="url(#grid)" opacity=".5"/>
+<rect x="1" y="1" width="958" height="538" rx="11" fill="none" stroke="#1d5b61" stroke-width="1.5"/>
+
+<!-- Header -->
+<rect x="24" y="18" width="912" height="46" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<rect x="24" y="18" width="4" height="46" fill="#2fd6d6"/>
+<text class="title" x="42" y="39">ONE FRAMEWORK — ALL METHODOLOGIES · 5 NODES + 10 EPICS</text>
+<text class="sub mono" x="42" y="55">SCRUM · KARPATHY RULE · 4-D SYSTEM · GTD · KANBAN · OSTERWALDER CANVAS (+ EPIC 10 HYGIENE)</text>
+
+<!-- Section 1: 5 Nodes matrix -->
+<text class="mono hdr" x="28" y="88">FIVE CONTROL NODES (SCRUM 5 +/- 2 · NATURAL SEASONS · WORKFLOW FRAMEWORKS)</text>
+
+<!-- Table header -->
+<rect x="24" y="96" width="912" height="26" rx="4" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="40" y="113" fill="#cfc5b9">NODE</text>
+<text class="mono tag" x="148" y="113" fill="#cfc5b9">SEASON</text>
+<text class="mono tag" x="248" y="113" fill="#cfc5b9">KANBAN</text>
+<text class="mono tag" x="366" y="113" fill="#cfc5b9">4-D SYSTEM</text>
+<text class="mono tag" x="498" y="113" fill="#cfc5b9">GTD STEP</text>
+<text class="mono tag" x="652" y="113" fill="#cfc5b9">KARPATHY RULE</text>
+
+<!-- Rows -->
+<rect x="24" y="126" width="912" height="32" rx="4" fill="#0a0f16" stroke="#ff8a2a" stroke-opacity=".55"/>
+<rect x="24" y="126" width="4" height="32" fill="#ff8a2a"/>
+<text class="nt" x="40" y="147" fill="#ff8a2a">Intent</text>
+<text class="meta" x="148" y="147">Summer</text>
+<text class="meta" x="248" y="147">Review</text>
+<text class="meta" x="366" y="147">Visionary</text>
+<text class="meta" x="498" y="147">Define &amp; accept</text>
+<text class="meta" x="652" y="147">Start with real, concrete goals</text>
+
+<rect x="24" y="162" width="912" height="32" rx="4" fill="#0a0f16" stroke="#2fd6d6" stroke-opacity=".55"/>
+<rect x="24" y="162" width="4" height="32" fill="#2fd6d6"/>
+<text class="nt" x="40" y="183" fill="#2fd6d6">Spec</text>
+<text class="meta" x="148" y="183">Spring</text>
+<text class="meta" x="248" y="183">Backlog</text>
+<text class="meta" x="366" y="183">Directing</text>
+<text class="meta" x="498" y="183">Break into steps</text>
+<text class="meta" x="652" y="183">Keep scope simple, don't overcomplicate</text>
+
+<rect x="24" y="198" width="912" height="32" rx="4" fill="#0a0f16" stroke="#4b94ff" stroke-opacity=".55"/>
+<rect x="24" y="198" width="4" height="32" fill="#4b94ff"/>
+<text class="nt" x="40" y="219" fill="#4b94ff">Kit</text>
+<text class="meta" x="148" y="219">Autumn</text>
+<text class="meta" x="248" y="219">To Do (miss)</text>
+<text class="meta" x="366" y="219">Including</text>
+<text class="meta" x="498" y="219">Prepare workspace</text>
+<text class="meta" x="652" y="219">Think &amp; equip cleanly before executing</text>
+
+<rect x="24" y="234" width="912" height="32" rx="4" fill="#0a0f16" stroke="#40d98b" stroke-opacity=".55"/>
+<rect x="24" y="234" width="4" height="32" fill="#40d98b"/>
+<text class="nt" x="40" y="255" fill="#40d98b">Run</text>
+<text class="meta" x="148" y="255">Winter</text>
+<text class="meta" x="248" y="255">In Progress</text>
+<text class="meta" x="366" y="255">Cultivating</text>
+<text class="meta" x="498" y="255">Execute</text>
+<text class="meta" x="652" y="255">Do only what is necessary, report facts</text>
+
+<rect x="24" y="270" width="912" height="32" rx="4" fill="#141210" stroke="#ff5a36" stroke-opacity=".75"/>
+<rect x="24" y="270" width="4" height="32" fill="#ff5a36"/>
+<text class="nt" x="40" y="291" fill="#ff5a36">Core</text>
+<text class="meta" x="148" y="291">Earth</text>
+<text class="meta" x="248" y="291">Done (layer)</text>
+<text class="meta" x="366" y="291">Neutral center</text>
+<text class="meta" x="498" y="291">Weigh &amp; balance</text>
+<text class="meta" x="652" y="291">Verify the whole cycle reached GOAL.md</text>
+
+<!-- Section 2: Osterwalder Canvas + Epic 10 -->
+<text class="mono hdr" x="28" y="330">OSTERWALDER BUSINESS MODEL CANVAS (EPICS 1–9) + ZERO-TOKEN HYGIENE CONTOUR (EPIC 10)</text>
+
+<!-- 2 rows of 5 boxes = 10 epics -->
+<rect x="24" y="340" width="176" height="82" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="34" y="357" fill="#86b4ff">EPIC 1 · BROKER</text>
+<text class="meta" x="34" y="376" fill="#f4ede5">Analytics</text>
+<text class="mut" x="34" y="395">Canvas: Value</text>
+<text class="mut" x="34" y="409">propositions</text>
+
+<rect x="208" y="340" width="176" height="82" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="218" y="357" fill="#86b4ff">EPIC 2 · ARCHIVIST</text>
+<text class="meta" x="218" y="376" fill="#f4ede5">Project structure</text>
+<text class="mut" x="218" y="395">Canvas: Cost</text>
+<text class="mut" x="218" y="409">structure</text>
+
+<rect x="392" y="340" width="176" height="82" rx="6" fill="#0a0f16" stroke="#4b94ff"/>
+<text class="mono tag" x="402" y="357" fill="#4b94ff">EPIC 3 · KIT</text>
+<text class="meta" x="402" y="376" fill="#f4ede5">Project protocol</text>
+<text class="mut" x="402" y="395">Canvas: Key</text>
+<text class="mut" x="402" y="409">activities</text>
+
+<rect x="576" y="340" width="176" height="82" rx="6" fill="#0e151e" stroke="#1d5b61"/>
+<text class="mono tag" x="586" y="357" fill="#86b4ff">EPIC 4 · DESCRIBER</text>
+<text class="meta" x="586" y="376" fill="#f4ede5">Project resources</text>
+<text class="mut" x="586" y="395">Canvas: Key</text>
+<text class="mut" x="586" y="409">resources</text>
+
+<rect x="760" y="340" width="176" height="82" rx="6" fill="#141210" stroke="#ff5a36"/>
+<text class="mono tag" x="770" y="357" fill="#ff5a36">EPIC 5 · CORE</text>
+<text class="meta" x="770" y="376" fill="#f4ede5">Forma balance</text>
+<text class="mut" x="770" y="395">Canvas: Key</text>
+<text class="mut" x="770" y="409">partners</text>
+
+<rect x="24" y="432" width="176" height="82" rx="6" fill="#0a0f16" stroke="#2fd6d6"/>
+<text class="mono tag" x="34" y="449" fill="#2fd6d6">EPIC 6 · SPEC</text>
+<text class="meta" x="34" y="468" fill="#f4ede5">Discussion</text>
+<text class="mut" x="34" y="487">Canvas: Customer</text>
+<text class="mut" x="34" y="501">relationships</text>
+
+<rect x="208" y="432" width="176" height="82" rx="6" fill="#0a0f16" stroke="#40d98b"/>
+<text class="mono tag" x="218" y="449" fill="#40d98b">EPIC 7 · RUN</text>
+<text class="meta" x="218" y="468" fill="#f4ede5">Channels</text>
+<text class="mut" x="218" y="487">Canvas: Production</text>
+<text class="mut" x="218" y="501">channels</text>
+
+<rect x="392" y="432" width="176" height="82" rx="6" fill="#0e151e" stroke="#b07cff"/>
+<text class="mono tag" x="402" y="449" fill="#b07cff">EPIC 8 · PLUMB</text>
+<text class="meta" x="402" y="468" fill="#f4ede5">Competencies</text>
+<text class="mut" x="402" y="487">Canvas: Customer</text>
+<text class="mut" x="402" y="501">segments</text>
+
+<rect x="576" y="432" width="176" height="82" rx="6" fill="#0a0f16" stroke="#ff8a2a"/>
+<text class="mono tag" x="586" y="449" fill="#ff8a2a">EPIC 9 · INTENT</text>
+<text class="meta" x="586" y="468" fill="#f4ede5">Goal achievement</text>
+<text class="mut" x="586" y="487">Canvas: Revenue</text>
+<text class="mut" x="586" y="501">streams</text>
+
+<rect x="760" y="432" width="176" height="82" rx="6" fill="#0e151e" stroke="#86b4ff" stroke-dasharray="5 3"/>
+<text class="mono tag" x="770" y="449" fill="#86b4ff">EPIC 10 · EXECUTOR</text>
+<text class="meta" x="770" y="468" fill="#f4ede5">Template &amp; hygiene</text>
+<text class="mut" x="770" y="487">Zero-token suites,</text>
+<text class="mut" x="770" y="501">hygiene &amp; packaging</text>
 </svg>
