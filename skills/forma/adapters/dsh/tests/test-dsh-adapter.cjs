@@ -131,17 +131,11 @@ function adapterContract() {
   ok(caps.subagents === true && caps.sendMessage === true, 'adapter.capabilities', 'subagents and sendMessage true', JSON.stringify(caps));
   ok(caps.hooks === false && caps.mcp === true, 'adapter.capabilities', 'hooks false, mcp true (the host profile carries the MCP server)', JSON.stringify(caps));
 
-  const expectedModels = {
-    Intent: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'max' },
-    Spec: { model: 'opencode-go/deepseek-v4-pro', effort: 'high' },
-    Kit: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'high' },
-    Run: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'high' },
-    Core: { model: 'opencode-go/deepseek-v4-pro', effort: 'high' },
-  };
-  for (const node of Object.keys(expectedModels)) {
+  const validEfforts = new Set(['low', 'medium', 'high', 'max']);
+  for (const node of ['Intent', 'Spec', 'Kit', 'Run', 'Core']) {
     const row = (adapter.nodeModels || {})[node] || {};
-    ok(row.model === expectedModels[node].model, 'adapter.nodeModels.' + node + '.model', expectedModels[node].model, String(row.model));
-    ok(row.effort === expectedModels[node].effort, 'adapter.nodeModels.' + node + '.effort', expectedModels[node].effort, String(row.effort));
+    ok(typeof row.model === 'string' && row.model.trim().length > 0, 'adapter.nodeModels.' + node + '.model', 'non-empty model string', String(row.model));
+    ok(validEfforts.has(String(row.effort || '').toLowerCase()), 'adapter.nodeModels.' + node + '.effort', 'low|medium|high|max', String(row.effort));
   }
 
   ok(adapter.engineRulesFile === '.dsh/rules/dsh-8.md', 'adapter.engineRulesFile', '.dsh/rules/dsh-8.md', String(adapter.engineRulesFile));

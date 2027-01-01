@@ -35,6 +35,8 @@ You are the main session (`AGENTS.md` §1). Session-start checks, the start gate
 - `node .forma/board/new-card.cjs --kind <results|channels|...> --title "<t>" --delivers "<d>" --criterion "<c>" --budget 3 --next "<n>"`
 - `node .forma/board/card-move.cjs <card> --to run|intent|accept|close --note "<what>"`
 - `node .forma/scripts/cycle-status.cjs` — epic count toward cycle volume
+- `node .forma/scripts/broker-preset.cjs --set-preset <default|tier2|tier3|custom> --engine <id> [--apply]` — preview/switch model preset mode
+- `node .forma/scripts/forma-trace.cjs --on|--off|--canary|--report` — toggle trace probes, run 10/10 canary, or render trace report
 - `node .forma/board/check-board.cjs` — board check after any hand edit
 
 1. **Card before work (Levels 1–3).** Create every card via `new-card.cjs` or `solo-edit.cjs`, never by hand (`card-and-board.md`; check hand edits immediately with `check-board.cjs`). Do NOT run heavy engine audits like `sync-engines.cjs` during user dialogue — reserve them for protocol releases and housekeeping. An incoming list card runs: interview -> `synthesis` (`project/cards/card-NNN/spec.md`) -> human approval in `## History` -> `Spec` slices one multi-wave segment (Epic 6 -> Epic 7) -> your approval of the wave plan -> `Spec` writes item addresses into `## Result`.

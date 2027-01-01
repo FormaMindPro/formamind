@@ -85,6 +85,8 @@ function loadSibling(name) {
 const { MARKERS, NODES, build } = loadSibling('dispatch-prompt.cjs');
 const { modelUnit, unitAddress, exactAddress, readSnapshot, spec } = loadSibling('dispatch-address.cjs');
 const { loadEnvKeyOptional, loadRegistryProvidersAndRates, callChatCompletions, scrubOutgoing } = loadSibling('external-model-bridge.cjs');
+let formaTrace = null;
+try { formaTrace = loadSibling('forma-trace.cjs'); } catch { formaTrace = null; }
 let brokerPreset = null;
 try {
   brokerPreset = loadSibling('broker-preset.cjs');
@@ -580,7 +582,7 @@ function resolveLayer2({ root, adapterInfo, node, profile }) {
 
 const WIN_CLI_SPECS = {
   opencode: {
-    bins: ['opencode.cmd', 'opencode.exe'],
+    bins: [path.join('node_modules', 'opencode-ai', 'bin', 'opencode.exe'), 'opencode.exe', 'opencode.cmd'],
     dirs: (env) => [
       env.APPDATA && path.join(env.APPDATA, 'npm'),
       env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'pnpm'),
@@ -631,7 +633,20 @@ function resolveCliBinary(name, opts) {
   return name;
 }
 
-function buildCliCommand({ model, prompt, cliBin, cliFlavor, effort, _platform, _env, _existsSync }) {
+function resolveOpenCodeAgent({ root, node, helperByNode }) {
+  if (!root) return null;
+  const raw = String(helperByNode || node || '').trim().toLowerCase();
+  if (!raw) return null;
+  const candidate = raw === 'describer' ? 'asset-describer' : raw;
+  const agentPath = path.join(root, '.opencode', 'agents', candidate + '.md');
+  try {
+    return fs.existsSync(agentPath) ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildCliCommand({ model, prompt, cliBin, cliFlavor, effort, agent, _platform, _env, _existsSync }) {
   const flavorRaw = String(cliFlavor || '').trim();
   const flavor = (flavorRaw || 'qwen-code').toLowerCase();
   if (!CLI_FLAVORS.includes(flavor)) {
@@ -674,9 +689,13 @@ function buildCliCommand({ model, prompt, cliBin, cliFlavor, effort, _platform, 
     };
   }
   if (m.startsWith('opencode/') || m.startsWith('opencode-go')) {
+    const args = ['run', '-m', m];
+    const agentName = String(agent || '').trim();
+    if (agentName) args.push('--agent', agentName);
+    args.push('--auto', prompt);
     return {
       command: cliBin || resolveCliBinary('opencode', resolveOpts),
-      args: ['run', '-m', m, '--auto', prompt],
+      args,
     };
   }
   return {
@@ -1210,13 +1229,16 @@ async function dispatchNode(opts) {
   if (opts.probe) {
     prompt = 'Return exactly the marker "' + marker + '" and do nothing else.';
   } else {
-    const built = build({ node: dispatchAs, card: cardAbs, marker, note: opts.note, withTask: Boolean(opts.withTask), root, engine: adapterInfo.engine });
+    const built = build({ node: dispatchAs, card: cardAbs, marker, note: opts.note, withTask: Boolean(opts.withTask), root, engine: adapterInfo.engine, trace: helperByNode ? false : opts.trace });
     if (built.problems) return { exitCode: 1, problems: built.problems };
     if (built.refused) {
       return { exitCode: 2, refused: 'dispatch note/task refused by scrub: ' + built.refused.join('; ') };
     }
     prompt = built.prompt;
     if (helperByNode) prompt += '\nHelper role: ' + helperByNode + '.';
+    if (helperByNode && formaTrace && (opts.trace === true || (opts.trace !== false && formaTrace.isTraceActive(root, { card: cardAbs })))) {
+      prompt += formaTrace.getTracePromptBlock(helperByNode, { isHelper: true });
+    }
   }
 
   // The resolved role profile rides with the Run prompt (frontmatter stripped), so the doer
@@ -1357,12 +1379,16 @@ async function dispatchNode(opts) {
   // Transport execution / preparation
   let transportResult = null;
   if (selected.transport === 'cli') {
+    const ocAgent = (String(selected.model || '').startsWith('opencode/') || String(selected.model || '').startsWith('opencode-go'))
+      ? resolveOpenCodeAgent({ root, node, helperByNode })
+      : null;
     const cliSpec = buildCliCommand({
       model: selected.model,
       prompt,
       cliBin: opts.cliBin,
       cliFlavor: opts.cliFlavor,
       effort: selected.effort,
+      agent: ocAgent,
     });
     if (cliSpec.refused) {
       return { exitCode: 2, refused: cliSpec.refused };
@@ -1521,6 +1547,22 @@ async function dispatchNode(opts) {
     }
   }
 
+  let traceRecorded = false;
+  if (execMode && !opts.probe && transportResult && transportResult.executed && formaTrace
+    && (opts.trace === true || (opts.trace !== false && formaTrace.isTraceActive(root, { card: cardAbs })))) {
+    try {
+      formaTrace.recordNodeTrace({
+        root,
+        node: helperByNode || node,
+        card: cardAbs,
+        engine: adapterInfo.engine,
+        model: selected.address || selected.model,
+        response: typeof transportResult.output === 'string' ? transportResult.output : '',
+      });
+      traceRecorded = true;
+    } catch { /* fail-open */ }
+  }
+
   const output = {
     engine: adapterInfo.engine,
     zoneDir: adapterInfo.zoneDir,
@@ -1544,6 +1586,7 @@ async function dispatchNode(opts) {
   if (brokerReport) output.broker_report = brokerReport;
   if (helper) output.helper = helper;
   if (helperCheck) output.helperCheck = helperCheck;
+  if (traceRecorded) output.traceRecorded = true;
   if (memoryGuard) {
     output.hostHealth = memoryGuard.health;
     if (memoryGuard.recommendedMaxConcurrency !== null) {
@@ -1836,6 +1879,9 @@ async function selfTest() {
       assert.equal(oCmd.command, 'opencode');
       assert.deepEqual(oCmd.args.slice(0, 4), ['run', '-m', 'opencode/deepseek-v4.1-flash', '--auto']);
 
+      const oAgentCmd = buildCliCommand({ model: 'opencode-go/muse-ember-1.1', prompt: 'hi', agent: 'archivist', _existsSync: () => false });
+      assert.deepEqual(oAgentCmd.args, ['run', '-m', 'opencode-go/muse-ember-1.1', '--agent', 'archivist', '--auto', 'hi']);
+
       let seenOpts = null;
       const r = await dispatchNode({
         root: dir,
@@ -2126,6 +2172,13 @@ async function selfTest() {
 
       const ocBin = resolveCliBinary('opencode', { platform: 'win32', env: mockEnv, existsSync: existsMock });
       assert.equal(ocBin, path.join('C:\\MockAppData', 'npm', 'opencode.cmd'));
+      const exePath = path.join('C:\\MockAppData', 'npm', 'node_modules', 'opencode-ai', 'bin', 'opencode.exe');
+      const ocExe = resolveCliBinary('opencode', {
+        platform: 'win32',
+        env: mockEnv,
+        existsSync: (p) => p === exePath || existsMock(p),
+      });
+      assert.equal(ocExe, exePath);
       const qwBin = resolveCliBinary('qwen', { platform: 'win32', env: mockEnv, existsSync: existsMock });
       assert.equal(qwBin, path.join('C:\\MockUser', '.qwen', 'bin', 'qwen', 'qwen.exe'));
 
@@ -2362,7 +2415,7 @@ function parseCli(argv) {
     profile: null, transport: null, cliBin: null, cliFlavor: null,
     note: null, withTask: false, probe: false, allowNoRole: false,
     exec: false, timeoutMs: 240000, root: process.cwd(),
-    plumb: false, plumbDry: false, verifyJson: false, outFile: null,
+    plumb: false, plumbDry: false, verifyJson: false, outFile: null, trace: undefined,
   };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
@@ -2388,6 +2441,7 @@ function parseCli(argv) {
     else if (v === '--root') opts.root = path.resolve(argv[++i]);
     else if (v === '--verify-json') opts.verifyJson = true;
     else if (v === '--out-file') opts.outFile = argv[++i];
+    else if (v === '--trace') opts.trace = true;
     else if (v === '--self-test') opts.selfTest = true;
     else { return { error: 'unknown argument: ' + v }; }
   }

@@ -3,6 +3,19 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.11] - 2027-01-01
+### Added
+- **Unified through-line auditor & canary stand (`skills/forma/core/scripts/forma-trace.cjs`, `test/forma-trace.test.cjs`):** added `forma-trace.cjs` unified through-line auditor and permanent 10-role canary stand (`--on`, `--off`, `--status`, `--prompt-block`, `--record`, `--canary`, `--report`, `--self-test`), optional `[FORMA_TRACE]` / `"_trace"` prompt injection in `dispatch-prompt.cjs` and `dispatch-node.cjs`, zero-token board-transition and `guard-events.jsonl` recording in `card-move.cjs`, and standalone unit test `test/forma-trace.test.cjs`.
+
+### Changed
+- **Canonical role profiles & adapter role mirrors (`skills/forma/core/agents-canon/{archivist,intent,spec,kit,broker}.md`, `skills/forma/adapters/*/agents/`):** clarified CLI holders, dry-run semantics, and schemas across canonical role profiles and regenerated all protocol adapter role mirrors (`gen-adapter-roles.cjs --apply --adapter all --target protocol`).
+
+### Fixed
+- **OpenCode Windows CLI resolution & agent flag forwarding (`skills/forma/core/scripts/dispatch-node.cjs`):** added direct `node_modules/opencode-ai/bin/opencode.exe` binary resolution on Windows (avoiding `cmd.exe` 8191-char command-line overflow on `opencode.cmd`) and `--agent <role>` flag forwarding.
+- **Clean task generation on run transition (`skills/forma/core/board/card-move.cjs`):** added automatic `project/cards/<id>/task-clean.md` generation on `card-move.cjs --to run`.
+- **Preset sync manifest & adapter regeneration (`skills/forma/core/scripts/sync-node-models.cjs`):** added adapter role regeneration and `.forma/install-manifest.json` SHA-256 refresh inside `sync-node-models.cjs --apply` so `verify-install.cjs` stays green after preset changes.
+- **npm@11 release workflow check (`.github/workflows/release.yml`):** fixed `npm@11` empty-stdout version-check handling so `npm publish --provenance` runs reliably.
+
 ## [0.1.10] - 2027-01-01
 ### Added
 - **Session-start digest (`skills/forma/core/scripts/session-start-digest.cjs`, `test/session-start-digest.test.cjs`):** added cycle-cached startup digest, dashboard probe, `RULES.md` forbidden rules extraction, `"icebox"` filter, clean titles, and CLI holder hints.

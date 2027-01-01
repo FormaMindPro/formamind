@@ -77,9 +77,11 @@ jobs:
           TAG="v${VERSION}"
           TARBALL="formamind-${VERSION}.tgz"
 
-          if NPM_OUT=$(npm view "formamind@${VERSION}" version 2>&1); then
+          NPM_OUT=$(npm view "formamind@${VERSION}" version 2>&1 || true)
+          NPM_TRIMMED=$(printf '%s' "$NPM_OUT" | tr -d '[:space:]')
+          if [ "$NPM_TRIMMED" = "$VERSION" ]; then
             NPM_EXISTS=true
-          elif printf '%s\n' "$NPM_OUT" | grep -qE 'E404|404 Not Found'; then
+          elif [ -z "$NPM_TRIMMED" ] || printf '%s\n' "$NPM_OUT" | grep -qE 'E404|404 Not Found'; then
             NPM_EXISTS=false
           else
             echo "failed to query npm for formamind@${VERSION}: $NPM_OUT" >&2

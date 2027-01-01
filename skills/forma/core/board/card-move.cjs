@@ -1853,7 +1853,7 @@ try {
   console.log(path.relative(ROOT, target).replace(/\\/g, '/'));
 
   // On --to run, write the clean history-stripped card (prohibition 7) to .forma/living/task-clean/<card-NNN>.md
-  // and also to project/cards/<card-NNN>/work/task-clean.md when the card's material directory already exists.
+  // and also to project/cards/<card-NNN>/task-clean.md (plus work/task-clean.md) when project/ exists.
   if (to === 'run') {
     try {
       const cleanText = cleanCardForRun(text);
@@ -1861,8 +1861,12 @@ try {
       const livingCleanDir = path.join(ROOT, '.forma', 'living', 'task-clean');
       fs.mkdirSync(livingCleanDir, { recursive: true });
       fs.writeFileSync(path.join(livingCleanDir, cardShort + '.md'), cleanText, 'utf8');
-      const cardMatDir = path.join(ROOT, 'project', 'cards', cardShort);
-      if (fs.existsSync(cardMatDir) && fs.statSync(cardMatDir).isDirectory()) {
+      const projectDir = path.join(ROOT, 'project');
+      const cardsDir = path.join(projectDir, 'cards');
+      if (fs.existsSync(projectDir) || fs.existsSync(cardsDir)) {
+        const cardMatDir = path.join(cardsDir, cardShort);
+        fs.mkdirSync(cardMatDir, { recursive: true });
+        fs.writeFileSync(path.join(cardMatDir, 'task-clean.md'), cleanText, 'utf8');
         const workDir = path.join(cardMatDir, 'work');
         fs.mkdirSync(workDir, { recursive: true });
         fs.writeFileSync(path.join(workDir, 'task-clean.md'), cleanText, 'utf8');
@@ -1891,6 +1895,19 @@ try {
     goal: goalLabel,
     engine: engine || null,
   });
+} catch {}
+try {
+  const formaTrace = require('../scripts/forma-trace.cjs');
+  if (formaTrace.isTraceActive(ROOT, { card: target })) {
+    formaTrace.recordBoardTransition({
+      root: ROOT,
+      card: target,
+      to,
+      stage: t.stage,
+      node,
+      note,
+    });
+  }
 } catch {}
 const cardNumArg = (cardId.match(/^card-(\d+)/) || [])[1] || cardId;
 if (to === 'intent') autoResources(['--no-vision']);

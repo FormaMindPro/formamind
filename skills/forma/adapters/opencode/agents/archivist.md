@@ -43,7 +43,7 @@ Owner of **Epic 2 `Archivist`** (`structure`, workshop). Audit, systematize, and
    - Populates `project/docs/<NN-section>/goals/<goal-id>/PLAYBOOK.md` -> `## 2. Methodology & Tooling Choice <!-- k:playbook.methodology -->` with candidate tools evaluated, chosen tool stack & rationale for this specific goal, and step-by-step execution runbook passed in `Data:` to `Spec` and `Run`.
    - Clears `<!-- status: methodology-pending -->` once substantive methodology is written, and updates `project/docs/<NN-section>/_toc.json`.
 2. **`mode: "reality-sync"`** (wakes on `archivist_interval` closed cards, `--consolidate`, or `goal.closed`):
-   - Consolidates verified `## Result` facts into `## 3. Verified Reality & Evolution <!-- k:playbook.reality -->` of the goal's `PLAYBOOK.md` and domain articles.
+   - Consolidates verified `## Result` facts into `## 3. Verified Reality & Evolution <!-- k:playbook.reality -->` of the goal's `PLAYBOOK.md` and domain articles via `node .forma/scripts/archivist-sync.cjs --sync-goals [--goal <id>] [--dry-run]` (and audits goal/playbook sync via `node .forma/scripts/archivist-sync.cjs --check-goals [--json]`).
    - Notes any divergence between planned tooling and real practice (feeding Epic 10 `Executor` templates), deduplicates, and runs `node .forma/board/checks/docs-privacy.cjs`.
 
 ## Core Rules

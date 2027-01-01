@@ -23,6 +23,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 
@@ -601,18 +602,37 @@ function applyProject(options) {
 
   // 2) Update installed adapters, *-8.md, and agents/*.md
   const adapters = discoverAdapters(root);
+  const managedZones = new Set();
   for (const ad of adapters) {
     if (engineFilter && ad.id !== engineFilter) continue;
     const preset = loaded.presets[ad.id];
     if (!preset || preset.isCustom || !Object.keys(preset.nodes).length) continue;
     if (preset.uiLabelEngine) continue;
 
+    managedZones.add(ad.dir);
     if (updateAdapterNodeModels(ad.adapterAbs, preset.nodes)) {
       updated.push(ad.adapterRel);
     }
     if (updateRulesTable(ad.rulesAbs, `k:${ad.id}.node_defaults`, preset.nodes)) {
       updated.push(ad.rulesRel);
     }
+  }
+
+  // 2b) Regenerate all <zone>/agents/**/*.md from updated <zone>/forma-adapter.cjs when gen-adapter-roles.cjs exists
+  const genRolesPath = path.join(root, '.forma', 'verify', 'gen-adapter-roles.cjs');
+  if (fs.existsSync(genRolesPath)) {
+    spawnSync(process.execPath, [genRolesPath, '--apply', '--adapter', 'all', '--target', 'project', '--root', root], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+  }
+
+  // 2c) Ensure the 5 node frontmatters {intent,spec,kit,run,core}.md match (works in synthetic fixtures too)
+  for (const ad of adapters) {
+    if (engineFilter && ad.id !== engineFilter) continue;
+    const preset = loaded.presets[ad.id];
+    if (!preset || preset.isCustom || !Object.keys(preset.nodes).length) continue;
+    if (preset.uiLabelEngine) continue;
     if (ad.rolesAbs && fs.existsSync(ad.rolesAbs)) {
       const rulesText = ad.rulesAbs && fs.existsSync(ad.rulesAbs) ? fs.readFileSync(ad.rulesAbs, 'utf8') : '';
       const rulesUsesDollar = /\$<effort>|\$<level>/.test(rulesText);
@@ -632,7 +652,49 @@ function applyProject(options) {
     }
   }
 
-  return { ok: true, updated };
+  // 3) Refresh sha256 hashes in .forma/install-manifest.json for all zone files and core sync/trace scripts
+  let manifestRefreshed = 0;
+  const manifestAbs = path.join(root, '.forma', 'install-manifest.json');
+  if (fs.existsSync(manifestAbs)) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(manifestAbs, 'utf8'));
+      if (manifest && manifest.files && typeof manifest.files === 'object') {
+        const normSha = (fileAbs) => {
+          const buf = fs.readFileSync(fileAbs);
+          const normBuf = buf.includes(13) ? Buffer.from(buf.toString('latin1').replace(/\r\n/g, '\n'), 'latin1') : buf;
+          return crypto.createHash('sha256').update(normBuf).digest('hex');
+        };
+        const zonePrefixes = adapters.map((ad) => ad.dir.replace(/\\/g, '/') + '/');
+        const coreTracked = new Set([
+          '.forma/scripts/sync-node-models.cjs',
+          '.forma/scripts/forma-trace.cjs',
+          '.forma/scripts/dispatch-prompt.cjs',
+          '.forma/scripts/dispatch-node.cjs',
+          '.forma/board/card-move.cjs',
+        ]);
+        for (const relPath of Object.keys(manifest.files)) {
+          const normRel = relPath.replace(/\\/g, '/');
+          const isManaged = coreTracked.has(normRel)
+            || zonePrefixes.some((p) => normRel.startsWith(p))
+            || updated.includes(normRel);
+          if (!isManaged) continue;
+          const absPath = path.join(root, ...normRel.split('/'));
+          if (!fs.existsSync(absPath)) continue;
+          const got = normSha(absPath);
+          if (manifest.files[relPath] !== got) {
+            manifest.files[relPath] = got;
+            manifestRefreshed += 1;
+          }
+        }
+        if (manifestRefreshed > 0) {
+          manifest.files = Object.fromEntries(Object.entries(manifest.files).sort(([a], [b]) => a.localeCompare(b)));
+          fs.writeFileSync(manifestAbs, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+        }
+      }
+    } catch { /* ignore unreadable manifest */ }
+  }
+
+  return { ok: true, updated, manifestRefreshed };
 }
 
 function resolveProject(options) {

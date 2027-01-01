@@ -41,7 +41,7 @@ Every engine in `project/config/models.json` (`harness_presets.<engine>.presets`
 - **Mode 1 (`default`):** 100% native engine subscription at moderate effort, helpers on native light tier (`0` external API dependency).
 - **Mode 2 (`tier2`):** native engine nodes + unified 4-model specialized helper stack (`Broker`: `openrouter:deepseek/deepseek-v4-flash`, `Archivist`: `subq:subq-savant-1.4` 4M context, `Describer` & `Executor`: `opencode-go/muse-ember-1.1` multimodal 1M, `Plumb`: `subq:subq-snap-1.3` System One typed choice).
 - **Mode 3 (`tier3`):** hybrid multi-family stack — native top nodes (`Intent`, `Spec`, `Core`), `openrouter:deepseek/deepseek-v4-flash` on `Kit`, `opencode-go/muse-ember-1.1` on `Run` (with native harness fallback when an engine's built-in subagent tool accepts native IDs only), plus the 4-model specialized helper stack.
-- **Mode 4 (`custom`):** task-tuned slot managed by `Broker` for domain-specific Goal Playbooks (`PLAYBOOK.md`) combining native subscription + OpenCode + OpenRouter, switched via `node .forma/scripts/broker-preset.cjs --set-preset <mode> --engine <id> --apply` after human confirmation (`human_required`).
+- **Mode 4 (`custom`):** task-tuned slot managed by `Broker` for domain-specific Goal Playbooks (`PLAYBOOK.md`) combining native subscription + OpenCode + OpenRouter, switched via `node .forma/scripts/broker-preset.cjs --set-preset <mode> --engine <id> --apply` after human confirmation (`human_required`; omitting `--apply` runs a read-only dry-run preview).
 
 ## Rules
 

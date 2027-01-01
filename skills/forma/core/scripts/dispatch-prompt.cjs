@@ -27,6 +27,9 @@
 const fs = require('fs');
 const path = require('path');
 const { extractTask, loadSecrets, scrub, residue } = require('./plumb-scrub.cjs');
+function getFormaTrace() {
+  try { return require('./forma-trace.cjs'); } catch { return null; }
+}
 // The route gate and the clean-card rule (AGENTS.md section 2, section 4, prohibition 7): the installed
 // layout (.forma/scripts -> .forma/rules) first, then the protocol source; the dual-path pattern of the core.
 const ROUTE_GUARD = [
@@ -152,7 +155,7 @@ function resolveBoardForCard(cardPath, contract, explicitEpic) {
   return null;
 }
 
-function build({ node, card, marker, note, withTask, root, engine, epic }) {
+function build({ node, card, marker, note, withTask, root, engine, epic, trace }) {
   const problems = [];
   if (!NODES.includes(node)) problems.push('node "' + node + '" is not one of ' + NODES.join('|'));
   if (!MARKERS.includes(marker)) problems.push('marker "' + marker + '" is not one of ' + MARKERS.join('|'));
@@ -221,6 +224,11 @@ function build({ node, card, marker, note, withTask, root, engine, epic }) {
         ? 'Card (scrubbed, History removed):\n' + p.text
         : 'Task zone (scrubbed):\n' + p.text;
     prompt += '\n\n' + label;
+  }
+  const ft = getFormaTrace();
+  if (ft && typeof ft.getTracePromptBlock === 'function'
+    && (trace === true || (trace !== false && ft.isTraceActive(root, { card })))) {
+    prompt += ft.getTracePromptBlock(node, { isHelper: false });
   }
   // The position marker of section 4 opens the handoff: its absence or a foreign first line is a named problem.
   const markerCheck = checkPositionMarker(prompt);
@@ -310,7 +318,7 @@ function selfTest() {
 function main() {
   const argv = process.argv.slice(2);
   if (argv.includes('--self-test')) selfTest();
-  const a = { node: null, card: null, marker: null, note: null, withTask: false, root: process.cwd(), engine: null, epic: null };
+  const a = { node: null, card: null, marker: null, note: null, withTask: false, root: process.cwd(), engine: null, epic: null, trace: undefined };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
     if (v === '--node') a.node = argv[++i];
@@ -321,6 +329,7 @@ function main() {
     else if (v === '--root') a.root = path.resolve(argv[++i]);
     else if (v === '--engine') a.engine = argv[++i];
     else if (v === '--epic') a.epic = argv[++i];
+    else if (v === '--trace') a.trace = true;
     else { console.error('unknown argument: ' + v); process.exit(1); }
   }
   const r = build(a);
