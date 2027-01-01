@@ -3,6 +3,10 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.13] - 2027-01-01
+### Fixed
+- **Scaffold `models.json` engine & preset parity (`templates/_scaffold/{en,ru}/config/models.json`):** set `claude` as the primary engine in `engines`, `models`, and `bindings` (retaining `zcode` as secondary for `--all` compatibility) and aligned `harness_presets` across all five active engines (`claude` with `Run: claude-haiku-5-5 (medium)`, `gemini`, `zcode`, `dsh`, and `opencode`) with their canonical `forma-adapter.cjs` `nodeModels` declarations so `check-node-defaults.cjs` passes cleanly on fresh installs.
+
 ## [0.1.12] - 2027-01-01
 ### Added
 - **Operator Phrases subtab (`skills/forma/core/dashboard/data/v3-forma-project.cjs`, `skills/forma/core/dashboard/web/js/v3-graphs-goals-forma.js`, `skills/forma/core/dashboard/locales/{en,ru}.json`, `skills/forma/core/agents-canon/intent.md`, `skills/forma/core/agents-canon/on-demand/intent-housekeeping.md`):** added the Operator Phrases (`phrases`) subtab in the V3 Forma web dashboard with EN/RU localization, category filters, and 1-click copy, mirrored in `intent.md` and `intent-housekeeping.md`.

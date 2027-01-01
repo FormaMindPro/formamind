@@ -7,12 +7,31 @@
   },
   "engines": [
     {
+      "id": "claude",
+      "status": "active",
+      "default_model": "claude-sonnet-5-5"
+    },
+    {
       "id": "zcode",
       "status": "active",
       "default_model": "zai/GLM-5.3-Flash"
     }
   ],
   "models": [
+    {
+      "address": "claude-sonnet-5-5",
+      "engine": "claude",
+      "kind": "text",
+      "tier": "strong",
+      "status": "available"
+    },
+    {
+      "address": "claude-haiku-5-5",
+      "engine": "claude",
+      "kind": "text",
+      "tier": "light",
+      "status": "available"
+    },
     {
       "address": "zai/GLM-5.3-Flash",
       "engine": "zcode",
@@ -22,6 +41,41 @@
     }
   ],
   "bindings": [
+    {
+      "role": "intent",
+      "engine": "claude",
+      "candidates": [
+        "claude-sonnet-5-5"
+      ]
+    },
+    {
+      "role": "spec",
+      "engine": "claude",
+      "candidates": [
+        "claude-sonnet-5-5"
+      ]
+    },
+    {
+      "role": "kit",
+      "engine": "claude",
+      "candidates": [
+        "claude-sonnet-5-5"
+      ]
+    },
+    {
+      "role": "run",
+      "engine": "claude",
+      "candidates": [
+        "claude-haiku-5-5"
+      ]
+    },
+    {
+      "role": "core",
+      "engine": "claude",
+      "candidates": [
+        "claude-sonnet-5-5"
+      ]
+    },
     {
       "role": "intent",
       "engine": "zcode",
@@ -59,17 +113,17 @@
     }
   ],
   "harness_presets": {
-    "zcode": {
+    "claude": {
       "active_preset": "default",
       "presets": {
         "default": {
-          "label": "1. Default",
+          "label": "1. Default (Claude)",
           "nodes": {
-            "Intent": "glm-5.3-flash (medium)",
-            "Spec": "glm-5.3-flash (high)",
-            "Kit": "glm-5.3-flash (medium)",
-            "Run": "glm-5.3-flash (low)",
-            "Core": "glm-5.3-flash (high)"
+            "Intent": "claude-sonnet-5-5 (medium)",
+            "Spec": "claude-sonnet-5-5 (medium)",
+            "Kit": "claude-sonnet-5-5 (medium)",
+            "Run": "claude-haiku-5-5 (medium)",
+            "Core": "claude-sonnet-5-5 (medium)"
           }
         },
         "tier2": {
@@ -149,17 +203,17 @@
         }
       }
     },
-    "dsh": {
+    "zcode": {
       "active_preset": "default",
       "presets": {
         "default": {
-          "label": "1. Default (DeepSeek)",
+          "label": "1. Default",
           "nodes": {
-            "Intent": "deepseek-chat (medium)",
-            "Spec": "deepseek-reasoner (high)",
-            "Kit": "deepseek-chat (medium)",
-            "Run": "deepseek-chat (medium)",
-            "Core": "deepseek-reasoner (high)"
+            "Intent": "GLM-5.3-Flash (high)",
+            "Spec": "GLM-5.3-Flash (high)",
+            "Kit": "GLM-5.3-Flash (high)",
+            "Run": "GLM-5.3-Flash (high)",
+            "Core": "GLM-5.3-Flash (high)"
           }
         },
         "tier2": {
@@ -194,17 +248,62 @@
         }
       }
     },
-    "claude": {
+    "dsh": {
       "active_preset": "default",
       "presets": {
         "default": {
-          "label": "1. Default (Claude)",
+          "label": "1. Default (DeepSeek)",
           "nodes": {
-            "Intent": "claude-sonnet-5-5 (medium)",
-            "Spec": "claude-sonnet-5-5 (medium)",
-            "Kit": "claude-sonnet-5-5 (medium)",
-            "Run": "claude-sonnet-5-5 (medium)",
-            "Core": "claude-sonnet-5-5 (medium)"
+            "Intent": "opencode-go/deepseek-v4.1-flash (max)",
+            "Spec": "opencode-go/deepseek-v4-pro (high)",
+            "Kit": "opencode-go/deepseek-v4.1-flash (high)",
+            "Run": "opencode-go/deepseek-v4.1-flash (high)",
+            "Core": "opencode-go/deepseek-v4-pro (high)"
+          }
+        },
+        "tier2": {
+          "label": "2. Tier 2 (configured in project from connected resources)",
+          "nodes": {
+            "Intent": "<from project models>",
+            "Spec": "<from project models>",
+            "Kit": "<from project models>",
+            "Run": "<from project models>",
+            "Core": "<from project models>"
+          }
+        },
+        "tier3": {
+          "label": "3. Tier 3 (project fallback / alternative models)",
+          "nodes": {
+            "Intent": "<from project models>",
+            "Spec": "<from project models>",
+            "Kit": "<from project models>",
+            "Run": "<from project models>",
+            "Core": "<from project models>"
+          }
+        },
+        "custom": {
+          "label": "Custom (per-task custom model (## Kit -> - Model:))",
+          "nodes": {
+            "Intent": "UI / adapter default",
+            "Spec": "## Kit -> - Model:",
+            "Kit": "zone adapter / ## Kit",
+            "Run": "## Kit -> - Model:",
+            "Core": "UI / adapter default"
+          }
+        }
+      }
+    },
+    "opencode": {
+      "active_preset": "default",
+      "presets": {
+        "default": {
+          "label": "1. Default (OpenCode)",
+          "nodes": {
+            "Intent": "opencode-go/muse-ember-1.1 (high)",
+            "Spec": "opencode-go/muse-ember-1.1 (high)",
+            "Kit": "opencode-go/muse-ember-1.1 (high)",
+            "Run": "opencode-go/muse-ember-1.1 (medium)",
+            "Core": "opencode-go/muse-ember-1.1 (high)"
           }
         },
         "tier2": {
