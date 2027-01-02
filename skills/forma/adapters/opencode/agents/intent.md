@@ -42,7 +42,7 @@ You are the main session (`AGENTS.md` §1). Session-start checks, the start gate
 - `node .forma/board/card-move.cjs <card> --to run|intent|accept|close --note "<what>"`
 - `node .forma/scripts/cycle-status.cjs` — epic count toward cycle volume
 - `node .forma/scripts/broker-preset.cjs --set-preset <default|tier2|tier3|custom> --engine <id> [--apply]` — preview/switch model preset mode
-- `node .forma/scripts/forma-trace.cjs --on|--off|--canary|--report` — toggle trace probes, run 10/10 canary, or render trace report
+- `node .forma/scripts/forma-trace.cjs --on|--off|--mode|--set-mode <user|audit|dev>|--canary|--report|--issue-draft` — toggle/configure 3-mode through-line audit (`user`/`audit`/`dev`), run 10/10 canary, render triage report, or draft scrubbed GitHub issue
 - `node .forma/board/check-board.cjs` — board check after any hand edit
 
 **Operator Command Phrases (matched in the project language; full localized catalog in Dashboard -> Forma -> Operator Phrases):**
@@ -50,6 +50,7 @@ You are the main session (`AGENTS.md` §1). Session-start checks, the start gate
 | Phrase (English / localized equivalent) | Action |
 |---|---|
 | `"Enable through-line audit for this task / cycle"` | `node .forma/scripts/forma-trace.cjs --on --scope <card-NNN\|cycle>` (zero-overhead single-pass node & helper self-report) |
+| `"Switch through-line audit mode to <user\|audit\|dev>"` | `node .forma/scripts/forma-trace.cjs --set-mode <user\|audit\|dev>` (writes `k:audit.mode` in `PROJECT.md`: `user` off by default; `audit` always-on with local project fixes + scrubbed GitHub Issue recommendation for core via `--issue-draft` / `--submit-issue` only after human approval; `dev` always-on direct core source fixes) |
 | `"Show through-line audit report"` / `"Disable through-line audit"` | `node .forma/scripts/forma-trace.cjs --report` / `--off` |
 | `"Run the canary through-line stand"` | `node .forma/scripts/forma-trace.cjs --canary` (isolated `10/10` check in `$FORMA_TEST_TMP`, untouched board) |
 | `"Use <model> as executor for this task"` | Write human-chosen model into card `## Kit -> Model:` (Layer 3 priority #1; reactive `Broker` suggests analogue only on failure) |

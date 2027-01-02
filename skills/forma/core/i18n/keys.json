@@ -694,6 +694,28 @@
         "Маршрут эпика по умолчанию"
       ]
     },
+    "audit.mode": {
+      "match": "prefix",
+      "en": [
+        "Through-line audit mode",
+        "Audit mode"
+      ],
+      "ru": [
+        "Режим сквозного аудита",
+        "Режим аудита"
+      ]
+    },
+    "audit.issues_url": {
+      "match": "prefix",
+      "en": [
+        "Core audit issues URL",
+        "Core issues URL"
+      ],
+      "ru": [
+        "Адрес для отчётов по ядру",
+        "Адрес отчётов ядра"
+      ]
+    },
     "project.image": {
       "match": "prefix",
       "en": [

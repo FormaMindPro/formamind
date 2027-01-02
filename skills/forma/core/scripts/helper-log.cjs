@@ -34,6 +34,7 @@ const HELPER_FILES = {
   Plumb: 'plumb-events.jsonl',
   Broker: 'broker-events.jsonl',
   Describer: 'describer-runs.jsonl',
+  Archivist: 'archivist-runs.jsonl',
   Node: 'node-events.jsonl',
 };
 
@@ -52,6 +53,8 @@ const HELPER_ALIASES = {
   describer: 'Describer',
   'asset-describer': 'Describer',
   'describer-runs': 'Describer',
+  archivist: 'Archivist',
+  'archivist-runs': 'Archivist',
   node: 'Node',
   nodes: 'Node',
   'node-events': 'Node',
@@ -219,6 +222,17 @@ function logHelperRun(root, helperName, payload, opts = {}) {
   const filePath = path.join(resolvedRoot, '.forma', 'living', target.file);
   const maxLines = opts.maxLines || MAX_LINES;
   const res = appendJsonlRotated(filePath, clean, maxLines);
+  if (target.id !== 'Node' && opts.skipTrace !== true) {
+    try {
+      const tracePath = path.join(__dirname, 'forma-trace.cjs');
+      if (fs.existsSync(tracePath)) {
+        const ft = require(tracePath);
+        if (ft && typeof ft.recordHelperTelemetry === 'function') {
+          ft.recordHelperTelemetry(resolvedRoot, target.id, clean);
+        }
+      }
+    } catch { /* fail-open if forma-trace unavailable */ }
+  }
   return {
     ok: true,
     helper: target.id,

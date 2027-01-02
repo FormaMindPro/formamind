@@ -79,6 +79,8 @@ Spend in tokens and elapsed time are statistics, not thresholds: they are writte
 | Archivist interval, cards <!-- k:archivist_interval --> | 25 |
 | Executor hygiene interval, cards <!-- k:hygiene_interval --> | 25 |
 | Kit batch wave <!-- k:kit_batch_wave --> | `true` |
+| Through-line audit mode <!-- k:audit.mode --> | `user` *(closed list: `user` — normal zero-overhead mode; `audit` — always-on audit with local project fixes and scrubbed GitHub Issue recommendations for core; `dev` — core developer always-on audit with direct protocol source fixes)* |
+| Core audit issues URL <!-- k:audit.issues_url --> | `https://github.com/FormaMindPro/formamind/issues` |
 
 **Node defaults** <!-- k:routes.node_defaults --> *(a summary: each engine's zone declares its own defaults — the `nodeModels` of its adapter, the place a default is edited; the registry `project/config/models.json` holds the "role × engine" bindings and harness presets; until a card names a model in its `Model` unit, the node works on the active engine's default)*:
 

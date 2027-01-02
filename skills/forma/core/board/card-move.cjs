@@ -1934,6 +1934,8 @@ try {
     formaTrace.recordBoardTransition({
       root: ROOT,
       card: target,
+      fromStatus: fm.status || null,
+      fromAssignee: fm.assignee || null,
       to,
       stage: t.stage,
       node,

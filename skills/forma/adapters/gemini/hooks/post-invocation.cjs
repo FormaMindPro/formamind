@@ -262,11 +262,20 @@ function readSubagentMetrics(subConvId, root) {
   let firstTs = null;
   let lastTs = null;
   let lastModel = null;
+  let lastTraceLine = null;
 
   for (const line of raw.split(/\r?\n/)) {
     if (!line.trim()) continue;
+    if (line.includes('[FORMA_TRACE]')) {
+      const tm = /\[FORMA_TRACE\]\s*\{[^\r\n]*\}/.exec(line);
+      if (tm) lastTraceLine = tm[0];
+    }
     let obj;
     try { obj = JSON.parse(line); } catch { continue; }
+    if (!lastTraceLine && typeof obj.content === 'string' && obj.content.includes('[FORMA_TRACE]')) {
+      const tm = /\[FORMA_TRACE\]\s*\{[^\r\n]*\}/.exec(obj.content);
+      if (tm) lastTraceLine = tm[0];
+    }
     const ts = obj.created_at || obj.completedAt || obj.timestamp || null;
     if (typeof ts === 'string' && ts) {
       if (!firstTs || ts < firstTs) firstTs = ts;
@@ -319,7 +328,31 @@ function readSubagentMetrics(subConvId, root) {
     steps: byReq.size,
     transcriptMtimeMs: Number.isFinite(found.mtimeMs) ? Math.trunc(found.mtimeMs) : null,
     reconciledFromTranscript: true,
+    ...(lastTraceLine ? { traceLine: lastTraceLine } : {}),
   };
+}
+
+function autoRecordSubagentTrace(root, subConvId, info) {
+  if (!root || !subConvId || !info || !info.traceLine) return false;
+  try {
+    const traceScript = resolveScript(root, 'forma-trace.cjs');
+    if (!traceScript) return false;
+    const ft = require(traceScript);
+    if (!ft || typeof ft.isTraceActive !== 'function' || !ft.isTraceActive(root, { card: info.card })) return false;
+    ft.recordNodeTrace({
+      root,
+      node: info.role || 'Run',
+      card: info.card || null,
+      engine: 'gemini',
+      model: info.model || null,
+      response: info.traceLine,
+      agentId: subConvId,
+      dedupKey: 'sub:' + subConvId,
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Sum of known token counters on a ledger/metrics object, or null when all are absent. */
@@ -371,6 +404,14 @@ function reconcileNullLedgerEntries(ledgerFile, root) {
         const grew = isNull
           || (m && m.steps != null && m.steps > (obj.steps || 0))
           || (newTotal != null && (oldTotal == null || newTotal > oldTotal));
+        if (m && m.traceLine) {
+          autoRecordSubagentTrace(root, obj.conversationId, {
+            traceLine: m.traceLine,
+            card: obj.card || null,
+            role: (obj.subagentCall && (obj.subagentCall.role || obj.subagentCall.name)) || 'Run',
+            model: obj.model || m.model || null,
+          });
+        }
         if (m && grew) {
           obj.input_tokens = m.input_tokens;
           obj.cache_read_tokens = m.cache_read_tokens;
@@ -487,6 +528,15 @@ function recordFromTranscript(transcriptPath, ledgerFile, conversationId, opts) 
           if (subMetrics && subMetrics.transcriptMtimeMs != null) record.transcriptMtimeMs = subMetrics.transcriptMtimeMs;
           if (subMetrics && subMetrics.reconciledFromTranscript) {
             record.reconciledFromTranscript = true;
+          }
+
+          if (subMetrics && subMetrics.traceLine) {
+            autoRecordSubagentTrace(root, subConvId, {
+              traceLine: subMetrics.traceLine,
+              card: record.card,
+              role: (record.subagentCall && (record.subagentCall.role || record.subagentCall.name)) || 'Run',
+              model: record.model,
+            });
           }
 
           newRecords.push(JSON.stringify(record));

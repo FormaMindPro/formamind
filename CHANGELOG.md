@@ -3,6 +3,12 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.16] - 2027-01-02
+### Added
+- **3-mode through-line audit (`skills/forma/core/scripts/forma-trace.cjs`, `templates/_scaffold/{en,ru}/config/PROJECT.md`, `skills/forma/core/i18n/keys.json`):** added `audit.mode` (`user` | `audit` | `dev`) and `audit.issues_url` (default `https://github.com/FormaMindPro/formamind/issues`) in `PROJECT.md` with automatic trace activation in `audit`/`dev`, deterministic `project` vs `core` finding triage, scrubbed GitHub Issue draft/submit (`--issue-draft`, `--submit-issue`, prohibition 17), and `--mode` / `--set-mode` CLI commands.
+- **Automatic node & 5-helper audit telemetry (`skills/forma/core/scripts/{helper-log,forma-hook-core}.cjs`, `skills/forma/adapters/gemini/hooks/post-invocation.cjs`, `skills/forma/core/board/card-move.cjs`):** wired deduplicated `[FORMA_TRACE]` auto-recording in `PostInvocation`/`Stop` hooks and Gemini subagent transcript reconciliation, added the `Archivist` stream (`archivist-runs.jsonl`) and automatic `helper-log` -> `forma-trace` telemetry forwarding (`json_valid`, `fallback_used`, `tool_errors`) for all 5 JSON helpers without altering their JSON schemas, and added return detection (`isReturn`, `return_reason`) on board transitions.
+- **Digest, Intent & dashboard integration (`skills/forma/core/scripts/session-start-digest.cjs`, `skills/forma/core/agents-canon/intent.md`, all 7 adapters, `skills/forma/core/dashboard/data/v3-forma-project.cjs`):** surfaced active non-`user` audit mode in session-start digest, added the 3-mode switch operator phrase across `intent.md` and dashboard Operator Phrases, and exposed `auditMode` / `auditIssuesUrl` in dashboard project metadata.
+
 ## [0.1.15] - 2027-01-02
 ### Added
 - **Describer/Executor auto-run hooks & structure audit (`skills/forma/core/scripts/{forma-hook-core,hygiene-check,resources}.cjs`, `skills/forma/core/templates/resources.rules.json`):** added automatic `Describer`/`Executor` hooks, default `resources.rules.json` template (tightening `^screenshot[-_0-9]` to preserve theme `screenshot.png`), draft-before-folder classification order in `resources.cjs`, and read-only structure audit with root `HYGIENE.json` fallback.

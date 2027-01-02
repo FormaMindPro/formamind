@@ -277,9 +277,18 @@ function parseProjectMeta(projectRoot) {
   };
   const langM = txt.match(/<!--\s*k:language\s*-->[^:\n]*:\s*([^.\n]+)/i);
   const language = langM ? langM[1].replace(/\*/g, '').trim() : null;
+  const auditModeM = txt.match(/\|[^|\n]*<!--\s*k:audit\.mode\s*-->[^|\n]*\|([^|\n]*)\|/);
+  const auditModeTok = auditModeM ? (auditModeM[1].replace(/`/g, '').match(/\b(user|audit|dev)\b/i) || [])[1] : null;
+  const auditMode = auditModeTok ? auditModeTok.toLowerCase() : 'user';
+  const auditUrlM = txt.match(/\|[^|\n]*<!--\s*k:audit\.issues_url\s*-->[^|\n]*\|([^|\n]*)\|/);
+  const auditIssuesUrl = auditUrlM && (auditUrlM[1].match(/(https?:\/\/[^\s|)`'"]+)/i) || [])[1]
+    ? (auditUrlM[1].match(/(https?:\/\/[^\s|)`'"]+)/i) || [])[1]
+    : 'https://github.com/FormaMindPro/formamind/issues';
   return {
     name: parseProjectName(projectRoot, txt),
     language,
+    auditMode,
+    auditIssuesUrl,
     cycleThreshold: pickNum('volume', /volume|\u043e\u0431\u044a[\u0435\u0451]\u043c/i, 25),
     attemptBudget: pickNum('attempts', /attempts|\u043f\u043e\u043f\u044b\u0442\u043e\u043a/i, 3),
     parallelJobs: pickNum('routes\\.parallel', /parallel|\u043f\u0430\u0440\u0430\u043b\u043b\u0435\u043b/i, 6),
@@ -3175,6 +3184,15 @@ function buildOperatorPhrases() {
       actionEn: 'Aggregates recorded node/helper traces (first-pass rate, friction, unclear rules) and turns trace mode off.',
       actionRu: '\u0421\u043e\u0431\u0438\u0440\u0430\u0435\u0442 \u0441\u0432\u043e\u0434\u043d\u044b\u0439 \u043e\u0442\u0447\u0451\u0442 \u043f\u043e \u0432\u0441\u0435\u043c \u043f\u0440\u043e\u0448\u0435\u0434\u0448\u0438\u043c \u0443\u0437\u043b\u0430\u043c (\u043f\u0440\u043e\u0446\u0435\u043d\u0442 \u0441 1-\u0433\u043e \u043f\u0440\u043e\u0445\u043e\u0434\u0430, \u0443\u0437\u043a\u0438\u0435 \u043c\u0435\u0441\u0442\u0430, \u043d\u0435\u044f\u0441\u043d\u043e\u0441\u0442\u0438) \u0438 \u0432\u044b\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u0442\u0440\u0430\u0441\u0441\u0438\u0440\u043e\u0432\u0449\u0438\u043a.',
       holder: 'forma-trace.cjs --report / --off',
+    },
+    {
+      id: 'trace-mode',
+      category: 'audit',
+      phraseEn: 'Switch through-line audit mode to <user | audit | dev>',
+      phraseRu: '\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438 \u0440\u0435\u0436\u0438\u043c \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0433\u043e \u0430\u0443\u0434\u0438\u0442\u0430 \u043d\u0430 <user | audit | dev>',
+      actionEn: 'Sets k:audit.mode in PROJECT.md: user (default off), audit (always-on with project fixes + scrubbed GitHub Issue recommendation for core), or dev (always-on direct core edits).',
+      actionRu: '\u0417\u0430\u0434\u0430\u0451\u0442 k:audit.mode \u0432 PROJECT.md: user (\u043e\u0431\u044b\u0447\u043d\u044b\u0439), audit (\u043f\u043e\u0441\u0442\u043e\u044f\u043d\u043d\u044b\u0439 \u0441 \u043f\u043e\u0447\u0438\u043d\u043a\u043e\u0439 \u043f\u0440\u043e\u0435\u043a\u0442\u0430 \u0438 \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u0430\u0446\u0438\u0435\u0439 GitHub Issue \u0434\u043b\u044f \u044f\u0434\u0440\u0430) \u0438\u043b\u0438 dev (\u043f\u043e\u0441\u0442\u043e\u044f\u043d\u043d\u044b\u0439 \u0434\u043b\u044f \u043f\u0440\u044f\u043c\u044b\u0445 \u043f\u0440\u0430\u0432\u043e\u043a \u044f\u0434\u0440\u0430).',
+      holder: 'forma-trace.cjs --set-mode <user|audit|dev>',
     },
     {
       id: 'card-runner',

@@ -1187,6 +1187,42 @@ function handlePostInvocation(payload, rawInput, opts) {
       const res = stopRule.evaluate(payload, { engine: dialect, root });
       if (res && res.warning) warnings.push(res.warning);
     }
+
+    // Auto-record [FORMA_TRACE] payloads when through-line audit is active (fail-open, deduplicated).
+    try {
+      const traceScript = [
+        path.join(root, '.forma', 'scripts', 'forma-trace.cjs'),
+        path.join(__dirname, 'forma-trace.cjs'),
+      ].find((p) => fs.existsSync(p));
+      if (traceScript) {
+        const ft = require(traceScript);
+        if (ft && typeof ft.isTraceActive === 'function' && ft.isTraceActive(root)) {
+          const textCand = [
+            payload && payload.last_assistant_message,
+            payload && payload.response,
+            payload && payload.output,
+            payload && payload.message,
+          ].find((v) => typeof v === 'string' && v.includes('[FORMA_TRACE]'));
+          if (textCand && typeof ft.extractTracePayload === 'function' && ft.extractTracePayload(textCand)) {
+            const nodeName = (payload && (payload.agent_name || payload.role || payload.node)) || 'Intent';
+            const convId = (payload && (payload.conversationId || payload.session_id || payload.subagent_id)) || '';
+            const cardRef = (payload && payload.card) || null;
+            const dedupKey = convId ? `hook:${dialect}:${convId}:${textCand.slice(-64)}` : null;
+            ft.recordNodeTrace({
+              root,
+              node: nodeName,
+              card: cardRef,
+              engine: dialect,
+              response: textCand,
+              agentId: convId || null,
+              dedupKey,
+            });
+          }
+        }
+      }
+    } catch {
+      // fail-open
+    }
   } catch {
     // fail-open
   }

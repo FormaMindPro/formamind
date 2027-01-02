@@ -254,9 +254,22 @@ function collectStaticDigest(root) {
     full: volume != null && accepted >= volume,
   }));
 
+  let auditMode = 'user';
+  let auditIssuesUrl = 'https://github.com/FormaMindPro/formamind/issues';
+  try {
+    const ft = require('./forma-trace.cjs');
+    if (ft && typeof ft.readProjectAuditConfig === 'function') {
+      const ac = ft.readProjectAuditConfig(root);
+      if (ac && ac.mode) auditMode = ac.mode;
+      if (ac && ac.issuesUrl) auditIssuesUrl = ac.issuesUrl;
+    }
+  } catch { /* fallback to user */ }
+
   return {
     lang,
     langDeclared,
+    auditMode,
+    auditIssuesUrl,
     thresholds: { attempts, volume },
     briefPresent,
     startStop: gateItems.length > 0,
@@ -339,6 +352,13 @@ function formatText(digest) {
     (isRu ? '\u043e\u0431\u044a\u0451\u043c=' : 'volume=') + vol + ' | ' +
     'brief=' + briefLabel
   );
+
+  if (digest.auditMode && digest.auditMode !== 'user') {
+    const modeNote = digest.auditMode === 'dev'
+      ? (isRu ? '\u043f\u043e\u0441\u0442\u043e\u044f\u043d\u043d\u044b\u0439, \u043f\u0440\u044f\u043c\u044b\u0435 \u043f\u0440\u0430\u0432\u043a\u0438 \u044f\u0434\u0440\u0430' : 'always-on, direct core edits')
+      : (isRu ? '\u043f\u043e\u0441\u0442\u043e\u044f\u043d\u043d\u044b\u0439, \u043e\u0442\u0447\u0451\u0442\u044b \u043f\u043e \u044f\u0434\u0440\u0443 -> ' : 'always-on, core issues -> ') + (digest.auditIssuesUrl || 'https://github.com/FormaMindPro/formamind/issues');
+    lines.push((isRu ? '\u0421\u043a\u0432\u043e\u0437\u043d\u043e\u0439 \u0430\u0443\u0434\u0438\u0442: ' : 'Through-line audit: ') + digest.auditMode + ' (' + modeNote + ')');
+  }
 
   if (digest.gateText) {
     lines.push(digest.gateText);

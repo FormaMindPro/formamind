@@ -34,6 +34,13 @@ const HELPER_ALIASES = {
 
 const TRACE_MODE_REL = path.join('.forma', 'living', 'trace-mode.json');
 const TRACES_DIR_REL = path.join('.forma', 'living', 'traces');
+const AUDIT_MODES = ['user', 'audit', 'dev'];
+const DEFAULT_AUDIT_MODE = 'user';
+const DEFAULT_ISSUES_URL = 'https://github.com/FormaMindPro/formamind/issues';
+const DEFAULT_GITHUB_REPO = 'FormaMindPro/formamind';
+
+const CORE_PATH_RE = /(?:^|[\s`'"])(?:\.forma\/|\.[a-z0-9-]+\/(?:agents|hooks|rules|scripts|roles|plugins)\/|skills\/forma\/|AGENTS\.md|bin\/forma|scripts\/|forma-trace|dispatch-prompt|dispatch-node|card-move|session-start-digest|plumb-scrub|broker-preset|hygiene-check|guard-[a-z0-9-]+|intent\.md|spec\.md|kit\.md|run\.md|core\.md|broker\.md|archivist\.md|plumb\.md|executor\.md|asset-describer\.md|boards\.json|v3-forma-project)/i;
+const PROJECT_PATH_RE = /(?:^|[\s`'"])(?:project\/|goals\/|VARS\/|\.env\b|PROJECT\.md|RULES\.md|ROUTE\.md|GOAL\.md|ROADMAP\.md|BRIEF\.md|models\.json|HYGIENE\.json|card-\d+)/i;
 
 function defaultRoot() {
   if (path.basename(__dirname) === 'scripts' && path.basename(path.dirname(__dirname)) === '.forma') {
@@ -195,9 +202,158 @@ function setTraceOff(opts = {}) {
   return { ok: true, file, state };
 }
 
+function findProjectMdFile(root) {
+  const r = root ? path.resolve(root) : defaultRoot();
+  const candidates = [
+    path.join(r, 'project', 'config', 'PROJECT.md'),
+    path.join(r, 'config', 'PROJECT.md'),
+    path.join(r, 'PROJECT.md'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return candidates[0];
+}
+
+function parseGithubRepoFromUrl(url) {
+  const m = /github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/|$)/i.exec(String(url || ''));
+  return m ? m[1].replace(/\.git$/i, '') : DEFAULT_GITHUB_REPO;
+}
+
+function readProjectAuditConfig(root) {
+  const r = root ? path.resolve(root) : defaultRoot();
+  const projectFile = findProjectMdFile(r);
+  let mode = DEFAULT_AUDIT_MODE;
+  let declared = false;
+  let issuesUrl = DEFAULT_ISSUES_URL;
+  if (fs.existsSync(projectFile)) {
+    try {
+      const txt = fs.readFileSync(projectFile, 'utf8');
+      for (const line of txt.split(/\r?\n/)) {
+        if (!line.startsWith('|')) continue;
+        const cells = line.split('|');
+        if (cells.length < 3) continue;
+        const col1 = cells[1] || '';
+        const col2 = (cells[2] || '').replace(/<!--[\s\S]*?-->/g, '').replace(/`/g, '').trim();
+        const isModeRow = /<!--\s*k:audit\.mode\s*-->/i.test(col1)
+          || /^\s*(?:Through-line audit mode|Audit mode|\u0420\u0435\u0436\u0438\u043c \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0433\u043e \u0430\u0443\u0434\u0438\u0442\u0430|\u0420\u0435\u0436\u0438\u043c \u0430\u0443\u0434\u0438\u0442\u0430)/i.test(col1.replace(/<!--[\s\S]*?-->/g, ''));
+        if (isModeRow) {
+          const tok = (col2.match(/\b(user|audit|dev)\b/i) || [])[1];
+          if (tok) {
+            mode = tok.toLowerCase();
+            declared = true;
+          }
+        }
+        const isUrlRow = /<!--\s*k:audit\.issues_url\s*-->/i.test(col1)
+          || /^\s*(?:Core audit issues URL|Core issues URL|\u0410\u0434\u0440\u0435\u0441 \u0434\u043b\u044f \u043e\u0442\u0447[\u0435\u0451]\u0442\u043e\u0432 \u043f\u043e \u044f\u0434\u0440\u0443|\u0410\u0434\u0440\u0435\u0441 \u043e\u0442\u0447[\u0435\u0451]\u0442\u043e\u0432 \u044f\u0434\u0440\u0430)/i.test(col1.replace(/<!--[\s\S]*?-->/g, ''));
+        if (isUrlRow) {
+          const um = /(https?:\/\/[^\s|)`'"]+)/i.exec(col2);
+          if (um) issuesUrl = um[1].trim();
+        }
+      }
+    } catch { /* fallback to defaults */ }
+  }
+  return {
+    mode,
+    declared,
+    issuesUrl,
+    githubRepo: parseGithubRepoFromUrl(issuesUrl),
+    projectFile: fs.existsSync(projectFile) ? projectFile : null,
+  };
+}
+
+function setProjectAuditMode(root, nextMode, opts = {}) {
+  const r = root ? path.resolve(root) : defaultRoot();
+  const norm = String(nextMode || '').trim().toLowerCase();
+  if (!AUDIT_MODES.includes(norm)) {
+    throw new Error('Invalid audit mode: ' + nextMode + ' (expected: ' + AUDIT_MODES.join(', ') + ')');
+  }
+  const projectFile = findProjectMdFile(r);
+  const issuesUrl = String(opts.issuesUrl || DEFAULT_ISSUES_URL).trim() || DEFAULT_ISSUES_URL;
+  let updated = false;
+
+  if (fs.existsSync(projectFile)) {
+    const raw = fs.readFileSync(projectFile, 'utf8');
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const lines = raw.split(/\r?\n/);
+    let modeIdx = -1;
+    let urlIdx = -1;
+    for (let i = 0; i < lines.length; i += 1) {
+      if (!lines[i].startsWith('|')) continue;
+      if (/<!--\s*k:audit\.mode\s*-->/i.test(lines[i])) modeIdx = i;
+      if (/<!--\s*k:audit\.issues_url\s*-->/i.test(lines[i])) urlIdx = i;
+    }
+    if (modeIdx >= 0) {
+      const cells = lines[modeIdx].split('|');
+      if (cells.length >= 3) {
+        cells[2] = ' `' + norm + '` ';
+        lines[modeIdx] = cells.join('|');
+        updated = true;
+      }
+    } else {
+      const isRu = /<!--\s*k:language\s*-->[^\n]*\u0440\u0443\u0441/i.test(raw);
+      const modeRow = isRu
+        ? '| \u0420\u0435\u0436\u0438\u043c \u0441\u043a\u0432\u043e\u0437\u043d\u043e\u0433\u043e \u0430\u0443\u0434\u0438\u0442\u0430 <!-- k:audit.mode --> | `' + norm + '` |'
+        : '| Through-line audit mode <!-- k:audit.mode --> | `' + norm + '` |';
+      const urlRow = isRu
+        ? '| \u0410\u0434\u0440\u0435\u0441 \u0434\u043b\u044f \u043e\u0442\u0447\u0451\u0442\u043e\u0432 \u043f\u043e \u044f\u0434\u0440\u0443 <!-- k:audit.issues_url --> | `' + issuesUrl + '` |'
+        : '| Core audit issues URL <!-- k:audit.issues_url --> | `' + issuesUrl + '` |';
+      let insertAt = -1;
+      let inRoutes = false;
+      for (let i = 0; i < lines.length; i += 1) {
+        if (/<!--\s*k:routes\s*-->/i.test(lines[i]) || /^\*\*(\u041c\u0430\u0440\u0448\u0440\u0443\u0442\u044b|Routes)\*\*/i.test(lines[i])) {
+          inRoutes = true;
+          continue;
+        }
+        if (inRoutes && lines[i].startsWith('|')) {
+          insertAt = i + 1;
+        } else if (inRoutes && insertAt > 0 && !lines[i].startsWith('|')) {
+          break;
+        }
+      }
+      const toInsert = urlIdx >= 0 ? [modeRow] : [modeRow, urlRow];
+      if (insertAt > 0) {
+        lines.splice(insertAt, 0, ...toInsert);
+      } else {
+        lines.push('', '| Field | Value |', '| --- | --- |', ...toInsert);
+      }
+      updated = true;
+    }
+    if (updated) {
+      fs.writeFileSync(projectFile, lines.join(eol), 'utf8');
+    }
+  }
+
+  if (norm === 'audit' || norm === 'dev') {
+    const prev = readTraceMode(r);
+    writeTraceMode(r, {
+      enabled: true,
+      mode: norm,
+      scope: 'all',
+      runId: (prev && prev.enabled && prev.runId) ? prev.runId : defaultRunId(),
+      engine: opts.engine || (prev && prev.engine) || null,
+      updatedAt: new Date().toISOString(),
+    });
+  } else {
+    const prev = readTraceMode(r);
+    writeTraceMode(r, {
+      enabled: false,
+      mode: 'user',
+      scope: (prev && prev.scope) || 'all',
+      runId: (prev && prev.runId) || '',
+      engine: (prev && prev.engine) || null,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  const cfg = readProjectAuditConfig(r);
+  return { ok: true, mode: norm, issuesUrl: cfg.issuesUrl, githubRepo: cfg.githubRepo, projectFile: cfg.projectFile, updated };
+}
+
 function getTraceStatus(opts = {}) {
   const r = opts.root ? path.resolve(opts.root) : defaultRoot();
   const state = readTraceMode(r);
+  const cfg = readProjectAuditConfig(r);
   const tracesDir = path.join(r, TRACES_DIR_REL);
   let traceFiles = [];
   try {
@@ -206,9 +362,15 @@ function getTraceStatus(opts = {}) {
       .sort()
       .map((n) => path.join(TRACES_DIR_REL, n).replace(/\\/g, '/'));
   } catch { /* ignore */ }
+  const permanent = cfg.mode === 'audit' || cfg.mode === 'dev';
   return {
-    enabled: Boolean(state && state.enabled),
-    scope: (state && state.scope) || 'all',
+    enabled: permanent || Boolean(state && state.enabled),
+    auditMode: cfg.mode,
+    auditModeDeclared: cfg.declared,
+    issuesUrl: cfg.issuesUrl,
+    githubRepo: cfg.githubRepo,
+    permanent,
+    scope: permanent ? 'all' : ((state && state.scope) || 'all'),
     runId: (state && state.runId) || null,
     engine: (state && state.engine) || null,
     updatedAt: (state && state.updatedAt) || null,
@@ -218,6 +380,8 @@ function getTraceStatus(opts = {}) {
 }
 
 function isTraceActive(root, opts = {}) {
+  const cfg = readProjectAuditConfig(root);
+  if (cfg.mode === 'audit' || cfg.mode === 'dev') return true;
   const state = readTraceMode(root);
   if (!state || state.enabled !== true) return false;
   const scope = String(state.scope || 'all').trim();
@@ -484,8 +648,21 @@ function recordNodeTrace(opts = {}) {
   const guessed = toList(opts.guessed, extracted.guessed);
   const mismatch = toList(opts.mismatch, extracted.mismatch);
   const env_gap = toList(opts.env_gap, extracted.env_gap);
+  const tool_errors = toList(opts.tool_errors != null ? opts.tool_errors : opts.toolErrors, []);
+  const return_reason = opts.return_reason != null ? String(opts.return_reason).trim()
+    : (opts.returnReason != null ? String(opts.returnReason).trim() : '');
+  const json_valid = typeof opts.json_valid === 'boolean' ? opts.json_valid
+    : (typeof opts.jsonValid === 'boolean' ? opts.jsonValid : null);
+  const fallback_used = typeof opts.fallback_used === 'boolean' ? opts.fallback_used
+    : (typeof opts.fallbackUsed === 'boolean' ? opts.fallbackUsed : null);
   const fix_at = opts.fix_at != null ? String(opts.fix_at).trim()
     : (opts.fixAt != null ? String(opts.fixAt).trim() : extracted.fix_at);
+  const dedupKey = opts.dedupKey ? String(opts.dedupKey).trim() : null;
+
+  const { file, passport } = loadOrCreatePassport(r, traceId, scope);
+  if (dedupKey && passport.entries.some((e) => e && e.dedupKey === dedupKey)) {
+    return { ok: true, deduplicated: true, traceId, traceFile: file };
+  }
 
   const objective = harvestObjectiveTelemetry(r, opts.card, opts.agentId);
   const entry = {
@@ -500,14 +677,73 @@ function recordNodeTrace(opts = {}) {
     guessed,
     mismatch,
     env_gap,
+    tool_errors,
+    ...(return_reason ? { return_reason } : {}),
+    ...(json_valid !== null ? { json_valid } : {}),
+    ...(fallback_used !== null ? { fallback_used } : {}),
+    ...(dedupKey ? { dedupKey } : {}),
     fix_at,
     objective,
   };
 
-  const { file, passport } = loadOrCreatePassport(r, traceId, scope);
   passport.entries.push(entry);
   savePassport(file, passport);
   return { ok: true, traceId, traceFile: file, entry };
+}
+
+function recordHelperTelemetry(root, helperName, payload, opts = {}) {
+  const r = root ? path.resolve(root) : defaultRoot();
+  if (!opts.force && !isTraceActive(r, { card: payload && payload.card })) {
+    return { ok: true, skipped: true };
+  }
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const normHelper = normalizeNodeName(helperName);
+  const toolErrors = [];
+  if (p.error) toolErrors.push(String(p.error).slice(0, 200));
+  if (Array.isArray(p.errors)) {
+    for (const err of p.errors) {
+      if (err) toolErrors.push(String(err).slice(0, 200));
+    }
+  }
+  if (Number.isFinite(Number(p.failed)) && Number(p.failed) > 0) {
+    toolErrors.push(`failed=${Number(p.failed)}`);
+  }
+  if (Number.isFinite(Number(p.exit_code)) && Number(p.exit_code) !== 0) {
+    toolErrors.push(`exit_code=${Number(p.exit_code)}`);
+  }
+  if (p.ok === false && !toolErrors.length) {
+    toolErrors.push(String(p.detail || p.reason || 'helper returned ok=false').slice(0, 200));
+  }
+  const jsonValid = typeof p.json_valid === 'boolean'
+    ? p.json_valid
+    : (p.json_parse_fail ? false : true);
+  if (jsonValid === false && !toolErrors.some((x) => /json/i.test(x))) {
+    toolErrors.push('json_parse_fail');
+  }
+  const fallbackUsed = Boolean(
+    p.fallback_used || p.fallback || p.event === 'fallback'
+    || (typeof p.model === 'string' && p.model.includes('+'))
+  );
+  const clarity = !jsonValid ? 1 : (toolErrors.length > 0 ? 2 : (fallbackUsed ? 3 : 4));
+  const fixAt = !jsonValid
+    ? `helper:${normHelper.toLowerCase()} -> enforce valid JSON output / check model`
+    : (toolErrors.length > 0 ? `helper:${normHelper.toLowerCase()} -> inspect ${toolErrors[0]}` : '');
+
+  return recordNodeTrace({
+    root: r,
+    node: normHelper,
+    card: p.card || opts.card || null,
+    traceId: opts.traceId,
+    engine: p.engine || opts.engine || null,
+    model: p.model || opts.model || null,
+    stage: p.mode || p.event || opts.stage || 'helper-run',
+    clarity,
+    tool_errors: toolErrors,
+    json_valid: jsonValid,
+    fallback_used: fallbackUsed,
+    fix_at: fixAt,
+    dedupKey: opts.dedupKey || (p.run_id ? `helper:${normHelper}:${p.run_id}` : null),
+  });
 }
 
 function recordBoardTransition(opts = {}) {
@@ -516,15 +752,31 @@ function recordBoardTransition(opts = {}) {
   const traceId = String(opts.traceId || (mode && mode.runId) || 'default').trim();
   const scope = String(opts.scope || (mode && mode.scope) || 'all').trim();
   const cardShort = extractCardCode(opts.card) || (opts.card ? String(opts.card) : null);
+  const fromStatus = opts.fromStatus ? String(opts.fromStatus).trim() : null;
+  const fromAssignee = opts.fromAssignee ? String(opts.fromAssignee).trim() : null;
+  const toVal = opts.to ? String(opts.to).trim() : null;
+  const noteStr = opts.note ? String(opts.note).slice(0, 200) : null;
+
+  const isReturn = Boolean(
+    opts.isReturn
+    || ((fromStatus === 'review' || fromStatus === 'in-progress') && (toVal === 'kit' || toVal === 'spec' || toVal === 'backlog'))
+    || (noteStr && /\b(?:return|rework|defect|mismatch|retry|\u0432\u043e\u0437\u0432\u0440\u0430\u0442|\u0434\u043e\u0440\u0430\u0431\u043e\u0442|\u0434\u0435\u0444\u0435\u043a\u0442)\b/i.test(noteStr))
+  );
+  const returnReason = opts.returnReason
+    ? String(opts.returnReason).trim()
+    : (isReturn ? (noteStr || `returned from ${fromStatus || '?'}/${fromAssignee || '?'} to ${toVal || '?'}`) : null);
 
   const { file, passport } = loadOrCreatePassport(r, traceId, scope);
   const transition = {
     ts: new Date().toISOString(),
     card: cardShort,
-    to: opts.to || null,
+    ...(fromStatus ? { fromStatus } : {}),
+    ...(fromAssignee ? { fromAssignee } : {}),
+    to: toVal,
     stage: opts.stage || null,
     node: opts.node || null,
-    note: opts.note ? String(opts.note).slice(0, 200) : null,
+    note: noteStr,
+    ...(isReturn ? { isReturn: true, return_reason: returnReason } : {}),
   };
   passport.transitions.push(transition);
   savePassport(file, passport);
@@ -1010,12 +1262,115 @@ function loadTracePassports(root, opts = {}) {
   return out;
 }
 
-function buildTraceReport(opts = {}) {
-  const r = opts.root ? path.resolve(opts.root) : defaultRoot();
-  const format = String(opts.format || 'markdown').toLowerCase();
-  const passports = loadTracePassports(r, opts);
+function classifyFinding(entry) {
+  const e = entry || {};
+  const blocks = e.objective && Number.isFinite(e.objective.guardBlocks) ? e.objective.guardBlocks : 0;
+  const guardCodes = e.objective && Array.isArray(e.objective.guardCodes) ? e.objective.guardCodes : [];
+  const guessed = Array.isArray(e.guessed) ? e.guessed : [];
+  const mismatch = Array.isArray(e.mismatch) ? e.mismatch : [];
+  const envGap = Array.isArray(e.env_gap) ? e.env_gap : [];
+  const toolErrors = Array.isArray(e.tool_errors) ? e.tool_errors : [];
+  const returnReason = String(e.return_reason || '').trim();
+  const jsonInvalid = e.json_valid === false;
+  const fallbackUsed = e.fallback_used === true;
+  const fixAt = String(e.fix_at || '').trim();
+  const lowClarity = e.clarity != null && Number.isFinite(Number(e.clarity)) && Number(e.clarity) <= 2;
+
+  const hasFriction = lowClarity || guessed.length > 0 || mismatch.length > 0 || envGap.length > 0
+    || toolErrors.length > 0 || Boolean(returnReason) || jsonInvalid || fallbackUsed
+    || Boolean(fixAt) || blocks > 0;
+  if (!hasFriction) return { hasFriction: false, layer: 'none', reason: '' };
+
+  if (fixAt) {
+    const fixProject = PROJECT_PATH_RE.test(fixAt);
+    const fixCore = CORE_PATH_RE.test(fixAt);
+    if (fixProject && !fixCore) return { hasFriction: true, layer: 'project', reason: 'project target in fix_at' };
+    if (fixCore && !fixProject) return { hasFriction: true, layer: 'core', reason: 'core target in fix_at' };
+  }
+
+  const combined = []
+    .concat(fixAt ? [fixAt] : [])
+    .concat(mismatch)
+    .concat(envGap)
+    .concat(guessed)
+    .concat(toolErrors)
+    .concat(returnReason ? [returnReason] : [])
+    .concat(guardCodes)
+    .join(' ');
+  const hitCore = CORE_PATH_RE.test(combined);
+  const hitProject = PROJECT_PATH_RE.test(combined);
+
+  if (hitCore && !hitProject) return { hasFriction: true, layer: 'core', reason: 'core path or guard signal' };
+  if (hitProject && !hitCore) return { hasFriction: true, layer: 'project', reason: 'project config or card signal' };
+  if (hitCore && hitProject) {
+    return (mismatch.length > 0 || blocks > 0 || jsonInvalid)
+      ? { hasFriction: true, layer: 'core', reason: 'protocol mismatch, guard block, or helper JSON failure' }
+      : { hasFriction: true, layer: 'project', reason: 'project-side configuration gap' };
+  }
+  if (mismatch.length > 0 || blocks > 0 || jsonInvalid || toolErrors.length > 0) {
+    return { hasFriction: true, layer: 'core', reason: 'instruction/script mismatch, guard block, or tool error' };
+  }
+  return { hasFriction: true, layer: 'project', reason: 'local task or environment gap' };
+}
+
+function readFormaVersion(root) {
+  const r = root ? path.resolve(root) : defaultRoot();
+  const candidates = [
+    path.join(r, '.forma', 'install-manifest.json'),
+    path.join(r, 'package.json'),
+  ];
+  for (const f of candidates) {
+    if (!fs.existsSync(f)) continue;
+    try {
+      const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (j && typeof j.version === 'string' && j.version.trim()) return j.version.trim();
+      if (j && typeof j.formaVersion === 'string' && j.formaVersion.trim()) return j.formaVersion.trim();
+    } catch { /* ignore */ }
+  }
+  return 'unknown';
+}
+
+function scrubExternalText(root, text) {
+  const r = root ? path.resolve(root) : defaultRoot();
+  const scrubPath = resolveScriptPath(r, path.join('scripts', 'plumb-scrub.cjs'), path.join('scripts', 'plumb-scrub.cjs'));
+  let cleaned = String(text || '');
+  // Mask local absolute Windows/POSIX user paths before external output
+  cleaned = cleaned
+    .replace(/[A-Za-z]:\\[^\s"'`<>|]+/g, '<local-path>')
+    .replace(/[A-Za-z]:\/[^\s"'`<>|]+/g, '<local-path>')
+    .replace(/\/(?:Users|home)\/[^\s"'`<>|]+/g, '<local-path>');
+  if (scrubPath) {
+    try {
+      const ps = require(scrubPath);
+      const secrets = ps.loadSecrets(r, new Set());
+      const out = ps.scrub(cleaned, secrets, new Set());
+      const res = ps.residue(out.text, secrets);
+      return { ok: !res.length, text: out.text, refused: res };
+    } catch { /* fall through */ }
+  }
+  return { ok: true, text: cleaned, refused: [] };
+}
+
+function checkGhAuth() {
+  try {
+    const res = spawnSync('gh', ['auth', 'status'], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
+    if (res.error) return { ghAvailable: false, ghAuthenticated: false };
+    return { ghAvailable: true, ghAuthenticated: res.status === 0 };
+  } catch {
+    return { ghAvailable: false, ghAuthenticated: false };
+  }
+}
+
+function collectReportData(root, opts = {}) {
+  const cfg = readProjectAuditConfig(root);
+  const mode = (opts.mode && AUDIT_MODES.includes(String(opts.mode).toLowerCase()))
+    ? String(opts.mode).toLowerCase()
+    : cfg.mode;
+  const passports = loadTracePassports(root, opts);
   const rows = [];
   const fixes = [];
+  const projectFindings = [];
+  const coreFindings = [];
   let totalBlocks = 0;
 
   for (const p of passports) {
@@ -1027,8 +1382,13 @@ function buildTraceReport(opts = {}) {
       const friction = []
         .concat((e.guessed || []).map((x) => 'guessed: ' + x))
         .concat((e.mismatch || []).map((x) => 'mismatch: ' + x))
-        .concat((e.env_gap || []).map((x) => 'env_gap: ' + x));
-      rows.push({
+        .concat((e.env_gap || []).map((x) => 'env_gap: ' + x))
+        .concat((e.tool_errors || []).map((x) => 'tool_error: ' + x))
+        .concat(e.return_reason ? ['return: ' + e.return_reason] : [])
+        .concat(e.json_valid === false ? ['json_valid=false'] : [])
+        .concat(e.fallback_used === true ? ['fallback_used'] : []);
+      const triage = classifyFinding(e);
+      const row = {
         traceId: p.traceId,
         role: e.node || '-',
         engineModel: engModel,
@@ -1036,18 +1396,118 @@ function buildTraceReport(opts = {}) {
         guardBlocks: blocks,
         friction: friction.length ? friction.join('; ') : 'none',
         fixAt: e.fix_at || '-',
-      });
+        layer: triage.layer,
+        reason: triage.reason,
+      };
+      rows.push(row);
       if (e.fix_at) fixes.push(e.node + ': ' + e.fix_at);
+      if (triage.layer === 'project') projectFindings.push(row);
+      else if (triage.layer === 'core') coreFindings.push(row);
     }
   }
 
+  return {
+    cfg,
+    mode,
+    passports,
+    rows,
+    fixes,
+    projectFindings,
+    coreFindings,
+    totalBlocks,
+  };
+}
+
+function buildIssueDraft(opts = {}) {
+  const r = opts.root ? path.resolve(opts.root) : defaultRoot();
+  const data = collectReportData(r, opts);
+  const version = readFormaVersion(r);
+  const engines = Array.from(new Set(data.coreFindings.map((f) => f.engineModel).filter((x) => x && x !== '-')));
+  const firstFix = data.coreFindings.find((f) => f.fixAt && f.fixAt !== '-');
+  const rawTitle = firstFix
+    ? `[through-line audit] Core friction in ${firstFix.role}: ${firstFix.fixAt.slice(0, 80)}`
+    : `[through-line audit] Core friction detected (${data.coreFindings.length} finding(s))`;
+
+  const bodyLines = [
+    '## Summary',
+    `Auto-generated scrubbed report from FormaMind through-line audit (\`audit\` mode).`,
+    '',
+    `- **FormaMind version:** \`${version}\``,
+    `- **Engine / model:** ${engines.length ? engines.join(', ') : 'unknown'}`,
+    `- **Core findings:** ${data.coreFindings.length}`,
+    `- **Guard blocks:** ${data.totalBlocks}`,
+    '',
+    '## Findings (Core layer)',
+    '| Role | Clarity | Guard Blocks | Friction | Suggested Fix |',
+    '| --- | --- | --- | --- | --- |',
+  ];
+  for (const f of data.coreFindings) {
+    const esc = (s) => String(s).replace(/\|/g, '\\|');
+    bodyLines.push(`| ${esc(f.role)} | ${esc(f.clarity)} | ${f.guardBlocks} | ${esc(f.friction)} | ${esc(f.fixAt)} |`);
+  }
+  bodyLines.push('', '## Note', 'All project paths and secrets were scrubbed automatically before generating this draft.');
+
+  const scrubTitle = scrubExternalText(r, rawTitle);
+  const scrubBody = scrubExternalText(r, bodyLines.join('\n'));
+  const refused = [].concat(scrubTitle.refused || [], scrubBody.refused || []);
+  const gh = opts.checkGh ? checkGhAuth() : { ghAvailable: null, ghAuthenticated: null };
+
+  return {
+    ok: refused.length === 0,
+    refused,
+    issuesUrl: data.cfg.issuesUrl,
+    githubRepo: data.cfg.githubRepo,
+    coreFindingsCount: data.coreFindings.length,
+    title: scrubTitle.text,
+    body: scrubBody.text,
+    ghAvailable: gh.ghAvailable,
+    ghAuthenticated: gh.ghAuthenticated,
+  };
+}
+
+function submitGithubIssue(opts = {}) {
+  const draft = buildIssueDraft({ ...opts, checkGh: true });
+  if (!draft.ok) {
+    return { ok: false, error: 'Refused by scrubber (prohibition 17): ' + draft.refused.join('; '), draft };
+  }
+  if (draft.coreFindingsCount === 0) {
+    return { ok: false, error: 'No core findings to report.', draft };
+  }
+  if (!draft.ghAvailable) {
+    return { ok: false, error: 'gh CLI is not installed. Submit manually at ' + draft.issuesUrl, draft };
+  }
+  if (!draft.ghAuthenticated) {
+    return { ok: false, error: 'gh CLI is not authenticated. Run `gh auth login` or submit manually at ' + draft.issuesUrl, draft };
+  }
+  const res = spawnSync(
+    'gh',
+    ['issue', 'create', '--repo', draft.githubRepo, '--title', draft.title, '--body', draft.body],
+    { encoding: 'utf8', windowsHide: true }
+  );
+  if (res.status !== 0) {
+    return { ok: false, error: (res.stderr || res.stdout || 'gh issue create failed').trim(), draft };
+  }
+  return { ok: true, url: (res.stdout || '').trim(), draft };
+}
+
+function buildTraceReport(opts = {}) {
+  const r = opts.root ? path.resolve(opts.root) : defaultRoot();
+  const format = String(opts.format || 'markdown').toLowerCase();
+  const data = collectReportData(r, opts);
+  const { cfg, mode, passports, rows, fixes, projectFindings, coreFindings, totalBlocks } = data;
+
   if (format === 'json') {
     return JSON.stringify({
+      auditMode: mode,
+      issuesUrl: cfg.issuesUrl,
+      githubRepo: cfg.githubRepo,
       traces: passports.length,
       entries: rows.length,
       totalGuardBlocks: totalBlocks,
       rows,
       fixes,
+      projectFindings,
+      coreFindings,
     }, null, 2);
   }
 
@@ -1056,13 +1516,16 @@ function buildTraceReport(opts = {}) {
   }
 
   if (format === 'text') {
-    const lines = ['10-Role Through-Line Audit & Friction Report'];
+    const lines = [`10-Role Through-Line Audit & Friction Report (mode=${mode})`];
     for (const row of rows) {
       lines.push(`- ${row.role} | ${row.engineModel} | clarity=${row.clarity} | blocks=${row.guardBlocks} | ${row.friction} | fix=${row.fixAt}`);
     }
     if (fixes.length) {
       lines.push('Top improvement targets:');
       for (const fx of fixes) lines.push('  * ' + fx);
+    }
+    if (mode === 'audit' && coreFindings.length) {
+      lines.push('Core recommendations -> GitHub Issue: ' + cfg.issuesUrl);
     }
     return lines.join('\n');
   }
@@ -1079,6 +1542,44 @@ function buildTraceReport(opts = {}) {
     md.push('', 'Top improvement targets:');
     for (const fx of fixes) md.push('- ' + fx);
   }
+
+  if (mode === 'audit') {
+    md.push('', `### Audit Triage (mode: \`audit\`)`);
+    if (projectFindings.length) {
+      md.push('', '**Project configuration fixes (fix locally in this project):**');
+      for (const f of projectFindings) {
+        md.push(`- [${f.role}] ${f.friction} (target: ${f.fixAt})`);
+      }
+    }
+    if (coreFindings.length) {
+      md.push('', '**FormaMind Core recommendations (report to developer):**');
+      for (const f of coreFindings) {
+        md.push(`- [${f.role}] ${f.friction} (target: ${f.fixAt})`);
+      }
+      md.push(
+        '',
+        `> Recommendation: these findings belong to the FormaMind core engine rather than your project config.`,
+        `> Open a scrubbed GitHub issue at: ${cfg.issuesUrl}`,
+        `> Preview scrubbed draft: \`node .forma/scripts/forma-trace.cjs --issue-draft\``,
+        `> If authenticated in GitHub CLI (\`gh\`), submit after review: \`node .forma/scripts/forma-trace.cjs --submit-issue\``
+      );
+    }
+  } else if (mode === 'dev') {
+    md.push('', `### Dev Triage (mode: \`dev\` - direct core edits, no external report)`);
+    if (projectFindings.length) {
+      md.push('', '**Project fixes:**');
+      for (const f of projectFindings) {
+        md.push(`- [${f.role}] ${f.friction} (target: ${f.fixAt})`);
+      }
+    }
+    if (coreFindings.length) {
+      md.push('', '**Core protocol source edits (apply directly in core source):**');
+      for (const f of coreFindings) {
+        md.push(`- [${f.role}] ${f.friction} -> ${f.fixAt}`);
+      }
+    }
+  }
+
   return md.join('\n');
 }
 
@@ -1150,19 +1651,25 @@ function selfTest() {
 
 function parseArgs(argv) {
   const out = {
-    on: false, off: false, status: false, promptBlock: false,
+    on: false, off: false, status: false, mode: false, setMode: null,
+    issueDraft: false, submitIssue: false, promptBlock: false,
     record: false, canary: false, report: false, selfTest: false,
     helper: false, keep: false, json: false, latest: false, all: false,
     root: null, scope: null, runId: null, engine: null, node: null,
     card: null, traceId: null, trace: null, model: null, stage: null,
     response: null, responseFile: null, clarity: null, guessed: null,
     mismatch: null, envGap: null, fixAt: null, agentId: null, format: null,
+    modeOverride: null, issuesUrl: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--on') out.on = true;
     else if (a === '--off') out.off = true;
     else if (a === '--status') out.status = true;
+    else if (a === '--mode') out.mode = true;
+    else if (a === '--set-mode' && i + 1 < argv.length) out.setMode = argv[++i];
+    else if (a === '--issue-draft') out.issueDraft = true;
+    else if (a === '--submit-issue') out.submitIssue = true;
     else if (a === '--prompt-block') out.promptBlock = true;
     else if (a === '--record') out.record = true;
     else if (a === '--canary') out.canary = true;
@@ -1192,6 +1699,8 @@ function parseArgs(argv) {
     else if (a === '--fix-at' && i + 1 < argv.length) out.fixAt = argv[++i];
     else if (a === '--agent-id' && i + 1 < argv.length) out.agentId = argv[++i];
     else if (a === '--format' && i + 1 < argv.length) out.format = argv[++i];
+    else if (a === '--audit-mode' && i + 1 < argv.length) out.modeOverride = argv[++i];
+    else if (a === '--issues-url' && i + 1 < argv.length) out.issuesUrl = argv[++i];
     else {
       console.error('Unknown argument: ' + a);
       process.exit(2);
@@ -1207,6 +1716,46 @@ function main() {
   if (args.selfTest) {
     process.exit(selfTest());
   }
+  if (args.setMode) {
+    const res = setProjectAuditMode(root, args.setMode, { engine: args.engine, issuesUrl: args.issuesUrl });
+    console.log(args.json ? JSON.stringify(res, null, 2) : `audit-mode: ${res.mode} (project=${res.projectFile || 'none'}, issues=${res.issuesUrl})`);
+    process.exit(0);
+  }
+  if (args.mode) {
+    const st = getTraceStatus({ root });
+    console.log(args.json ? JSON.stringify({
+      auditMode: st.auditMode,
+      declared: st.auditModeDeclared,
+      permanent: st.permanent,
+      enabled: st.enabled,
+      issuesUrl: st.issuesUrl,
+      githubRepo: st.githubRepo,
+    }, null, 2) : `audit-mode: ${st.auditMode} | active=${st.enabled ? 'ON' : 'OFF'} | permanent=${st.permanent} | issues=${st.issuesUrl}`);
+    process.exit(0);
+  }
+  if (args.issueDraft) {
+    const draft = buildIssueDraft({ root, traceId: args.trace || args.traceId, latest: args.latest, all: args.all, checkGh: true });
+    if (args.json) {
+      console.log(JSON.stringify(draft, null, 2));
+    } else if (!draft.ok) {
+      console.error('Issue draft refused (prohibition 17): ' + draft.refused.join('; '));
+      process.exit(2);
+    } else {
+      console.log(`Title: ${draft.title}\nRepo: ${draft.githubRepo}\nURL: ${draft.issuesUrl}\ngh CLI: ${draft.ghAvailable ? (draft.ghAuthenticated ? 'authenticated' : 'not authenticated') : 'not installed'}\n\n${draft.body}`);
+    }
+    process.exit(draft.ok ? 0 : 2);
+  }
+  if (args.submitIssue) {
+    const res = submitGithubIssue({ root, traceId: args.trace || args.traceId, latest: args.latest, all: args.all });
+    if (args.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else if (res.ok) {
+      console.log('GitHub issue created: ' + res.url);
+    } else {
+      console.error(res.error);
+    }
+    process.exit(res.ok ? 0 : 1);
+  }
   if (args.on) {
     const res = setTraceOn({ root, scope: args.scope, runId: args.runId, engine: args.engine });
     console.log(args.json ? JSON.stringify(res.state, null, 2) : `trace-mode: ON (scope=${res.state.scope}, runId=${res.state.runId})`);
@@ -1219,7 +1768,7 @@ function main() {
   }
   if (args.status) {
     const st = getTraceStatus({ root });
-    console.log(args.json ? JSON.stringify(st, null, 2) : `trace-mode: ${st.enabled ? 'ON' : 'OFF'} | scope=${st.scope} | traces=${st.tracesCount}`);
+    console.log(args.json ? JSON.stringify(st, null, 2) : `trace-mode: ${st.enabled ? 'ON' : 'OFF'} | auditMode=${st.auditMode} | scope=${st.scope} | traces=${st.tracesCount}`);
     process.exit(0);
   }
   if (args.promptBlock) {
@@ -1276,24 +1825,36 @@ function main() {
       latest: args.latest,
       all: args.all,
       format: args.format || 'markdown',
+      mode: args.modeOverride,
     });
     console.log(out);
     process.exit(0);
   }
 
-  console.error('usage: node forma-trace.cjs --on|--off|--status|--prompt-block|--record|--canary|--report|--self-test');
+  console.error('usage: node forma-trace.cjs --on|--off|--status|--mode|--set-mode <user|audit|dev>|--issue-draft|--submit-issue|--prompt-block|--record|--canary|--report|--self-test');
   process.exit(2);
 }
 
 module.exports = {
   CONTROL_NODES,
   HELPER_NODES,
+  AUDIT_MODES,
+  DEFAULT_AUDIT_MODE,
+  DEFAULT_ISSUES_URL,
+  DEFAULT_GITHUB_REPO,
   readTraceMode,
   writeTraceMode,
+  readProjectAuditConfig,
+  setProjectAuditMode,
+  getTraceStatus,
   isTraceActive,
+  classifyFinding,
+  buildIssueDraft,
+  submitGithubIssue,
   getTracePromptBlock,
   extractTracePayload,
   recordNodeTrace,
+  recordHelperTelemetry,
   recordBoardTransition,
   runCanary,
   buildTraceReport,

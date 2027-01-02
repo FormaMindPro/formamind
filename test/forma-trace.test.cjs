@@ -223,3 +223,152 @@ test('sync-node-models.cjs --apply updates .forma/install-manifest.json hashes i
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('3-mode audit config (user / audit / dev), triage, and scrubbed GitHub issue draft', () => {
+  const dir = fs.mkdtempSync(path.join(tempBase(), 'forma-trace-t6-'));
+  try {
+    const run = (args) => spawnSync(process.execPath, [TRACE_SCRIPT].concat(args), { encoding: 'utf8', windowsHide: true });
+    const projFile = path.join(dir, 'project', 'config', 'PROJECT.md');
+    fs.mkdirSync(path.dirname(projFile), { recursive: true });
+    fs.writeFileSync(projFile, [
+      '# Project configuration',
+      '',
+      '**Project language** <!-- k:language -->: English.',
+      '',
+      '**Routes** <!-- k:routes -->:',
+      '',
+      '| Field | Value |',
+      '|---|---|',
+      '| Kit batch wave <!-- k:kit_batch_wave --> | `true` |',
+      '| Through-line audit mode <!-- k:audit.mode --> | `user` |',
+      '| Core audit issues URL <!-- k:audit.issues_url --> | `https://github.com/FormaMindPro/formamind/issues` |',
+      '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(dir, '.env'), 'SECRET_API_KEY=supersecretvalue123\n', 'utf8');
+
+    // Default user mode: inactive until explicitly turned on
+    assert.equal(formaTrace.readProjectAuditConfig(dir).mode, 'user');
+    assert.equal(formaTrace.isTraceActive(dir, { card: 'card-001' }), false);
+
+    // Switch to audit mode -> always active automatically
+    let res = run(['--set-mode', 'audit', '--root', dir, '--json']);
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(JSON.parse(res.stdout).mode, 'audit');
+    assert.equal(formaTrace.readProjectAuditConfig(dir).mode, 'audit');
+    assert.equal(formaTrace.isTraceActive(dir, { card: 'card-002' }), true);
+
+    // Record one project finding and one core finding (including a secret & local path to verify scrubbing)
+    run([
+      '--record', '--node', 'Kit', '--card', 'card-003', '--trace-id', 't-modes',
+      '--engine', 'gemini', '--model', 'agents/gemini-hydrogen',
+      '--response', 'ok\n[FORMA_TRACE] {"clarity":2,"guessed":["project/config/PROJECT.md missing tooling"],"mismatch":[],"env_gap":[],"fix_at":"project/config/PROJECT.md:tooling"}',
+      '--root', dir,
+    ]);
+    run([
+      '--record', '--node', 'Run', '--card', 'card-003', '--trace-id', 't-modes',
+      '--engine', 'gemini', '--model', 'agents/gemini-hydrogen',
+      '--response', 'ok\n[FORMA_TRACE] {"clarity":2,"guessed":[],"mismatch":[".forma/board/card-move.cjs failed at C:\\\\Users\\\\dev\\\\secret with supersecretvalue123"],"env_gap":[],"fix_at":".forma/board/card-move.cjs:1930"}',
+      '--root', dir,
+    ]);
+
+    // Audit mode report: separates project vs core and recommends GitHub issue URL
+    const auditRep = run(['--report', '--trace', 't-modes', '--format', 'markdown', '--root', dir]);
+    assert.equal(auditRep.status, 0, auditRep.stderr);
+    assert.ok(auditRep.stdout.includes('Audit Triage (mode: `audit`)'));
+    assert.ok(auditRep.stdout.includes('Project configuration fixes'));
+    assert.ok(auditRep.stdout.includes('FormaMind Core recommendations'));
+    assert.ok(auditRep.stdout.includes('https://github.com/FormaMindPro/formamind/issues'));
+
+    // Issue draft: scrubbed of secret and local path
+    const draftRes = run(['--issue-draft', '--trace', 't-modes', '--root', dir, '--json']);
+    assert.equal(draftRes.status, 0, draftRes.stderr);
+    const draft = JSON.parse(draftRes.stdout);
+    assert.equal(draft.ok, true);
+    assert.equal(draft.coreFindingsCount, 1);
+    assert.equal(draft.githubRepo, 'FormaMindPro/formamind');
+    assert.ok(!draft.body.includes('supersecretvalue123'), 'secret must be scrubbed');
+    assert.ok(!draft.body.includes('C:\\Users\\dev'), 'local path must be scrubbed');
+
+    // Switch to dev mode -> always active, direct core edits, no GitHub issue nag
+    res = run(['--set-mode', 'dev', '--root', dir, '--json']);
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(formaTrace.isTraceActive(dir, { card: 'card-002' }), true);
+    const devRep = run(['--report', '--trace', 't-modes', '--format', 'markdown', '--root', dir]);
+    assert.equal(devRep.status, 0, devRep.stderr);
+    assert.ok(devRep.stdout.includes('Dev Triage (mode: `dev`'));
+    assert.ok(devRep.stdout.includes('Core protocol source edits'));
+    assert.ok(!devRep.stdout.includes('Open a scrubbed GitHub issue'));
+
+    // Switch back to user mode -> inactive
+    res = run(['--set-mode', 'user', '--root', dir, '--json']);
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(formaTrace.isTraceActive(dir, { card: 'card-002' }), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('helper-log auto-forwards helper telemetry (json_valid, fallback_used, tool_errors), hook auto-records [FORMA_TRACE] with dedup, and board transitions capture return_reason', () => {
+  const dir = fs.mkdtempSync(path.join(tempBase(), 'forma-trace-t7-'));
+  try {
+    const helperLog = require(path.join(CORE, 'scripts', 'helper-log.cjs'));
+    const hookCore = require(path.join(CORE, 'scripts', 'forma-hook-core.cjs'));
+    const projFile = path.join(dir, 'project', 'config', 'PROJECT.md');
+    fs.mkdirSync(path.dirname(projFile), { recursive: true });
+    fs.writeFileSync(projFile, '# Project\n\n| Through-line audit mode <!-- k:audit.mode --> | `dev` |\n', 'utf8');
+
+    // 1. Helper telemetry via helper-log (Describer with fallback + json_valid=false + Archivist stream)
+    helperLog.logHelperRun(dir, 'Describer', {
+      run_id: 'desc-1',
+      model: 'opencode-go/hy4-flash + openrouter:qwen/qwen3.7-flash',
+      ok: false,
+      json_valid: false,
+      failed: 2,
+    });
+    const archRes = helperLog.logHelperRun(dir, 'Archivist', {
+      run_id: 'arch-1',
+      mode: 'goal-playbook',
+      ok: true,
+    });
+    assert.equal(archRes.file, 'archivist-runs.jsonl');
+
+    // 2. PostInvocation hook auto-records [FORMA_TRACE] and deduplicates identical repeat
+    const hookPayload = {
+      workspacePaths: [dir],
+      conversationId: 'conv-auto-1',
+      agent_name: 'Run',
+      card: 'card-004',
+      last_assistant_message: 'Finished.\n[FORMA_TRACE] {"clarity":3,"guessed":[],"mismatch":["hook mismatch"],"env_gap":[],"fix_at":".forma/scripts/forma-hook-core.cjs:1190"}',
+    };
+    hookCore.handlePostInvocation(hookPayload, JSON.stringify(hookPayload), { dialect: 'claude', root: dir });
+    hookCore.handlePostInvocation(hookPayload, JSON.stringify(hookPayload), { dialect: 'claude', root: dir });
+
+    // 3. Board return transition captures isReturn + return_reason
+    const tr = formaTrace.recordBoardTransition({
+      root: dir,
+      card: 'card-004',
+      fromStatus: 'review',
+      fromAssignee: 'Intent',
+      to: 'kit',
+      stage: 'kit',
+      node: 'Intent',
+      note: 'defect in kit Data path',
+    });
+    assert.equal(tr.transition.isReturn, true);
+    assert.ok(tr.transition.return_reason.includes('defect'));
+
+    // Verify aggregated JSON report contains helper + deduplicated hook entry
+    const rep = JSON.parse(formaTrace.buildTraceReport({ root: dir, all: true, format: 'json' }));
+    const descRow = rep.rows.find((r) => r.role === 'Describer');
+    assert.ok(descRow, 'Describer helper telemetry must appear in trace report');
+    assert.ok(descRow.friction.includes('json_valid=false'));
+    assert.ok(descRow.friction.includes('fallback_used'));
+    assert.ok(descRow.friction.includes('tool_error: failed=2'));
+    assert.equal(descRow.layer, 'core');
+
+    const runRows = rep.rows.filter((r) => r.role === 'Run');
+    assert.equal(runRows.length, 1, 'hook auto-record must deduplicate repeat Stop events');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
