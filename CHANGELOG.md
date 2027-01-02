@@ -3,6 +3,18 @@
 All notable changes to the Forma engine are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the installer version in `.claude-plugin/plugin.json`.
 
+## [0.1.15] - 2027-01-02
+### Added
+- **Describer/Executor auto-run hooks & structure audit (`skills/forma/core/scripts/{forma-hook-core,hygiene-check,resources}.cjs`, `skills/forma/core/templates/resources.rules.json`):** added automatic `Describer`/`Executor` hooks, default `resources.rules.json` template (tightening `^screenshot[-_0-9]` to preserve theme `screenshot.png`), draft-before-folder classification order in `resources.cjs`, and read-only structure audit with root `HYGIENE.json` fallback.
+- **Canonical `run-site-php` role profile (`skills/forma/core/agents-canon/run/run-site-php.md`, all 7 adapters):** added project-trace-free `run-site-php` profile with Atomic PHP Write Rule (staging + `php -l` + atomic `rename()`), SSH container bridge support alongside `novamira`, confirmation-status pre-flight, and media localization safety rules.
+
+### Changed
+- **Dormant Codex adapter parity (`skills/forma/core/verify/gen-adapter-roles.cjs`, `skills/forma/adapters/codex/.codex/{roles,agents}/`, `test/lazy-adapter-sync.test.cjs`):** wired `codex` into `gen-adapter-roles.cjs` (`protocolRolesRel: '.codex/roles'`) while keeping `"dormant": true` in `engines.json`, regenerating all 57 canonical roles (pruning 16 stale files) and syncing 40 `.toml` agent declarations (`archivist`, `asset-describer`, `broker`, and all `run-*` profiles).
+
+### Fixed
+- **Isolated CLI `Run` handoff spend fallback (`skills/forma/core/board/card-move.cjs`):** auto-write a truthful `unknown`-counters `Run` attempt line before `route-executor` check when an isolated CLI `Run` (e.g. OpenCode) hands off `--to intent` without a `.ledger/calls.jsonl` call id.
+- **Queued `direct-run` waking (`skills/forma/core/rules/guard-route-transition.cjs`, `skills/forma/core/board/card-move.cjs`):** allow transitioning queued Epic 7 `todo/Run` cards with filled `## Kit` and passed `Plumb` directly to `in-progress/Run` once `after-*` dependencies are accepted.
+
 ## [0.1.14] - 2027-01-01
 ### Changed
 - **EN/RU README & v8 HUD visuals (`README.md`, `README.ru.md`, `assets/*.svg`, `assets/{hero-how-it-works,topology}{,.ru}.webp`):** aligned the English and Russian README documentation, diagrams, and v8 HUD visuals with the 10-role (`5 nodes + 5 helpers`) topology and `skills/forma/core/AGENTS.md` architecture.
