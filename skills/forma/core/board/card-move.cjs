@@ -579,6 +579,8 @@ function selftest() {
     // (m) Epic 7 direct entry from Intent/Spec with kit, stage-skip prevention on Epic 7, and Plumb not called marker
     check('(m) Epic 7 from Intent with kit is allowed', checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', epic: '7. Production channels', hasKit: true }).allowed === true);
     check('(m) Epic 7 from Intent without kit is blocked', checkTransition({ to: 'run', status: 'backlog', assignee: 'Intent', epic: '7. Production channels', hasKit: false }).allowed === false);
+    check('(m) Epic 7 queued direct-run todo/Run with kit is allowed', checkTransition({ to: 'run', status: 'todo', assignee: 'Run', epic: '7. Production channels', hasKit: true }).allowed === true);
+    check('(m) Epic 7 queued todo/Run without kit is blocked', checkTransition({ to: 'run', status: 'todo', assignee: 'Run', epic: '7. Production channels', hasKit: false }).allowed === false);
     check('(m) stage skip accept from backlog on Epic 7 is blocked', checkTransition({ to: 'accept', status: 'backlog', assignee: 'Spec', epic: '7. Production channels' }).allowed === false);
     check('(m) stage skip close from todo on Epic 7 is blocked', checkTransition({ to: 'close', status: 'todo', assignee: 'Kit', epic: '7. Production channels' }).allowed === false);
     check('(m) Plumb with HH:MM satisfies hasPlumbReading', hasPlumbReading('- `Plumb`, ' + day + ' 10:00: jev — role x.'));
@@ -1842,6 +1844,29 @@ try {
           const hEnd = rIdx === -1 ? text.length : rIdx;
           const hBody = text.slice(hIdx, hEnd).replace(/\s*$/, '');
           text = text.slice(0, hIdx) + hBody + '\n' + spend + (rIdx === -1 ? '' : text.slice(rIdx));
+          fs.writeFileSync(target, text);
+        }
+      }
+      // Isolated CLI Run handoff fallback: when Run itself hands off to Intent without a ledger call_id
+      // (e.g. OpenCode/external CLI without .ledger/calls.jsonl), record a truthful unknown-counters attempt line
+      // before boardCheck so route-executor does not roll back a genuine Run execution.
+      if (node === 'Run' && !hasRunSpendLine(zoneText(text, 'history'))) {
+        const fallbackSpend = formatSpendLine({
+          node: 'Run',
+          date: day,
+          tokens: null,
+          call_id: agentId || 'unknown',
+          engine: engine || 'cli',
+          desc: note || 'Run handoff',
+        }).replace(/^/, '- ') + '\n';
+        const zH = zoneHeadingIn(text, 'history');
+        const zR = zoneHeadingIn(text, 'result');
+        const hIdx = zH ? text.indexOf('\n## ' + zH) : -1;
+        const rIdx = zR ? text.indexOf('\n## ' + zR, hIdx + 1) : -1;
+        if (hIdx >= 0) {
+          const hEnd = rIdx === -1 ? text.length : rIdx;
+          const hBody = text.slice(hIdx, hEnd).replace(/\s*$/, '');
+          text = text.slice(0, hIdx) + hBody + '\n' + fallbackSpend + (rIdx === -1 ? '' : text.slice(rIdx));
           fs.writeFileSync(target, text);
         }
       }

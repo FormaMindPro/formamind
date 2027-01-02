@@ -156,7 +156,7 @@ test('(b) gen-adapter-roles --apply --active-only with zcode (env and active-eng
   }
 });
 
-test('(c) gen-adapter-roles --apply --active-only handles opencode (in ADAPTER_SPECS) and codex/kimi (skipped cleanly)', () => {
+test('(c) gen-adapter-roles --apply --active-only handles opencode & codex (in ADAPTER_SPECS) and kimi (skipped cleanly)', () => {
   const { root, canon } = makeTempProject();
   try {
     const openRes = runGenRoles(
@@ -165,11 +165,11 @@ test('(c) gen-adapter-roles --apply --active-only handles opencode (in ADAPTER_S
     );
     assert.equal(openRes.status, 0, openRes.stdout + openRes.stderr);
     assert.equal(fs.existsSync(path.join(root, '.opencode', 'agents', 'intent.md')), true);
-    for (const nonActive of ['.agents', '.claude', '.zcode', '.dsh', '.qoder']) {
+    for (const nonActive of ['.agents', '.claude', '.zcode', '.dsh', '.qoder', '.codex']) {
       assert.equal(fs.existsSync(path.join(root, nonActive)), false, `${nonActive} must remain untouched`);
     }
 
-    for (const skipEngine of ['codex', 'kimi']) {
+    for (const skipEngine of ['kimi']) {
       const skipRoot = fs.mkdtempSync(path.join(tmpBaseDir(), `lazy-skip-${skipEngine}-`));
       try {
         fs.writeFileSync(path.join(skipRoot, 'AGENTS.md'), '# Test Root\n', 'utf8');
@@ -189,7 +189,7 @@ test('(c) gen-adapter-roles --apply --active-only handles opencode (in ADAPTER_S
   }
 });
 
-test('(d) gen-adapter-roles --apply --adapter all --target project populates all 6 adapter zones', () => {
+test('(d) gen-adapter-roles --apply --adapter all --target project populates all 7 adapter zones', () => {
   const { root, canon } = makeTempProject();
   try {
     const res = runGenRoles(['--apply', '--adapter', 'all', '--target', 'project', '--root', root, '--canon', canon]);
@@ -202,6 +202,7 @@ test('(d) gen-adapter-roles --apply --adapter all --target project populates all
       path.join(root, '.dsh', 'agents', 'intent.md'),
       path.join(root, '.qoder', 'engine', 'agents', 'intent.md'),
       path.join(root, '.opencode', 'agents', 'intent.md'),
+      path.join(root, '.codex', 'roles', 'intent.md'),
     ];
     for (const f of expectedFiles) {
       assert.equal(fs.existsSync(f), true, `expected full release mirror: ${f}`);

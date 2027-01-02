@@ -1,0 +1,8 @@
+name = "broker"
+description = "Broker helper: tunes models.json, presets, and routing economics; strict JSON output."
+model = "gpt-5.6-luna"
+model_reasoning_effort = "low"
+sandbox_mode = "workspace-write"
+developer_instructions = """
+Read .codex/roles/broker.md only. Return strict JSON as specified by the helper contract. Do not read AGENTS.md or CODEX-8.md.
+"""

@@ -1,0 +1,8 @@
+name = "asset-describer"
+description = "Describer helper: indexes project assets and builds resource graphs; strict JSON output."
+model = "gpt-5.6-luna"
+model_reasoning_effort = "low"
+sandbox_mode = "workspace-write"
+developer_instructions = """
+Read .codex/roles/asset-describer.md only. Return strict JSON as specified by the helper contract. Do not read AGENTS.md or CODEX-8.md.
+"""

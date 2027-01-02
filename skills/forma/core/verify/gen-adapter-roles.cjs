@@ -5,7 +5,7 @@
  * gen-adapter-roles.cjs - unified parameterized role mirror generator for all FormaMind adapters.
  *
  * Reads the single canonical role source (skills/forma/core/agents-canon/) and deterministically
- * generates or verifies role files across all 5 adapters (claude, gemini, zcode, dsh, qoder)
+ * generates or verifies role files across all 7 adapters (claude, gemini, zcode, dsh, qoder, opencode, codex)
  * in either the protocol source tree (`--target protocol`), the installed project zones
  * (`--target project`), or both (`--target both`).
  *
@@ -350,6 +350,55 @@ const ADAPTER_SPECS = {
       'on-demand/spend-line.md': [[/claude-code:/g, 'opencode:']],
     },
   },
+  codex: {
+    id: 'codex',
+    zone: '.codex',
+    extId: 'codex',
+    rolesRel: '.codex/roles',
+    protocolRolesRel: '.codex/roles',
+    skillsRel: '.agents/skills',
+    rulesRel: '.codex/CODEX-8.md',
+    rulesName: 'CODEX-8.md',
+    engineLabel: 'Codex Engine',
+    nodeHeaderSuffix: false,
+    helperHeaderSuffix: true,
+    skillsKey: 'skills',
+    spendTag: 'codex',
+    launchableSuffix: false,
+    rolesDirWord: '.codex/roles',
+    defaultNodeModels: {
+      intent: { model: 'gpt-5.6-terra', effort: 'medium' },
+      spec: { model: 'gpt-5.6-terra', effort: 'medium' },
+      kit: { model: 'gpt-5.6-terra', effort: 'medium' },
+      run: { model: 'gpt-5.6-luna', effort: 'low' },
+      core: { model: 'gpt-5.6-terra', effort: 'medium' },
+    },
+    helperModels: {
+      plumb: { model: 'gpt-5.6-luna', effort: 'low' },
+      broker: { model: 'gpt-5.6-luna', effort: 'low' },
+      archivist: { model: 'gpt-5.6-luna', effort: 'low' },
+      'asset-describer': { model: 'gpt-5.6-luna', effort: 'low' },
+      executor: { model: 'gpt-5.6-luna', effort: 'low' },
+    },
+    toolTransforms: [],
+    nodeToolOverrides: {},
+    nodeSkillsOverrides: {},
+    bodyTransforms: [
+      [/\.claude\/agents\/on-demand\//g, '.codex/roles/on-demand/'],
+      [/\.claude\/agents\/run\//g, '.codex/roles/run/'],
+      [/\.claude\/agents\/\*\.md/g, '.codex/roles/*.md'],
+      [/\.claude\/agents\/(?=[,`\s)]|$)/g, '.codex/roles/'],
+      [/\.claude\/skills\//g, '.agents/skills/'],
+      [/\.claude\/rules\/claude-8\.md/g, '.codex/CODEX-8.md'],
+      [/\bclaude-8\.md\b/g, 'CODEX-8.md'],
+      [/\bCLAUDE\.md\b/g, 'AGENTS.md'],
+      [/project\/extensions\/claude\//g, 'project/extensions/codex/'],
+    ],
+    fileRules: {
+      'on-demand/route-choice.md': [[/claude-code:/g, 'codex:']],
+      'on-demand/spend-line.md': [[/claude-code:/g, 'codex:']],
+    },
+  },
 };
 
 function findProjectRoot(start) {
@@ -685,7 +734,8 @@ function renderFile(canonDir, relPosix, spec, nodeModels, helperModels) {
 
 function targetDirFor(root, spec, targetKind) {
   if (targetKind === 'protocol') {
-    const sub = path.join('skills', 'forma', 'adapters', spec.id, 'agents');
+    const subParts = spec.protocolRolesRel ? spec.protocolRolesRel.split('/') : ['agents'];
+    const sub = path.join('skills', 'forma', 'adapters', spec.id, ...subParts);
     if (fs.existsSync(path.join(root, '.forma', 'protocol', 'skills'))) {
       return path.join(root, '.forma', 'protocol', sub);
     }
@@ -980,12 +1030,12 @@ function runSelfTest() {
       const rcGem = run({ mode: 'apply', activeOnly: true, root: lazyGemini, canon });
       assert.equal(rcGem, 0);
       assert.equal(fs.existsSync(path.join(lazyGemini, '.agents', 'plugins', 'forma', 'agents', 'intent.md')), true);
-      for (const nonActive of ['.claude', '.zcode', '.dsh', '.qoder', '.opencode']) {
+      for (const nonActive of ['.claude', '.zcode', '.dsh', '.qoder', '.opencode', '.codex']) {
         assert.equal(fs.existsSync(path.join(lazyGemini, nonActive)), false, `${nonActive} must not be created`);
       }
 
-      // --active-only: non-ADAPTER_SPECS engine (codex / kimi) skips cleanly with exit 0 and 0 files written.
-      for (const skipEngine of ['codex', 'kimi']) {
+      // --active-only: non-ADAPTER_SPECS engine (kimi) skips cleanly with exit 0 and 0 files written.
+      for (const skipEngine of ['kimi']) {
         const lazySkip = path.join(tmp, `lazy-${skipEngine}`);
         fs.mkdirSync(lazySkip, { recursive: true });
         fs.writeFileSync(path.join(lazySkip, 'AGENTS.md'), '# test\n');

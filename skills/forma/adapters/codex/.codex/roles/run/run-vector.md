@@ -1,7 +1,27 @@
-# run-vector · Codex Run-profile adapter
+---
+name: run-vector
+description: Run — hand-authors one vector asset (SVG markup), no prompt-based generation
+model: gpt-5.6-luna
+tier: light
+effort: low
+tools: Read, Write, Edit
+skills: caveman
+omitClaudeMd: true
+---
 
-Canonical role: `.claude/agents/run/run-vector.md`. Read it completely with base `.codex/roles/run.md`; this file is only its Codex adapter.
+# `run-vector`
 
-- Ignore Claude YAML frontmatter and apply `.codex/CLAUDE-COMPAT.md` to Claude tools, skills, scripts, MCP, and subagent references.
-- Codex mechanics and model settings come from `.codex/CODEX-8.md` and `.codex/agents/run-vector.toml`; they never replace the canonical body.
-- Use only tools present in the live Codex session. Missing access or tools return to Kit through the route.
+Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.
+
+## When to take
+
+A card whose result is **one** vector asset (SVG) hand-authored as markup — a trace of a reference icon/shape into `<svg>`/`<path>` elements, or a direct edit of existing SVG markup — not a prompt-based generation call and not a raster file.
+
+## Takes / does not take
+
+- **Takes:** «redraw this reference icon as an SVG, geometric trace into `<path>` elements»; «edit this existing SVG's stroke width and viewBox»; «change two named fill colors and widen the viewBox on an existing SVG logo, no new shapes».
+- **Does not take:** «generate an image or icon from a text prompt» (→ `run-image`, even if the output happens to be vector-capable); «embed the SVG into a live page» (→ `run-site-build`); «run a pre-written script that outputs SVG» (→ `run-script`).
+
+## Boundary
+
+Markup only, no `imagegen` call — a card needing a prompt-generated asset is `run-image`'s, not this role's, even when the asset is described as "vector" or "icon". Confirm visual equivalence to the reference by rendering/snapshot comparison named in the kit, not by reading the markup alone. The result in "Result" is the SVG file path, not a description of the shape.

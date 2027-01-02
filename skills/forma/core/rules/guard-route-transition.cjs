@@ -367,6 +367,12 @@ function checkTransition({
     && (a === 'Spec' || a === 'Intent') && hasKit === true && plumbMatched !== false) {
     return { allowed: true, conditionalKitSkipped: true };
   }
+  // Queued Epic 7 `direct-run` card (`todo/Run` placed by slice-batch.cjs while waiting on `after-*`):
+  // wake cleanly to `in-progress/Run` once Kit is filled and Plumb matched.
+  if (lane && lane.number === 7 && s === 'todo' && a === 'Run'
+    && hasKit === true && plumbMatched !== false) {
+    return { allowed: true, queuedDirectRun: true };
+  }
   // 10-epic Epic 9 solo production: Intent owns spec/kit/run directly.
   if (lane && lane.number === 9 && (s === 'backlog' || s === 'todo') && a === 'Intent') {
     return { allowed: true, directRoute: true };
