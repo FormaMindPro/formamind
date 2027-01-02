@@ -68,7 +68,7 @@ test('create-adapter --selftest passes via direct script and bin/forma.cjs', () 
   assert.match(r2.stdout, /create-adapter selftest: ok/);
 });
 
-test('hooks mode generates complete valid adapter skeleton, 56 roles, and passes its own test', () => {
+test('hooks mode generates complete valid adapter skeleton, 57 roles, and passes its own test', () => {
   const tmp = makeTmpDir('ca-hooks-');
   try {
     const outDir = path.join(tmp, 'mockcli');
@@ -104,14 +104,14 @@ test('hooks mode generates complete valid adapter skeleton, 56 roles, and passes
     assert.ok(!fs.existsSync(path.join(outDir, 'plugins', 'forma-hooks.mjs')));
     assert.ok(fs.existsSync(path.join(outDir, 'tests', 'test-mockcli-adapter.cjs')));
 
-    // Role counts: 5 nodes + 5 helpers + 16 on-demand + 30 run = 56
+    // Role counts: 5 nodes + 5 helpers + 16 on-demand + 31 run = 57
     const topMd = fs.readdirSync(path.join(outDir, 'agents')).filter((f) => f.endsWith('.md'));
     const onDemandMd = fs.readdirSync(path.join(outDir, 'agents', 'on-demand')).filter((f) => f.endsWith('.md'));
     const runMd = fs.readdirSync(path.join(outDir, 'agents', 'run')).filter((f) => f.endsWith('.md'));
     assert.equal(topMd.length, 10);
     assert.ok(topMd.includes('executor.md'));
     assert.equal(onDemandMd.length, 16);
-    assert.equal(runMd.length, 30);
+    assert.equal(runMd.length, 31);
 
     // Zero (Claude Engine) leaks across all generated roles
     for (const rel of walkFiles(path.join(outDir, 'agents'))) {
@@ -182,7 +182,7 @@ test('plugin mode with --spec JSON applies nodeModels, helperModel, toolMap, and
     const parsed = JSON.parse(r.stdout);
     assert.equal(parsed.ok, true);
     assert.equal(parsed.dry, false);
-    assert.equal(parsed.roleCount, 56);
+    assert.equal(parsed.roleCount, 57);
     assert.equal(Object.keys(parsed.snippets).length, 7);
 
     assert.ok(fs.existsSync(path.join(outDir, 'plugins', 'forma-hooks.mjs')));

@@ -1,8 +1,14 @@
 ---
+name: run-site-php
+description: Run — executes WordPress site writes and configuration via novamira CLI or SSH container bridge
 model: claude-haiku-5-5
+tier: standard
 effort: medium
+tools: Read, Write, Edit, Bash(node project/cards/*), Bash(python -I project/cards/*), Bash(node .forma/board/run-in-card.cjs *)
+uses: caveman
 omitClaudeMd: true
 ---
+
 # `run-site-php`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.

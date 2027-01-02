@@ -172,7 +172,7 @@ test('3. consolidating a closed card with for-goal:<id> updates Verified Reality
   }
 });
 
-test('4. describer alias resolves to asset-describer.md and opencode adapter keeps 56 roles', () => {
+test('4. describer alias resolves to asset-describer.md and opencode adapter keeps 57 roles', () => {
   const { resolveRoleFile } = require(DISPATCH_NODE);
   const resolved = resolveRoleFile('describer', PROTO, [path.join(CORE, 'agents-canon')]);
   assert.ok(resolved && path.basename(resolved) === 'asset-describer.md', 'describer resolves to asset-describer.md');

@@ -1,8 +1,18 @@
 ---
+name: run-site-php
+description: Run — executes WordPress site writes and configuration via novamira CLI or SSH container bridge
 model: opencode-go/muse-ember-1.1
+tier: standard
 effort: medium
+tools:
+  read: true
+  write: true
+  edit: true
+  bash: true
+skills: caveman
 omitClaudeMd: true
 ---
+
 # `run-site-php`
 
 Profile of `run.md` for one kind of work — the base role's criteria and process apply; this file only narrows the kit.

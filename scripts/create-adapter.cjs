@@ -1358,7 +1358,7 @@ function runSelftest() {
     const plugOut = path.join(tmp, 'sample-plug');
     const plugRes = scaffoldAdapter(plugSpec, { outDir: plugOut });
     assert.equal(plugRes.dry, false);
-    assert.equal(plugRes.roleCount, 56);
+    assert.equal(plugRes.roleCount, 57);
     assert.ok(fs.existsSync(path.join(plugOut, 'plugins', 'forma-hooks.mjs')));
     assert.ok(fs.existsSync(path.join(plugOut, 'agents', 'executor.md')));
 
@@ -1374,7 +1374,7 @@ function runSelftest() {
     assert.match(brokerMd, /^tools: .*shell/m);
     assert.ok(!brokerMd.includes('(Claude Engine)'));
 
-    process.stdout.write('create-adapter selftest: ok (dry + plugin + 56 roles + engines.validateAdapter)\n');
+    process.stdout.write('create-adapter selftest: ok (dry + plugin + 57 roles + engines.validateAdapter)\n');
     return 0;
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
