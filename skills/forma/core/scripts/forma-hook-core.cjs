@@ -47,6 +47,7 @@ const SUBAGENT_TOOLS = new Set(['invoke_subagent', 'agent', 'task']);
 const NATIVE_BIN_NAME = process.platform === 'win32' ? 'forma-core.exe' : 'forma-core';
 const NATIVE_GUARD_TIMEOUT_MS = 5000;
 const BROKER_PRESET_TTL_MS = 6 * 3600 * 1000;
+const DISPATCHER_SAFE_TTL_MS = 600000;
 
 const _safeRequireCache = new Map();
 
@@ -1132,6 +1133,26 @@ function runPostInvocationInProcess(mod, payload, root) {
   if (archSync) spawnBgScript(archSync, ['--bg', '--event', 'idle'], root);
 
   runBrokerPresetBg(root);
+
+  try {
+    const boardDispatcher = resolveScript(root, 'board-dispatcher.cjs');
+    if (boardDispatcher) {
+      const livingDir = path.join(root, '.forma', 'living');
+      const stampPath = path.join(livingDir, 'dispatcher-safe.stamp');
+      let shouldRun = true;
+      if (fs.existsSync(stampPath)) {
+        const age = Date.now() - fs.statSync(stampPath).mtimeMs;
+        if (age >= 0 && age < DISPATCHER_SAFE_TTL_MS) shouldRun = false;
+      }
+      if (shouldRun) {
+        fs.mkdirSync(livingDir, { recursive: true });
+        fs.writeFileSync(stampPath, new Date().toISOString() + '\n', 'utf8');
+        spawnBgScript(boardDispatcher, ['--run-safe', '--json'], root);
+      }
+    }
+  } catch {
+    // fail-open
+  }
 }
 
 function handlePostInvocation(payload, rawInput, opts) {

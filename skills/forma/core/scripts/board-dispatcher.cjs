@@ -687,7 +687,7 @@ function getSafeActionSpecs(root) {
     },
     'describer.scan': {
       script: 'resources.cjs',
-      args: ['--dry'],
+      args: ['auto', '--n', '10'],
     },
   };
 }

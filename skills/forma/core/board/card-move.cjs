@@ -382,6 +382,13 @@ function syncArchivistBg(event, cardArg) {
     require('child_process').spawn(process.execPath, args, { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } catch {}
 }
+function runHygieneBg() {
+  try {
+    const script = resolveScript('hygiene-check.cjs');
+    if (!script) return;
+    require('child_process').spawn(process.execPath, [script, '--root', ROOT, '--json', '--soft'], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {}
+}
 
 // HEAD exists: a repository before its first commit has no git history for the git-based scans.
 function gitHeadExists() {
@@ -1919,6 +1926,7 @@ if (to === 'accept' || to === 'close') {
 }
 
 if (to === 'close') {
+  runHygieneBg();
   const epic = fm.epic;
   if (epic) {
     // The informational line only (§3): the count is a reminder of the cycle, not a barrier — the barrier stands at `--to accept`.

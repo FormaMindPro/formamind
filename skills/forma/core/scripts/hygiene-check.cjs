@@ -2,7 +2,7 @@
 'use strict';
 
 // Deterministic project hygiene scanner (zero external dependencies, pure ASCII).
-// Reads project/config/HYGIENE.json when present; falls back to built-in defaults.
+// Reads project/config/HYGIENE.json or root HYGIENE.json when present; falls back to built-in defaults.
 // Exit codes: 0 = clean (or --soft), 1 = violations found, 2 = usage error.
 
 const fs = require('node:fs');
@@ -51,8 +51,12 @@ function normalizePosix(p) {
 }
 
 function loadConfig(rootDir) {
-  const configPath = path.join(rootDir, 'project', 'config', 'HYGIENE.json');
-  if (!fs.existsSync(configPath)) {
+  const candidates = [
+    path.join(rootDir, 'project', 'config', 'HYGIENE.json'),
+    path.join(rootDir, 'HYGIENE.json'),
+  ];
+  const configPath = candidates.find((p) => fs.existsSync(p));
+  if (!configPath) {
     return { config: DEFAULT_CONFIG, configPath: null };
   }
   try {
@@ -323,6 +327,257 @@ function runQuarantine(rootDir, result, apply) {
   };
 }
 
+function bytesToMb(bytes) {
+  return Number((Number(bytes || 0) / 1048576).toFixed(2));
+}
+
+function measureDirStats(dirPath) {
+  let files = 0;
+  let bytes = 0;
+  function walk(cur) {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(cur, { withFileTypes: true });
+    } catch (_err) {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(cur, entry.name);
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        walk(full);
+      } else if (entry.isFile()) {
+        files += 1;
+        try {
+          bytes += fs.statSync(full).size;
+        } catch (_err) {
+          // Ignore unreadable file size.
+        }
+      }
+    }
+  }
+  walk(dirPath);
+  return { files, bytes, mb: bytesToMb(bytes) };
+}
+
+function readJsonSafe(filePath) {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (_err) {
+    return null;
+  }
+}
+
+function recommendStructure(rootDir) {
+  const absRoot = path.resolve(rootDir);
+  const recommendations = [];
+
+  // 1. Orphan assets from project/resources/_assets.json
+  const assetsPath = path.join(absRoot, 'project', 'resources', '_assets.json');
+  const assetsDoc = readJsonSafe(assetsPath);
+  const assetsSummary = {
+    present: Boolean(assetsDoc && assetsDoc.entries && typeof assetsDoc.entries === 'object'),
+    total_entries: 0,
+    orphan_count: 0,
+    orphan_bytes: 0,
+    orphan_mb: 0,
+    orphan_folders: [],
+  };
+
+  if (assetsSummary.present) {
+    const folderMap = new Map();
+    const entries = Object.values(assetsDoc.entries);
+    assetsSummary.total_entries = entries.length;
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object') continue;
+      const usedIn = Array.isArray(entry.used_in) ? entry.used_in : [];
+      if (usedIn.length > 0) continue;
+      const relPath = normalizePosix(entry.path || '');
+      const folder = relPath ? normalizePosix(path.posix.dirname(relPath)) : '.';
+      const bytes = Number.isFinite(Number(entry.bytes)) ? Number(entry.bytes) : 0;
+      assetsSummary.orphan_count += 1;
+      assetsSummary.orphan_bytes += bytes;
+      const bucket = folderMap.get(folder) || { folder, count: 0, bytes: 0 };
+      bucket.count += 1;
+      bucket.bytes += bytes;
+      folderMap.set(folder, bucket);
+    }
+    assetsSummary.orphan_mb = bytesToMb(assetsSummary.orphan_bytes);
+    assetsSummary.orphan_folders = [...folderMap.values()]
+      .map((b) => ({
+        folder: b.folder,
+        count: b.count,
+        bytes: b.bytes,
+        mb: bytesToMb(b.bytes),
+      }))
+      .sort((a, b) => b.bytes - a.bytes || b.count - a.count || a.folder.localeCompare(b.folder));
+
+    if (assetsSummary.orphan_count > 0) {
+      const top = assetsSummary.orphan_folders[0];
+      recommendations.push({
+        code: 'ORPHAN_ASSETS',
+        priority: assetsSummary.orphan_mb >= 20 || assetsSummary.orphan_count >= 50 ? 'high' : 'medium',
+        target: top ? top.folder : 'project/resources',
+        summary:
+          assetsSummary.orphan_count +
+          ' orphan asset(s) (' +
+          assetsSummary.orphan_mb +
+          ' MB) across ' +
+          assetsSummary.orphan_folders.length +
+          ' folder(s)' +
+          (top ? '; largest: ' + top.folder + ' (' + top.count + ' files, ' + top.mb + ' MB)' : ''),
+        action:
+          'Review unreferenced assets with empty used_in and remove unused files or wire references.',
+      });
+    }
+  }
+
+  // 2. Draft files from project/resources/_sort.json
+  const sortPath = path.join(absRoot, 'project', 'resources', '_sort.json');
+  const sortDoc = readJsonSafe(sortPath);
+  const draftsSummary = {
+    present: Boolean(sortDoc && typeof sortDoc === 'object'),
+    draft_count: 0,
+    draft_bytes: 0,
+    draft_mb: 0,
+    top_draft_folders: [],
+  };
+
+  if (draftsSummary.present) {
+    const folderMap = new Map();
+    const filesObj = sortDoc.files && typeof sortDoc.files === 'object' ? sortDoc.files : null;
+    if (filesObj) {
+      for (const [relPathRaw, meta] of Object.entries(filesObj)) {
+        if (!meta || meta.class !== 'draft') continue;
+        const relPath = normalizePosix(relPathRaw);
+        const folder = relPath ? normalizePosix(path.posix.dirname(relPath)) : '.';
+        let bytes = 0;
+        try {
+          const full = path.join(absRoot, relPath);
+          if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+            bytes = fs.statSync(full).size;
+          }
+        } catch (_err) {
+          bytes = 0;
+        }
+        draftsSummary.draft_count += 1;
+        draftsSummary.draft_bytes += bytes;
+        const bucket = folderMap.get(folder) || { folder, count: 0, bytes: 0 };
+        bucket.count += 1;
+        bucket.bytes += bytes;
+        folderMap.set(folder, bucket);
+      }
+    } else if (sortDoc.count && Number.isFinite(Number(sortDoc.count.draft))) {
+      draftsSummary.draft_count = Number(sortDoc.count.draft);
+    }
+
+    draftsSummary.draft_mb = bytesToMb(draftsSummary.draft_bytes);
+    draftsSummary.top_draft_folders = [...folderMap.values()]
+      .map((b) => ({
+        folder: b.folder,
+        count: b.count,
+        bytes: b.bytes,
+        mb: bytesToMb(b.bytes),
+      }))
+      .sort((a, b) => b.bytes - a.bytes || b.count - a.count || a.folder.localeCompare(b.folder))
+      .slice(0, 10);
+
+    if (draftsSummary.draft_count > 0) {
+      const top = draftsSummary.top_draft_folders[0];
+      recommendations.push({
+        code: 'DRAFT_FILES',
+        priority: draftsSummary.draft_mb >= 20 || draftsSummary.draft_count >= 50 ? 'high' : 'medium',
+        target: top ? top.folder : 'project/resources',
+        summary:
+          draftsSummary.draft_count +
+          ' draft file(s) (' +
+          draftsSummary.draft_mb +
+          ' MB)' +
+          (top ? '; top folder: ' + top.folder + ' (' + top.count + ' files, ' + top.mb + ' MB)' : ''),
+        action:
+          'Review draft folders from _sort.json and archive or delete obsolete drafts manually.',
+      });
+    }
+  }
+
+  // 3. Versioned mockup directories in project/mockups/
+  const mockupsDir = path.join(absRoot, 'project', 'mockups');
+  const mockupsSummary = {
+    present: fs.existsSync(mockupsDir) && fs.statSync(mockupsDir).isDirectory(),
+    latest_version: null,
+    versions: [],
+    older_versions: [],
+  };
+
+  if (mockupsSummary.present) {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(mockupsDir, { withFileTypes: true });
+    } catch (_err) {
+      entries = [];
+    }
+    const versions = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const m = /^v(\d+)$/i.exec(entry.name);
+      if (!m) continue;
+      const version = Number(m[1]);
+      const full = path.join(mockupsDir, entry.name);
+      const stats = measureDirStats(full);
+      versions.push({
+        name: entry.name,
+        version,
+        path: 'project/mockups/' + entry.name,
+        files: stats.files,
+        bytes: stats.bytes,
+        mb: stats.mb,
+      });
+    }
+    versions.sort((a, b) => a.version - b.version || a.name.localeCompare(b.name));
+    mockupsSummary.versions = versions;
+    if (versions.length >= 2) {
+      const maxVersion = versions[versions.length - 1].version;
+      mockupsSummary.latest_version = maxVersion;
+      mockupsSummary.older_versions = versions.filter((v) => v.version < maxVersion);
+      if (mockupsSummary.older_versions.length > 0) {
+        const totalBytes = mockupsSummary.older_versions.reduce((acc, v) => acc + v.bytes, 0);
+        const names = mockupsSummary.older_versions.map((v) => v.name).join(', ');
+        recommendations.push({
+          code: 'OLD_MOCKUP_VERSIONS',
+          priority: 'medium',
+          target: 'project/mockups',
+          summary:
+            mockupsSummary.older_versions.length +
+            ' older mockup version(s) below v' +
+            maxVersion +
+            ' (' +
+            names +
+            '; ' +
+            bytesToMb(totalBytes) +
+            ' MB total)',
+          action:
+            'Archive or remove superseded mockup directories after confirming v' +
+            maxVersion +
+            ' is current.',
+        });
+      }
+    } else if (versions.length === 1) {
+      mockupsSummary.latest_version = versions[0].version;
+    }
+  }
+
+  return {
+    ok: true,
+    mode: 'recommend',
+    read_only: true,
+    assets: assetsSummary,
+    drafts: draftsSummary,
+    mockups: mockupsSummary,
+    recommendations,
+  };
+}
+
 function parseArgs(argv) {
   const opts = {
     root: process.cwd(),
@@ -330,6 +585,7 @@ function parseArgs(argv) {
     quarantine: false,
     apply: false,
     soft: false,
+    recommend: false,
     selftest: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -345,11 +601,13 @@ function parseArgs(argv) {
       opts.apply = true;
     } else if (arg === '--soft') {
       opts.soft = true;
+    } else if (arg === '--recommend') {
+      opts.recommend = true;
     } else if (arg === '--selftest') {
       opts.selftest = true;
     } else if (arg === '--help' || arg === '-h') {
       process.stdout.write(
-        'Usage: node hygiene-check.cjs [--root <dir>] [--json] [--quarantine [--apply]] [--soft] [--selftest]\n',
+        'Usage: node hygiene-check.cjs [--root <dir>] [--json] [--quarantine [--apply]] [--soft] [--recommend] [--selftest]\n',
       );
       process.exit(0);
     } else {
@@ -436,7 +694,70 @@ function main() {
     process.exit(runSelftest());
   }
 
+  if (opts.recommend) {
+    const audit = recommendStructure(opts.root);
+    try {
+      const helperLog = require(path.join(__dirname, 'helper-log.cjs'));
+      if (helperLog && typeof helperLog.logHelperRun === 'function') {
+        helperLog.logHelperRun(opts.root, 'Executor', {
+          mode: 'recommend',
+          ok: true,
+          recommendations: audit.recommendations.length,
+          orphan_assets: audit.assets.orphan_count,
+          drafts: audit.drafts.draft_count,
+          older_mockups: audit.mockups.older_versions.length,
+        });
+      }
+    } catch (_err) {
+      // Best-effort logging: never fail audit or isolated tests if helper-log is unavailable.
+    }
+
+    if (opts.json) {
+      process.stdout.write(JSON.stringify(audit, null, 2) + '\n');
+    } else if (audit.recommendations.length === 0) {
+      process.stdout.write('[hygiene-check] recommend (read-only): 0 recommendations.\n');
+    } else {
+      process.stdout.write(
+        '[hygiene-check] recommend (read-only): ' +
+          audit.recommendations.length +
+          ' recommendation(s):\n',
+      );
+      for (const rec of audit.recommendations) {
+        process.stdout.write(
+          '  - [' +
+            rec.priority +
+            '] ' +
+            rec.code +
+            ' (' +
+            rec.target +
+            '): ' +
+            rec.summary +
+            ' -> ' +
+            rec.action +
+            '\n',
+        );
+      }
+    }
+    process.exit(0);
+  }
+
   const scan = scanRepository(opts.root);
+  try {
+    const helperLog = require(path.join(__dirname, 'helper-log.cjs'));
+    if (helperLog && typeof helperLog.logHelperRun === 'function') {
+      helperLog.logHelperRun(opts.root, 'Executor', {
+        mode: 'hygiene',
+        ok: scan.ok,
+        scanned: scan.scanned,
+        violations: scan.violations.length,
+        exempted: scan.exempted,
+        soft: Boolean(opts.soft),
+      });
+    }
+  } catch (_err) {
+    // Best-effort logging: never fail scan or isolated tests if helper-log is unavailable.
+  }
+
   const output = {
     ok: scan.ok,
     scanned: scan.scanned,
@@ -500,4 +821,5 @@ module.exports = {
   loadConfig,
   scanRepository,
   runQuarantine,
+  recommendStructure,
 };

@@ -203,8 +203,8 @@ function classify(rules, files, refs) {
     const decided = Object.entries(rules.folders || {}).filter(([d]) => r.startsWith(d.replace(/\/?$/, '/'))).sort((a, b) => b[0].length - a[0].length)[0];
     const used = [...(refs.get(name) || [])].filter(x => x !== r);
     let cls, reason;
-    if (decided) { cls = decided[1]; reason = msg('resources.reason_folder_rule', { folder: decided[0] }); }
-    else if (rules.draftRe.some(x => x.test(r)) || rules.draftNameRe.some(x => x.test(path.basename(f)))) { cls = 'draft'; reason = msg('resources.reason_draft_path'); }
+    if (rules.draftRe.some(x => x.test(r)) || rules.draftNameRe.some(x => x.test(path.basename(f)))) { cls = 'draft'; reason = msg('resources.reason_draft_path'); }
+    else if (decided) { cls = decided[1]; reason = msg('resources.reason_folder_rule', { folder: decided[0] }); }
     else if (used.length) { cls = 'resource'; reason = msg('resources.reason_used_in'); }
     else if (rules.refRe.some(x => x.test(r)) || (MEDIA_ASSET_PATH_RE.test(r) && VISION_EXTS.has(ext))) { cls = 'resource'; reason = msg('resources.reason_reference_dir'); }
     else { cls = 'unclear'; reason = msg('resources.reason_no_rule'); }
@@ -966,6 +966,23 @@ function autoVision(list, targets) {
     calls: sum.calls, ok: answers.length, failed: sum.failed,
     tokens: sum.tokens, out: sum.out, duration_ms: sum.duration_ms, cost_usd_estimate: Number(sum.cost.toFixed(6)),
   });
+  try {
+    const helperLogPath = resolveScript('helper-log.cjs') || path.join(__dirname, 'helper-log.cjs');
+    const { logHelperRun } = require(helperLogPath);
+    if (typeof logHelperRun === 'function') {
+      logHelperRun(ROOT, 'Describer', {
+        mode: 'vision',
+        model: modelLabel,
+        calls: sum.calls,
+        ok: answers.length,
+        failed: sum.failed,
+        tokens: sum.tokens,
+        out: sum.out,
+        duration_ms: sum.duration_ms,
+        cost_usd: Number(sum.cost.toFixed(6)),
+      });
+    }
+  } catch { /* helper-log optional */ }
   console.log(msg('resources.auto_vision_summary', {
     ok: answers.length, total: list.length, failed: sum.failed, model: modelLabel,
     tokens: sum.tokens, out: sum.out, sec: Math.round(sum.duration_ms / 1000), cost: sum.cost.toFixed(6),

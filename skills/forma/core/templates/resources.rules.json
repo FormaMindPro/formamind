@@ -1,0 +1,131 @@
+{
+  "scan_root": "project",
+  "media_ext": [
+    "png",
+    "jpg",
+    "jpeg",
+    "webp",
+    "svg",
+    "avif",
+    "gif",
+    "ico",
+    "mp4",
+    "webm",
+    "mp3",
+    "wav"
+  ],
+  "source_ext": [],
+  "text_ext": [],
+  "skip_dirs": [
+    "node_modules",
+    ".git",
+    "work",
+    "journal"
+  ],
+  "skip_names": [
+    "^\\."
+  ],
+  "exclude_paths": [
+    "^project/source/",
+    "^project/extensions/"
+  ],
+  "draft_paths": [
+    "\\.bak",
+    "/old/",
+    "/bak/",
+    "/shots/"
+  ],
+  "draft_names": [
+    "-old\\.",
+    "-bak\\.",
+    "^tmp",
+    "^debug-",
+    "^before-",
+    "^after-",
+    "^test",
+    "^crop",
+    "^screenshot[-_0-9]",
+    "^shot"
+  ],
+  "reference_paths": [
+    "^project/reference/",
+    "^project/docs/",
+    "^project/design-system/"
+  ],
+  "use_roots": [
+    "project",
+    ".devtool/features"
+  ],
+  "use_text_ext": [
+    "md",
+    "html",
+    "css",
+    "js",
+    "cjs",
+    "mjs",
+    "ts",
+    "json"
+  ],
+  "classes": {
+    "reference": [
+      "^project/reference/"
+    ],
+    "mockup": [
+      "^project/mockups/"
+    ],
+    "card": [
+      "^project/cards/"
+    ],
+    "docs": [
+      "^project/docs/"
+    ],
+    "design": [
+      "^project/design-system/"
+    ]
+  },
+  "folders": {
+    "project/reference": "resource",
+    "project/docs": "resource",
+    "project/design-system": "resource",
+    "project/mockups": "resource",
+    "project/cards": "resource"
+  },
+  "types": [
+    "screenshot",
+    "photo",
+    "diagram",
+    "icon",
+    "mockup",
+    "banner",
+    "document",
+    "illustration",
+    "logo",
+    "other"
+  ],
+  "tags": [
+    "reference",
+    "hero",
+    "section",
+    "header",
+    "footer",
+    "card",
+    "docs",
+    "design-system",
+    "dark",
+    "light",
+    "ui",
+    "mobile",
+    "desktop",
+    "logo",
+    "avatar",
+    "cover",
+    "diagram",
+    "chart",
+    "typography",
+    "button",
+    "icon",
+    "form",
+    "illustration",
+    "brand"
+  ]
+}

@@ -463,7 +463,9 @@ function checkDuplicates(targetTitle, root) {
 // (an install without the adapter) or a failure never breaks the card creation.
 function autoResources(root, extraArgs) {
   try {
-    const script = path.join(root, '.claude', 'scripts', 'resources.cjs');
+    const primary = path.join(root, '.forma', 'scripts', 'resources.cjs');
+    const fallback = path.join(root, '.claude', 'scripts', 'resources.cjs');
+    const script = fs.existsSync(primary) ? primary : fallback;
     if (!fs.existsSync(script)) return;
     require('child_process').spawn(process.execPath, [script, 'auto', ...extraArgs], { cwd: root, detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } catch {}
